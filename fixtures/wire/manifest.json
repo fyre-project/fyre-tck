@@ -1,0 +1,160 @@
+{
+  "schema_version": 1,
+  "wire_version": 1,
+  "magic_u32": 1180258817,
+  "magic_hex_le": "01525946",
+  "crane_mock_version": "0.3.0",
+  "client_spec_version": "1.2.0",
+  "valid": [
+    {
+      "name": "render_commit_basic",
+      "bin": "render_commit_basic.bin",
+      "json": "render_commit_basic.json",
+      "record_kind": "RenderCommit",
+      "byte_length": 498,
+      "sha256": "1e7c9ff53caec2419379d8d647fc63394c8db90fa8e7efd511333570c301b217"
+    },
+    {
+      "name": "render_commit_u64_max",
+      "bin": "render_commit_u64_max.bin",
+      "json": "render_commit_u64_max.json",
+      "record_kind": "RenderCommit",
+      "byte_length": 127,
+      "sha256": "a1222b93a077a6c9a647c9b6c6b8291abd1475f4ab8be886cde185cfcec7955f"
+    },
+    {
+      "name": "input_events_all_7_tags",
+      "bin": "input_events_all_7_tags.bin",
+      "json": "input_events_all_7_tags.json",
+      "record_kind": "InputEventBundle",
+      "framing": "u32_count_plus_u32_len_prefixed_frames",
+      "byte_length": 190,
+      "sha256": "e9ae3b0699429a1945e41c7f85412d369f2f3dde9c1f740ddf46de4005899f2b"
+    },
+    {
+      "name": "font_face_binary",
+      "bin": "font_face_binary.bin",
+      "json": "font_face_binary.json",
+      "record_kind": "FontFacePayload",
+      "byte_length": 103,
+      "sha256": "03b406719420345b09bf87e6594f3b9b27da6eb678cb65cb819e06d6e8fc2609"
+    },
+    {
+      "name": "css_env_physical",
+      "bin": "css_env_physical.bin",
+      "json": "css_env_physical.json",
+      "record_kind": "CSSEnv",
+      "byte_length": 40,
+      "sha256": "5a3cf21a9553f3ab6a37e48b64ca6e72149219465d9bf2921bd59df8e70b0d77"
+    },
+    {
+      "name": "deep_tree_2000",
+      "bin": "deep_tree_2000.bin",
+      "json": "deep_tree_2000.json",
+      "record_kind": "RenderCommit",
+      "byte_length": 74082,
+      "sha256": "3d06a838a2894b98b591424a52b4ed7a9cd50fdee0ca750c6a9f2cff11cbfc8b"
+    },
+    {
+      "name": "dialect_manifest_basic",
+      "bin": "dialect_manifest_basic.bin",
+      "json": "dialect_manifest_basic.json",
+      "record_kind": "DialectManifest",
+      "byte_length": 581,
+      "sha256": "26a31079f4fd691abe3db6781989129491f936a92cbfcf4bc72ec12cc53241c3"
+    }
+  ],
+  "invalid": [
+    {
+      "name": "invalid_magic",
+      "bin": "invalid_magic.bin",
+      "record_kind": "RenderCommit",
+      "expected_errors": [
+        "InvalidMagic"
+      ],
+      "reason": "Magic bytes EF BE AD DE do not match FYRE_WIRE_V1 magic 01 52 59 46 (0x46595201).",
+      "byte_length": 36,
+      "sha256": "61b73bd87d109729392c0451c9c6e34b93d378117f1458019c60de22dda70aba"
+    },
+    {
+      "name": "invalid_input_tag_7_attribute_mutation",
+      "bin": "invalid_input_tag_7_attribute_mutation.bin",
+      "record_kind": "InputEvent",
+      "expected_errors": [
+        "InvalidTag"
+      ],
+      "reason": "InputEvent tag 7 (two-way AttributeMutation) is forbidden; only tags 0..6 are valid.",
+      "byte_length": 33,
+      "sha256": "b6f49ed3bb056386d125533a39a3fb3c84a2f8c51627dcac33a6e43130a73524"
+    },
+    {
+      "name": "invalid_utf8_in_string",
+      "bin": "invalid_utf8_in_string.bin",
+      "record_kind": "RenderCommit",
+      "expected_errors": [
+        "InvalidUtf8"
+      ],
+      "reason": "Contains invalid UTF-8 bytes 0xFF 0xFE inside a UTF-8 str field in style_table.",
+      "byte_length": 49,
+      "sha256": "8e6de72ab85afd7e73aa55048dd3e51f614db1bfed3bf58aedfa38094ad72d54"
+    },
+    {
+      "name": "oom_prealloc_bomb_str_list",
+      "bin": "oom_prealloc_bomb_str_list.bin",
+      "record_kind": "RenderCommit",
+      "expected_errors": [
+        "LimitExceeded",
+        "UnexpectedEof"
+      ],
+      "reason": "32-byte frame declaring style_table count=0xFFFFFFFF (~76 GiB preallocation bomb).",
+      "byte_length": 32,
+      "sha256": "9b3b5d3ff690f4650c37ad2f249e48c6062d60c5723ef57977e33036a1a26f5c"
+    },
+    {
+      "name": "oom_prealloc_bomb_ops",
+      "bin": "oom_prealloc_bomb_ops.bin",
+      "record_kind": "RenderCommit",
+      "expected_errors": [
+        "LimitExceeded",
+        "UnexpectedEof"
+      ],
+      "reason": "Tiny 36-byte frame declaring op_count=0xFFFFFFFF.",
+      "byte_length": 36,
+      "sha256": "a25b6bfbb11d1104c2d80fcab3fc7d9d26ea4660262e3e7bdffadbd104c83b90"
+    },
+    {
+      "name": "oom_prealloc_bomb_children",
+      "bin": "oom_prealloc_bomb_children.bin",
+      "record_kind": "RenderCommit",
+      "expected_errors": [
+        "LimitExceeded",
+        "UnexpectedEof"
+      ],
+      "reason": "Tiny frame declaring SubtreeNode child_count=0xFFFFFFFF.",
+      "byte_length": 74,
+      "sha256": "f995af8af63c74785776d4e1141b86f3c34ebc47f797559bf4fb0594b7ccbd26"
+    },
+    {
+      "name": "trailing_bytes",
+      "bin": "trailing_bytes.bin",
+      "record_kind": "RenderCommit",
+      "expected_errors": [
+        "TrailingBytes"
+      ],
+      "reason": "Valid RenderCommit followed by 1 unconsumed trailing byte (0xFF).",
+      "byte_length": 75,
+      "sha256": "ab58cbeeeef8b656b6f80f858b760fe7bcf990772b1082fb4e83e8b700b9598a"
+    },
+    {
+      "name": "truncated_frame",
+      "bin": "truncated_frame.bin",
+      "record_kind": "RenderCommit",
+      "expected_errors": [
+        "UnexpectedEof"
+      ],
+      "reason": "Truncated mid-SubtreeNode tag_name field (declared 6 bytes, only 3 remain).",
+      "byte_length": 53,
+      "sha256": "56d0551d4c166bb69875ede9a46f075ac0d08ce59d63176502a83525af066364"
+    }
+  ]
+}

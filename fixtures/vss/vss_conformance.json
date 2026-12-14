@@ -1,0 +1,144 @@
+{
+  "schema_version": 1,
+  "vss_spec_version": "1.1.0",
+  "crane_mock_version": "0.3.0",
+  "description": "VSS selector case sensitivity, boolean attribute semantics, one-way attr(), var() cycle/bomb caps, and @supports probe vectors.",
+  "cases": [
+    {
+      "id": "pascal_case_link_and_title_styled",
+      "description": "PascalCase <Link> and <Title> inside <body> MUST be preserved as UI elements and match Link/Title VSS selectors (never swallowed as lowercase <link>/<title> envelope tags).",
+      "vml": "<!doctype swiftui+vml>\n<vml>\n  <head>\n    <title>Envelope Title</title>\n    <link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"/styles/app.vss\"/>\n  </head>\n  <body>\n    <VStack>\n      <Title id=\"card-title\">Heading</Title>\n      <Link id=\"docs-link\" destination=\"https://fyre.dev\">Docs</Link>\n    </VStack>\n  </body>\n</vml>\n",
+      "vss": "Title { font(.headline); }\nLink { foregroundStyle(#007AFF); }\n",
+      "expected": {
+        "envelope_title": "Envelope Title",
+        "envelope_stylesheet_hrefs": [
+          "/styles/app.vss"
+        ],
+        "body_elements_present": [
+          "VStack",
+          "Title",
+          "Link"
+        ],
+        "resolved_styles_by_id": {
+          "card-title": [
+            "font(.headline)"
+          ],
+          "docs-link": [
+            "foregroundStyle(#007AFF)"
+          ]
+        }
+      }
+    },
+    {
+      "id": "boolean_attr_false_and_zero",
+      "description": "disabled='false' and disabled='0' MUST NOT match :disabled; disabled='', disabled='true', and disabled='disabled' MUST match :disabled.",
+      "vml": "<VStack>\n  <Button id=\"b-false\" disabled=\"false\">A</Button>\n  <Button id=\"b-zero\" disabled=\"0\">B</Button>\n  <Button id=\"b-absent\">C</Button>\n  <Button id=\"b-empty\" disabled=\"\">D</Button>\n  <Button id=\"b-true\" disabled=\"true\">E</Button>\n  <Button id=\"b-self\" disabled=\"disabled\">F</Button>\n</VStack>\n",
+      "vss": "Button:disabled { opacity(0.4); }\nButton:enabled { opacity(1.0); }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "b-false": [
+            "opacity(1.0)"
+          ],
+          "b-zero": [
+            "opacity(1.0)"
+          ],
+          "b-absent": [
+            "opacity(1.0)"
+          ],
+          "b-empty": [
+            "opacity(0.4)"
+          ],
+          "b-true": [
+            "opacity(0.4)"
+          ],
+          "b-self": [
+            "opacity(0.4)"
+          ]
+        }
+      }
+    },
+    {
+      "id": "attr_one_way_read_and_fallback",
+      "description": "attr(accent type(<color>), #007AFF) resolves dynamically per-element strictly as a one-way downward read on the same element (never inherited from ancestors, never written back).",
+      "vml": "<VStack id=\"parent\" accent=\"#00FF00\">\n  <Text id=\"custom\" accent=\"#FF3B30\">Custom</Text>\n  <Text id=\"fallback\">Fallback</Text>\n</VStack>\n",
+      "vss": "Text { foregroundStyle(attr(accent type(<color>), #007AFF)); }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "custom": [
+            "foregroundStyle(#FF3B30)"
+          ],
+          "fallback": [
+            "foregroundStyle(#007AFF)"
+          ]
+        },
+        "must_not_mutate_dom_attributes": true
+      }
+    },
+    {
+      "id": "var_cycle_and_bomb_cap",
+      "description": "Mutual var() cycles and exponential billion-laughs var() expansions MUST terminate deterministically within budget caps without hang or OOM.",
+      "subcases": [
+        {
+          "name": "mutual_cycle_no_fallback_and_with_fallback",
+          "vml": "<VStack id=\"root\"><Text id=\"t1\">Hi</Text></VStack>",
+          "vss": "VStack {\n  --a: var(--b);\n  --b: var(--a);\n  padding(var(--a));\n  cornerRadius(var(--a, 12));\n}\n",
+          "expected": {
+            "resolved_styles_by_id": {
+              "root": [
+                "cornerRadius(12)"
+              ]
+            },
+            "expects_diagnostic": true
+          }
+        },
+        {
+          "name": "exponential_billion_laughs_bomb",
+          "vml": "<VStack id=\"bomb\"><Text>Safe</Text></VStack>",
+          "vss": "VStack {\n  --v0: \"aaaaaaaaaa\";\n  --v1: var(--v0) var(--v0);\n  --v2: var(--v1) var(--v1);\n  --v3: var(--v2) var(--v2);\n  --v4: var(--v3) var(--v3);\n  --v5: var(--v4) var(--v4);\n  --v6: var(--v5) var(--v5);\n  --v7: var(--v6) var(--v6);\n  --v8: var(--v7) var(--v7);\n  --v9: var(--v8) var(--v8);\n  --v10: var(--v9) var(--v9);\n  --v11: var(--v10) var(--v10);\n  --v12: var(--v11) var(--v11);\n  --v13: var(--v12) var(--v12);\n  --v14: var(--v13) var(--v13);\n  --v15: var(--v14) var(--v14);\n  --v16: var(--v15) var(--v15);\n  --v17: var(--v16) var(--v16);\n  --v18: var(--v17) var(--v17);\n  --v19: var(--v18) var(--v18);\n  --v20: var(--v19) var(--v19);\n  accessibilityLabel(var(--v20));\n  padding(8);\n}\n",
+          "expected": {
+            "must_terminate_without_oom": true,
+            "resolved_styles_by_id": {
+              "bomb": [
+                "padding(8)"
+              ]
+            },
+            "expects_diagnostic": true,
+            "max_var_total_steps": 256,
+            "max_var_total_budget_bytes": 65536
+          }
+        }
+      ]
+    },
+    {
+      "id": "supports_modifier_probe",
+      "description": "@supports (padding(12)) and @supports not (unknownModifier(1)) evaluate truthfully via dialect capabilities and signature probe callback.",
+      "dialect": "swiftui",
+      "capabilities": {
+        "supported_elements": [
+          "VStack",
+          "Text"
+        ],
+        "supported_modifiers": [
+          "padding",
+          "cornerRadius",
+          "opacity"
+        ],
+        "has_signature_probe": true,
+        "probe_responses": {
+          "padding(12)": true,
+          "unknownModifier(1)": false
+        }
+      },
+      "vml": "<VStack id=\"box\"><Text>Probe</Text></VStack>",
+      "vss": "@supports (padding(12)) { VStack { padding(12); } }\n@supports not (unknownModifier(1)) { VStack { cornerRadius(8); } }\n@supports (unknownModifier(1)) { VStack { opacity(0.1); } }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "box": [
+            "padding(12)",
+            "cornerRadius(8)"
+          ]
+        }
+      }
+    }
+  ]
+}

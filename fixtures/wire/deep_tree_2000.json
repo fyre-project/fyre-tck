@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "wire_version": 1,
+  "record_kind": "RenderCommit",
+  "magic_hex": "01525946",
+  "tab_id": 1,
+  "sequence": 1,
+  "timestamp_ns": 0,
+  "op_count": 1,
+  "op_kind": "reset_document",
+  "depth": 2000,
+  "total_nodes": 2001,
+  "root_id": 1,
+  "root_tag": "VStack",
+  "leaf_id": 2001,
+  "leaf_kind": 2,
+  "leaf_text": "deep-leaf-2000",
+  "byte_length": 74082,
+  "sha256": "3d06a838a2894b98b591424a52b4ed7a9cd50fdee0ca750c6a9f2cff11cbfc8b"
+}

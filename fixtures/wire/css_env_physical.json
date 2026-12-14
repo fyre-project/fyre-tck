@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "wire_version": 1,
+  "record_kind": "CSSEnv",
+  "field_order": [
+    "safe_area_top",
+    "safe_area_right",
+    "safe_area_bottom",
+    "safe_area_left",
+    "keyboard_height"
+  ],
+  "safe_area_top": 59.0,
+  "safe_area_right": 0.0,
+  "safe_area_bottom": 34.0,
+  "safe_area_left": 12.5,
+  "keyboard_height": 336.25,
+  "byte_length": 40,
+  "sha256": "5a3cf21a9553f3ab6a37e48b64ca6e72149219465d9bf2921bd59df8e70b0d77"
+}

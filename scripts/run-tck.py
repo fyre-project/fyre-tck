@@ -1,0 +1,1181 @@
+#!/usr/bin/env python3
+"""Fyre Technology Compatibility Kit (fyre-tck) runner CLI.
+
+Zero external dependencies (Python 3 stdlib only).
+
+Usage:
+  scripts/run-tck.py --self-test [--json]
+  scripts/run-tck.py --client fyre-swiftui [--json]
+  scripts/run-tck.py --all [--json]
+"""
+
+from __future__ import annotations
+
+import argparse
+import fnmatch
+import hashlib
+import json
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+WIRE_MAGIC = 0x46595201  # LE bytes: 01 52 59 46
+MAX_TREE_NODES = 500_000
+MAX_COMMIT_OPS = 100_000
+MAX_LIST_ITEMS = 500_000
+MAX_STRING_BYTES = 32 * 1024 * 1024
+MAX_FRAME_BYTES = 64 * 1024 * 1024
+MIN_SUBTREE_NODE_WIRE_BYTES = 31
+
+
+# ---------------------------------------------------------------------------
+# Independent Strict FYRE_WIRE_V1 Decoder (matches crane-mock/src/wire.zig)
+# ---------------------------------------------------------------------------
+
+
+class WireDecodeError(Exception):
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(f"{code}: {message}")
+        self.code = code
+        self.message = message
+
+
+class StrictWireDecoder:
+    """Strict, iterative FYRE_WIRE_V1 decoder enforcing pre-alloc bounds & UTF-8."""
+
+    def __init__(self, data: bytes) -> None:
+        self.data = data
+        self.pos = 0
+        self.nodes_used = 0
+        self.ops_used = 0
+
+    def remaining(self) -> int:
+        return len(self.data) - self.pos
+
+    def check_frame_budget(self) -> None:
+        if len(self.data) > MAX_FRAME_BYTES:
+            raise WireDecodeError("LimitExceeded", "Frame exceeds MAX_FRAME_BYTES")
+
+    def check_list_prealloc(self, count: int, max_items: int, min_item_bytes: int) -> None:
+        if count > max_items:
+            raise WireDecodeError("LimitExceeded", f"List count {count} exceeds max {max_items}")
+        if min_item_bytes > 0 and count * min_item_bytes > self.remaining():
+            raise WireDecodeError(
+                "UnexpectedEof",
+                f"Declared {count} items require at least {count * min_item_bytes} bytes, only {self.remaining()} left",
+            )
+
+    def read_u8(self) -> int:
+        if self.remaining() < 1:
+            raise WireDecodeError("UnexpectedEof", "EOF reading u8")
+        v = self.data[self.pos]
+        self.pos += 1
+        return v
+
+    def read_bool(self) -> bool:
+        return self.read_u8() != 0
+
+    def read_u16(self) -> int:
+        if self.remaining() < 2:
+            raise WireDecodeError("UnexpectedEof", "EOF reading u16")
+        (v,) = struct.unpack_from("<H", self.data, self.pos)
+        self.pos += 2
+        return v
+
+    def read_u32(self) -> int:
+        if self.remaining() < 4:
+            raise WireDecodeError("UnexpectedEof", "EOF reading u32")
+        (v,) = struct.unpack_from("<I", self.data, self.pos)
+        self.pos += 4
+        return v
+
+    def read_i32(self) -> int:
+        if self.remaining() < 4:
+            raise WireDecodeError("UnexpectedEof", "EOF reading i32")
+        (v,) = struct.unpack_from("<i", self.data, self.pos)
+        self.pos += 4
+        return v
+
+    def read_u64(self) -> int:
+        if self.remaining() < 8:
+            raise WireDecodeError("UnexpectedEof", "EOF reading u64")
+        (v,) = struct.unpack_from("<Q", self.data, self.pos)
+        self.pos += 8
+        return v
+
+    def read_f64(self) -> float:
+        if self.remaining() < 8:
+            raise WireDecodeError("UnexpectedEof", "EOF reading f64")
+        (v,) = struct.unpack_from("<d", self.data, self.pos)
+        self.pos += 8
+        return v
+
+    def read_bytes(self) -> bytes:
+        length = self.read_u32()
+        if length > MAX_STRING_BYTES:
+            raise WireDecodeError("LimitExceeded", f"Byte slice length {length} exceeds MAX_STRING_BYTES")
+        if length > self.remaining():
+            raise WireDecodeError("UnexpectedEof", f"Need {length} bytes, only {self.remaining()} remain")
+        out = self.data[self.pos : self.pos + length]
+        self.pos += length
+        return out
+
+    def read_opt_bytes(self) -> bytes | None:
+        present = self.read_u8()
+        if present == 0:
+            return None
+        return self.read_bytes()
+
+    def read_str(self) -> str:
+        raw = self.read_bytes()
+        try:
+            return raw.decode("utf-8", errors="strict")
+        except UnicodeDecodeError as exc:
+            raise WireDecodeError("InvalidUtf8", f"Invalid UTF-8 in str field: {exc}") from exc
+
+    def read_opt_str(self) -> str | None:
+        present = self.read_u8()
+        if present == 0:
+            return None
+        return self.read_str()
+
+    def read_opt_u64(self) -> int | None:
+        present = self.read_u8()
+        if present == 0:
+            return None
+        return self.read_u64()
+
+    def read_opt_i32(self) -> int | None:
+        present = self.read_u8()
+        if present == 0:
+            return None
+        return self.read_i32()
+
+    def read_opt_f64(self) -> float | None:
+        present = self.read_u8()
+        if present == 0:
+            return None
+        return self.read_f64()
+
+    def read_str_list(self) -> list[str]:
+        count = self.read_u32()
+        self.check_list_prealloc(count, MAX_LIST_ITEMS, 4)
+        return [self.read_str() for _ in range(count)]
+
+    def read_opt_str_list(self) -> list[str] | None:
+        present = self.read_u8()
+        if present == 0:
+            return None
+        return self.read_str_list()
+
+    def read_kv_list(self) -> list[dict[str, str]]:
+        count = self.read_u32()
+        self.check_list_prealloc(count, MAX_LIST_ITEMS, 8)
+        return [{"key": self.read_str(), "value": self.read_str()} for _ in range(count)]
+
+    def read_control_state(self) -> dict[str, Any]:
+        tag = self.read_u8()
+        if tag == 0:
+            return {"kind": "none"}
+        if tag == 1:
+            return {
+                "kind": "text",
+                "value": self.read_str(),
+                "selection_start": self.read_opt_i32(),
+                "selection_end": self.read_opt_i32(),
+            }
+        if tag == 2:
+            return {"kind": "checked", "value": self.read_bool()}
+        if tag == 3:
+            return {"kind": "selection", "values": self.read_str_list()}
+        if tag == 4:
+            return {
+                "kind": "numeric",
+                "value": self.read_f64(),
+                "min": self.read_opt_f64(),
+                "max": self.read_opt_f64(),
+                "step": self.read_opt_f64(),
+            }
+        if tag == 5:
+            return {"kind": "date", "value": self.read_str()}
+        if tag == 6:
+            return {"kind": "multi_date", "values": self.read_str_list()}
+        if tag == 7:
+            return {"kind": "color", "value": self.read_str()}
+        raise WireDecodeError("InvalidTag", f"Invalid ControlState tag {tag}")
+
+    def read_subtree_node(self) -> dict[str, Any]:
+        """Iterative pre-order decoder (zero recursion; safe at 2,000+ depth)."""
+        self.check_frame_budget()
+        stack: list[tuple[dict[str, Any], int]] = []
+        pending_children = 0
+
+        while True:
+            if stack and pending_children > 0:
+                pending_children -= 1
+            if self.nodes_used >= MAX_TREE_NODES:
+                raise WireDecodeError("LimitExceeded", "Exceeded MAX_TREE_NODES")
+            self.nodes_used += 1
+
+            node_id = self.read_u64()
+            kind = self.read_u8()
+            if kind > 6:
+                raise WireDecodeError("InvalidTag", f"Invalid NodeKind {kind}")
+
+            node: dict[str, Any] = {
+                "id": node_id,
+                "kind": kind,
+                "tag_name": self.read_str(),
+                "text_value": self.read_str(),
+                "attributes": self.read_kv_list(),
+                "control_state": self.read_control_state(),
+                "interaction_states": self.read_u32(),
+                "resolved_style_statements": self.read_opt_str_list(),
+                "children": [],
+            }
+
+            child_count = self.read_u32()
+            if child_count > 0:
+                next_pending = pending_children + child_count
+                remaining_nodes = MAX_TREE_NODES - self.nodes_used
+                self.check_list_prealloc(next_pending, remaining_nodes, MIN_SUBTREE_NODE_WIRE_BYTES)
+                pending_children = next_pending
+                stack.append((node, child_count))
+                continue
+
+            completed = node
+            while stack:
+                parent, expected = stack[-1]
+                parent["children"].append(completed)
+                if len(parent["children"]) < expected:
+                    break
+                stack.pop()
+                completed = parent
+            else:
+                return completed
+
+    def read_render_op(self) -> dict[str, Any]:
+        tag = self.read_u8()
+        if tag == 0:
+            return {"op": "reset_document", "tag": 0, "root": self.read_subtree_node()}
+        if tag == 1:
+            return {
+                "op": "insert_subtree",
+                "tag": 1,
+                "parent_id": self.read_u64(),
+                "previous_sibling_id": self.read_opt_u64(),
+                "node": self.read_subtree_node(),
+            }
+        if tag == 2:
+            return {"op": "remove_node", "tag": 2, "node_id": self.read_u64()}
+        if tag == 3:
+            return {
+                "op": "set_attribute",
+                "tag": 3,
+                "node_id": self.read_u64(),
+                "name": self.read_str(),
+                "value": self.read_str(),
+            }
+        if tag == 4:
+            return {
+                "op": "remove_attribute",
+                "tag": 4,
+                "node_id": self.read_u64(),
+                "name": self.read_str(),
+            }
+        if tag == 5:
+            return {
+                "op": "set_text",
+                "tag": 5,
+                "node_id": self.read_u64(),
+                "text": self.read_str(),
+            }
+        if tag == 6:
+            return {
+                "op": "set_control_state",
+                "tag": 6,
+                "node_id": self.read_u64(),
+                "state": self.read_control_state(),
+                "acknowledged_edit_revision": self.read_u64(),
+            }
+        if tag == 7:
+            return {"op": "set_focus", "tag": 7, "node_id": self.read_opt_u64()}
+        if tag == 8:
+            return {
+                "op": "set_interaction_states",
+                "tag": 8,
+                "node_id": self.read_u64(),
+                "states": self.read_u32(),
+            }
+        if tag == 9:
+            return {
+                "op": "scroll_to",
+                "tag": 9,
+                "node_id": self.read_u64(),
+                "x": self.read_f64(),
+                "y": self.read_f64(),
+                "animated": self.read_bool(),
+            }
+        if tag == 10:
+            node_id = self.read_u64()
+            anchor = self.read_u8()
+            if anchor > 5:
+                raise WireDecodeError("InvalidTag", f"Invalid ScrollAnchor {anchor}")
+            return {
+                "op": "scroll_into_view",
+                "tag": 10,
+                "node_id": node_id,
+                "anchor": anchor,
+                "animated": self.read_bool(),
+            }
+        if tag == 11:
+            return {
+                "op": "set_resolved_styles",
+                "tag": 11,
+                "node_id": self.read_u64(),
+                "statements": self.read_opt_str_list(),
+            }
+        if tag == 12:
+            node_id = self.read_u64()
+            count = self.read_u32()
+            self.check_list_prealloc(count, MAX_LIST_ITEMS, 4)
+            indices = [self.read_u32() for _ in range(count)]
+            return {"op": "set_interned_styles", "tag": 12, "node_id": node_id, "indices": indices}
+        raise WireDecodeError("InvalidTag", f"Invalid RenderOp tag {tag}")
+
+    def read_render_commit(self) -> dict[str, Any]:
+        self.check_frame_budget()
+        magic = self.read_u32()
+        if magic != WIRE_MAGIC:
+            raise WireDecodeError("InvalidMagic", f"Expected 0x{WIRE_MAGIC:08X}, got 0x{magic:08X}")
+        tab_id = self.read_u64()
+        sequence = self.read_u64()
+        timestamp_ns = self.read_u64()
+        style_table = self.read_str_list()
+        op_count = self.read_u32()
+        if op_count > MAX_COMMIT_OPS or self.ops_used > MAX_COMMIT_OPS - op_count:
+            raise WireDecodeError("LimitExceeded", f"op_count {op_count} exceeds MAX_COMMIT_OPS")
+        self.ops_used += op_count
+        self.check_list_prealloc(op_count, MAX_COMMIT_OPS, 2)
+        ops = [self.read_render_op() for _ in range(op_count)]
+        if self.pos != len(self.data):
+            raise WireDecodeError("TrailingBytes", f"{self.remaining()} trailing bytes after RenderCommit")
+        return {
+            "tab_id": tab_id,
+            "sequence": sequence,
+            "timestamp_ns": timestamp_ns,
+            "style_table": style_table,
+            "ops": ops,
+        }
+
+    def read_input_event(self) -> dict[str, Any]:
+        tag = self.read_u8()
+        if tag == 0:
+            ev: dict[str, Any] = {"tag": 0, "kind": "activate", "node_id": self.read_u64()}
+        elif tag == 1:
+            node_id = self.read_u64()
+            state = self.read_control_state()
+            edit_rev = self.read_u64()
+            ev = {
+                "tag": 1,
+                "kind": "edit_control",
+                "node_id": node_id,
+                "state": state,
+                "edit_revision": edit_rev,
+            }
+        elif tag == 2:
+            ev = {
+                "tag": 2,
+                "kind": "key",
+                "node_id": self.read_opt_u64(),
+                "key": self.read_str(),
+                "code": self.read_str(),
+                "is_down": self.read_bool(),
+                "modifiers": self.read_u32(),
+            }
+        elif tag == 3:
+            node_id = self.read_u64()
+            phase = self.read_u8()
+            if phase > 2:
+                raise WireDecodeError("InvalidTag", f"Invalid IMEPhase {phase}")
+            ev = {"tag": 3, "kind": "ime", "node_id": node_id, "phase": phase, "text": self.read_str()}
+        elif tag == 4:
+            ev = {"tag": 4, "kind": "focus", "node_id": self.read_opt_u64()}
+        elif tag == 5:
+            ev = {"tag": 5, "kind": "hover", "node_id": self.read_u64(), "is_hovering": self.read_bool()}
+        elif tag == 6:
+            ev = {
+                "tag": 6,
+                "kind": "custom_event",
+                "node_id": self.read_u64(),
+                "name": self.read_str(),
+                "detail_json": self.read_opt_str(),
+            }
+        else:
+            raise WireDecodeError("InvalidTag", f"Forbidden or unknown InputEvent tag {tag}")
+        if self.pos != len(self.data):
+            raise WireDecodeError("TrailingBytes", f"{self.remaining()} trailing bytes after InputEvent")
+        return ev
+
+    def read_font_face_payload(self) -> dict[str, Any]:
+        node_id = self.read_u64()
+        family = self.read_str()
+        weight = self.read_u16()
+        style = self.read_u8()
+        if style > 2:
+            raise WireDecodeError("InvalidTag", f"Invalid FontStyle {style}")
+        display = self.read_u8()
+        if display > 4:
+            raise WireDecodeError("InvalidTag", f"Invalid FontDisplay {display}")
+        src_url = self.read_opt_str()
+        font_bytes = self.read_opt_bytes()
+        if self.pos != len(self.data):
+            raise WireDecodeError("TrailingBytes", f"{self.remaining()} trailing bytes after FontFacePayload")
+        return {
+            "node_id": node_id,
+            "family": family,
+            "weight": weight,
+            "style": style,
+            "display": display,
+            "src_url": src_url,
+            "font_bytes": font_bytes,
+        }
+
+    def read_css_env(self) -> dict[str, float]:
+        env = {
+            "safe_area_top": self.read_f64(),
+            "safe_area_right": self.read_f64(),
+            "safe_area_bottom": self.read_f64(),
+            "safe_area_left": self.read_f64(),
+            "keyboard_height": self.read_f64(),
+        }
+        if self.pos != len(self.data):
+            raise WireDecodeError("TrailingBytes", f"{self.remaining()} trailing bytes after CSSEnv")
+        return env
+
+    def read_element_definition_spec(self) -> dict[str, Any]:
+        tag_name = self.read_str()
+        observed = self.read_str_list()
+        form_assoc = self.read_bool()
+        schema = self.read_u8()
+        if schema > 7:
+            raise WireDecodeError("InvalidTag", f"Invalid ControlStateSchema {schema}")
+        role = self.read_str()
+        slots = self.read_str_list()
+        ctx_mods = self.read_bool()
+        js_props = self.read_str_list()
+        js_methods = self.read_str_list()
+        events = self.read_str_list()
+        return {
+            "tag_name": tag_name,
+            "observed_attributes": observed,
+            "form_associated": form_assoc,
+            "control_state_schema": schema,
+            "default_aria_role": role,
+            "template_slots": slots,
+            "context_specific_modifiers": ctx_mods,
+            "js_properties": js_props,
+            "js_methods": js_methods,
+            "dispatched_events": events,
+        }
+
+    def read_dialect_manifest(self) -> dict[str, Any]:
+        self.check_frame_budget()
+        magic = self.read_u32()
+        if magic != WIRE_MAGIC:
+            raise WireDecodeError("InvalidMagic", f"Expected 0x{WIRE_MAGIC:08X}, got 0x{magic:08X}")
+        dialect = self.read_str()
+        content_type = self.read_str()
+        vss_media_type = self.read_str()
+        elem_count = self.read_u32()
+        self.check_list_prealloc(elem_count, MAX_LIST_ITEMS, 31)
+        elements = [self.read_element_definition_spec() for _ in range(elem_count)]
+        modifiers = self.read_str_list()
+        native_functions = self.read_str_list()
+        capability_ids = self.read_str_list()
+        if self.pos != len(self.data):
+            raise WireDecodeError("TrailingBytes", f"{self.remaining()} trailing bytes after DialectManifest")
+        return {
+            "dialect": dialect,
+            "content_type": content_type,
+            "vss_media_type": vss_media_type,
+            "elements": elements,
+            "modifiers": modifiers,
+            "native_functions": native_functions,
+            "capability_ids": capability_ids,
+        }
+
+
+# ---------------------------------------------------------------------------
+# Self-Test Logic
+# ---------------------------------------------------------------------------
+
+
+def collect_tree_hashes(root: Path) -> dict[str, str]:
+    hashes: dict[str, str] = {}
+    for p in sorted(root.rglob("*")):
+        if p.is_file():
+            rel = p.relative_to(root).as_posix()
+            hashes[rel] = hashlib.sha256(p.read_bytes()).hexdigest()
+    return hashes
+
+
+def verify_wire_fixtures_python(fixtures_dir: Path) -> tuple[bool, list[str]]:
+    errors: list[str] = []
+    wire_dir = fixtures_dir / "wire"
+    manifest = json.loads((wire_dir / "manifest.json").read_text(encoding="utf-8"))
+
+    for entry in manifest["valid"]:
+        bin_path = wire_dir / entry["bin"]
+        json_path = wire_dir / entry["json"]
+        raw = bin_path.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != entry["sha256"]:
+            errors.append(f"{entry['bin']}: sha256 mismatch")
+            continue
+        expected = json.loads(json_path.read_text(encoding="utf-8"))
+        kind = entry["record_kind"]
+        try:
+            if kind == "RenderCommit":
+                decoded = StrictWireDecoder(raw).read_render_commit()
+                if decoded["tab_id"] != expected["tab_id"]:
+                    errors.append(f"{entry['name']}: tab_id mismatch")
+                if decoded["sequence"] != expected["sequence"]:
+                    errors.append(f"{entry['name']}: sequence mismatch")
+                if entry["name"] == "deep_tree_2000":
+                    node = decoded["ops"][0]["root"]
+                    steps = 0
+                    while node["children"]:
+                        node = node["children"][0]
+                        steps += 1
+                    if steps != expected["depth"] or node["id"] != expected["leaf_id"] or node["text_value"] != expected["leaf_text"]:
+                        errors.append(f"deep_tree_2000: depth/leaf mismatch (steps={steps}, leaf_id={node['id']})")
+                else:
+                    if decoded["style_table"] != expected["style_table"]:
+                        errors.append(f"{entry['name']}: style_table mismatch")
+                    if len(decoded["ops"]) != len(expected["ops"]):
+                        errors.append(f"{entry['name']}: ops len mismatch")
+            elif kind == "InputEventBundle":
+                dec = StrictWireDecoder(raw)
+                count = dec.read_u32()
+                if count != expected["count"]:
+                    errors.append(f"{entry['name']}: event count mismatch")
+                for i in range(count):
+                    frame_len = dec.read_u32()
+                    frame_bytes = dec.data[dec.pos : dec.pos + frame_len]
+                    dec.pos += frame_len
+                    ev = StrictWireDecoder(frame_bytes).read_input_event()
+                    exp_ev = expected["events"][i]
+                    if ev["tag"] != exp_ev["tag"] or ev["kind"] != exp_ev["kind"]:
+                        errors.append(f"{entry['name']}[{i}]: tag/kind mismatch")
+                if dec.pos != len(raw):
+                    errors.append(f"{entry['name']}: trailing bytes in bundle")
+            elif kind == "FontFacePayload":
+                decoded = StrictWireDecoder(raw).read_font_face_payload()
+                if decoded["node_id"] != expected["node_id"] or decoded["family"] != expected["family"]:
+                    errors.append(f"{entry['name']}: node_id/family mismatch")
+                if decoded["font_bytes"] != bytes.fromhex(expected["font_bytes_hex"]):
+                    errors.append(f"{entry['name']}: font_bytes mismatch")
+            elif kind == "CSSEnv":
+                decoded = StrictWireDecoder(raw).read_css_env()
+                for field in expected["field_order"]:
+                    if decoded[field] != expected[field]:
+                        errors.append(f"{entry['name']}: {field} mismatch")
+            elif kind == "DialectManifest":
+                decoded = StrictWireDecoder(raw).read_dialect_manifest()
+                if decoded["dialect"] != expected["dialect"] or len(decoded["elements"]) != len(expected["elements"]):
+                    errors.append(f"{entry['name']}: dialect/elements mismatch")
+            else:
+                errors.append(f"Unknown record_kind: {kind}")
+        except WireDecodeError as exc:
+            errors.append(f"{entry['name']}: unexpected decode error {exc}")
+
+    for entry in manifest["invalid"]:
+        raw = (wire_dir / entry["bin"]).read_bytes()
+        kind = entry["record_kind"]
+        expected_errs = set(entry["expected_errors"])
+        try:
+            if kind == "RenderCommit":
+                StrictWireDecoder(raw).read_render_commit()
+            elif kind == "InputEvent":
+                StrictWireDecoder(raw).read_input_event()
+            else:
+                errors.append(f"{entry['name']}: unknown invalid record_kind {kind}")
+                continue
+            errors.append(f"{entry['name']}: expected rejection {sorted(expected_errs)}, but decoded successfully!")
+        except WireDecodeError as exc:
+            if exc.code not in expected_errs:
+                errors.append(f"{entry['name']}: got {exc.code}, expected one of {sorted(expected_errs)}")
+
+    return (len(errors) == 0, errors)
+
+
+ZIG_WIRE_VERIFY_TEMPLATE = r"""
+const std = @import("std");
+const wire = @import("wire.zig");
+const types = @import("types.zig");
+
+const render_commit_basic_bin = @embedFile("render_commit_basic.bin");
+const render_commit_u64_max_bin = @embedFile("render_commit_u64_max.bin");
+const input_events_bundle_bin = @embedFile("input_events_all_7_tags.bin");
+const font_face_binary_bin = @embedFile("font_face_binary.bin");
+const css_env_physical_bin = @embedFile("css_env_physical.bin");
+const deep_tree_2000_bin = @embedFile("deep_tree_2000.bin");
+const dialect_manifest_basic_bin = @embedFile("dialect_manifest_basic.bin");
+
+const invalid_magic_bin = @embedFile("invalid_magic.bin");
+const invalid_input_tag_7_bin = @embedFile("invalid_input_tag_7_attribute_mutation.bin");
+const invalid_utf8_bin = @embedFile("invalid_utf8_in_string.bin");
+const oom_str_list_bin = @embedFile("oom_prealloc_bomb_str_list.bin");
+const oom_ops_bin = @embedFile("oom_prealloc_bomb_ops.bin");
+const oom_children_bin = @embedFile("oom_prealloc_bomb_children.bin");
+const trailing_bytes_bin = @embedFile("trailing_bytes.bin");
+const truncated_frame_bin = @embedFile("truncated_frame.bin");
+
+test "fyre-tck valid wire fixtures decode cleanly with crane-mock wire.zig" {
+    const alloc = std.testing.allocator;
+
+    // 1. render_commit_basic
+    {
+        var dec = wire.Decoder.init(render_commit_basic_bin);
+        var commit = try dec.readRenderCommit(alloc);
+        defer commit.deinit(alloc);
+        try std.testing.expectEqual(@as(u64, 1), commit.tab_id);
+        try std.testing.expectEqual(@as(u64, 1), commit.sequence);
+        try std.testing.expectEqual(@as(usize, 3), commit.style_table.len);
+        try std.testing.expectEqual(@as(usize, 5), commit.ops.len);
+        try std.testing.expectEqual(@as(u64, 42), commit.ops[2].set_control_state.acknowledged_edit_revision);
+        try std.testing.expectEqual(@as(u64, 0), commit.ops[3].set_control_state.acknowledged_edit_revision);
+    }
+
+    // 2. render_commit_u64_max
+    {
+        var dec = wire.Decoder.init(render_commit_u64_max_bin);
+        var commit = try dec.readRenderCommit(alloc);
+        defer commit.deinit(alloc);
+        try std.testing.expectEqual(std.math.maxInt(u64), commit.tab_id);
+        try std.testing.expectEqual(std.math.maxInt(u64), commit.sequence);
+        try std.testing.expectEqual(std.math.maxInt(u64), commit.ops[0].reset_document.id);
+        try std.testing.expectEqual(std.math.maxInt(u64), commit.ops[1].set_control_state.acknowledged_edit_revision);
+    }
+
+    // 3. input_events_all_7_tags (length-prefixed bundle)
+    {
+        var bundle = wire.Decoder.init(input_events_bundle_bin);
+        const count = try bundle.readU32();
+        try std.testing.expectEqual(@as(u32, 7), count);
+        for (0..count) |i| {
+            const frame = try bundle.readBytesBorrowed();
+            var ev_dec = wire.Decoder.init(frame);
+            var ev = try ev_dec.readInputEvent(alloc);
+            defer ev.deinit(alloc);
+            try std.testing.expectEqual(@as(u8, @intCast(i)), @intFromEnum(ev));
+            try std.testing.expectEqual(frame.len, ev_dec.pos);
+            if (i == 1) {
+                try std.testing.expectEqual(@as(u64, 7), ev.edit_control.edit_revision);
+            } else if (i == 2) {
+                try std.testing.expectEqual(@as(?u64, 4), ev.key.node_id);
+            } else if (i == 6) {
+                try std.testing.expectEqualStrings("dismiss", ev.custom_event.name);
+            }
+        }
+        try std.testing.expectEqual(input_events_bundle_bin.len, bundle.pos);
+    }
+
+    // 4. font_face_binary
+    {
+        var dec = wire.Decoder.init(font_face_binary_bin);
+        var ff = try dec.readFontFacePayload(alloc);
+        defer ff.deinit(alloc);
+        try std.testing.expectEqual(@as(u64, 77), ff.node_id);
+        try std.testing.expectEqualStrings("FyreSans", ff.family);
+        try std.testing.expectEqual(@as(u16, 600), ff.weight);
+        try std.testing.expect(ff.font_bytes != null);
+        try std.testing.expectEqual(@as(usize, 20), ff.font_bytes.?.len);
+        try std.testing.expectEqual(@as(u8, 0xFF), ff.font_bytes.?[4]);
+        try std.testing.expectEqual(@as(u8, 0xFE), ff.font_bytes.?[5]);
+        try std.testing.expectEqual(font_face_binary_bin.len, dec.pos);
+    }
+
+    // 5. css_env_physical
+    {
+        var dec = wire.Decoder.init(css_env_physical_bin);
+        const env = try dec.readCSSEnv();
+        try std.testing.expectEqual(@as(f64, 59.0), env.safe_area_top);
+        try std.testing.expectEqual(@as(f64, 0.0), env.safe_area_right);
+        try std.testing.expectEqual(@as(f64, 34.0), env.safe_area_bottom);
+        try std.testing.expectEqual(@as(f64, 12.5), env.safe_area_left);
+        try std.testing.expectEqual(@as(f64, 336.25), env.keyboard_height);
+        try std.testing.expectEqual(css_env_physical_bin.len, dec.pos);
+    }
+
+    // 6. deep_tree_2000
+    {
+        var dec = wire.Decoder.init(deep_tree_2000_bin);
+        var commit = try dec.readRenderCommit(alloc);
+        defer commit.deinit(alloc);
+        var cur: *const types.SubtreeNode = &commit.ops[0].reset_document;
+        var steps: usize = 0;
+        while (cur.children.len > 0) : (steps += 1) {
+            cur = &cur.children[0];
+        }
+        try std.testing.expectEqual(@as(usize, 2000), steps);
+        try std.testing.expectEqual(@as(u64, 2001), cur.id);
+        try std.testing.expectEqualStrings("deep-leaf-2000", cur.text_value);
+    }
+
+    // 7. dialect_manifest_basic
+    {
+        var dec = wire.Decoder.init(dialect_manifest_basic_bin);
+        var m = try dec.readDialectManifest(alloc);
+        defer m.deinit(alloc);
+        try std.testing.expectEqualStrings("swiftui", m.dialect);
+        try std.testing.expectEqual(@as(usize, 4), m.elements.len);
+        try std.testing.expectEqualStrings("Link", m.elements[1].tag_name);
+        try std.testing.expectEqualStrings("Title", m.elements[2].tag_name);
+    }
+}
+
+test "fyre-tck invalid wire fixtures rejected cleanly with zero leaks by crane-mock wire.zig" {
+    const alloc = std.testing.allocator;
+
+    {
+        var dec = wire.Decoder.init(invalid_magic_bin);
+        try std.testing.expectError(error.InvalidMagic, dec.readRenderCommit(alloc));
+    }
+    {
+        var dec = wire.Decoder.init(invalid_input_tag_7_bin);
+        try std.testing.expectError(error.InvalidTag, dec.readInputEvent(alloc));
+    }
+    {
+        var dec = wire.Decoder.init(invalid_utf8_bin);
+        try std.testing.expectError(error.InvalidUtf8, dec.readRenderCommit(alloc));
+    }
+    {
+        var dec = wire.Decoder.init(oom_str_list_bin);
+        const res = dec.readRenderCommit(alloc);
+        try std.testing.expect(res == error.LimitExceeded or res == error.UnexpectedEof);
+    }
+    {
+        var dec = wire.Decoder.init(oom_ops_bin);
+        const res = dec.readRenderCommit(alloc);
+        try std.testing.expect(res == error.LimitExceeded or res == error.UnexpectedEof);
+    }
+    {
+        var dec = wire.Decoder.init(oom_children_bin);
+        const res = dec.readRenderCommit(alloc);
+        try std.testing.expect(res == error.LimitExceeded or res == error.UnexpectedEof);
+    }
+    {
+        var dec = wire.Decoder.init(trailing_bytes_bin);
+        try std.testing.expectError(error.TrailingBytes, dec.readRenderCommit(alloc));
+    }
+    {
+        var dec = wire.Decoder.init(truncated_frame_bin);
+        try std.testing.expectError(error.UnexpectedEof, dec.readRenderCommit(alloc));
+    }
+}
+"""
+
+
+def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str, Any]:
+    zig_bin = shutil.which("zig")
+    wire_zig = crane_mock_dir / "src" / "wire.zig"
+    types_zig = crane_mock_dir / "src" / "types.zig"
+    if not zig_bin or not wire_zig.is_file() or not types_zig.is_file():
+        return {
+            "status": "SKIP",
+            "reason": "zig or crane-mock/src/wire.zig not available in environment",
+        }
+
+    with tempfile.TemporaryDirectory(prefix="fyre-tck-zig-") as tmp:
+        tmp_path = Path(tmp)
+        shutil.copy2(wire_zig, tmp_path / "wire.zig")
+        shutil.copy2(types_zig, tmp_path / "types.zig")
+        for bin_file in (repo_root / "fixtures" / "wire").glob("*.bin"):
+            shutil.copy2(bin_file, tmp_path / bin_file.name)
+        (tmp_path / "tck_verify.zig").write_text(ZIG_WIRE_VERIFY_TEMPLATE, encoding="utf-8")
+
+        proc = subprocess.run(
+            [zig_bin, "test", "--test-filter", "fyre-tck", "tck_verify.zig"],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+        )
+        if proc.returncode == 0:
+            return {"status": "PASS", "zig_version": _zig_version(zig_bin)}
+        return {
+            "status": "FAIL",
+            "returncode": proc.returncode,
+            "stderr": (proc.stderr or proc.stdout).strip(),
+        }
+
+
+def _zig_version(zig_bin: str) -> str:
+    proc = subprocess.run([zig_bin, "version"], capture_output=True, text=True)
+    return proc.stdout.strip() if proc.returncode == 0 else "unknown"
+
+
+def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
+    errors: list[str] = []
+    required_files = [
+        "wire/manifest.json",
+        "store/sequence_and_atomicity.json",
+        "vss/vss_conformance.json",
+        "security/url_and_injection.json",
+        "capabilities/schemas.json",
+        "unidirectional/banned_patterns.json",
+    ]
+    for rel in required_files:
+        p = fixtures_dir / rel
+        if not p.is_file():
+            errors.append(f"Missing required fixture file: {rel}")
+            continue
+        try:
+            json.loads(p.read_text(encoding="utf-8"))
+        except Exception as exc:
+            errors.append(f"Invalid JSON in {rel}: {exc}")
+
+    # Verify canonical capabilities count and regex compilation
+    if not errors:
+        caps = json.loads((fixtures_dir / "capabilities/schemas.json").read_text(encoding="utf-8"))
+        expected_ids = {
+            "fyre.clipboard",
+            "fyre.filePicker",
+            "fyre.share",
+            "fyre.haptics",
+            "fyre.geolocation",
+            "fyre.motion",
+            "fyre.notifications",
+        }
+        if set(caps["canonical_ids"]) != expected_ids or set(caps["capabilities"].keys()) != expected_ids:
+            errors.append("capabilities/schemas.json does not match the 7 canonical fyre.* capability IDs")
+
+        banned = json.loads((fixtures_dir / "unidirectional/banned_patterns.json").read_text(encoding="utf-8"))
+        for rule in banned["rules"]:
+            try:
+                re.compile(rule["pattern"])
+            except re.error as exc:
+                errors.append(f"Invalid regex in rule {rule['id']}: {exc}")
+
+    return (len(errors) == 0, errors)
+
+
+def run_self_test(repo_root: Path, crane_mock_dir: Path) -> tuple[int, dict[str, Any]]:
+    fixtures_dir = repo_root / "fixtures"
+    results: dict[str, Any] = {"mode": "self-test", "checks": {}}
+
+    # 1. Validate JSON fixture suites
+    suites_ok, suite_errors = validate_json_suites(fixtures_dir)
+    results["checks"]["json_suites"] = {
+        "status": "PASS" if suites_ok else "FAIL",
+        "errors": suite_errors,
+    }
+
+    # 2. Prove deterministic regeneration
+    with tempfile.TemporaryDirectory(prefix="fyre-tck-det-") as tmp:
+        tmp_fixtures = Path(tmp) / "fixtures"
+        gen_script = repo_root / "generator" / "generate_fixtures.py"
+        proc = subprocess.run(
+            [sys.executable, str(gen_script), "--out-dir", str(tmp_fixtures)],
+            capture_output=True,
+            text=True,
+        )
+        if proc.returncode != 0:
+            results["checks"]["determinism"] = {
+                "status": "FAIL",
+                "error": proc.stderr.strip() or proc.stdout.strip(),
+            }
+        else:
+            committed_hashes = collect_tree_hashes(fixtures_dir)
+            regen_hashes = collect_tree_hashes(tmp_fixtures)
+            if committed_hashes == regen_hashes:
+                results["checks"]["determinism"] = {
+                    "status": "PASS",
+                    "file_count": len(committed_hashes),
+                }
+            else:
+                diffs = sorted(set(committed_hashes.items()) ^ set(regen_hashes.items()))
+                results["checks"]["determinism"] = {
+                    "status": "FAIL",
+                    "diffs": [f"{k}: {v}" for k, v in diffs[:10]],
+                }
+
+    # 3. Independent Python wire decoder validation
+    wire_ok, wire_errors = verify_wire_fixtures_python(fixtures_dir)
+    results["checks"]["python_wire_decoder"] = {
+        "status": "PASS" if wire_ok else "FAIL",
+        "errors": wire_errors,
+    }
+
+    # 4. Live Zig crane-mock wire.zig cross-check
+    zig_res = run_zig_crane_mock_verify(repo_root, crane_mock_dir)
+    results["checks"]["zig_crane_mock_wire"] = zig_res
+
+    failed = any(c["status"] == "FAIL" for c in results["checks"].values())
+    results["overall"] = "FAIL" if failed else "PASS"
+    return (1 if failed else 0, results)
+
+
+# ---------------------------------------------------------------------------
+# Static Audit + Client Adapter Execution
+# ---------------------------------------------------------------------------
+
+
+def audit_repo_static(
+    target_dir: Path,
+    banned_config: dict[str, Any],
+    check_license: bool = True,
+) -> dict[str, Any]:
+    """Run unidirectional banned-pattern audit and MIT license check on a repository."""
+    if not target_dir.is_dir():
+        return {
+            "status": "FAIL",
+            "path": str(target_dir),
+            "error": "Repository directory does not exist",
+            "violations": [],
+        }
+
+    scan_exts = set(banned_config["scan_extensions"])
+    exclude_dirs = set(banned_config["exclude_dirs"])
+    exclude_globs = banned_config.get("exclude_path_globs", [])
+    compiled_rules = [(r["id"], re.compile(r["pattern"]), r["reason"]) for r in banned_config["rules"]]
+
+    violations: list[dict[str, Any]] = []
+    files_scanned = 0
+
+    for root, dirnames, filenames in os.walk(target_dir):
+        dirnames[:] = sorted(d for d in dirnames if d not in exclude_dirs)
+        for fname in sorted(filenames):
+            fpath = Path(root) / fname
+            if fpath.suffix.lower() not in scan_exts:
+                continue
+            rel = fpath.relative_to(target_dir).as_posix()
+            full_posix = fpath.as_posix()
+            if any(fnmatch.fnmatch(full_posix, g) or fnmatch.fnmatch(rel, g) for g in exclude_globs):
+                continue
+            files_scanned += 1
+            try:
+                content = fpath.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            for lineno, line in enumerate(content.splitlines(), start=1):
+                for rule_id, regex, _reason in compiled_rules:
+                    if regex.search(line):
+                        violations.append({
+                            "rule": rule_id,
+                            "file": rel,
+                            "line": lineno,
+                            "snippet": line.strip()[:140],
+                        })
+
+    license_issues: list[str] = []
+    if check_license:
+        lic = target_dir / "LICENSE"
+        if not lic.is_file():
+            license_issues.append("Missing LICENSE file")
+        else:
+            lic_text = lic.read_text(encoding="utf-8", errors="ignore")
+            if "MIT License" not in lic_text:
+                license_issues.append("LICENSE does not contain 'MIT License'")
+            if "Copyright (c) 2026 Brian Cardarella" not in lic_text:
+                license_issues.append("LICENSE missing 'Copyright (c) 2026 Brian Cardarella'")
+
+    ok = len(violations) == 0 and len(license_issues) == 0
+    return {
+        "status": "PASS" if ok else "FAIL",
+        "path": str(target_dir),
+        "files_scanned": files_scanned,
+        "violations": violations,
+        "license_issues": license_issues,
+    }
+
+
+def run_client_adapter(client_dir: Path, tck_dir: Path, timeout_sec: int = 300) -> dict[str, Any]:
+    adapter = client_dir / "scripts" / "run-tck-adapter.sh"
+    if not adapter.is_file():
+        return {
+            "status": "SKIP",
+            "adapter": str(adapter),
+            "reason": "Missing scripts/run-tck-adapter.sh",
+        }
+    env = os.environ.copy()
+    env["FYRE_TCK_DIR"] = str(tck_dir)
+    try:
+        proc = subprocess.run(
+            ["bash", str(adapter)],
+            cwd=client_dir,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=timeout_sec,
+        )
+    except subprocess.TimeoutExpired:
+        return {
+            "status": "FAIL",
+            "adapter": str(adapter),
+            "reason": f"Adapter timed out after {timeout_sec}s",
+        }
+
+    return {
+        "status": "PASS" if proc.returncode == 0 else "FAIL",
+        "adapter": str(adapter),
+        "returncode": proc.returncode,
+        "stdout_tail": "\n".join(proc.stdout.strip().splitlines()[-15:]),
+        "stderr_tail": "\n".join(proc.stderr.strip().splitlines()[-15:]),
+    }
+
+
+def discover_clients(fyre_root: Path) -> list[str]:
+    ignore = {"fyre-tck", "fyre-brand", "www"}
+    clients: list[str] = []
+    if not fyre_root.is_dir():
+        return clients
+    for entry in sorted(fyre_root.iterdir()):
+        if entry.is_dir() and entry.name.startswith("fyre-") and entry.name not in ignore:
+            clients.append(entry.name)
+    return clients
+
+
+def run_targets(
+    repo_root: Path,
+    fyre_root: Path,
+    projects_root: Path,
+    client_names: list[str],
+    include_core_repos: bool,
+) -> tuple[int, dict[str, Any]]:
+    banned_cfg = json.loads((repo_root / "fixtures" / "unidirectional" / "banned_patterns.json").read_text(encoding="utf-8"))
+
+    report: dict[str, Any] = {
+        "mode": "all" if include_core_repos else "client",
+        "tck_dir": str(repo_root),
+        "core_audits": {},
+        "clients": {},
+    }
+
+    all_passed = True
+
+    if include_core_repos:
+        for core_name in ("crane-mock", "client-spec", "vml-spec", "vss-spec"):
+            core_path = projects_root / core_name
+            if core_path.is_dir():
+                check_lic = core_name == "crane-mock" or (core_path / "LICENSE").is_file()
+                audit = audit_repo_static(core_path, banned_cfg, check_license=check_lic)
+                report["core_audits"][core_name] = audit
+                if audit["status"] != "PASS":
+                    all_passed = False
+
+    for name in client_names:
+        cpath = Path(name) if Path(name).is_absolute() else fyre_root / name
+        cname = cpath.name
+        static_res = audit_repo_static(cpath, banned_cfg, check_license=True)
+        adapter_res = (
+            run_client_adapter(cpath, repo_root)
+            if cpath.is_dir()
+            else {"status": "FAIL", "reason": "Client directory not found"}
+        )
+
+        if static_res["status"] == "FAIL" or adapter_res["status"] == "FAIL":
+            overall = "FAIL"
+            all_passed = False
+        elif adapter_res["status"] == "SKIP":
+            overall = "SKIP"
+            all_passed = False
+        else:
+            overall = "PASS"
+
+        report["clients"][cname] = {
+            "status": overall,
+            "static_audit": static_res,
+            "adapter": adapter_res,
+        }
+
+    report["overall"] = "PASS" if all_passed else "FAIL"
+    return (0 if all_passed else 1, report)
+
+
+def print_human_report(report: dict[str, Any]) -> None:
+    if report.get("mode") == "self-test":
+        print(f"=== Fyre TCK Self-Test: {report['overall']} ===")
+        for name, info in report["checks"].items():
+            status = info["status"]
+            extra = ""
+            if "file_count" in info:
+                extra = f" ({info['file_count']} files deterministic)"
+            elif "zig_version" in info:
+                extra = f" (zig {info['zig_version']})"
+            elif "reason" in info:
+                extra = f" ({info['reason']})"
+            print(f"  [{status}] {name}{extra}")
+            for err in info.get("errors", []):
+                print(f"      - {err}")
+            if info.get("error"):
+                print(f"      - {info['error']}")
+            if info.get("stderr"):
+                print(f"      - {info['stderr']}")
+        return
+
+    print(f"=== Fyre TCK Conformance Report: {report['overall']} ===")
+    if report.get("core_audits"):
+        print("Core & Spec Static Audits:")
+        for name, audit in report["core_audits"].items():
+            v_count = len(audit.get("violations", []))
+            l_count = len(audit.get("license_issues", []))
+            print(f"  [{audit['status']}] {name} (scanned={audit.get('files_scanned', 0)}, violations={v_count}, license_issues={l_count})")
+            for v in audit.get("violations", [])[:5]:
+                print(f"      - {v['file']}:{v['line']} [{v['rule']}] {v['snippet']}")
+            for li in audit.get("license_issues", []):
+                print(f"      - license: {li}")
+
+    print("Clients:")
+    for name, info in report.get("clients", {}).items():
+        st = info["static_audit"]
+        ad = info["adapter"]
+        v_count = len(st.get("violations", []))
+        l_count = len(st.get("license_issues", []))
+        print(f"  [{info['status']}] {name}: static={st['status']} (violations={v_count}, license={l_count}), adapter={ad['status']}")
+        if ad.get("reason"):
+            print(f"      - adapter: {ad['reason']}")
+        for v in st.get("violations", [])[:5]:
+            print(f"      - {v['file']}:{v['line']} [{v['rule']}] {v['snippet']}")
+        for li in st.get("license_issues", []):
+            print(f"      - license: {li}")
+
+
+def main(argv: list[str] | None = None) -> int:
+    repo_root = Path(__file__).resolve().parent.parent
+    default_fyre_root = repo_root.parent
+    default_projects_root = default_fyre_root.parent
+
+    parser = argparse.ArgumentParser(description="Fyre Technology Compatibility Kit (fyre-tck) runner")
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--self-test", action="store_true", help="Validate fixtures, determinism, Python decoder, and Zig wire.zig")
+    group.add_argument("--client", action="append", metavar="NAME", help="Audit and run TCK adapter for specific client(s)")
+    group.add_argument("--all", action="store_true", help="Audit specs, crane-mock, and all clients under fyre workspace")
+    parser.add_argument("--json", action="store_true", help="Emit machine-readable JSON output")
+    parser.add_argument("--fyre-root", type=Path, default=default_fyre_root, help="Directory containing fyre-* client repositories")
+    parser.add_argument("--projects-root", type=Path, default=default_projects_root, help="Parent directory containing crane-mock & *-spec repos")
+    args = parser.parse_args(argv)
+
+    if args.self_test:
+        rc, report = run_self_test(repo_root, args.projects_root / "crane-mock")
+    elif args.client:
+        rc, report = run_targets(repo_root, args.fyre_root, args.projects_root, args.client, include_core_repos=False)
+    else:
+        clients = discover_clients(args.fyre_root)
+        rc, report = run_targets(repo_root, args.fyre_root, args.projects_root, clients, include_core_repos=True)
+
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print_human_report(report)
+    return rc
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

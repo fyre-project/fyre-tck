@@ -1,0 +1,302 @@
+{
+  "schema_version": 1,
+  "spec_version": "1.2.0",
+  "description": "Machine-checkable canonical JSON contract for all 7 Fyre capabilities (SPEC.md Section 8.2).",
+  "canonical_ids": [
+    "fyre.clipboard",
+    "fyre.filePicker",
+    "fyre.share",
+    "fyre.haptics",
+    "fyre.geolocation",
+    "fyre.motion",
+    "fyre.notifications"
+  ],
+  "forbidden_alias_ids": [
+    "clipboard",
+    "filePicker",
+    "file_picker",
+    "file-picker",
+    "fyre.file_picker",
+    "fyre.file-picker",
+    "share",
+    "haptics",
+    "location",
+    "fyre.location",
+    "geolocation",
+    "motion",
+    "notifications",
+    "fyre.notification"
+  ],
+  "capabilities": {
+    "fyre.clipboard": {
+      "tier": "A",
+      "privacy_isolated_module_required": false,
+      "methods": {
+        "read": {
+          "request_properties": {},
+          "response_required": [
+            "text"
+          ],
+          "response_types": {
+            "text": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "write": {
+          "request_required": [
+            "text"
+          ],
+          "request_types": {
+            "text": [
+              "string"
+            ]
+          },
+          "response_required": [
+            "ok"
+          ],
+          "response_types": {
+            "ok": [
+              "boolean"
+            ]
+          }
+        }
+      },
+      "forbidden_methods": []
+    },
+    "fyre.filePicker": {
+      "tier": "A",
+      "privacy_isolated_module_required": false,
+      "methods": {
+        "pick": {
+          "request_optional": {
+            "accept": "string[]",
+            "multiple": "boolean"
+          },
+          "response_required": [
+            "files",
+            "cancelled"
+          ],
+          "response_types": {
+            "files": "array<{name:string,uri:string,mimeType?:string,size?:number}>",
+            "cancelled": [
+              "boolean"
+            ]
+          }
+        }
+      },
+      "forbidden_methods": [
+        "list",
+        "listDirectory",
+        "readdir",
+        "scan"
+      ],
+      "security_rules": [
+        "User-initiated picker ONLY; arbitrary directory listing ('list') MUST be rejected with structured JSON error."
+      ]
+    },
+    "fyre.share": {
+      "tier": "A",
+      "privacy_isolated_module_required": false,
+      "methods": {
+        "share": {
+          "request_optional": {
+            "title": "string",
+            "text": "string",
+            "url": "string"
+          },
+          "response_required": [
+            "shared"
+          ],
+          "response_optional": {
+            "cancelled": "boolean"
+          },
+          "response_types": {
+            "shared": [
+              "boolean"
+            ],
+            "cancelled": [
+              "boolean"
+            ]
+          }
+        }
+      },
+      "forbidden_methods": [],
+      "url_allowed_schemes": [
+        "http",
+        "https"
+      ],
+      "url_forbidden_schemes": [
+        "file",
+        "javascript",
+        "vbscript",
+        "intent",
+        "content",
+        "data"
+      ]
+    },
+    "fyre.haptics": {
+      "tier": "A",
+      "privacy_isolated_module_required": false,
+      "methods": {
+        "trigger": {
+          "request_required": [
+            "style"
+          ],
+          "allowed_styles": [
+            "light",
+            "medium",
+            "heavy",
+            "selection",
+            "success",
+            "warning",
+            "error"
+          ],
+          "response_required": [
+            "ok"
+          ],
+          "response_types": {
+            "ok": [
+              "boolean"
+            ]
+          }
+        }
+      },
+      "forbidden_methods": []
+    },
+    "fyre.geolocation": {
+      "tier": "B",
+      "privacy_isolated_module_required": true,
+      "methods": {
+        "getCurrentPosition": {
+          "request_optional": {
+            "enableHighAccuracy": "boolean",
+            "timeoutMs": "number"
+          },
+          "response_success_required": [
+            "latitude",
+            "longitude",
+            "accuracy",
+            "timestamp"
+          ],
+          "response_error_allowed": [
+            "permission_denied",
+            "unavailable"
+          ],
+          "require_finite_floats": true,
+          "bounds": {
+            "latitude": [
+              -90.0,
+              90.0
+            ],
+            "longitude": [
+              -180.0,
+              180.0
+            ],
+            "accuracy_min": 0.0
+          }
+        }
+      },
+      "forbidden_methods": [],
+      "forbidden_stub_coordinates": [
+        {
+          "label": "San Francisco hardcoded stub",
+          "latitude": 37.7749,
+          "longitude": -122.4194,
+          "epsilon": 0.001
+        },
+        {
+          "label": "Denver hardcoded stub",
+          "latitude": 39.7392,
+          "longitude": -104.9903,
+          "epsilon": 0.001
+        },
+        {
+          "label": "Apple Park hardcoded stub",
+          "latitude": 37.3346,
+          "longitude": -122.009,
+          "epsilon": 0.001
+        }
+      ],
+      "security_rules": [
+        "MUST return {\"error\":\"unavailable\"} or {\"error\":\"permission_denied\"} when sensors or permission are absent; NEVER fake static coordinates."
+      ]
+    },
+    "fyre.motion": {
+      "tier": "B",
+      "privacy_isolated_module_required": true,
+      "methods": {
+        "requestCurrentMotion": {
+          "request_properties": {},
+          "response_success_required": [
+            "acceleration",
+            "rotationRate",
+            "timestamp"
+          ],
+          "acceleration_fields": [
+            "x",
+            "y",
+            "z"
+          ],
+          "rotation_rate_fields": [
+            "alpha",
+            "beta",
+            "gamma"
+          ],
+          "response_error_allowed": [
+            "unavailable",
+            "permission_denied"
+          ],
+          "require_finite_floats": true
+        }
+      },
+      "forbidden_methods": [],
+      "security_rules": [
+        "Every numeric reading MUST be finite (reject NaN/+Inf/-Inf); MUST return {\"error\":\"unavailable\"} when no IMU hardware is present."
+      ]
+    },
+    "fyre.notifications": {
+      "tier": "B",
+      "privacy_isolated_module_required": true,
+      "tui_exception": "Terminal OSC 9 / OSC 99 notifications require zero OS permissions and MAY ship in Layer 2.",
+      "methods": {
+        "requestPermission": {
+          "request_properties": {},
+          "response_required": [
+            "status"
+          ],
+          "allowed_statuses": [
+            "granted",
+            "denied",
+            "undetermined"
+          ]
+        },
+        "post": {
+          "request_required": [
+            "title"
+          ],
+          "request_optional": {
+            "id": "string",
+            "body": "string"
+          },
+          "response_required": [
+            "delivered"
+          ],
+          "response_optional": {
+            "id": "string"
+          },
+          "response_types": {
+            "delivered": [
+              "boolean"
+            ],
+            "id": [
+              "string"
+            ]
+          }
+        }
+      },
+      "forbidden_methods": []
+    }
+  }
+}

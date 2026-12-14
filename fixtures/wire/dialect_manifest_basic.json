@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "wire_version": 1,
+  "record_kind": "DialectManifest",
+  "magic_hex": "01525946",
+  "dialect": "swiftui",
+  "content_type": "text/swiftui+vml",
+  "vss_media_type": "text/swiftui+vss",
+  "elements": [
+    {
+      "tag_name": "VStack",
+      "observed_attributes": [
+        "spacing",
+        "alignment"
+      ],
+      "form_associated": false,
+      "control_state_schema": 0,
+      "default_aria_role": "group",
+      "template_slots": [],
+      "context_specific_modifiers": false,
+      "js_properties": [],
+      "js_methods": [],
+      "dispatched_events": []
+    },
+    {
+      "tag_name": "Link",
+      "observed_attributes": [
+        "destination",
+        "href"
+      ],
+      "form_associated": false,
+      "control_state_schema": 0,
+      "default_aria_role": "link",
+      "template_slots": [
+        "label"
+      ],
+      "context_specific_modifiers": false,
+      "js_properties": [
+        "destination"
+      ],
+      "js_methods": [],
+      "dispatched_events": [
+        "activate"
+      ]
+    },
+    {
+      "tag_name": "Title",
+      "observed_attributes": [
+        "aria-level"
+      ],
+      "form_associated": false,
+      "control_state_schema": 0,
+      "default_aria_role": "heading",
+      "template_slots": [],
+      "context_specific_modifiers": true,
+      "js_properties": [],
+      "js_methods": [],
+      "dispatched_events": []
+    },
+    {
+      "tag_name": "TextField",
+      "observed_attributes": [
+        "placeholder",
+        "disabled"
+      ],
+      "form_associated": true,
+      "control_state_schema": 1,
+      "default_aria_role": "textbox",
+      "template_slots": [
+        "label"
+      ],
+      "context_specific_modifiers": false,
+      "js_properties": [
+        "value",
+        "disabled"
+      ],
+      "js_methods": [
+        "focus",
+        "blur"
+      ],
+      "dispatched_events": [
+        "input",
+        "change",
+        "submit"
+      ]
+    }
+  ],
+  "modifiers": [
+    "padding",
+    "foregroundStyle",
+    "cornerRadius",
+    "font"
+  ],
+  "native_functions": [
+    "hapticFeedback"
+  ],
+  "capability_ids": [
+    "fyre.clipboard",
+    "fyre.filePicker",
+    "fyre.share",
+    "fyre.haptics"
+  ],
+  "byte_length": 581,
+  "sha256": "26a31079f4fd691abe3db6781989129491f936a92cbfcf4bc72ec12cc53241c3"
+}

@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "wire_version": 1,
+  "record_kind": "FontFacePayload",
+  "event_kind": 7,
+  "node_id": 77,
+  "family": "FyreSans",
+  "weight": 600,
+  "style": 0,
+  "style_name": "normal",
+  "display": 2,
+  "display_name": "swap",
+  "src_url": "https://cdn.fyre.dev/fonts/fyre-sans-semibold.ttf",
+  "font_bytes_len": 20,
+  "font_bytes_hex": "00010000fffe80c0000c008000030040deadbeef",
+  "font_bytes_is_valid_utf8": false,
+  "byte_length": 103,
+  "sha256": "03b406719420345b09bf87e6594f3b9b27da6eb678cb65cb819e06d6e8fc2609"
+}

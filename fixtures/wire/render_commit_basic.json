@@ -1,0 +1,148 @@
+{
+  "schema_version": 1,
+  "wire_version": 1,
+  "record_kind": "RenderCommit",
+  "magic_hex": "01525946",
+  "tab_id": 1,
+  "sequence": 1,
+  "timestamp_ns": 1734192000000000000,
+  "style_table": [
+    "padding(16)",
+    "foregroundStyle(#007AFF)",
+    "cornerRadius(12)"
+  ],
+  "ops": [
+    {
+      "op": "reset_document",
+      "tag": 0,
+      "root": {
+        "id": 1,
+        "kind": 1,
+        "tag_name": "VStack",
+        "text_value": "",
+        "attributes": [
+          {
+            "key": "spacing",
+            "value": "12"
+          }
+        ],
+        "control_state": {
+          "kind": "none"
+        },
+        "interaction_states": 0,
+        "resolved_style_statements": null,
+        "children": [
+          {
+            "id": 2,
+            "kind": 1,
+            "tag_name": "Text",
+            "text_value": "",
+            "attributes": [],
+            "control_state": {
+              "kind": "none"
+            },
+            "interaction_states": 0,
+            "resolved_style_statements": [
+              "font(.headline)"
+            ],
+            "children": [
+              {
+                "id": 3,
+                "kind": 2,
+                "tag_name": "",
+                "text_value": "Hello Fyre",
+                "attributes": [],
+                "control_state": {
+                  "kind": "none"
+                },
+                "interaction_states": 0,
+                "resolved_style_statements": null,
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": 4,
+            "kind": 1,
+            "tag_name": "TextField",
+            "text_value": "",
+            "attributes": [
+              {
+                "key": "placeholder",
+                "value": "Name"
+              }
+            ],
+            "control_state": {
+              "kind": "text",
+              "value": "",
+              "selection_start": 0,
+              "selection_end": 0
+            },
+            "interaction_states": 4,
+            "resolved_style_statements": null,
+            "children": []
+          },
+          {
+            "id": 5,
+            "kind": 1,
+            "tag_name": "Toggle",
+            "text_value": "",
+            "attributes": [
+              {
+                "key": "role",
+                "value": "switch"
+              }
+            ],
+            "control_state": {
+              "kind": "checked",
+              "value": false
+            },
+            "interaction_states": 0,
+            "resolved_style_statements": null,
+            "children": []
+          }
+        ]
+      }
+    },
+    {
+      "op": "set_attribute",
+      "tag": 3,
+      "node_id": 1,
+      "name": "data-theme",
+      "value": "dark"
+    },
+    {
+      "op": "set_control_state",
+      "tag": 6,
+      "node_id": 4,
+      "state": {
+        "kind": "text",
+        "value": "Fyre 🚀",
+        "selection_start": 7,
+        "selection_end": 7
+      },
+      "acknowledged_edit_revision": 42
+    },
+    {
+      "op": "set_control_state",
+      "tag": 6,
+      "node_id": 5,
+      "state": {
+        "kind": "checked",
+        "value": true
+      },
+      "acknowledged_edit_revision": 0
+    },
+    {
+      "op": "set_interned_styles",
+      "tag": 12,
+      "node_id": 1,
+      "indices": [
+        0,
+        2
+      ]
+    }
+  ],
+  "byte_length": 498,
+  "sha256": "1e7c9ff53caec2419379d8d647fc63394c8db90fa8e7efd511333570c301b217"
+}

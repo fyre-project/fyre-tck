@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "wire_version": 1,
+  "record_kind": "InputEventBundle",
+  "framing": "u32_count_plus_u32_len_prefixed_frames",
+  "allowed_tags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "forbidden_tags": [
+    7
+  ],
+  "count": 7,
+  "events": [
+    {
+      "tag": 0,
+      "kind": "activate",
+      "node_id": 42,
+      "byte_length": 9,
+      "hex": "002a00000000000000"
+    },
+    {
+      "tag": 1,
+      "kind": "edit_control",
+      "node_id": 4,
+      "state": {
+        "kind": "text",
+        "value": "hello",
+        "selection_start": 5,
+        "selection_end": 5
+      },
+      "edit_revision": 7,
+      "byte_length": 37,
+      "hex": "010400000000000000010500000068656c6c6f010500000001050000000700000000000000"
+    },
+    {
+      "tag": 2,
+      "kind": "key",
+      "node_id": 4,
+      "key": "Enter",
+      "code": "Enter",
+      "is_down": true,
+      "modifiers": 9,
+      "byte_length": 33,
+      "hex": "0201040000000000000005000000456e74657205000000456e7465720109000000"
+    },
+    {
+      "tag": 3,
+      "kind": "ime",
+      "node_id": 4,
+      "phase": 1,
+      "phase_name": "update",
+      "text": "にほん",
+      "byte_length": 23,
+      "hex": "0304000000000000000109000000e381abe381bbe38293"
+    },
+    {
+      "tag": 4,
+      "kind": "focus",
+      "node_id": null,
+      "byte_length": 2,
+      "hex": "0400"
+    },
+    {
+      "tag": 5,
+      "kind": "hover",
+      "node_id": 42,
+      "is_hovering": true,
+      "byte_length": 10,
+      "hex": "052a0000000000000001"
+    },
+    {
+      "tag": 6,
+      "kind": "custom_event",
+      "node_id": 99,
+      "name": "dismiss",
+      "detail_json": "{\"reason\":\"escape\"}",
+      "byte_length": 44,
+      "hex": "066300000000000000070000006469736d69737301130000007b22726561736f6e223a22657363617065227d"
+    }
+  ],
+  "byte_length": 190,
+  "sha256": "e9ae3b0699429a1945e41c7f85412d369f2f3dde9c1f740ddf46de4005899f2b"
+}

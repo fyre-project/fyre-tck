@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "spec_version": "1.2.0",
+  "description": "Static-audit regex rules verifying ZERO forbidden two-way binding identifiers remain in specs, crane-mock, bridges, or client source trees.",
+  "scan_extensions": [
+    ".zig",
+    ".c",
+    ".h",
+    ".cpp",
+    ".cc",
+    ".cxx",
+    ".hpp",
+    ".swift",
+    ".kt",
+    ".kts",
+    ".java",
+    ".rs",
+    ".go",
+    ".qml",
+    ".vml",
+    ".vss",
+    ".md"
+  ],
+  "exclude_dirs": [
+    ".git",
+    ".build",
+    ".gradle",
+    ".zig-cache",
+    "zig-out",
+    "build",
+    "target",
+    "dist",
+    "node_modules",
+    "DerivedData",
+    "Pods",
+    "vendor",
+    "__pycache__",
+    ".venv"
+  ],
+  "exclude_path_globs": [
+    "**/invalid_input_tag_7_attribute_mutation*",
+    "**/fyre-tck/fixtures/unidirectional/banned_patterns.json"
+  ],
+  "rules": [
+    {
+      "id": "no-attribute-mutation-type",
+      "pattern": "\\bAttributeMutation\\b",
+      "reason": "Legacy two-way InputEvent.AttributeMutation (tag 7) is permanently removed and forbidden."
+    },
+    {
+      "id": "no-mutate-bound-attribute",
+      "pattern": "\\bmutateBoundAttribute\\b",
+      "reason": "Client-side bound DOM attribute mutation violates strict unidirectional data flow."
+    },
+    {
+      "id": "no-optimistic-attribute-writeback",
+      "pattern": "\\bsetOptimisticAttribute\\b",
+      "reason": "Client-side optimistic DOM attribute writeback is forbidden; use InputEvent.EditControl/CustomEvent."
+    },
+    {
+      "id": "no-dollar-show-sheet-binding",
+      "pattern": "\\$showSheet\\b",
+      "reason": "Legacy $-prefixed two-way binding syntax ($showSheet) is forbidden; use one-way attr(showSheet) + dismiss event."
+    },
+    {
+      "id": "no-dollar-query-binding",
+      "pattern": "\\$query\\b",
+      "reason": "Legacy $-prefixed two-way binding syntax ($query) is forbidden; use one-way attr(query) + input/change event."
+    },
+    {
+      "id": "no-input-event-tag-7",
+      "pattern": "input_event_tag\\s*=\\s*7\\b",
+      "reason": "InputEvent tags are strictly 0..6; tag 7 MUST be rejected as InvalidTag."
+    }
+  ]
+}

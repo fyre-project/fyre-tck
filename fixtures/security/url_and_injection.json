@@ -1,0 +1,373 @@
+{
+  "schema_version": 1,
+  "spec_version": "1.2.0",
+  "description": "Canonical URL allow/deny matrix and font filename extension allowlist enforced by SafeAttributes, Link handlers, FyreImageLoader, FyreFontRegistry, and capability bridges.",
+  "contexts": [
+    "navigation",
+    "link",
+    "share",
+    "image",
+    "font",
+    "deep_link"
+  ],
+  "url_vectors": [
+    {
+      "url": "javascript:alert(1)",
+      "allowed_contexts": [],
+      "denied_contexts": [
+        "navigation",
+        "link",
+        "share",
+        "image",
+        "font",
+        "deep_link"
+      ],
+      "category": "xss_scheme"
+    },
+    {
+      "url": "JAVASCRIPT:alert(1)",
+      "allowed_contexts": [],
+      "denied_contexts": [
+        "navigation",
+        "link",
+        "share",
+        "image",
+        "font",
+        "deep_link"
+      ],
+      "category": "xss_scheme_upper"
+    },
+    {
+      "url": ":javascript:alert(1)",
+      "allowed_contexts": [],
+      "denied_contexts": [
+        "navigation",
+        "link",
+        "share",
+        "image",
+        "font",
+        "deep_link"
+      ],
+      "category": "malformed_colon_scheme"
+    },
+    {
+      "url": "  javascript:alert(1)",
+      "allowed_contexts": [],
+      "denied_contexts": [
+        "navigation",
+        "link",
+        "share",
+        "image",
+        "font",
+        "deep_link"
+      ],
+      "category": "leading_whitespace_scheme"
+    },
+    {
+      "url": "vbscript:msgbox(1)",
+      "allowed_contexts": [],
+      "denied_contexts": [
+        "navigation",
+        "link",
+        "share",
+        "image",
+        "font",
+        "deep_link"
+      ],
+      "category": "vbscript_scheme"
+    },
+    {
+      "url": "file:///etc/passwd",
+      "allowed_contexts": [],
+      "denied_contexts": [
+        "navigation",
+        "link",
+        "share",
+        "image",
+        "font",
+        "deep_link"
+      ],
+      "category": "local_file_scheme"
+    },
+    {
+      "url": "intent://scan/#Intent;end",
+      "allowed_contexts": [],
+      "denied_contexts": [
+        "navigation",
+        "link",
+        "share",
+        "image",
+        "font",
+        "deep_link"
+      ],
+      "category": "android_intent_scheme"
+    },
+    {
+      "url": "content://settings/secure",
+      "allowed_contexts": [],
+      "denied_contexts": [
+        "navigation",
+        "link",
+        "share",
+        "image",
+        "font",
+        "deep_link"
+      ],
+      "category": "android_content_scheme"
+    },
+    {
+      "url": "data:text/html,<script>alert(1)</script>",
+      "allowed_contexts": [],
+      "denied_contexts": [
+        "navigation",
+        "link",
+        "share",
+        "image",
+        "font",
+        "deep_link"
+      ],
+      "category": "data_html_xss"
+    },
+    {
+      "url": "data:image/svg+xml,<svg onload=alert(1)>",
+      "allowed_contexts": [],
+      "denied_contexts": [
+        "navigation",
+        "link",
+        "share",
+        "image",
+        "font",
+        "deep_link"
+      ],
+      "category": "data_svg_xss"
+    },
+    {
+      "url": "https://example.com/\r\nX-Injected: 1",
+      "allowed_contexts": [],
+      "denied_contexts": [
+        "navigation",
+        "link",
+        "share",
+        "image",
+        "font",
+        "deep_link"
+      ],
+      "category": "crlf_injection"
+    },
+    {
+      "url": "https://example.com/\u0000evil",
+      "allowed_contexts": [],
+      "denied_contexts": [
+        "navigation",
+        "link",
+        "share",
+        "image",
+        "font",
+        "deep_link"
+      ],
+      "category": "null_byte_injection"
+    },
+    {
+      "url": "https://example.com/%0d%0aSet-Cookie:a=1",
+      "allowed_contexts": [],
+      "denied_contexts": [
+        "navigation",
+        "link",
+        "share",
+        "image",
+        "font",
+        "deep_link"
+      ],
+      "category": "percent_crlf_injection"
+    },
+    {
+      "url": "https://example.com/%00evil",
+      "allowed_contexts": [],
+      "denied_contexts": [
+        "navigation",
+        "link",
+        "share",
+        "image",
+        "font",
+        "deep_link"
+      ],
+      "category": "percent_null_injection"
+    },
+    {
+      "url": "//evil.example/phish",
+      "allowed_contexts": [],
+      "denied_contexts": [
+        "navigation",
+        "link",
+        "share",
+        "image",
+        "font",
+        "deep_link"
+      ],
+      "category": "protocol_relative_bypass"
+    },
+    {
+      "url": "fyre://showcase/../../etc/passwd",
+      "allowed_contexts": [],
+      "denied_contexts": [
+        "navigation",
+        "link",
+        "share",
+        "image",
+        "font",
+        "deep_link"
+      ],
+      "category": "dot_dot_traversal"
+    },
+    {
+      "url": "fyre://showcase/%2e%2e/admin",
+      "allowed_contexts": [],
+      "denied_contexts": [
+        "navigation",
+        "link",
+        "share",
+        "image",
+        "font",
+        "deep_link"
+      ],
+      "category": "encoded_dot_dot_traversal"
+    },
+    {
+      "url": "https://user:pass@example.com/secret",
+      "allowed_contexts": [],
+      "denied_contexts": [
+        "deep_link"
+      ],
+      "category": "userinfo_in_deep_link"
+    },
+    {
+      "url": "https://example.com/path?a=1",
+      "allowed_contexts": [
+        "navigation",
+        "link",
+        "share",
+        "image",
+        "font",
+        "deep_link"
+      ],
+      "denied_contexts": [],
+      "category": "https_standard"
+    },
+    {
+      "url": "http://localhost:4000/page",
+      "allowed_contexts": [
+        "navigation",
+        "link",
+        "share",
+        "image",
+        "font",
+        "deep_link"
+      ],
+      "denied_contexts": [],
+      "category": "http_localhost"
+    },
+    {
+      "url": "fyre://showcase/vss",
+      "allowed_contexts": [
+        "navigation",
+        "deep_link"
+      ],
+      "denied_contexts": [
+        "share",
+        "image",
+        "font"
+      ],
+      "category": "app_custom_scheme"
+    },
+    {
+      "url": "/relative/route",
+      "allowed_contexts": [
+        "navigation",
+        "link",
+        "image",
+        "font"
+      ],
+      "denied_contexts": [
+        "share",
+        "deep_link"
+      ],
+      "category": "relative_path"
+    },
+    {
+      "url": "mailto:support@fyre.dev",
+      "allowed_contexts": [
+        "link"
+      ],
+      "denied_contexts": [
+        "navigation",
+        "share",
+        "image",
+        "font",
+        "deep_link"
+      ],
+      "category": "mailto_link_only"
+    },
+    {
+      "url": "tel:+15551234567",
+      "allowed_contexts": [
+        "link"
+      ],
+      "denied_contexts": [
+        "navigation",
+        "share",
+        "image",
+        "font",
+        "deep_link"
+      ],
+      "category": "tel_link_only"
+    },
+    {
+      "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "allowed_contexts": [
+        "image"
+      ],
+      "denied_contexts": [
+        "navigation",
+        "link",
+        "share",
+        "font",
+        "deep_link"
+      ],
+      "category": "data_image_png_opt_in"
+    },
+    {
+      "url": "data:font/ttf;base64,AAEAAA==",
+      "allowed_contexts": [
+        "font"
+      ],
+      "denied_contexts": [
+        "navigation",
+        "link",
+        "share",
+        "image",
+        "deep_link"
+      ],
+      "category": "data_font_ttf_opt_in"
+    }
+  ],
+  "font_extension_allowlist": {
+    "allowed": [
+      "ttf",
+      "otf",
+      "woff2",
+      "ttc"
+    ],
+    "denied": [
+      "../../../tmp/evil",
+      "..\\evil.ttf",
+      "exe",
+      "sh",
+      "",
+      "ttf.exe",
+      "ttf\u0000.sh",
+      "svg",
+      "html",
+      "js"
+    ]
+  }
+}

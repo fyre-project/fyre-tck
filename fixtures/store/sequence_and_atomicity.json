@@ -1,0 +1,453 @@
+{
+  "schema_version": 1,
+  "spec_version": "1.2.0",
+  "description": "Declarative conformance vectors for FyreNodeStore commit sequencing, u64 wraparound, atomic rollback, and unidirectional control state reconciliation.",
+  "cases": [
+    {
+      "id": "seq_zero_rejected",
+      "description": "Sequence 0 is reserved/invalid and MUST be rejected with zero store mutation.",
+      "initial_last_sequence": 0,
+      "initial_nodes": [],
+      "commits": [
+        {
+          "sequence": 0,
+          "sequence_str": "0",
+          "ops": [
+            {
+              "op": "reset_document",
+              "root": {
+                "id": 1,
+                "kind": 1,
+                "tag_name": "VStack",
+                "children": []
+              }
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "accepted": false,
+        "diagnostic": "FYRE-BRIDGE-001",
+        "request_resync": true,
+        "last_applied_sequence": 0,
+        "root_id": null,
+        "node_count": 0
+      }
+    },
+    {
+      "id": "seq_duplicate_ignored",
+      "description": "Re-sending sequence 1 after sequence 1 was applied MUST be treated as an idempotent no-op without mutating store state.",
+      "initial_last_sequence": 0,
+      "commits": [
+        {
+          "sequence": 1,
+          "sequence_str": "1",
+          "ops": [
+            {
+              "op": "reset_document",
+              "root": {
+                "id": 1,
+                "kind": 1,
+                "tag_name": "VStack",
+                "attributes": [
+                  {
+                    "key": "title",
+                    "value": "first"
+                  }
+                ],
+                "children": []
+              }
+            }
+          ]
+        },
+        {
+          "sequence": 1,
+          "sequence_str": "1",
+          "ops": [
+            {
+              "op": "set_attribute",
+              "node_id": 1,
+              "name": "title",
+              "value": "duplicate-should-not-apply"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "first_commit_accepted": true,
+        "second_commit_action": "ignore_duplicate",
+        "last_applied_sequence": 1,
+        "node_attributes": {
+          "1": {
+            "title": "first"
+          }
+        }
+      }
+    },
+    {
+      "id": "seq_gap_rejected_no_mutation",
+      "description": "Receiving sequence 3 when last applied sequence is 1 MUST reject the commit, request resync, and leave store state untouched.",
+      "initial_last_sequence": 0,
+      "commits": [
+        {
+          "sequence": 1,
+          "sequence_str": "1",
+          "ops": [
+            {
+              "op": "reset_document",
+              "root": {
+                "id": 1,
+                "kind": 1,
+                "tag_name": "VStack",
+                "attributes": [
+                  {
+                    "key": "state",
+                    "value": "clean"
+                  }
+                ],
+                "children": []
+              }
+            }
+          ]
+        },
+        {
+          "sequence": 3,
+          "sequence_str": "3",
+          "ops": [
+            {
+              "op": "set_attribute",
+              "node_id": 1,
+              "name": "state",
+              "value": "corrupted-by-gap"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "first_commit_accepted": true,
+        "second_commit_accepted": false,
+        "diagnostic": "FYRE-BRIDGE-001",
+        "request_resync": true,
+        "last_applied_sequence": 1,
+        "node_attributes": {
+          "1": {
+            "state": "clean"
+          }
+        }
+      }
+    },
+    {
+      "id": "seq_u64_max_wraps_to_1",
+      "description": "After applying sequence u64::MAX (18446744073709551615), the next expected sequence wraps to 1 (NOT 0, NOT rejected as stale).",
+      "initial_last_sequence": 18446744073709551615,
+      "initial_last_sequence_str": "18446744073709551615",
+      "initial_tree": {
+        "id": 1,
+        "kind": 1,
+        "tag_name": "VStack",
+        "attributes": [
+          {
+            "key": "step",
+            "value": "max"
+          }
+        ],
+        "children": []
+      },
+      "steps": [
+        {
+          "name": "reject_wrap_to_zero",
+          "commit": {
+            "sequence": 0,
+            "sequence_str": "0",
+            "ops": [
+              {
+                "op": "set_attribute",
+                "node_id": 1,
+                "name": "step",
+                "value": "zero"
+              }
+            ]
+          },
+          "expected_accepted": false,
+          "expected_diagnostic": "FYRE-BRIDGE-001",
+          "expected_last_sequence_str": "18446744073709551615",
+          "expected_attr_step": "max"
+        },
+        {
+          "name": "accept_wrap_to_one",
+          "commit": {
+            "sequence": 1,
+            "sequence_str": "1",
+            "ops": [
+              {
+                "op": "set_attribute",
+                "node_id": 1,
+                "name": "step",
+                "value": "wrapped-1"
+              }
+            ]
+          },
+          "expected_accepted": true,
+          "expected_last_sequence": 1,
+          "expected_last_sequence_str": "1",
+          "expected_attr_step": "wrapped-1"
+        }
+      ]
+    },
+    {
+      "id": "atomic_batch_rollback_duplicate_id",
+      "description": "A commit containing [SetAttribute(1, 'k', 'v'), InsertSubtree(parent=1, node_id=1)] MUST fail atomically and roll back 'k'='v'.",
+      "setup_commit": {
+        "sequence": 1,
+        "ops": [
+          {
+            "op": "reset_document",
+            "root": {
+              "id": 1,
+              "kind": 1,
+              "tag_name": "VStack",
+              "attributes": [],
+              "children": []
+            }
+          }
+        ]
+      },
+      "failing_commit": {
+        "sequence": 2,
+        "ops": [
+          {
+            "op": "set_attribute",
+            "node_id": 1,
+            "name": "k",
+            "value": "v"
+          },
+          {
+            "op": "insert_subtree",
+            "parent_id": 1,
+            "previous_sibling_id": null,
+            "node": {
+              "id": 1,
+              "kind": 1,
+              "tag_name": "Text",
+              "children": []
+            }
+          }
+        ]
+      },
+      "expected": {
+        "accepted": false,
+        "diagnostic": "FYRE-BRIDGE-001",
+        "request_resync": true,
+        "last_applied_sequence": 1,
+        "node_1_has_attr_k": false,
+        "node_1_child_count": 0
+      }
+    },
+    {
+      "id": "atomic_batch_rollback_cycle",
+      "description": "Inserting a subtree referencing an existing ancestor node ID (cycle) or containing intra-subtree duplicate IDs MUST fail atomically with zero mutation.",
+      "setup_commit": {
+        "sequence": 1,
+        "ops": [
+          {
+            "op": "reset_document",
+            "root": {
+              "id": 1,
+              "kind": 1,
+              "tag_name": "VStack",
+              "attributes": [],
+              "children": [
+                {
+                  "id": 2,
+                  "kind": 1,
+                  "tag_name": "HStack",
+                  "attributes": [],
+                  "children": []
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "subcases": [
+        {
+          "name": "ancestor_reference_cycle",
+          "failing_commit": {
+            "sequence": 2,
+            "ops": [
+              {
+                "op": "set_attribute",
+                "node_id": 2,
+                "name": "mutated",
+                "value": "true"
+              },
+              {
+                "op": "insert_subtree",
+                "parent_id": 2,
+                "previous_sibling_id": null,
+                "node": {
+                  "id": 3,
+                  "kind": 1,
+                  "tag_name": "VStack",
+                  "children": [
+                    {
+                      "id": 1,
+                      "kind": 1,
+                      "tag_name": "VStack",
+                      "children": []
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "expected": {
+            "accepted": false,
+            "diagnostic": "FYRE-BRIDGE-001",
+            "last_applied_sequence": 1,
+            "node_2_has_attr_mutated": false,
+            "node_3_exists": false
+          }
+        },
+        {
+          "name": "intra_subtree_duplicate_id",
+          "failing_commit": {
+            "sequence": 2,
+            "ops": [
+              {
+                "op": "set_attribute",
+                "node_id": 2,
+                "name": "mutated",
+                "value": "true"
+              },
+              {
+                "op": "insert_subtree",
+                "parent_id": 2,
+                "previous_sibling_id": null,
+                "node": {
+                  "id": 10,
+                  "kind": 1,
+                  "tag_name": "VStack",
+                  "children": [
+                    {
+                      "id": 10,
+                      "kind": 1,
+                      "tag_name": "Text",
+                      "children": []
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "expected": {
+            "accepted": false,
+            "diagnostic": "FYRE-BRIDGE-001",
+            "last_applied_sequence": 1,
+            "node_2_has_attr_mutated": false,
+            "node_10_exists": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "unidirectional_no_local_attr_mutation",
+      "description": "Control state edits increment local edit_revision and emit InputEvent.EditControl without mutating DOM attributes locally; SetControlState reconciles via acknowledged_edit_revision.",
+      "node_id": 4,
+      "initial_attributes": {
+        "value": "initial",
+        "data-open": "false"
+      },
+      "local_edits": [
+        {
+          "edit_revision": 1,
+          "text": "H",
+          "selection_utf16": [
+            1,
+            1
+          ]
+        },
+        {
+          "edit_revision": 2,
+          "text": "Hi",
+          "selection_utf16": [
+            2,
+            2
+          ]
+        }
+      ],
+      "invariants_after_local_edits": {
+        "dom_attributes_unchanged": {
+          "value": "initial",
+          "data-open": "false"
+        },
+        "emitted_input_event_tags": [
+          1,
+          1
+        ],
+        "forbidden_input_event_tags": [
+          7
+        ]
+      },
+      "reconciliation_steps": [
+        {
+          "name": "stale_echo_ignored",
+          "incoming_op": {
+            "op": "set_control_state",
+            "node_id": 4,
+            "state": {
+              "kind": "text",
+              "value": "H",
+              "selection_start": 1,
+              "selection_end": 1
+            },
+            "acknowledged_edit_revision": 1
+          },
+          "expected_displayed_text": "Hi",
+          "expected_selection_utf16": [
+            2,
+            2
+          ]
+        },
+        {
+          "name": "matching_ack_preserves_cursor",
+          "incoming_op": {
+            "op": "set_control_state",
+            "node_id": 4,
+            "state": {
+              "kind": "text",
+              "value": "Hi",
+              "selection_start": 2,
+              "selection_end": 2
+            },
+            "acknowledged_edit_revision": 2
+          },
+          "expected_displayed_text": "Hi",
+          "expected_selection_utf16": [
+            2,
+            2
+          ]
+        },
+        {
+          "name": "server_override_rev_zero_wins",
+          "incoming_op": {
+            "op": "set_control_state",
+            "node_id": 4,
+            "state": {
+              "kind": "text",
+              "value": "SERVER_RESET",
+              "selection_start": 12,
+              "selection_end": 12
+            },
+            "acknowledged_edit_revision": 0
+          },
+          "expected_displayed_text": "SERVER_RESET",
+          "expected_selection_utf16": [
+            12,
+            12
+          ]
+        }
+      ]
+    }
+  ]
+}

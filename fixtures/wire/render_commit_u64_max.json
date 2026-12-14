@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "wire_version": 1,
+  "record_kind": "RenderCommit",
+  "magic_hex": "01525946",
+  "tab_id": 18446744073709551615,
+  "tab_id_str": "18446744073709551615",
+  "sequence": 18446744073709551615,
+  "sequence_str": "18446744073709551615",
+  "timestamp_ns": 18446744073709551615,
+  "timestamp_ns_str": "18446744073709551615",
+  "style_table": [],
+  "ops": [
+    {
+      "op": "reset_document",
+      "tag": 0,
+      "root": {
+        "id": 18446744073709551615,
+        "id_str": "18446744073709551615",
+        "kind": 1,
+        "tag_name": "VStack",
+        "text_value": "",
+        "attributes": [],
+        "control_state": {
+          "kind": "none"
+        },
+        "interaction_states": 0,
+        "resolved_style_statements": null,
+        "children": []
+      }
+    },
+    {
+      "op": "set_control_state",
+      "tag": 6,
+      "node_id": 18446744073709551615,
+      "node_id_str": "18446744073709551615",
+      "state": {
+        "kind": "numeric",
+        "value": 99.5,
+        "min": 0.0,
+        "max": 100.0,
+        "step": 0.5
+      },
+      "acknowledged_edit_revision": 18446744073709551615,
+      "acknowledged_edit_revision_str": "18446744073709551615"
+    }
+  ],
+  "byte_length": 127,
+  "sha256": "a1222b93a077a6c9a647c9b6c6b8291abd1475f4ab8be886cde185cfcec7955f"
+}

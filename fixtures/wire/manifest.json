@@ -3,7 +3,6 @@
   "wire_version": 2,
   "magic_u32": 1180258818,
   "magic_hex_le": "02525946",
-  "crane_mock_version": "0.4.0",
   "client_spec_version": "2.0.0",
   "valid": [
     {

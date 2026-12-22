@@ -2,7 +2,7 @@
 
 Executable conformance test vectors, golden binary wire fixtures, and static-audit tooling for all **Fyre** native UI clients, Layer-1 bridges (`fyre-bridge-rs`, `fyre-bridge-cpp`, Swift, Kotlin/JNI, Go/cgo), and `crane-mock` engines.
 
-**Protocol Alignment:** `FYRE_WIRE_V2` (`0x46595202`, little-endian on-wire bytes `02 52 59 46`) · `crane-mock v0.4.0` · `client-spec v2.0.0` · `VML 2.2.0` · `VSS 1.2.0`
+**Protocol Alignment:** `FYRE_WIRE_V2` (`0x46595202`, little-endian on-wire bytes `02 52 59 46`) · `client-spec` 2.0.0 · VML 2.2.0 · VSS 1.2.0. The kit and `crane-mock` have no versions: a client names the commits that it uses.
 
 ---
 

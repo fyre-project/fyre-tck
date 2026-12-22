@@ -2,7 +2,7 @@
 """Deterministic golden fixture generator for the Fyre Technology Compatibility Kit (fyre-tck).
 
 Produces bit-for-bit reproducible binary (.bin) and declarative (.json) fixtures matching:
-  - crane-mock v0.4.0 (FYRE_WIRE_V2, magic 0x46595202 / LE bytes 02 52 59 46)
+  - crane-mock (FYRE_WIRE_V2, magic 0x46595202 / LE bytes 02 52 59 46)
   - Fyre Client Specification v2.0.0
   - VML 2.2.0 & VSS 1.2.0
 
@@ -19,7 +19,6 @@ from pathlib import Path
 from typing import Any, Callable
 
 CLIENT_SPEC_VERSION = "2.0.0"
-CRANE_MOCK_VERSION = "0.4.0"
 VML_SPEC_VERSION = "2.2.0"
 VSS_SPEC_VERSION = "1.2.0"
 WIRE_VERSION = 2
@@ -1318,7 +1317,6 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         "wire_version": WIRE_VERSION,
         "magic_u32": WIRE_MAGIC,
         "magic_hex_le": WIRE_MAGIC_HEX,
-        "crane_mock_version": CRANE_MOCK_VERSION,
         "client_spec_version": CLIENT_SPEC_VERSION,
         "valid": valid_entries,
         "invalid": invalid_entries,
@@ -2800,7 +2798,6 @@ def generate_vss_suite(out_dir: Path) -> dict[str, Any]:
     doc = {
         "schema_version": 1,
         "vss_spec_version": VSS_SPEC_VERSION,
-        "crane_mock_version": CRANE_MOCK_VERSION,
         "description": "VSS selector case sensitivity, boolean attribute semantics, one-way attr(), var() cycle/bomb caps, @supports probe vectors, and the order of modifiers. `vss` is null if the page has no stylesheet.",
         "cases": [
             {

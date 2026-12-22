@@ -1,0 +1,747 @@
+{
+  "schema_version": 1,
+  "vss_spec_version": "1.2.0",
+  "vml_spec_version": "2.2.0",
+  "description": "Which media queries match on six devices (VSS SPEC.md Section 9.2). `profile` has the parameters of VML SPEC.md Section 4.2, and `window` is the size of the window in points, or null in a terminal.",
+  "devices": {
+    "phone": {
+      "profile": {
+        "target": "ios",
+        "os": "26.10",
+        "input": "touch",
+        "orientation": "portrait",
+        "h-size": "compact",
+        "v-size": "regular",
+        "scale": "3",
+        "gamut": "p3",
+        "color-scheme": "dark",
+        "contrast": "increased",
+        "reduced-motion": "true",
+        "reduced-transparency": "false",
+        "bold-text": "true",
+        "dynamic-type": "accessibility3",
+        "locale": "en-US",
+        "dir": "ltr",
+        "tz": "America/New_York",
+        "calendar": "gregorian",
+        "measure": "us",
+        "hour-cycle": "h12"
+      },
+      "window": {
+        "width": 402,
+        "height": 874
+      }
+    },
+    "desktop": {
+      "profile": {
+        "target": "omarchy",
+        "os": "6.12",
+        "input": "pointer",
+        "orientation": "landscape",
+        "h-size": "regular",
+        "v-size": "regular",
+        "scale": "1.5",
+        "gamut": "srgb",
+        "color-scheme": "light",
+        "contrast": "standard",
+        "reduced-motion": "false",
+        "reduced-transparency": "true",
+        "locale": "ar-SA",
+        "dir": "rtl",
+        "compositor": "hyprland",
+        "theme": "tokyo-night",
+        "tiling": "true"
+      },
+      "window": {
+        "width": 1280,
+        "height": 800
+      }
+    },
+    "headset": {
+      "profile": {
+        "target": "visionos",
+        "os": "26.0",
+        "input": "gaze",
+        "spatial": "volume",
+        "gamut": "rec2020"
+      },
+      "window": {
+        "width": 1280,
+        "height": 720
+      }
+    },
+    "television": {
+      "profile": {
+        "target": "tvos",
+        "os": "26.0",
+        "input": "focus"
+      },
+      "window": {
+        "width": 1920,
+        "height": 1080
+      }
+    },
+    "watch": {
+      "profile": {
+        "target": "watchos",
+        "os": "26.0",
+        "input": "crown"
+      },
+      "window": {
+        "width": 208,
+        "height": 248
+      }
+    },
+    "terminal": {
+      "profile": {
+        "target": "terminal",
+        "os": "6.12",
+        "input": "keyboard",
+        "color-scheme": "dark",
+        "cols": "120",
+        "rows": "30",
+        "color-depth": "256",
+        "unicode": "true",
+        "mouse": "false"
+      },
+      "window": null
+    }
+  },
+  "cases": [
+    {
+      "device": "phone",
+      "query": "(target: ios)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "(target: ipados)",
+      "matches": false
+    },
+    {
+      "device": "phone",
+      "query": "(input: touch)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "(orientation: portrait)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "(orientation: landscape)",
+      "matches": false
+    },
+    {
+      "device": "phone",
+      "query": "(h-size: compact)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "(v-size: compact)",
+      "matches": false
+    },
+    {
+      "device": "phone",
+      "query": "(v-size: regular)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "(scale: 3)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "(scale >= 2)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "(gamut: p3)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "(color-scheme: dark)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "(contrast: increased)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "(reduced-motion: true)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "(reduced-transparency: true)",
+      "matches": false
+    },
+    {
+      "device": "phone",
+      "query": "(bold-text: true)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "(dynamic-type: accessibility3)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "(dynamic-type: large)",
+      "matches": false
+    },
+    {
+      "device": "phone",
+      "query": "(locale: en-US)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "(dir: rtl)",
+      "matches": false
+    },
+    {
+      "device": "phone",
+      "query": "(calendar: gregorian)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "(measure: us)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "(hour-cycle: h12)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "(hour-cycle: h23)",
+      "matches": false
+    },
+    {
+      "device": "phone",
+      "query": "(os >= 26.9)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "(os < 26.2)",
+      "matches": false
+    },
+    {
+      "device": "phone",
+      "query": "(os >= 27.0)",
+      "matches": false
+    },
+    {
+      "device": "phone",
+      "query": "(os >= 26.9.1)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "(prefers-color-scheme: dark)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "(prefers-color-scheme: light)",
+      "matches": false
+    },
+    {
+      "device": "phone",
+      "query": "(prefers-reduced-motion: reduce)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "(prefers-reduced-motion: no-preference)",
+      "matches": false
+    },
+    {
+      "device": "phone",
+      "query": "(prefers-reduced-transparency: no-preference)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "(prefers-contrast: more)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "(prefers-contrast: no-preference)",
+      "matches": false
+    },
+    {
+      "device": "phone",
+      "query": "(prefers-contrast: less)",
+      "matches": false
+    },
+    {
+      "device": "phone",
+      "query": "(color-gamut: srgb)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "(color-gamut: p3)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "(color-gamut: rec2020)",
+      "matches": false
+    },
+    {
+      "device": "phone",
+      "query": "(hover: none)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "(hover: hover)",
+      "matches": false
+    },
+    {
+      "device": "phone",
+      "query": "(pointer: coarse)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "(tz: \"America/New_York\")",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "(tz: \"Europe/Berlin\")",
+      "matches": false
+    },
+    {
+      "device": "phone",
+      "query": "(theme: nord)",
+      "matches": false
+    },
+    {
+      "device": "phone",
+      "query": "not (theme: nord)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "(cols >= 1)",
+      "matches": false
+    },
+    {
+      "device": "phone",
+      "query": "(spatial: window)",
+      "matches": false
+    },
+    {
+      "device": "phone",
+      "query": "(spatial: none)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "not (spatial: none)",
+      "matches": false
+    },
+    {
+      "device": "phone",
+      "query": "(shoe-size: 42)",
+      "matches": false
+    },
+    {
+      "device": "phone",
+      "query": "not (shoe-size: 42)",
+      "matches": false
+    },
+    {
+      "device": "phone",
+      "query": "not ((target: ios) and (shoe-size: 42))",
+      "matches": false
+    },
+    {
+      "device": "phone",
+      "query": "(target: ios) or (shoe-size: 42)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "(shoe-size: 42), (target: ios)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "all",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "screen",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "print",
+      "matches": false
+    },
+    {
+      "device": "phone",
+      "query": "not print",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "not screen",
+      "matches": false
+    },
+    {
+      "device": "phone",
+      "query": "screen and (target: ios)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "only screen and (h-size: compact) and (dir: ltr)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "screen and (target: ipados)",
+      "matches": false
+    },
+    {
+      "device": "phone",
+      "query": "not screen and (target: ipados)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "print and (target: ios)",
+      "matches": false
+    },
+    {
+      "device": "phone",
+      "query": "print, (target: ios)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "not screen and (shoe-size: 42)",
+      "matches": false
+    },
+    {
+      "device": "desktop",
+      "query": "(target: omarchy)",
+      "matches": true
+    },
+    {
+      "device": "desktop",
+      "query": "(os >= 6.9)",
+      "matches": true
+    },
+    {
+      "device": "desktop",
+      "query": "(theme: tokyo-night)",
+      "matches": true
+    },
+    {
+      "device": "desktop",
+      "query": "(theme: nord)",
+      "matches": false
+    },
+    {
+      "device": "desktop",
+      "query": "(compositor: hyprland)",
+      "matches": true
+    },
+    {
+      "device": "desktop",
+      "query": "(tiling: true)",
+      "matches": true
+    },
+    {
+      "device": "desktop",
+      "query": "(scale: 1.5)",
+      "matches": true
+    },
+    {
+      "device": "desktop",
+      "query": "(dir: rtl)",
+      "matches": true
+    },
+    {
+      "device": "desktop",
+      "query": "(prefers-contrast: no-preference)",
+      "matches": true
+    },
+    {
+      "device": "desktop",
+      "query": "(prefers-contrast: less)",
+      "matches": false
+    },
+    {
+      "device": "desktop",
+      "query": "(reduced-transparency: true)",
+      "matches": true
+    },
+    {
+      "device": "desktop",
+      "query": "(prefers-reduced-transparency: reduce)",
+      "matches": true
+    },
+    {
+      "device": "desktop",
+      "query": "(color-gamut: srgb)",
+      "matches": true
+    },
+    {
+      "device": "desktop",
+      "query": "(color-gamut: p3)",
+      "matches": false
+    },
+    {
+      "device": "desktop",
+      "query": "(hover: hover)",
+      "matches": true
+    },
+    {
+      "device": "desktop",
+      "query": "(pointer: fine)",
+      "matches": true
+    },
+    {
+      "device": "desktop",
+      "query": "(min-width: 768px)",
+      "matches": true
+    },
+    {
+      "device": "desktop",
+      "query": "(min-width: 1280px)",
+      "matches": true
+    },
+    {
+      "device": "desktop",
+      "query": "(max-width: 1279px)",
+      "matches": false
+    },
+    {
+      "device": "desktop",
+      "query": "(width >= 768px)",
+      "matches": true
+    },
+    {
+      "device": "desktop",
+      "query": "(768px <= width)",
+      "matches": true
+    },
+    {
+      "device": "desktop",
+      "query": "(600px <= width <= 1024px)",
+      "matches": false
+    },
+    {
+      "device": "desktop",
+      "query": "(1000px < width < 1400px)",
+      "matches": true
+    },
+    {
+      "device": "desktop",
+      "query": "(height = 800px)",
+      "matches": true
+    },
+    {
+      "device": "desktop",
+      "query": "(orientation: landscape) and (min-width: 768px)",
+      "matches": true
+    },
+    {
+      "device": "desktop",
+      "query": "(orientation: portrait) or (min-width: 768px)",
+      "matches": true
+    },
+    {
+      "device": "desktop",
+      "query": "(orientation: portrait) and (min-width: 768px)",
+      "matches": false
+    },
+    {
+      "device": "desktop",
+      "query": "not (orientation: portrait)",
+      "matches": true
+    },
+    {
+      "device": "desktop",
+      "query": "(not (tiling: true)) or (input: pointer)",
+      "matches": true
+    },
+    {
+      "device": "desktop",
+      "query": "(target: ios), (target: omarchy)",
+      "matches": true
+    },
+    {
+      "device": "desktop",
+      "query": "(target: ios), (target: ipados)",
+      "matches": false
+    },
+    {
+      "device": "headset",
+      "query": "(spatial: volume)",
+      "matches": true
+    },
+    {
+      "device": "headset",
+      "query": "(spatial: none)",
+      "matches": false
+    },
+    {
+      "device": "headset",
+      "query": "(input: gaze)",
+      "matches": true
+    },
+    {
+      "device": "headset",
+      "query": "(hover: hover)",
+      "matches": true
+    },
+    {
+      "device": "headset",
+      "query": "(pointer: coarse)",
+      "matches": true
+    },
+    {
+      "device": "headset",
+      "query": "(pointer: fine)",
+      "matches": false
+    },
+    {
+      "device": "headset",
+      "query": "(color-gamut: rec2020)",
+      "matches": true
+    },
+    {
+      "device": "headset",
+      "query": "(color-gamut: srgb)",
+      "matches": true
+    },
+    {
+      "device": "television",
+      "query": "(input: focus)",
+      "matches": true
+    },
+    {
+      "device": "television",
+      "query": "(hover: none)",
+      "matches": true
+    },
+    {
+      "device": "television",
+      "query": "(pointer: none)",
+      "matches": true
+    },
+    {
+      "device": "television",
+      "query": "(pointer: coarse)",
+      "matches": false
+    },
+    {
+      "device": "watch",
+      "query": "(input: crown)",
+      "matches": true
+    },
+    {
+      "device": "watch",
+      "query": "(hover: none)",
+      "matches": true
+    },
+    {
+      "device": "watch",
+      "query": "(pointer: coarse)",
+      "matches": true
+    },
+    {
+      "device": "terminal",
+      "query": "(input: keyboard)",
+      "matches": true
+    },
+    {
+      "device": "terminal",
+      "query": "(hover: none)",
+      "matches": true
+    },
+    {
+      "device": "terminal",
+      "query": "(pointer: none)",
+      "matches": true
+    },
+    {
+      "device": "terminal",
+      "query": "(cols >= 90)",
+      "matches": true
+    },
+    {
+      "device": "terminal",
+      "query": "(max-cols: 89)",
+      "matches": false
+    },
+    {
+      "device": "terminal",
+      "query": "(cols: 120)",
+      "matches": true
+    },
+    {
+      "device": "terminal",
+      "query": "(min-rows: 30)",
+      "matches": true
+    },
+    {
+      "device": "terminal",
+      "query": "(rows > 30)",
+      "matches": false
+    },
+    {
+      "device": "terminal",
+      "query": "(color-depth: 256)",
+      "matches": true
+    },
+    {
+      "device": "terminal",
+      "query": "(color-depth: truecolor)",
+      "matches": false
+    },
+    {
+      "device": "terminal",
+      "query": "(unicode: true)",
+      "matches": true
+    },
+    {
+      "device": "terminal",
+      "query": "(mouse: true)",
+      "matches": false
+    },
+    {
+      "device": "terminal",
+      "query": "(mouse: false)",
+      "matches": true
+    },
+    {
+      "device": "terminal",
+      "query": "(spatial: none)",
+      "matches": true
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "DialectCapabilities",
+  "dialect": "swiftui",
+  "elements": [
+    "VStack",
+    "Text",
+    "Link"
+  ],
+  "modifiers": [
+    "padding",
+    "font"
+  ],
+  "has_signature_probe": true,
+  "byte_length": 65,
+  "sha256": "51e630550134bb4122f68b175416791cd75b0dc47c4dc3122be0c9116d99c784"
+}

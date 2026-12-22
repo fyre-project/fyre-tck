@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "spec_version": "1.2.0",
+  "spec_version": "2.0.0",
   "description": "Static-audit regex rules verifying ZERO forbidden two-way binding identifiers remain in specs, crane-mock, bridges, or client source trees.",
   "scan_extensions": [
     ".zig",

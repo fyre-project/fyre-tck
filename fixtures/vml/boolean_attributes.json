@@ -1,0 +1,654 @@
+{
+  "schema_version": 1,
+  "vml_spec_version": "2.2.0",
+  "description": "Boolean attributes (VML SPEC.md Section 3.4). `value` is null if the attribute is missing. `default` is the value that the element has without an attribute of the kind `explicit`.",
+  "cases": [
+    {
+      "attribute": "disabled",
+      "kind": "presence",
+      "value": null,
+      "expected": false,
+      "diagnostic": null
+    },
+    {
+      "attribute": "disabled",
+      "kind": "presence",
+      "value": "false",
+      "expected": false,
+      "diagnostic": null
+    },
+    {
+      "attribute": "disabled",
+      "kind": "presence",
+      "value": "0",
+      "expected": false,
+      "diagnostic": null
+    },
+    {
+      "attribute": "disabled",
+      "kind": "presence",
+      "value": "",
+      "expected": true,
+      "diagnostic": null
+    },
+    {
+      "attribute": "disabled",
+      "kind": "presence",
+      "value": "true",
+      "expected": true,
+      "diagnostic": null
+    },
+    {
+      "attribute": "disabled",
+      "kind": "presence",
+      "value": "1",
+      "expected": true,
+      "diagnostic": null
+    },
+    {
+      "attribute": "disabled",
+      "kind": "presence",
+      "value": "disabled",
+      "expected": true,
+      "diagnostic": null
+    },
+    {
+      "attribute": "disabled",
+      "kind": "presence",
+      "value": "hidden",
+      "expected": false,
+      "diagnostic": "FYRE-ATTR-001"
+    },
+    {
+      "attribute": "disabled",
+      "kind": "presence",
+      "value": "yes",
+      "expected": false,
+      "diagnostic": "FYRE-ATTR-001"
+    },
+    {
+      "attribute": "disabled",
+      "kind": "presence",
+      "value": "no",
+      "expected": false,
+      "diagnostic": "FYRE-ATTR-001"
+    },
+    {
+      "attribute": "disabled",
+      "kind": "presence",
+      "value": "on",
+      "expected": false,
+      "diagnostic": "FYRE-ATTR-001"
+    },
+    {
+      "attribute": "disabled",
+      "kind": "presence",
+      "value": "off",
+      "expected": false,
+      "diagnostic": "FYRE-ATTR-001"
+    },
+    {
+      "attribute": "disabled",
+      "kind": "presence",
+      "value": "2",
+      "expected": false,
+      "diagnostic": "FYRE-ATTR-001"
+    },
+    {
+      "attribute": "disabled",
+      "kind": "presence",
+      "value": "TRUE",
+      "expected": false,
+      "diagnostic": "FYRE-ATTR-001"
+    },
+    {
+      "attribute": "disabled",
+      "kind": "presence",
+      "value": "False",
+      "expected": false,
+      "diagnostic": "FYRE-ATTR-001"
+    },
+    {
+      "attribute": "disabled",
+      "kind": "presence",
+      "value": " true ",
+      "expected": false,
+      "diagnostic": "FYRE-ATTR-001"
+    },
+    {
+      "attribute": "disabled",
+      "kind": "presence",
+      "value": "null",
+      "expected": false,
+      "diagnostic": "FYRE-ATTR-001"
+    },
+    {
+      "attribute": "hidden",
+      "kind": "presence",
+      "value": "hidden",
+      "expected": true,
+      "diagnostic": null
+    },
+    {
+      "attribute": "hidden",
+      "kind": "presence",
+      "value": "false",
+      "expected": false,
+      "diagnostic": null
+    },
+    {
+      "attribute": "checked",
+      "kind": "presence",
+      "value": "checked",
+      "expected": true,
+      "diagnostic": null
+    },
+    {
+      "attribute": "checked",
+      "kind": "presence",
+      "value": "false",
+      "expected": false,
+      "diagnostic": null
+    },
+    {
+      "attribute": "required",
+      "kind": "presence",
+      "value": "required",
+      "expected": true,
+      "diagnostic": null
+    },
+    {
+      "attribute": "required",
+      "kind": "presence",
+      "value": "false",
+      "expected": false,
+      "diagnostic": null
+    },
+    {
+      "attribute": "readonly",
+      "kind": "presence",
+      "value": "readonly",
+      "expected": true,
+      "diagnostic": null
+    },
+    {
+      "attribute": "readonly",
+      "kind": "presence",
+      "value": "false",
+      "expected": false,
+      "diagnostic": null
+    },
+    {
+      "attribute": "multiple",
+      "kind": "presence",
+      "value": "multiple",
+      "expected": true,
+      "diagnostic": null
+    },
+    {
+      "attribute": "multiple",
+      "kind": "presence",
+      "value": "false",
+      "expected": false,
+      "diagnostic": null
+    },
+    {
+      "attribute": "autofocus",
+      "kind": "presence",
+      "value": "autofocus",
+      "expected": true,
+      "diagnostic": null
+    },
+    {
+      "attribute": "autofocus",
+      "kind": "presence",
+      "value": "false",
+      "expected": false,
+      "diagnostic": null
+    },
+    {
+      "attribute": "decorative",
+      "kind": "presence",
+      "value": "decorative",
+      "expected": true,
+      "diagnostic": null
+    },
+    {
+      "attribute": "decorative",
+      "kind": "presence",
+      "value": "false",
+      "expected": false,
+      "diagnostic": null
+    },
+    {
+      "attribute": "rich",
+      "kind": "presence",
+      "value": "rich",
+      "expected": true,
+      "diagnostic": null
+    },
+    {
+      "attribute": "rich",
+      "kind": "presence",
+      "value": "false",
+      "expected": false,
+      "diagnostic": null
+    },
+    {
+      "attribute": "isOn",
+      "kind": "explicit",
+      "value": null,
+      "expected": false,
+      "diagnostic": null,
+      "default": false
+    },
+    {
+      "attribute": "isOn",
+      "kind": "explicit",
+      "value": "true",
+      "expected": true,
+      "diagnostic": null,
+      "default": false
+    },
+    {
+      "attribute": "isOn",
+      "kind": "explicit",
+      "value": "1",
+      "expected": true,
+      "diagnostic": null,
+      "default": false
+    },
+    {
+      "attribute": "isOn",
+      "kind": "explicit",
+      "value": "false",
+      "expected": false,
+      "diagnostic": null,
+      "default": false
+    },
+    {
+      "attribute": "isOn",
+      "kind": "explicit",
+      "value": "0",
+      "expected": false,
+      "diagnostic": null,
+      "default": false
+    },
+    {
+      "attribute": "isOn",
+      "kind": "explicit",
+      "value": "",
+      "expected": false,
+      "diagnostic": "FYRE-ATTR-001",
+      "default": false
+    },
+    {
+      "attribute": "isOn",
+      "kind": "explicit",
+      "value": "isOn",
+      "expected": false,
+      "diagnostic": "FYRE-ATTR-001",
+      "default": false
+    },
+    {
+      "attribute": "isOn",
+      "kind": "explicit",
+      "value": "yes",
+      "expected": false,
+      "diagnostic": "FYRE-ATTR-001",
+      "default": false
+    },
+    {
+      "attribute": "isOn",
+      "kind": "explicit",
+      "value": "no",
+      "expected": false,
+      "diagnostic": "FYRE-ATTR-001",
+      "default": false
+    },
+    {
+      "attribute": "isOn",
+      "kind": "explicit",
+      "value": "on",
+      "expected": false,
+      "diagnostic": "FYRE-ATTR-001",
+      "default": false
+    },
+    {
+      "attribute": "isOn",
+      "kind": "explicit",
+      "value": "off",
+      "expected": false,
+      "diagnostic": "FYRE-ATTR-001",
+      "default": false
+    },
+    {
+      "attribute": "isOn",
+      "kind": "explicit",
+      "value": "2",
+      "expected": false,
+      "diagnostic": "FYRE-ATTR-001",
+      "default": false
+    },
+    {
+      "attribute": "isOn",
+      "kind": "explicit",
+      "value": "TRUE",
+      "expected": false,
+      "diagnostic": "FYRE-ATTR-001",
+      "default": false
+    },
+    {
+      "attribute": "isOn",
+      "kind": "explicit",
+      "value": "False",
+      "expected": false,
+      "diagnostic": "FYRE-ATTR-001",
+      "default": false
+    },
+    {
+      "attribute": "isOn",
+      "kind": "explicit",
+      "value": " true ",
+      "expected": false,
+      "diagnostic": "FYRE-ATTR-001",
+      "default": false
+    },
+    {
+      "attribute": "isOn",
+      "kind": "explicit",
+      "value": "null",
+      "expected": false,
+      "diagnostic": "FYRE-ATTR-001",
+      "default": false
+    },
+    {
+      "attribute": "showsIndicators",
+      "kind": "explicit",
+      "value": null,
+      "expected": true,
+      "diagnostic": null,
+      "default": true
+    },
+    {
+      "attribute": "showsIndicators",
+      "kind": "explicit",
+      "value": "true",
+      "expected": true,
+      "diagnostic": null,
+      "default": true
+    },
+    {
+      "attribute": "showsIndicators",
+      "kind": "explicit",
+      "value": "1",
+      "expected": true,
+      "diagnostic": null,
+      "default": true
+    },
+    {
+      "attribute": "showsIndicators",
+      "kind": "explicit",
+      "value": "false",
+      "expected": false,
+      "diagnostic": null,
+      "default": true
+    },
+    {
+      "attribute": "showsIndicators",
+      "kind": "explicit",
+      "value": "0",
+      "expected": false,
+      "diagnostic": null,
+      "default": true
+    },
+    {
+      "attribute": "showsIndicators",
+      "kind": "explicit",
+      "value": "",
+      "expected": true,
+      "diagnostic": "FYRE-ATTR-001",
+      "default": true
+    },
+    {
+      "attribute": "showsIndicators",
+      "kind": "explicit",
+      "value": "showsIndicators",
+      "expected": true,
+      "diagnostic": "FYRE-ATTR-001",
+      "default": true
+    },
+    {
+      "attribute": "showsIndicators",
+      "kind": "explicit",
+      "value": "yes",
+      "expected": true,
+      "diagnostic": "FYRE-ATTR-001",
+      "default": true
+    },
+    {
+      "attribute": "showsIndicators",
+      "kind": "explicit",
+      "value": "no",
+      "expected": true,
+      "diagnostic": "FYRE-ATTR-001",
+      "default": true
+    },
+    {
+      "attribute": "showsIndicators",
+      "kind": "explicit",
+      "value": "on",
+      "expected": true,
+      "diagnostic": "FYRE-ATTR-001",
+      "default": true
+    },
+    {
+      "attribute": "showsIndicators",
+      "kind": "explicit",
+      "value": "off",
+      "expected": true,
+      "diagnostic": "FYRE-ATTR-001",
+      "default": true
+    },
+    {
+      "attribute": "showsIndicators",
+      "kind": "explicit",
+      "value": "2",
+      "expected": true,
+      "diagnostic": "FYRE-ATTR-001",
+      "default": true
+    },
+    {
+      "attribute": "showsIndicators",
+      "kind": "explicit",
+      "value": "TRUE",
+      "expected": true,
+      "diagnostic": "FYRE-ATTR-001",
+      "default": true
+    },
+    {
+      "attribute": "showsIndicators",
+      "kind": "explicit",
+      "value": "False",
+      "expected": true,
+      "diagnostic": "FYRE-ATTR-001",
+      "default": true
+    },
+    {
+      "attribute": "showsIndicators",
+      "kind": "explicit",
+      "value": " true ",
+      "expected": true,
+      "diagnostic": "FYRE-ATTR-001",
+      "default": true
+    },
+    {
+      "attribute": "showsIndicators",
+      "kind": "explicit",
+      "value": "null",
+      "expected": true,
+      "diagnostic": "FYRE-ATTR-001",
+      "default": true
+    },
+    {
+      "attribute": "isPresented",
+      "kind": "explicit",
+      "value": "true",
+      "expected": true,
+      "diagnostic": null,
+      "default": false
+    },
+    {
+      "attribute": "isPresented",
+      "kind": "explicit",
+      "value": "false",
+      "expected": false,
+      "diagnostic": null,
+      "default": false
+    },
+    {
+      "attribute": "isPresented",
+      "kind": "explicit",
+      "value": "",
+      "expected": false,
+      "diagnostic": "FYRE-ATTR-001",
+      "default": false
+    },
+    {
+      "attribute": "isExpanded",
+      "kind": "explicit",
+      "value": "true",
+      "expected": true,
+      "diagnostic": null,
+      "default": false
+    },
+    {
+      "attribute": "isExpanded",
+      "kind": "explicit",
+      "value": "false",
+      "expected": false,
+      "diagnostic": null,
+      "default": false
+    },
+    {
+      "attribute": "isExpanded",
+      "kind": "explicit",
+      "value": "",
+      "expected": false,
+      "diagnostic": "FYRE-ATTR-001",
+      "default": false
+    },
+    {
+      "attribute": "aria-hidden",
+      "kind": "explicit",
+      "value": "true",
+      "expected": true,
+      "diagnostic": null,
+      "default": false
+    },
+    {
+      "attribute": "aria-hidden",
+      "kind": "explicit",
+      "value": "false",
+      "expected": false,
+      "diagnostic": null,
+      "default": false
+    },
+    {
+      "attribute": "aria-hidden",
+      "kind": "explicit",
+      "value": "",
+      "expected": false,
+      "diagnostic": "FYRE-ATTR-001",
+      "default": false
+    },
+    {
+      "attribute": "aria-disabled",
+      "kind": "explicit",
+      "value": "true",
+      "expected": true,
+      "diagnostic": null,
+      "default": false
+    },
+    {
+      "attribute": "aria-disabled",
+      "kind": "explicit",
+      "value": "false",
+      "expected": false,
+      "diagnostic": null,
+      "default": false
+    },
+    {
+      "attribute": "aria-disabled",
+      "kind": "explicit",
+      "value": "",
+      "expected": false,
+      "diagnostic": "FYRE-ATTR-001",
+      "default": false
+    },
+    {
+      "attribute": "aria-selected",
+      "kind": "explicit",
+      "value": "true",
+      "expected": true,
+      "diagnostic": null,
+      "default": false
+    },
+    {
+      "attribute": "aria-selected",
+      "kind": "explicit",
+      "value": "false",
+      "expected": false,
+      "diagnostic": null,
+      "default": false
+    },
+    {
+      "attribute": "aria-selected",
+      "kind": "explicit",
+      "value": "",
+      "expected": false,
+      "diagnostic": "FYRE-ATTR-001",
+      "default": false
+    },
+    {
+      "attribute": "aria-expanded",
+      "kind": "explicit",
+      "value": "true",
+      "expected": true,
+      "diagnostic": null,
+      "default": false
+    },
+    {
+      "attribute": "aria-expanded",
+      "kind": "explicit",
+      "value": "false",
+      "expected": false,
+      "diagnostic": null,
+      "default": false
+    },
+    {
+      "attribute": "aria-expanded",
+      "kind": "explicit",
+      "value": "",
+      "expected": false,
+      "diagnostic": "FYRE-ATTR-001",
+      "default": false
+    },
+    {
+      "attribute": "animate",
+      "kind": "explicit",
+      "value": "false",
+      "expected": false,
+      "diagnostic": null,
+      "default": true
+    },
+    {
+      "attribute": "animate",
+      "kind": "explicit",
+      "value": "",
+      "expected": true,
+      "diagnostic": "FYRE-ATTR-001",
+      "default": true
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "ControlStateBundle",
+  "framing": "u32_count_plus_u32_len_prefixed_frames",
+  "count": 8,
+  "records": [
+    {
+      "tag": 0,
+      "kind": "none",
+      "byte_length": 1,
+      "hex": "00"
+    },
+    {
+      "tag": 1,
+      "kind": "text",
+      "value": "Fyre 🚀",
+      "selection_start": 5,
+      "selection_end": 7,
+      "byte_length": 24,
+      "hex": "01090000004679726520f09f9a8001050000000107000000"
+    },
+    {
+      "tag": 2,
+      "kind": "checked",
+      "value": true,
+      "byte_length": 2,
+      "hex": "0201"
+    },
+    {
+      "tag": 3,
+      "kind": "selection",
+      "values": [
+        "inbox",
+        "archive"
+      ],
+      "byte_length": 25,
+      "hex": "030200000005000000696e626f780700000061726368697665"
+    },
+    {
+      "tag": 4,
+      "kind": "numeric",
+      "value": -2.5,
+      "min": -10.0,
+      "max": 10.0,
+      "step": null,
+      "byte_length": 28,
+      "hex": "0400000000000004c00100000000000024c001000000000000244000"
+    },
+    {
+      "tag": 5,
+      "kind": "date",
+      "value": "2026-12-24T18:30:00Z",
+      "byte_length": 25,
+      "hex": "0514000000323032362d31322d32345431383a33303a30305a"
+    },
+    {
+      "tag": 6,
+      "kind": "multi_date",
+      "values": [
+        "2026-12-24",
+        "2026-12-31"
+      ],
+      "byte_length": 33,
+      "hex": "06020000000a000000323032362d31322d32340a000000323032362d31322d3331"
+    },
+    {
+      "tag": 7,
+      "kind": "color",
+      "value": "#FF9500",
+      "byte_length": 12,
+      "hex": "070700000023464639353030"
+    }
+  ],
+  "byte_length": 186,
+  "sha256": "bd7b498b98325a75f897ef7d900a95aff2beffad08ace3b44454a282045ccd5d"
+}

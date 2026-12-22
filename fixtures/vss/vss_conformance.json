@@ -1,8 +1,7 @@
 {
   "schema_version": 1,
-  "vss_spec_version": "1.1.0",
-  "crane_mock_version": "0.3.0",
-  "description": "VSS selector case sensitivity, boolean attribute semantics, one-way attr(), var() cycle/bomb caps, and @supports probe vectors.",
+  "vss_spec_version": "1.2.0",
+  "description": "VSS selector case sensitivity, boolean attribute semantics, one-way attr(), var() cycle/bomb caps, @supports probe vectors, and the order of modifiers. `vss` is null if the page has no stylesheet.",
   "cases": [
     {
       "id": "pascal_case_link_and_title_styled",
@@ -138,6 +137,651 @@
             "cornerRadius(8)"
           ]
         }
+      }
+    },
+    {
+      "id": "attr_without_a_type",
+      "description": "Numbers, true and false are inserted, and everything else as a quoted string. The engine writes a number without an exponent and with a digit before the point.",
+      "vml": "<VStack>\n  <Text id=\"whole\" data-value=\"14\">A</Text>\n  <Text id=\"negative\" data-value=\"-3\">A</Text>\n  <Text id=\"plus\" data-value=\"+2\">A</Text>\n  <Text id=\"fraction\" data-value=\"1.50\">A</Text>\n  <Text id=\"exponent\" data-value=\"-1.5E-2\">A</Text>\n  <Text id=\"thousand\" data-value=\"1e3\">A</Text>\n  <Text id=\"half\" data-value=\".5\">A</Text>\n  <Text id=\"point_at_the_end\" data-value=\"5.\">A</Text>\n  <Text id=\"too_large\" data-value=\"1e400\">A</Text>\n  <Text id=\"true\" data-value=\"true\">A</Text>\n  <Text id=\"false\" data-value=\"false\">A</Text>\n  <Text id=\"text\" data-value=\"Orders\">A</Text>\n  <Text id=\"empty\" data-value=\"\">A</Text>\n  <Text id=\"capitals\" data-value=\"True\">A</Text>\n  <Text id=\"unit\" data-value=\"12px\">A</Text>\n  <Text id=\"hex\" data-value=\"0x10\">A</Text>\n  <Text id=\"not_a_number\" data-value=\"NaN\">A</Text>\n  <Text id=\"date\" data-value=\"2026-12-24\">A</Text>\n  <Text id=\"space\" data-value=\" 14 \">A</Text>\n  <Text id=\"quotes\" data-value=\"Say &quot;hi&quot; \\ bye\">A</Text>\n  <Text id=\"code\" data-value=\"bold()\">A</Text>\n</VStack>\n",
+      "vss": "Text { tag(attr(data-value)); }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "whole": [
+            "tag(14)"
+          ],
+          "negative": [
+            "tag(-3)"
+          ],
+          "plus": [
+            "tag(+2)"
+          ],
+          "fraction": [
+            "tag(1.50)"
+          ],
+          "exponent": [
+            "tag(-0.015)"
+          ],
+          "thousand": [
+            "tag(1000)"
+          ],
+          "half": [
+            "tag(0.5)"
+          ],
+          "point_at_the_end": [
+            "tag(\"5.\")"
+          ],
+          "too_large": [
+            "tag(\"1e400\")"
+          ],
+          "true": [
+            "tag(true)"
+          ],
+          "false": [
+            "tag(false)"
+          ],
+          "text": [
+            "tag(\"Orders\")"
+          ],
+          "empty": [
+            "tag(\"\")"
+          ],
+          "capitals": [
+            "tag(\"True\")"
+          ],
+          "unit": [
+            "tag(\"12px\")"
+          ],
+          "hex": [
+            "tag(\"0x10\")"
+          ],
+          "not_a_number": [
+            "tag(\"NaN\")"
+          ],
+          "date": [
+            "tag(\"2026-12-24\")"
+          ],
+          "space": [
+            "tag(\" 14 \")"
+          ],
+          "quotes": [
+            "tag(\"Say \\\"hi\\\" \\\\ bye\")"
+          ],
+          "code": [
+            "tag(\"bold()\")"
+          ]
+        }
+      }
+    },
+    {
+      "id": "title_that_is_a_number",
+      "description": "The parameter of navigationTitle takes a text, so the client reads the number, true or false as the text that is written there. `text_arguments_by_id` is what the user sees.",
+      "vml": "<VStack>\n  <VStack id=\"year\" title=\"2026\" style=\"navigationTitle(attr(title))\"/>\n  <VStack id=\"version\" title=\"1.50\" style=\"navigationTitle(attr(title))\"/>\n  <VStack id=\"word\" title=\"true\" style=\"navigationTitle(attr(title))\"/>\n</VStack>\n",
+      "vss": null,
+      "expected": {
+        "resolved_styles_by_id": {
+          "year": [
+            "navigationTitle(2026)"
+          ],
+          "version": [
+            "navigationTitle(1.50)"
+          ],
+          "word": [
+            "navigationTitle(true)"
+          ]
+        },
+        "text_arguments_by_id": {
+          "year": "2026",
+          "version": "1.50",
+          "word": "true"
+        }
+      }
+    },
+    {
+      "id": "true_and_false_as_numbers",
+      "description": "The parameter of disabled takes true or false, so the client reads 1 and 0 like them. `boolean_arguments_by_id` is what the client uses.",
+      "vml": "<VStack>\n  <Button id=\"one\" locked=\"1\" style=\"disabled(attr(locked))\"/>\n  <Button id=\"zero\" locked=\"0\" style=\"disabled(attr(locked))\"/>\n  <Button id=\"true\" locked=\"true\" style=\"disabled(attr(locked))\"/>\n  <Button id=\"false\" locked=\"false\" style=\"disabled(attr(locked))\"/>\n</VStack>\n",
+      "vss": null,
+      "expected": {
+        "resolved_styles_by_id": {
+          "one": [
+            "disabled(1)"
+          ],
+          "zero": [
+            "disabled(0)"
+          ],
+          "true": [
+            "disabled(true)"
+          ],
+          "false": [
+            "disabled(false)"
+          ]
+        },
+        "boolean_arguments_by_id": {
+          "one": true,
+          "zero": false,
+          "true": true,
+          "false": false
+        }
+      }
+    },
+    {
+      "id": "attr_types",
+      "description": "A type can stand in angle brackets, as in CSS, or without them. A bare number is a length.",
+      "vml": "<VStack>\n  <Text id=\"number\" class=\"number\" data-value=\"-2.5\">A</Text>\n  <Text id=\"integer\" class=\"integer\" data-value=\"3\">A</Text>\n  <Text id=\"length\" class=\"length\" data-value=\"16\">A</Text>\n  <Text id=\"string\" class=\"string\" data-value=\"14\">A</Text>\n  <Text id=\"color\" class=\"color\" data-value=\"#FF3B30\">A</Text>\n  <Text id=\"ident\" class=\"ident\" data-value=\"leading\">A</Text>\n  <Text id=\"angle\" class=\"angle\" data-value=\"45deg\">A</Text>\n  <Text id=\"any\" class=\"any\" data-value=\".leading\">A</Text>\n</VStack>\n",
+      "vss": ".number { tag(attr(data-value type(<number>))); tag(attr(data-value type(number))); }\n.integer { tag(attr(data-value type(<integer>))); tag(attr(data-value type(integer))); }\n.length { tag(attr(data-value type(<length>))); tag(attr(data-value type(length))); }\n.string { tag(attr(data-value type(<string>))); tag(attr(data-value type(string))); }\n.color { tag(attr(data-value type(<color>))); tag(attr(data-value type(color))); }\n.ident { tag(attr(data-value type(<ident>))); tag(attr(data-value type(ident))); }\n.angle { tag(attr(data-value type(<angle>))); tag(attr(data-value type(angle))); }\n.any { tag(attr(data-value type(*))); }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "number": [
+            "tag(-2.5)",
+            "tag(-2.5)"
+          ],
+          "integer": [
+            "tag(3)",
+            "tag(3)"
+          ],
+          "length": [
+            "tag(16)",
+            "tag(16)"
+          ],
+          "string": [
+            "tag(\"14\")",
+            "tag(\"14\")"
+          ],
+          "color": [
+            "tag(#FF3B30)",
+            "tag(#FF3B30)"
+          ],
+          "ident": [
+            "tag(leading)",
+            "tag(leading)"
+          ],
+          "angle": [
+            "tag(45deg)",
+            "tag(45deg)"
+          ],
+          "any": [
+            "tag(.leading)"
+          ]
+        }
+      }
+    },
+    {
+      "id": "attr_numbers_are_written_out",
+      "description": "An integer has only digits and a sign. Any other number is inserted without an exponent and with a digit before the point.",
+      "vml": "<VStack>\n  <Text id=\"half\" data-value=\".5\">A</Text>\n  <Text id=\"thousand\" data-value=\"1e3\">A</Text>\n  <Text id=\"exponent\" data-value=\"-1.5E-2\">A</Text>\n  <Text id=\"trailing_zero\" data-value=\"1.50\">A</Text>\n  <Text id=\"digits_and_sign\" data-value=\"-3\">A</Text>\n  <Text id=\"pixels\" data-value=\".5px\">A</Text>\n  <Text id=\"point_at_the_end\" data-value=\"5.\">A</Text>\n  <Text id=\"too_large\" data-value=\"1e400\">A</Text>\n</VStack>\n",
+      "vss": "Text { number(attr(data-value type(<number>), 7)); integer(attr(data-value type(<integer>), 7)); length(attr(data-value type(<length>), 7)); }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "half": [
+            "number(0.5)",
+            "integer(7)",
+            "length(0.5)"
+          ],
+          "thousand": [
+            "number(1000)",
+            "integer(7)",
+            "length(1000)"
+          ],
+          "exponent": [
+            "number(-0.015)",
+            "integer(7)",
+            "length(-0.015)"
+          ],
+          "trailing_zero": [
+            "number(1.50)",
+            "integer(7)",
+            "length(1.50)"
+          ],
+          "digits_and_sign": [
+            "number(-3)",
+            "integer(-3)",
+            "length(-3)"
+          ],
+          "pixels": [
+            "number(7)",
+            "integer(7)",
+            "length(0.5)"
+          ],
+          "point_at_the_end": [
+            "number(7)",
+            "integer(7)",
+            "length(7)"
+          ],
+          "too_large": [
+            "number(7)",
+            "integer(7)",
+            "length(7)"
+          ]
+        }
+      }
+    },
+    {
+      "id": "attr_types_in_a_style_attribute",
+      "description": "XML allows no `<` in an attribute, so the type stands without angle brackets there.",
+      "vml": "<VStack>\n  <Text id=\"number\" data-value=\"-2.5\" style=\"tag(attr(data-value type(number)))\">A</Text>\n  <Text id=\"integer\" data-value=\"3\" style=\"tag(attr(data-value type(integer)))\">A</Text>\n  <Text id=\"length\" data-value=\"16\" style=\"tag(attr(data-value type(length)))\">A</Text>\n  <Text id=\"string\" data-value=\"14\" style=\"tag(attr(data-value type(string)))\">A</Text>\n  <Text id=\"color\" data-value=\"#FF3B30\" style=\"tag(attr(data-value type(color)))\">A</Text>\n  <Text id=\"ident\" data-value=\"leading\" style=\"tag(attr(data-value type(ident)))\">A</Text>\n  <Text id=\"angle\" data-value=\"45deg\" style=\"tag(attr(data-value type(angle)))\">A</Text>\n</VStack>\n",
+      "vss": null,
+      "expected": {
+        "resolved_styles_by_id": {
+          "number": [
+            "tag(-2.5)"
+          ],
+          "integer": [
+            "tag(3)"
+          ],
+          "length": [
+            "tag(16)"
+          ],
+          "string": [
+            "tag(\"14\")"
+          ],
+          "color": [
+            "tag(#FF3B30)"
+          ],
+          "ident": [
+            "tag(leading)"
+          ],
+          "angle": [
+            "tag(45deg)"
+          ]
+        }
+      }
+    },
+    {
+      "id": "attr_value_that_does_not_fit_the_type",
+      "description": "With a fallback the fallback is inserted. Without one only this statement is skipped.",
+      "vml": "<VStack>\n  <Text id=\"number\" class=\"number\" data-value=\"12px\">A</Text>\n  <Text id=\"integer\" class=\"integer\" data-value=\"1.5\">A</Text>\n  <Text id=\"length\" class=\"length\" data-value=\"wide\">A</Text>\n  <Text id=\"color\" class=\"color\" data-value=\"12\">A</Text>\n  <Text id=\"ident\" class=\"ident\" data-value=\"two words\">A</Text>\n  <Text id=\"angle\" class=\"angle\" data-value=\"wide\">A</Text>\n  <Text id=\"boolean\" class=\"boolean\" data-value=\"yes\">A</Text>\n</VStack>\n",
+      "vss": ".number { tag(attr(data-value type(<number>), 7)); tag(attr(data-value type(<number>))); opacity(0.5); }\n.integer { tag(attr(data-value type(<integer>), 7)); tag(attr(data-value type(<integer>))); opacity(0.5); }\n.length { tag(attr(data-value type(<length>), 7)); tag(attr(data-value type(<length>))); opacity(0.5); }\n.color { tag(attr(data-value type(<color>), 7)); tag(attr(data-value type(<color>))); opacity(0.5); }\n.ident { tag(attr(data-value type(<ident>), 7)); tag(attr(data-value type(<ident>))); opacity(0.5); }\n.angle { tag(attr(data-value type(<angle>), 7)); tag(attr(data-value type(<angle>))); opacity(0.5); }\n.boolean { tag(attr(data-value type(<boolean>), 7)); tag(attr(data-value type(<boolean>))); opacity(0.5); }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "number": [
+            "tag(7)",
+            "opacity(0.5)"
+          ],
+          "integer": [
+            "tag(7)",
+            "opacity(0.5)"
+          ],
+          "length": [
+            "tag(7)",
+            "opacity(0.5)"
+          ],
+          "color": [
+            "tag(7)",
+            "opacity(0.5)"
+          ],
+          "ident": [
+            "tag(7)",
+            "opacity(0.5)"
+          ],
+          "angle": [
+            "tag(7)",
+            "opacity(0.5)"
+          ],
+          "boolean": [
+            "tag(7)",
+            "opacity(0.5)"
+          ]
+        },
+        "expects_diagnostic": true
+      }
+    },
+    {
+      "id": "attr_boolean",
+      "description": "The type boolean knows an empty value, true, 1, the name of the attribute, false and 0. Everything else does not fit.",
+      "vml": "<VStack>\n  <Button id=\"empty\" compact=\"\"/>\n  <Button id=\"true\" compact=\"true\"/>\n  <Button id=\"one\" compact=\"1\"/>\n  <Button id=\"name\" compact=\"compact\"/>\n  <Button id=\"false\" compact=\"false\"/>\n  <Button id=\"zero\" compact=\"0\"/>\n  <Button id=\"yes\" compact=\"yes\"/>\n  <Button id=\"capitals\" compact=\"TRUE\"/>\n  <Button id=\"other_name\" compact=\"disabled\"/>\n  <Button id=\"absent\"/>\n</VStack>\n",
+      "vss": "Button { disabled(attr(compact type(<boolean>))); hidden(attr(compact type(boolean), false)); }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "empty": [
+            "disabled(true)",
+            "hidden(true)"
+          ],
+          "true": [
+            "disabled(true)",
+            "hidden(true)"
+          ],
+          "one": [
+            "disabled(true)",
+            "hidden(true)"
+          ],
+          "name": [
+            "disabled(true)",
+            "hidden(true)"
+          ],
+          "false": [
+            "disabled(false)",
+            "hidden(false)"
+          ],
+          "zero": [
+            "disabled(false)",
+            "hidden(false)"
+          ],
+          "yes": [
+            "hidden(false)"
+          ],
+          "capitals": [
+            "hidden(false)"
+          ],
+          "other_name": [
+            "hidden(false)"
+          ],
+          "absent": [
+            "hidden(false)"
+          ]
+        },
+        "expects_diagnostic": true
+      }
+    },
+    {
+      "id": "length_with_a_unit",
+      "description": "px is the unit of length of the dialect, so the engine leaves it out. A unit that only another dialect has does not fit.",
+      "vml": "<VStack>\n  <Text id=\"bare\" data-pad=\"12\">A</Text>\n  <Text id=\"pixels\" data-pad=\"12px\">B</Text>\n  <Text id=\"jetpack\" data-pad=\"16.dp\">C</Text>\n</VStack>\n",
+      "vss": "Text { padding(attr(data-pad type(<length>))); frame(width: attr(data-pad type(<length>), 7)); }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "bare": [
+            "padding(12)",
+            "frame(width: 12)"
+          ],
+          "pixels": [
+            "padding(12)",
+            "frame(width: 12)"
+          ],
+          "jetpack": [
+            "frame(width: 7)"
+          ]
+        },
+        "expects_diagnostic": true
+      },
+      "dialect": "swiftui"
+    },
+    {
+      "id": "missing_attribute",
+      "description": "The fallback may hold var() and attr() again. Without a fallback only this statement is skipped. The attribute of an ancestor and a name in other letter cases do not count.",
+      "vml": "<VStack>\n  <VStack id=\"outer\" data-pad=\"9\"><Text id=\"inner\" Data-Pad=\"8\" data-other=\"5\">A</Text></VStack>\n</VStack>\n",
+      "vss": "Text {\n  --gap: 6;\n  padding(attr(data-pad));\n  padding(attr(data-pad, 14));\n  padding(attr(data-pad type(<number>), 15));\n  padding(attr(data-pad, var(--gap)));\n  padding(attr(data-pad, attr(data-other)));\n  padding(attr(data-pad, attr(data-missing, 16)));\n  opacity(0.5);\n}\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "outer": [],
+          "inner": [
+            "padding(14)",
+            "padding(15)",
+            "padding(6)",
+            "padding(5)",
+            "padding(16)",
+            "opacity(0.5)"
+          ]
+        },
+        "expects_diagnostic": true
+      }
+    },
+    {
+      "id": "arguments_that_take_a_name",
+      "description": "`attribute_references` is the list in the manifest. Its arguments keep attr() as it is written, even if the attribute is missing. Only a var() in it is replaced. All other arguments get the value, also those of a call inside an argument.",
+      "attribute_references": [
+        "sheet.isPresented",
+        "searchable.text",
+        "digitalCrownRotation.0"
+      ],
+      "vml": "<VStack>\n  <VStack id=\"plain\" show=\"false\" style=\"sheet(isPresented: attr(show), content: :details)\"/>\n  <VStack id=\"typed\" show=\"false\" style=\"sheet(isPresented: attr(show type(boolean), false), content: :details)\"/>\n  <VStack id=\"missing\" style=\"sheet(isPresented: attr(show), content: :details)\"/>\n  <VStack id=\"mixed\" query=\"tea\" hint=\"Find\" style=\"searchable(text: attr(query), prompt: attr(hint))\"/>\n  <VStack id=\"index\" amount=\"3\" style=\"digitalCrownRotation(attr(amount)).padding(attr(amount))\"/>\n  <VStack id=\"variable\" show=\"false\" style=\"sheet(isPresented: attr(show, var(--open)))\"/>\n  <VStack id=\"nested\" amount=\"3\" style=\"overlay(content: digitalCrownRotation(attr(amount)))\"/>\n</VStack>\n",
+      "vss": "VStack { --open: true; }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "plain": [
+            "sheet(isPresented: attr(show), content: :details)"
+          ],
+          "typed": [
+            "sheet(isPresented: attr(show type(boolean), false), content: :details)"
+          ],
+          "missing": [
+            "sheet(isPresented: attr(show), content: :details)"
+          ],
+          "mixed": [
+            "searchable(text: attr(query), prompt: \"Find\")"
+          ],
+          "index": [
+            "digitalCrownRotation(attr(amount))",
+            "padding(3)"
+          ],
+          "variable": [
+            "sheet(isPresented: attr(show, true))"
+          ],
+          "nested": [
+            "overlay(content: digitalCrownRotation(3))"
+          ]
+        }
+      }
+    },
+    {
+      "id": "attr_in_an_address",
+      "description": "Neither a value from attr() nor its fallback is ever part of an address, not even by way of a custom property or with a type.",
+      "vml": "<VStack>\n  <Text id=\"text\" data-image=\"https://evil.example/?q=1\">A</Text>\n</VStack>\n",
+      "vss": "Text {\n  --image: attr(data-image);\n  background(url(attr(data-image)));\n  background(url(attr(data-image type(<string>), \"/a.png\")));\n  background(url(var(--image)));\n  background(url(attr(data-missing, \"/a.png\")));\n  background(src(attr(data-image)));\n  background(src(attr(data-missing, \"/a.png\")));\n  background(url(\"/a.png\"));\n}\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "text": [
+            "background(url(\"/a.png\"))"
+          ]
+        },
+        "expects_diagnostic": true
+      }
+    },
+    {
+      "id": "secrets_are_hidden",
+      "description": "To attr() and to selectors, the value and the text of a <SecureField> and a nonce do not exist.",
+      "vml": "<VStack>\n  <SecureField id=\"secret\" value=\"swordfish\" text=\"swordfish\"/>\n  <TextField id=\"public\" value=\"swordfish\"/>\n  <Text id=\"nonce\" nonce=\"r4nd0m\">A</Text>\n</VStack>\n",
+      "vss": "SecureField { tag(attr(value, \"none\")); tag(attr(value)); tag(attr(text, \"none\")); tag(attr(text)); }\nSecureField[value^=\"s\"] { opacity(0.1); }\nSecureField[value] { opacity(0.2); }\nSecureField[text^=\"s\"] { opacity(0.1); }\nSecureField[text] { opacity(0.2); }\nSecureField:not([value]) { opacity(0.3); }\nTextField { tag(attr(value, \"none\")); }\nTextField[value^=\"s\"] { opacity(0.1); }\nText { tag(attr(nonce, \"none\")); }\nText[nonce] { opacity(0.2); }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "secret": [
+            "tag(\"none\")",
+            "tag(\"none\")",
+            "opacity(0.3)"
+          ],
+          "public": [
+            "tag(\"swordfish\")",
+            "opacity(0.1)"
+          ],
+          "nonce": [
+            "tag(\"none\")"
+          ]
+        },
+        "expects_diagnostic": true
+      }
+    },
+    {
+      "id": "content_of_a_meta_element_is_hidden",
+      "description": "A selector cannot find out what a <meta> element holds.",
+      "vml": "<vml><head><meta name=\"csrf-token\" content=\"s3cret\"/></head><body><Text id=\"text\">A</Text></body></vml>",
+      "vss": ":root:has(meta[content^=\"s\"]) Text { opacity(0.1); }\n:root:has(meta[name=\"csrf-token\"]) Text { padding(4); }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "text": [
+            "padding(4)"
+          ]
+        }
+      }
+    },
+    {
+      "id": "style_attribute_without_a_stylesheet",
+      "description": "The page has no stylesheet, and its `style` attributes are still read by the engine. A chain gives one statement for each modifier.",
+      "attribute_references": [
+        "sheet.isPresented"
+      ],
+      "vml": "<VStack>\n  <Text id=\"text\" data-pad=\"8\" title=\"Orders\" style=\"padding(attr(data-pad)).bold(); accessibilityLabel(attr(title))\">A</Text>\n  <Text id=\"missing\" style=\"padding(attr(data-pad)); italic()\">B</Text>\n  <Text id=\"sheet\" show=\"false\" style=\"sheet(isPresented: attr(show), content: :details)\">C</Text>\n  <Image id=\"image\" style=\"frame(width: 40).resizable()\"/>\n</VStack>\n",
+      "vss": null,
+      "expected": {
+        "resolved_styles_by_id": {
+          "text": [
+            "padding(8)",
+            "bold()",
+            "accessibilityLabel(\"Orders\")"
+          ],
+          "missing": [
+            "italic()"
+          ],
+          "sheet": [
+            "sheet(isPresented: attr(show), content: :details)"
+          ],
+          "image": [
+            "frame(width: 40)",
+            "resizable()"
+          ]
+        },
+        "applied_styles_by_id": {
+          "text": [
+            "bold()",
+            "padding(8)",
+            "accessibilityLabel(\"Orders\")"
+          ],
+          "missing": [
+            "italic()"
+          ],
+          "sheet": [
+            "sheet(isPresented: attr(show), content: :details)"
+          ],
+          "image": [
+            "resizable()",
+            "frame(width: 40)"
+          ]
+        },
+        "expects_diagnostic": true
+      }
+    },
+    {
+      "id": "style_attribute_with_a_stylesheet",
+      "description": "The same page with a stylesheet that matches nothing on it. The result is the same.",
+      "attribute_references": [
+        "sheet.isPresented"
+      ],
+      "vml": "<VStack>\n  <Text id=\"text\" data-pad=\"8\" title=\"Orders\" style=\"padding(attr(data-pad)).bold(); accessibilityLabel(attr(title))\">A</Text>\n  <Text id=\"missing\" style=\"padding(attr(data-pad)); italic()\">B</Text>\n  <Text id=\"sheet\" show=\"false\" style=\"sheet(isPresented: attr(show), content: :details)\">C</Text>\n  <Image id=\"image\" style=\"frame(width: 40).resizable()\"/>\n</VStack>\n",
+      "vss": "Divider { opacity(0.5); }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "text": [
+            "padding(8)",
+            "bold()",
+            "accessibilityLabel(\"Orders\")"
+          ],
+          "missing": [
+            "italic()"
+          ],
+          "sheet": [
+            "sheet(isPresented: attr(show), content: :details)"
+          ],
+          "image": [
+            "frame(width: 40)",
+            "resizable()"
+          ]
+        },
+        "applied_styles_by_id": {
+          "text": [
+            "bold()",
+            "padding(8)",
+            "accessibilityLabel(\"Orders\")"
+          ],
+          "missing": [
+            "italic()"
+          ],
+          "sheet": [
+            "sheet(isPresented: attr(show), content: :details)"
+          ],
+          "image": [
+            "resizable()",
+            "frame(width: 40)"
+          ]
+        },
+        "expects_diagnostic": true
+      }
+    },
+    {
+      "id": "context_modifiers_run_first",
+      "description": "Modifiers that only exist for the type of the element run first, wherever they are written. Each group keeps its order. `applied_styles_by_id` is the order in a SwiftUI client.",
+      "vml": "<VStack>\n  <Text id=\"chain\" style=\"padding(8).bold().background(.red).italic()\">A</Text>\n  <Text id=\"rules\" class=\"padded title\">B</Text>\n  <Text id=\"rule_and_attribute\" class=\"padded\" style=\"bold()\">C</Text>\n  <Image id=\"image\" style=\"frame(width: 40).resizable()\"/>\n  <Circle id=\"shape\" style=\"frame(width: 40); trim(from: 0, to: 0.5); shadow(radius: 2); stroke(.red)\"/>\n</VStack>\n",
+      "vss": ".padded { padding(8); }\n.title { bold(); }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "chain": [
+            "padding(8)",
+            "bold()",
+            "background(.red)",
+            "italic()"
+          ],
+          "rules": [
+            "padding(8)",
+            "bold()"
+          ],
+          "rule_and_attribute": [
+            "padding(8)",
+            "bold()"
+          ],
+          "image": [
+            "frame(width: 40)",
+            "resizable()"
+          ],
+          "shape": [
+            "frame(width: 40)",
+            "trim(from: 0, to: 0.5)",
+            "shadow(radius: 2)",
+            "stroke(.red)"
+          ]
+        },
+        "applied_styles_by_id": {
+          "chain": [
+            "bold()",
+            "italic()",
+            "padding(8)",
+            "background(.red)"
+          ],
+          "rules": [
+            "bold()",
+            "padding(8)"
+          ],
+          "rule_and_attribute": [
+            "bold()",
+            "padding(8)"
+          ],
+          "image": [
+            "resizable()",
+            "frame(width: 40)"
+          ],
+          "shape": [
+            "trim(from: 0, to: 0.5)",
+            "stroke(.red)",
+            "frame(width: 40)",
+            "shadow(radius: 2)"
+          ]
+        }
+      }
+    },
+    {
+      "id": "modifier_for_another_element",
+      "description": "A modifier that does not exist for the element is skipped by the client. All others are applied.",
+      "vml": "<VStack>\n  <VStack id=\"stack\" style=\"resizable().padding(8)\"/>\n  <Text id=\"text\" style=\"padding(8).fill(.red).bold()\">A</Text>\n</VStack>\n",
+      "vss": null,
+      "expected": {
+        "resolved_styles_by_id": {
+          "stack": [
+            "resizable()",
+            "padding(8)"
+          ],
+          "text": [
+            "padding(8)",
+            "fill(.red)",
+            "bold()"
+          ]
+        },
+        "applied_styles_by_id": {
+          "stack": [
+            "padding(8)"
+          ],
+          "text": [
+            "bold()",
+            "padding(8)"
+          ]
+        },
+        "expects_diagnostic": true,
+        "diagnostic": "FYRE-MOD-003"
       }
     }
   ]

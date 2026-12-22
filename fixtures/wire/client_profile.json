@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "ClientProfile",
+  "dialect": "swiftui",
+  "media_type": "text/swiftui+vml",
+  "params": [
+    {
+      "key": "target",
+      "value": "ios"
+    },
+    {
+      "key": "os",
+      "value": "26.0"
+    },
+    {
+      "key": "color-scheme",
+      "value": "dark"
+    },
+    {
+      "key": "reduced-motion",
+      "value": "false"
+    },
+    {
+      "key": "tz",
+      "value": "America/New_York"
+    }
+  ],
+  "byte_length": 143,
+  "sha256": "d5e80e4da9c3053e7658c5afc7c77a5fe4956eb0c9704d0a1b7e48cd2b9bd1dc"
+}

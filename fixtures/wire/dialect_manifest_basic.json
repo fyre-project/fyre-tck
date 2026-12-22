@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "wire_version": 1,
+  "wire_version": 2,
   "record_kind": "DialectManifest",
-  "magic_hex": "01525946",
+  "magic_hex": "02525946",
   "dialect": "swiftui",
   "content_type": "text/swiftui+vml",
   "vss_media_type": "text/swiftui+vss",
@@ -40,7 +40,7 @@
       ],
       "js_methods": [],
       "dispatched_events": [
-        "activate"
+        "click"
       ]
     },
     {
@@ -89,7 +89,13 @@
     "padding",
     "foregroundStyle",
     "cornerRadius",
-    "font"
+    "font",
+    "sheet",
+    "digitalCrownRotation"
+  ],
+  "attribute_references": [
+    "sheet.isPresented",
+    "digitalCrownRotation.0"
   ],
   "native_functions": [
     "hapticFeedback"
@@ -97,9 +103,10 @@
   "capability_ids": [
     "fyre.clipboard",
     "fyre.filePicker",
+    "fyre.files",
     "fyre.share",
     "fyre.haptics"
   ],
-  "byte_length": 581,
-  "sha256": "26a31079f4fd691abe3db6781989129491f936a92cbfcf4bc72ec12cc53241c3"
+  "byte_length": 676,
+  "sha256": "c2abb634460088fedc477779815747940ef3a73ea22cd03b26d4140cfad6ffaf"
 }

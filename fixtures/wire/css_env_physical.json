@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "wire_version": 1,
+  "wire_version": 2,
   "record_kind": "CSSEnv",
   "field_order": [
     "safe_area_top",

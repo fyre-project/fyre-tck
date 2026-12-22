@@ -1,0 +1,233 @@
+{
+  "schema_version": 1,
+  "vml_spec_version": "2.2.0",
+  "description": "The content of <style> and <script> is raw text (VML SPEC.md Section 2.2). `head` lists the children of <head> with their text. The <body> always holds <Text>After</Text>, to show that the parser goes on correctly.",
+  "cases": [
+    {
+      "id": "comparison_in_a_script",
+      "description": "`<` and `&&` need no escaping.",
+      "vml": "<vml><head><script>if (a < b && c > d) { run(); }</script></head><body><Text>After</Text></body></vml>",
+      "expected": {
+        "head": [
+          {
+            "tag_name": "script",
+            "text": "if (a < b && c > d) { run(); }"
+          }
+        ]
+      }
+    },
+    {
+      "id": "nesting_in_a_style",
+      "description": "`&` and `>` belong to VSS.",
+      "vml": "<vml><head><style>\n  Button { &:hover { opacity(0.8); } }\n  VStack > Text { bold(); }\n</style></head><body><Text>After</Text></body></vml>",
+      "expected": {
+        "head": [
+          {
+            "tag_name": "style",
+            "text": "\n  Button { &:hover { opacity(0.8); } }\n  VStack > Text { bold(); }\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "entities_stay_as_they_are",
+      "description": "No entity is replaced, not even an unknown one.",
+      "vml": "<vml><head><script>show('&lt;b&gt; &amp; &#65; &nope;')</script></head><body><Text>After</Text></body></vml>",
+      "expected": {
+        "head": [
+          {
+            "tag_name": "script",
+            "text": "show('&lt;b&gt; &amp; &#65; &nope;')"
+          }
+        ]
+      }
+    },
+    {
+      "id": "entities_elsewhere_are_replaced",
+      "description": "Only <style> and <script> hold raw text.",
+      "vml": "<vml><head><title>a &lt; b &amp; c</title><style>Text { bold(); }</style></head><body><Text>After</Text></body></vml>",
+      "expected": {
+        "head": [
+          {
+            "tag_name": "title",
+            "text": "a < b & c"
+          },
+          {
+            "tag_name": "style",
+            "text": "Text { bold(); }"
+          }
+        ]
+      }
+    },
+    {
+      "id": "tags_inside_are_text",
+      "description": "A start tag, a comment and another end tag are text.",
+      "vml": "<vml><head><script>x = '<Text>Hi</Text></style><script>'; <!-- y --></script></head><body><Text>After</Text></body></vml>",
+      "expected": {
+        "head": [
+          {
+            "tag_name": "script",
+            "text": "x = '<Text>Hi</Text></style><script>'; <!-- y -->"
+          }
+        ]
+      }
+    },
+    {
+      "id": "a_comment_does_not_hide_the_end",
+      "description": "The content ends inside the comment.",
+      "vml": "<vml><head><style>Text { bold(); } /* <!-- </style><script>go()</script></head><body><Text>After</Text></body></vml>",
+      "expected": {
+        "head": [
+          {
+            "tag_name": "style",
+            "text": "Text { bold(); } /* <!-- "
+          },
+          {
+            "tag_name": "script",
+            "text": "go()"
+          }
+        ]
+      }
+    },
+    {
+      "id": "end_tag_in_capitals_is_text",
+      "description": "Only the end tag in lowercase ends the content.",
+      "vml": "<vml><head><style>/* </STYLE> */</style><script>'</Script>'</script></head><body><Text>After</Text></body></vml>",
+      "expected": {
+        "head": [
+          {
+            "tag_name": "style",
+            "text": "/* </STYLE> */"
+          },
+          {
+            "tag_name": "script",
+            "text": "'</Script>'"
+          }
+        ]
+      }
+    },
+    {
+      "id": "end_tag_with_white_space",
+      "description": "White space may follow the name.",
+      "vml": "<vml><head><style>Text { bold(); }</style ><script>go()</script\n></head><body><Text>After</Text></body></vml>",
+      "expected": {
+        "head": [
+          {
+            "tag_name": "style",
+            "text": "Text { bold(); }"
+          },
+          {
+            "tag_name": "script",
+            "text": "go()"
+          }
+        ]
+      }
+    },
+    {
+      "id": "longer_name_is_no_end_tag",
+      "description": "After the name comes white space or `>`, and nothing else.",
+      "vml": "<vml><head><style>/* </styles> </style-x> </style/> */</style><script>'</scripted>'</script></head><body><Text>After</Text></body></vml>",
+      "expected": {
+        "head": [
+          {
+            "tag_name": "style",
+            "text": "/* </styles> </style-x> </style/> */"
+          },
+          {
+            "tag_name": "script",
+            "text": "'</scripted>'"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cdata_around_everything",
+      "description": "The markers are left out.",
+      "vml": "<vml><head><style><![CDATA[VStack > Text { bold(); }]]></style><script><![CDATA[a < b && c]]></script></head><body><Text>After</Text></body></vml>",
+      "expected": {
+        "head": [
+          {
+            "tag_name": "style",
+            "text": "VStack > Text { bold(); }"
+          },
+          {
+            "tag_name": "script",
+            "text": "a < b && c"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cdata_with_white_space_around_it",
+      "description": "The markers are left out, and the white space stays.",
+      "vml": "<vml><head><style>\n  <![CDATA[VStack > Text { bold(); }]]>\n</style></head><body><Text>After</Text></body></vml>",
+      "expected": {
+        "head": [
+          {
+            "tag_name": "style",
+            "text": "\n  VStack > Text { bold(); }\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cdata_around_a_part",
+      "description": "The markers are text like everything else.",
+      "vml": "<vml><head><script>a(); <![CDATA[ b(); ]]> c();</script></head><body><Text>After</Text></body></vml>",
+      "expected": {
+        "head": [
+          {
+            "tag_name": "script",
+            "text": "a(); <![CDATA[ b(); ]]> c();"
+          }
+        ]
+      }
+    },
+    {
+      "id": "empty",
+      "description": "Without content, and with an empty-element tag. What follows is markup again.",
+      "vml": "<vml><head><style></style><script src=\"/app.js\"/><title>Orders</title></head><body><Text>After</Text></body></vml>",
+      "expected": {
+        "head": [
+          {
+            "tag_name": "style",
+            "text": ""
+          },
+          {
+            "tag_name": "script",
+            "text": ""
+          },
+          {
+            "tag_name": "title",
+            "text": "Orders"
+          }
+        ]
+      }
+    },
+    {
+      "id": "pascal_case_elements_are_ordinary",
+      "description": "<Style> and <Script> are elements of a dialect, not the reserved tags.",
+      "vml": "<vml><head><Style>a &lt; b</Style><Script>c &amp; d</Script></head><body><Text>After</Text></body></vml>",
+      "expected": {
+        "head": [
+          {
+            "tag_name": "Style",
+            "text": "a < b"
+          },
+          {
+            "tag_name": "Script",
+            "text": "c & d"
+          }
+        ]
+      }
+    },
+    {
+      "id": "missing_end_tag",
+      "description": "The content never ends.",
+      "vml": "<vml><head><style>Text { bold(); }</head><body><Text>After</Text></body></vml>",
+      "expected": {
+        "error": "not well-formed"
+      }
+    }
+  ]
+}

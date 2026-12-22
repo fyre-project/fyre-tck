@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "DialogResponse",
+  "accepted": true,
+  "text": "Grace",
+  "byte_length": 11,
+  "sha256": "664ee5105215a77bdc4b36672b885a72c9a1392c4365d354ab874e77b7036b96"
+}

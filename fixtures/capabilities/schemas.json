@@ -1,10 +1,11 @@
 {
   "schema_version": 1,
-  "spec_version": "1.2.0",
-  "description": "Machine-checkable canonical JSON contract for all 7 Fyre capabilities (SPEC.md Section 8.2).",
+  "spec_version": "2.0.0",
+  "description": "Machine-checkable canonical JSON contract for all 8 Fyre capabilities, and answers with files that are right or wrong (SPEC.md Section 8.2).",
   "canonical_ids": [
     "fyre.clipboard",
     "fyre.filePicker",
+    "fyre.files",
     "fyre.share",
     "fyre.haptics",
     "fyre.geolocation",
@@ -18,6 +19,8 @@
     "file-picker",
     "fyre.file_picker",
     "fyre.file-picker",
+    "files",
+    "fyre.file",
     "share",
     "haptics",
     "location",
@@ -72,14 +75,19 @@
         "pick": {
           "request_optional": {
             "accept": "string[]",
-            "multiple": "boolean"
+            "multiple": "boolean",
+            "source": "string"
           },
+          "allowed_sources": [
+            "files",
+            "photos"
+          ],
           "response_required": [
             "files",
             "cancelled"
           ],
           "response_types": {
-            "files": "array<{name:string,uri:string,mimeType?:string,size?:number}>",
+            "files": "array<file_record>",
             "cancelled": [
               "boolean"
             ]
@@ -93,7 +101,77 @@
         "scan"
       ],
       "security_rules": [
-        "User-initiated picker ONLY; arbitrary directory listing ('list') MUST be rejected with structured JSON error."
+        "User-initiated picker ONLY; arbitrary directory listing ('list') MUST be answered with NotFoundError."
+      ]
+    },
+    "fyre.files": {
+      "tier": "A",
+      "privacy_isolated_module_required": false,
+      "methods": {
+        "read": {
+          "request_required": [
+            "id",
+            "offset",
+            "length"
+          ],
+          "request_types": {
+            "id": [
+              "string"
+            ],
+            "offset": [
+              "number"
+            ],
+            "length": [
+              "number"
+            ]
+          },
+          "response": "bytes",
+          "max_bytes": 1048576,
+          "rejection_names": [
+            "NotFoundError",
+            "NotReadableError"
+          ]
+        },
+        "save": {
+          "request_required": [
+            "name"
+          ],
+          "request_optional": {
+            "type": "string",
+            "text": "string",
+            "base64": "string"
+          },
+          "request_exactly_one_of": [
+            "text",
+            "base64"
+          ],
+          "request_types": {
+            "name": [
+              "string"
+            ],
+            "type": [
+              "string"
+            ],
+            "text": [
+              "string"
+            ],
+            "base64": [
+              "string"
+            ]
+          },
+          "response_required": [
+            "saved"
+          ],
+          "response_types": {
+            "saved": [
+              "boolean"
+            ]
+          }
+        }
+      },
+      "forbidden_methods": [],
+      "security_rules": [
+        "Registered together with fyre.filePicker. An ID works only for the page that got it, and only while this page is there."
       ]
     },
     "fyre.share": {
@@ -180,9 +258,9 @@
             "accuracy",
             "timestamp"
           ],
-          "response_error_allowed": [
-            "permission_denied",
-            "unavailable"
+          "rejection_names": [
+            "NotAllowedError",
+            "NotReadableError"
           ],
           "require_finite_floats": true,
           "bounds": {
@@ -220,7 +298,7 @@
         }
       ],
       "security_rules": [
-        "MUST return {\"error\":\"unavailable\"} or {\"error\":\"permission_denied\"} when sensors or permission are absent; NEVER fake static coordinates."
+        "MUST reject with NotAllowedError without the permission, and with NotReadableError if there is no position; NEVER fake static coordinates."
       ]
     },
     "fyre.motion": {
@@ -244,16 +322,16 @@
             "beta",
             "gamma"
           ],
-          "response_error_allowed": [
-            "unavailable",
-            "permission_denied"
+          "rejection_names": [
+            "NotAllowedError",
+            "NotReadableError"
           ],
           "require_finite_floats": true
         }
       },
       "forbidden_methods": [],
       "security_rules": [
-        "Every numeric reading MUST be finite (reject NaN/+Inf/-Inf); MUST return {\"error\":\"unavailable\"} when no IMU hardware is present."
+        "Every numeric reading MUST be finite (reject NaN/+Inf/-Inf); MUST reject with NotReadableError when no IMU hardware is present."
       ]
     },
     "fyre.notifications": {
@@ -298,5 +376,289 @@
       },
       "forbidden_methods": []
     }
-  }
+  },
+  "file_record": {
+    "description": "The only thing that a page learns about a file. `name` is the last part of the path, `type` is the MIME type or empty, and `size` is the number of bytes.",
+    "fields": {
+      "id": "string",
+      "name": "string",
+      "type": "string",
+      "size": "number"
+    }
+  },
+  "file_answers_description": "The answer of fyre.filePicker, or the detail of the custom_event of a modifier that takes files. A client must never send one with `valid` false.",
+  "file_answers": [
+    {
+      "id": "file_record",
+      "from": "fyre.filePicker",
+      "answer": {
+        "files": [
+          {
+            "id": "k3v9x1",
+            "name": "draft.pdf",
+            "type": "application/pdf",
+            "size": 48213
+          }
+        ],
+        "cancelled": false
+      },
+      "valid": true
+    },
+    {
+      "id": "unknown_type",
+      "from": "fyre.filePicker",
+      "answer": {
+        "files": [
+          {
+            "id": "k3v9x1",
+            "name": "draft.pdf",
+            "type": "",
+            "size": 48213
+          }
+        ],
+        "cancelled": false
+      },
+      "valid": true
+    },
+    {
+      "id": "two_dots_in_the_name",
+      "from": "fyre.filePicker",
+      "answer": {
+        "files": [
+          {
+            "id": "k3v9x1",
+            "name": "notes..txt",
+            "type": "application/pdf",
+            "size": 48213
+          }
+        ],
+        "cancelled": false
+      },
+      "valid": true
+    },
+    {
+      "id": "cancelled",
+      "from": "fyre.filePicker",
+      "answer": {
+        "files": [],
+        "cancelled": true
+      },
+      "valid": true
+    },
+    {
+      "id": "path_as_the_name",
+      "from": "fyre.filePicker",
+      "answer": {
+        "files": [
+          {
+            "id": "k3v9x1",
+            "name": "/Users/ada/Secret Project/draft.pdf",
+            "type": "application/pdf",
+            "size": 48213
+          }
+        ],
+        "cancelled": false
+      },
+      "valid": false
+    },
+    {
+      "id": "windows_path_as_the_name",
+      "from": "fyre.filePicker",
+      "answer": {
+        "files": [
+          {
+            "id": "k3v9x1",
+            "name": "C:\\Users\\ada\\draft.pdf",
+            "type": "application/pdf",
+            "size": 48213
+          }
+        ],
+        "cancelled": false
+      },
+      "valid": false
+    },
+    {
+      "id": "path_as_the_id",
+      "from": "fyre.filePicker",
+      "answer": {
+        "files": [
+          {
+            "id": "/tmp/draft.pdf",
+            "name": "draft.pdf",
+            "type": "application/pdf",
+            "size": 48213
+          }
+        ],
+        "cancelled": false
+      },
+      "valid": false
+    },
+    {
+      "id": "file_address_as_the_id",
+      "from": "fyre.filePicker",
+      "answer": {
+        "files": [
+          {
+            "id": "file:///tmp/draft.pdf",
+            "name": "draft.pdf",
+            "type": "application/pdf",
+            "size": 48213
+          }
+        ],
+        "cancelled": false
+      },
+      "valid": false
+    },
+    {
+      "id": "file_address_in_uri",
+      "from": "fyre.filePicker",
+      "answer": {
+        "files": [
+          {
+            "id": "k3v9x1",
+            "name": "draft.pdf",
+            "type": "application/pdf",
+            "size": 48213,
+            "uri": "file:///tmp/draft.pdf"
+          }
+        ],
+        "cancelled": false
+      },
+      "valid": false
+    },
+    {
+      "id": "content_address_in_uri",
+      "from": "fyre.filePicker",
+      "answer": {
+        "files": [
+          {
+            "id": "k3v9x1",
+            "name": "draft.pdf",
+            "type": "application/pdf",
+            "size": 48213,
+            "uri": "content://documents/draft.pdf"
+          }
+        ],
+        "cancelled": false
+      },
+      "valid": false
+    },
+    {
+      "id": "additional_path",
+      "from": "fyre.filePicker",
+      "answer": {
+        "files": [
+          {
+            "id": "k3v9x1",
+            "name": "draft.pdf",
+            "type": "application/pdf",
+            "size": 48213,
+            "path": "/tmp/draft.pdf"
+          }
+        ],
+        "cancelled": false
+      },
+      "valid": false
+    },
+    {
+      "id": "mime_type_instead_of_type",
+      "from": "fyre.filePicker",
+      "answer": {
+        "files": [
+          {
+            "id": "k3v9x1",
+            "name": "draft.pdf",
+            "size": 48213,
+            "mimeType": "application/pdf"
+          }
+        ],
+        "cancelled": false
+      },
+      "valid": false
+    },
+    {
+      "id": "no_id",
+      "from": "fyre.filePicker",
+      "answer": {
+        "files": [
+          {
+            "name": "draft.pdf",
+            "type": "application/pdf",
+            "size": 48213
+          }
+        ],
+        "cancelled": false
+      },
+      "valid": false
+    },
+    {
+      "id": "no_size",
+      "from": "fyre.filePicker",
+      "answer": {
+        "files": [
+          {
+            "id": "k3v9x1",
+            "name": "draft.pdf",
+            "type": "application/pdf"
+          }
+        ],
+        "cancelled": false
+      },
+      "valid": false
+    },
+    {
+      "id": "dropped_files",
+      "from": "custom_event",
+      "answer": {
+        "files": [
+          {
+            "id": "k3v9x1",
+            "name": "draft.pdf",
+            "type": "application/pdf",
+            "size": 48213
+          },
+          {
+            "id": "p7w2z8",
+            "name": "IMG_0001.HEIC",
+            "type": "image/heic",
+            "size": 0
+          }
+        ],
+        "text": []
+      },
+      "valid": true
+    },
+    {
+      "id": "dropped_text",
+      "from": "custom_event",
+      "answer": {
+        "files": [],
+        "text": [
+          "Hello"
+        ],
+        "location": {
+          "x": 12.5,
+          "y": 40
+        }
+      },
+      "valid": true
+    },
+    {
+      "id": "dropped_file_with_an_address",
+      "from": "custom_event",
+      "answer": {
+        "files": [
+          {
+            "id": "p7w2z8",
+            "name": "IMG_0001.HEIC",
+            "type": "image/heic",
+            "size": 0,
+            "url": "file:///tmp/a.heic"
+          }
+        ],
+        "text": []
+      },
+      "valid": false
+    }
+  ]
 }

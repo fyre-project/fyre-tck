@@ -1,353 +1,3377 @@
 {
   "schema_version": 1,
-  "spec_version": "1.2.0",
-  "description": "Canonical URL allow/deny matrix and font filename extension allowlist enforced by SafeAttributes, Link handlers, FyreImageLoader, FyreFontRegistry, and capability bridges.",
-  "contexts": [
-    "navigation",
-    "link",
-    "share",
-    "image",
-    "font",
-    "deep_link"
-  ],
-  "url_vectors": [
+  "spec_version": "2.0.0",
+  "description": "Which addresses a client may use for what (SPEC.md Sections 4.4 and 5.3), and an allowlist of file name extensions for fonts.",
+  "address_cases_description": "`address` is written on `page`, which is null for a deep link. `sites` are the app's own sites. `redirects` are the Location headers that the server sends, one after the other. `resolved` is what the WHATWG URL parser returns for the address and for each redirect, or null. The last entry is the one that is loaded, or refused if `allowed` is false. What a <NavigationLink> to another website does is in fixtures/navigation/own_sites.json.",
+  "address_cases": [
     {
-      "url": "javascript:alert(1)",
-      "allowed_contexts": [],
-      "denied_contexts": [
-        "navigation",
-        "link",
-        "share",
-        "image",
-        "font",
-        "deep_link"
+      "id": "javascript_as_navigation_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
       ],
-      "category": "xss_scheme"
+      "address": "javascript:alert(1)",
+      "used_for": "navigation_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "javascript:alert(1)"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
     },
     {
-      "url": "JAVASCRIPT:alert(1)",
-      "allowed_contexts": [],
-      "denied_contexts": [
-        "navigation",
-        "link",
-        "share",
-        "image",
-        "font",
-        "deep_link"
+      "id": "javascript_as_deep_link",
+      "page": null,
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
       ],
-      "category": "xss_scheme_upper"
+      "address": "javascript:alert(1)",
+      "used_for": "deep_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "javascript:alert(1)"
+        ],
+        "diagnostic": "FYRE-NAV-003"
+      }
     },
     {
-      "url": ":javascript:alert(1)",
-      "allowed_contexts": [],
-      "denied_contexts": [
-        "navigation",
-        "link",
-        "share",
-        "image",
-        "font",
-        "deep_link"
+      "id": "javascript_as_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
       ],
-      "category": "malformed_colon_scheme"
+      "address": "javascript:alert(1)",
+      "used_for": "link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "javascript:alert(1)"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
     },
     {
-      "url": "  javascript:alert(1)",
-      "allowed_contexts": [],
-      "denied_contexts": [
-        "navigation",
-        "link",
-        "share",
-        "image",
-        "font",
-        "deep_link"
+      "id": "javascript_as_share_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
       ],
-      "category": "leading_whitespace_scheme"
+      "address": "javascript:alert(1)",
+      "used_for": "share_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "javascript:alert(1)"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
     },
     {
-      "url": "vbscript:msgbox(1)",
-      "allowed_contexts": [],
-      "denied_contexts": [
-        "navigation",
-        "link",
-        "share",
-        "image",
-        "font",
-        "deep_link"
+      "id": "javascript_as_image",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
       ],
-      "category": "vbscript_scheme"
+      "address": "javascript:alert(1)",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "javascript:alert(1)"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
     },
     {
-      "url": "file:///etc/passwd",
-      "allowed_contexts": [],
-      "denied_contexts": [
-        "navigation",
-        "link",
-        "share",
-        "image",
-        "font",
-        "deep_link"
+      "id": "javascript_as_font",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
       ],
-      "category": "local_file_scheme"
+      "address": "javascript:alert(1)",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "javascript:alert(1)"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
     },
     {
-      "url": "intent://scan/#Intent;end",
-      "allowed_contexts": [],
-      "denied_contexts": [
-        "navigation",
-        "link",
-        "share",
-        "image",
-        "font",
-        "deep_link"
+      "id": "javascript_in_capitals_as_navigation_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
       ],
-      "category": "android_intent_scheme"
+      "address": "JAVASCRIPT:alert(1)",
+      "used_for": "navigation_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "javascript:alert(1)"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
     },
     {
-      "url": "content://settings/secure",
-      "allowed_contexts": [],
-      "denied_contexts": [
-        "navigation",
-        "link",
-        "share",
-        "image",
-        "font",
-        "deep_link"
+      "id": "javascript_in_capitals_as_deep_link",
+      "page": null,
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
       ],
-      "category": "android_content_scheme"
+      "address": "JAVASCRIPT:alert(1)",
+      "used_for": "deep_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "javascript:alert(1)"
+        ],
+        "diagnostic": "FYRE-NAV-003"
+      }
     },
     {
-      "url": "data:text/html,<script>alert(1)</script>",
-      "allowed_contexts": [],
-      "denied_contexts": [
-        "navigation",
-        "link",
-        "share",
-        "image",
-        "font",
-        "deep_link"
+      "id": "javascript_in_capitals_as_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
       ],
-      "category": "data_html_xss"
+      "address": "JAVASCRIPT:alert(1)",
+      "used_for": "link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "javascript:alert(1)"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
     },
     {
-      "url": "data:image/svg+xml,<svg onload=alert(1)>",
-      "allowed_contexts": [],
-      "denied_contexts": [
-        "navigation",
-        "link",
-        "share",
-        "image",
-        "font",
-        "deep_link"
+      "id": "javascript_in_capitals_as_share_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
       ],
-      "category": "data_svg_xss"
+      "address": "JAVASCRIPT:alert(1)",
+      "used_for": "share_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "javascript:alert(1)"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
     },
     {
-      "url": "https://example.com/\r\nX-Injected: 1",
-      "allowed_contexts": [],
-      "denied_contexts": [
-        "navigation",
-        "link",
-        "share",
-        "image",
-        "font",
-        "deep_link"
+      "id": "javascript_in_capitals_as_image",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
       ],
-      "category": "crlf_injection"
+      "address": "JAVASCRIPT:alert(1)",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "javascript:alert(1)"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
     },
     {
-      "url": "https://example.com/\u0000evil",
-      "allowed_contexts": [],
-      "denied_contexts": [
-        "navigation",
-        "link",
-        "share",
-        "image",
-        "font",
-        "deep_link"
+      "id": "javascript_in_capitals_as_font",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
       ],
-      "category": "null_byte_injection"
+      "address": "JAVASCRIPT:alert(1)",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "javascript:alert(1)"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
     },
     {
-      "url": "https://example.com/%0d%0aSet-Cookie:a=1",
-      "allowed_contexts": [],
-      "denied_contexts": [
-        "navigation",
-        "link",
-        "share",
-        "image",
-        "font",
-        "deep_link"
+      "id": "javascript_with_a_line_break_as_navigation_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
       ],
-      "category": "percent_crlf_injection"
+      "address": " java\nscript:alert(1)",
+      "used_for": "navigation_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "javascript:alert(1)"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
     },
     {
-      "url": "https://example.com/%00evil",
-      "allowed_contexts": [],
-      "denied_contexts": [
-        "navigation",
-        "link",
-        "share",
-        "image",
-        "font",
-        "deep_link"
+      "id": "javascript_with_a_line_break_as_deep_link",
+      "page": null,
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
       ],
-      "category": "percent_null_injection"
+      "address": " java\nscript:alert(1)",
+      "used_for": "deep_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "javascript:alert(1)"
+        ],
+        "diagnostic": "FYRE-NAV-003"
+      }
     },
     {
-      "url": "//evil.example/phish",
-      "allowed_contexts": [],
-      "denied_contexts": [
-        "navigation",
-        "link",
-        "share",
-        "image",
-        "font",
-        "deep_link"
+      "id": "javascript_with_a_line_break_as_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
       ],
-      "category": "protocol_relative_bypass"
+      "address": " java\nscript:alert(1)",
+      "used_for": "link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "javascript:alert(1)"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
     },
     {
-      "url": "fyre://showcase/../../etc/passwd",
-      "allowed_contexts": [],
-      "denied_contexts": [
-        "navigation",
-        "link",
-        "share",
-        "image",
-        "font",
-        "deep_link"
+      "id": "javascript_with_a_line_break_as_share_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
       ],
-      "category": "dot_dot_traversal"
+      "address": " java\nscript:alert(1)",
+      "used_for": "share_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "javascript:alert(1)"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
     },
     {
-      "url": "fyre://showcase/%2e%2e/admin",
-      "allowed_contexts": [],
-      "denied_contexts": [
-        "navigation",
-        "link",
-        "share",
-        "image",
-        "font",
-        "deep_link"
+      "id": "javascript_with_a_line_break_as_image",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
       ],
-      "category": "encoded_dot_dot_traversal"
+      "address": " java\nscript:alert(1)",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "javascript:alert(1)"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
     },
     {
-      "url": "https://user:pass@example.com/secret",
-      "allowed_contexts": [],
-      "denied_contexts": [
-        "deep_link"
+      "id": "javascript_with_a_line_break_as_font",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
       ],
-      "category": "userinfo_in_deep_link"
+      "address": " java\nscript:alert(1)",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "javascript:alert(1)"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
     },
     {
-      "url": "https://example.com/path?a=1",
-      "allowed_contexts": [
-        "navigation",
-        "link",
-        "share",
-        "image",
-        "font",
-        "deep_link"
+      "id": "vbscript_as_navigation_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
       ],
-      "denied_contexts": [],
-      "category": "https_standard"
+      "address": "vbscript:msgbox(1)",
+      "used_for": "navigation_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "vbscript:msgbox(1)"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
     },
     {
-      "url": "http://localhost:4000/page",
-      "allowed_contexts": [
-        "navigation",
-        "link",
-        "share",
-        "image",
-        "font",
-        "deep_link"
+      "id": "vbscript_as_deep_link",
+      "page": null,
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
       ],
-      "denied_contexts": [],
-      "category": "http_localhost"
+      "address": "vbscript:msgbox(1)",
+      "used_for": "deep_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "vbscript:msgbox(1)"
+        ],
+        "diagnostic": "FYRE-NAV-003"
+      }
     },
     {
-      "url": "fyre://showcase/vss",
-      "allowed_contexts": [
-        "navigation",
-        "deep_link"
+      "id": "vbscript_as_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
       ],
-      "denied_contexts": [
-        "share",
-        "image",
-        "font"
-      ],
-      "category": "app_custom_scheme"
+      "address": "vbscript:msgbox(1)",
+      "used_for": "link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "vbscript:msgbox(1)"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
     },
     {
-      "url": "/relative/route",
-      "allowed_contexts": [
-        "navigation",
-        "link",
-        "image",
-        "font"
+      "id": "vbscript_as_share_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
       ],
-      "denied_contexts": [
-        "share",
-        "deep_link"
-      ],
-      "category": "relative_path"
+      "address": "vbscript:msgbox(1)",
+      "used_for": "share_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "vbscript:msgbox(1)"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
     },
     {
-      "url": "mailto:support@fyre.dev",
-      "allowed_contexts": [
-        "link"
+      "id": "vbscript_as_image",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
       ],
-      "denied_contexts": [
-        "navigation",
-        "share",
-        "image",
-        "font",
-        "deep_link"
-      ],
-      "category": "mailto_link_only"
+      "address": "vbscript:msgbox(1)",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "vbscript:msgbox(1)"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
     },
     {
-      "url": "tel:+15551234567",
-      "allowed_contexts": [
-        "link"
+      "id": "vbscript_as_font",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
       ],
-      "denied_contexts": [
-        "navigation",
-        "share",
-        "image",
-        "font",
-        "deep_link"
-      ],
-      "category": "tel_link_only"
+      "address": "vbscript:msgbox(1)",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "vbscript:msgbox(1)"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
     },
     {
-      "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
-      "allowed_contexts": [
-        "image"
+      "id": "file_as_navigation_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
       ],
-      "denied_contexts": [
-        "navigation",
-        "link",
-        "share",
-        "font",
-        "deep_link"
-      ],
-      "category": "data_image_png_opt_in"
+      "address": "file:///etc/passwd",
+      "used_for": "navigation_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "file:///etc/passwd"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
     },
     {
-      "url": "data:font/ttf;base64,AAEAAA==",
-      "allowed_contexts": [
-        "font"
+      "id": "file_as_deep_link",
+      "page": null,
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
       ],
-      "denied_contexts": [
-        "navigation",
-        "link",
-        "share",
-        "image",
-        "deep_link"
+      "address": "file:///etc/passwd",
+      "used_for": "deep_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "file:///etc/passwd"
+        ],
+        "diagnostic": "FYRE-NAV-003"
+      }
+    },
+    {
+      "id": "file_as_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
       ],
-      "category": "data_font_ttf_opt_in"
+      "address": "file:///etc/passwd",
+      "used_for": "link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "file:///etc/passwd"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "file_as_share_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "file:///etc/passwd",
+      "used_for": "share_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "file:///etc/passwd"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "file_as_image",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "file:///etc/passwd",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "file:///etc/passwd"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "file_as_font",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "file:///etc/passwd",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "file:///etc/passwd"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "intent_as_navigation_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "intent://scan/#Intent;end",
+      "used_for": "navigation_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "intent://scan/#Intent;end"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "intent_as_deep_link",
+      "page": null,
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "intent://scan/#Intent;end",
+      "used_for": "deep_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "intent://scan/#Intent;end"
+        ],
+        "diagnostic": "FYRE-NAV-003"
+      }
+    },
+    {
+      "id": "intent_as_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "intent://scan/#Intent;end",
+      "used_for": "link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "intent://scan/#Intent;end"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "intent_as_share_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "intent://scan/#Intent;end",
+      "used_for": "share_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "intent://scan/#Intent;end"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "intent_as_image",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "intent://scan/#Intent;end",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "intent://scan/#Intent;end"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "intent_as_font",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "intent://scan/#Intent;end",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "intent://scan/#Intent;end"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "content_as_navigation_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "content://settings/secure",
+      "used_for": "navigation_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "content://settings/secure"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "content_as_deep_link",
+      "page": null,
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "content://settings/secure",
+      "used_for": "deep_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "content://settings/secure"
+        ],
+        "diagnostic": "FYRE-NAV-003"
+      }
+    },
+    {
+      "id": "content_as_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "content://settings/secure",
+      "used_for": "link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "content://settings/secure"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "content_as_share_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "content://settings/secure",
+      "used_for": "share_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "content://settings/secure"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "content_as_image",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "content://settings/secure",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "content://settings/secure"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "content_as_font",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "content://settings/secure",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "content://settings/secure"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "data_html_as_navigation_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "data:text/html,<b>Hi</b>",
+      "used_for": "navigation_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "data:text/html,<b>Hi</b>"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "data_html_as_deep_link",
+      "page": null,
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "data:text/html,<b>Hi</b>",
+      "used_for": "deep_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "data:text/html,<b>Hi</b>"
+        ],
+        "diagnostic": "FYRE-NAV-003"
+      }
+    },
+    {
+      "id": "data_html_as_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "data:text/html,<b>Hi</b>",
+      "used_for": "link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "data:text/html,<b>Hi</b>"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "data_html_as_share_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "data:text/html,<b>Hi</b>",
+      "used_for": "share_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "data:text/html,<b>Hi</b>"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "data_html_as_image",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "data:text/html,<b>Hi</b>",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "data:text/html,<b>Hi</b>"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "data_html_as_font",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "data:text/html,<b>Hi</b>",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "data:text/html,<b>Hi</b>"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "data_svg_as_navigation_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "data:image/svg+xml,<svg/>",
+      "used_for": "navigation_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "data:image/svg+xml,<svg/>"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "data_svg_as_deep_link",
+      "page": null,
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "data:image/svg+xml,<svg/>",
+      "used_for": "deep_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "data:image/svg+xml,<svg/>"
+        ],
+        "diagnostic": "FYRE-NAV-003"
+      }
+    },
+    {
+      "id": "data_svg_as_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "data:image/svg+xml,<svg/>",
+      "used_for": "link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "data:image/svg+xml,<svg/>"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "data_svg_as_share_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "data:image/svg+xml,<svg/>",
+      "used_for": "share_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "data:image/svg+xml,<svg/>"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "data_svg_as_image",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "data:image/svg+xml,<svg/>",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "data:image/svg+xml,<svg/>"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "data_svg_as_font",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "data:image/svg+xml,<svg/>",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "data:image/svg+xml,<svg/>"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "no_host_as_navigation_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://",
+      "used_for": "navigation_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          null
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "no_host_as_deep_link",
+      "page": null,
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://",
+      "used_for": "deep_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          null
+        ],
+        "diagnostic": "FYRE-NAV-003"
+      }
+    },
+    {
+      "id": "no_host_as_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://",
+      "used_for": "link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          null
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "no_host_as_share_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://",
+      "used_for": "share_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          null
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "no_host_as_image",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          null
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "no_host_as_font",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          null
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "space_in_the_host_as_navigation_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app example/",
+      "used_for": "navigation_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          null
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "space_in_the_host_as_deep_link",
+      "page": null,
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app example/",
+      "used_for": "deep_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          null
+        ],
+        "diagnostic": "FYRE-NAV-003"
+      }
+    },
+    {
+      "id": "space_in_the_host_as_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app example/",
+      "used_for": "link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          null
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "space_in_the_host_as_share_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app example/",
+      "used_for": "share_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          null
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "space_in_the_host_as_image",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app example/",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          null
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "space_in_the_host_as_font",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app example/",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          null
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "null_byte_in_the_host_as_navigation_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example\u0000.evil.example/",
+      "used_for": "navigation_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          null
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "null_byte_in_the_host_as_deep_link",
+      "page": null,
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example\u0000.evil.example/",
+      "used_for": "deep_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          null
+        ],
+        "diagnostic": "FYRE-NAV-003"
+      }
+    },
+    {
+      "id": "null_byte_in_the_host_as_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example\u0000.evil.example/",
+      "used_for": "link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          null
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "null_byte_in_the_host_as_share_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example\u0000.evil.example/",
+      "used_for": "share_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          null
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "null_byte_in_the_host_as_image",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example\u0000.evil.example/",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          null
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "null_byte_in_the_host_as_font",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example\u0000.evil.example/",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          null
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "name_only",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "logo.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "https://app.example/shop/logo.png"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "one_folder_up",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "../logo.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "https://app.example/logo.png"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "more_folders_up_than_there_are",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "../../../logo.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "https://app.example/logo.png"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "encoded_dots",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "/img/a/%2e%2E/logo.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "https://app.example/img/logo.png"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "two_dots_in_a_name",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "a..b.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "https://app.example/shop/a..b.png"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "colon_first",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": ":javascript:a.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "https://app.example/shop/:javascript:a.png"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "host_without_scheme",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "//cdn.example/a.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "https://cdn.example/a.png"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "backslashes",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "\\\\cdn.example\\a.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "https://cdn.example/a.png"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "white_space_and_line_breaks",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "  https://cdn.example/\r\na.png ",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "https://cdn.example/a.png"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "capitals_and_default_port",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "HTTPS://CDN.Example:443/a.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "https://cdn.example/a.png"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "letters_outside_of_ascii",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "größe 1.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "https://app.example/shop/gr%C3%B6%C3%9Fe%201.png"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "encoded_line_break",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "/a%0d%0ab.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "https://app.example/a%0d%0ab.png"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "relative_page",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "../account",
+      "used_for": "navigation_link",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "https://app.example/account"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "page_of_the_second_site",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://shop.example:8443/",
+      "used_for": "navigation_link",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "https://shop.example:8443/"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "page_host_without_scheme",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "//app.example/help",
+      "used_for": "navigation_link",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "https://app.example/help"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "page_with_a_user_name",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://me@app.example/",
+      "used_for": "navigation_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://me@app.example/"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "own_deep_link",
+      "page": null,
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example/orders/5",
+      "used_for": "deep_link",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "https://app.example/orders/5"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "deep_link_with_dots",
+      "page": null,
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example/a/../orders",
+      "used_for": "deep_link",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "https://app.example/orders"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "deep_link_to_a_local_server",
+      "page": null,
+      "sites": [
+        "http://localhost:4000"
+      ],
+      "address": "http://localhost:4000/orders",
+      "used_for": "deep_link",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "http://localhost:4000/orders"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "deep_link_another_site",
+      "page": null,
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://evil.example/",
+      "used_for": "deep_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://evil.example/"
+        ],
+        "diagnostic": "FYRE-NAV-003"
+      }
+    },
+    {
+      "id": "deep_link_own_site_over_http",
+      "page": null,
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "http://app.example/",
+      "used_for": "deep_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "http://app.example/"
+        ],
+        "diagnostic": "FYRE-NAV-003"
+      }
+    },
+    {
+      "id": "deep_link_user_name",
+      "page": null,
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example@evil.example/",
+      "used_for": "deep_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://app.example@evil.example/"
+        ],
+        "diagnostic": "FYRE-NAV-003"
+      }
+    },
+    {
+      "id": "deep_link_password",
+      "page": null,
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://me:secret@app.example/",
+      "used_for": "deep_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://me:secret@app.example/"
+        ],
+        "diagnostic": "FYRE-NAV-003"
+      }
+    },
+    {
+      "id": "deep_link_encoded_null_byte",
+      "page": null,
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example/%00",
+      "used_for": "deep_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://app.example/%00"
+        ],
+        "diagnostic": "FYRE-NAV-003"
+      }
+    },
+    {
+      "id": "deep_link_null_byte",
+      "page": null,
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example/a\u0000b",
+      "used_for": "deep_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://app.example/a%00b"
+        ],
+        "diagnostic": "FYRE-NAV-003"
+      }
+    },
+    {
+      "id": "deep_link_line_break",
+      "page": null,
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example/a\nb",
+      "used_for": "deep_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://app.example/ab"
+        ],
+        "diagnostic": "FYRE-NAV-003"
+      }
+    },
+    {
+      "id": "deep_link_backslash",
+      "page": null,
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example\\orders",
+      "used_for": "deep_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://app.example/orders"
+        ],
+        "diagnostic": "FYRE-NAV-003"
+      }
+    },
+    {
+      "id": "deep_link_encoded_backslash",
+      "page": null,
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example/%5Corders",
+      "used_for": "deep_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://app.example/%5Corders"
+        ],
+        "diagnostic": "FYRE-NAV-003"
+      }
+    },
+    {
+      "id": "deep_link_dots_in_a_custom_scheme",
+      "page": null,
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "exampleapp://orders/../admin",
+      "used_for": "deep_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "exampleapp://orders/admin"
+        ],
+        "diagnostic": "FYRE-NAV-003"
+      }
+    },
+    {
+      "id": "deep_link_encoded_dots_in_a_custom_scheme",
+      "page": null,
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "exampleapp://orders/%2e%2e/admin",
+      "used_for": "deep_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "exampleapp://orders/admin"
+        ],
+        "diagnostic": "FYRE-NAV-003"
+      }
+    },
+    {
+      "id": "deep_link_relative_deep_link",
+      "page": null,
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "/orders",
+      "used_for": "deep_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          null
+        ],
+        "diagnostic": "FYRE-NAV-003"
+      }
+    },
+    {
+      "id": "link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://news.example/today",
+      "used_for": "link",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "https://news.example/today"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "http_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "http://news.example/",
+      "used_for": "link",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "http://news.example/"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "relative_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "/help",
+      "used_for": "link",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "https://app.example/help"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "mail_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "mailto:help@app.example",
+      "used_for": "link",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "mailto:help@app.example"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "phone_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "tel:+15551234567",
+      "used_for": "link",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "tel:+15551234567"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "link_to_a_custom_scheme",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "exampleapp://orders",
+      "used_for": "link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "exampleapp://orders"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "link_with_a_user_name",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://bank.example@evil.example/",
+      "used_for": "link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://bank.example@evil.example/"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "link_with_a_password",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://me:secret@news.example/",
+      "used_for": "link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://me:secret@news.example/"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "share",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://news.example/today",
+      "used_for": "share_link",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "https://news.example/today"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "http_share",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "http://news.example/",
+      "used_for": "share_link",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "http://news.example/"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "relative_share",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "/orders/5",
+      "used_for": "share_link",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "https://app.example/orders/5"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "mail_share",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "mailto:help@app.example",
+      "used_for": "share_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "mailto:help@app.example"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "phone_share",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "tel:+15551234567",
+      "used_for": "share_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "tel:+15551234567"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "data_image_png",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "data:image/png;base64,AA==",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "data:image/png;base64,AA=="
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "data_image_jpeg",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "data:image/jpeg;base64,AA==",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "data:image/jpeg;base64,AA=="
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "data_image_gif",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "data:image/gif;base64,AA==",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "data:image/gif;base64,AA=="
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "data_image_webp",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "data:image/webp;base64,AA==",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "data:image/webp;base64,AA=="
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "data_image_in_capitals",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "DATA:IMAGE/PNG;base64,AA==",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "data:IMAGE/PNG;base64,AA=="
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "data_font",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "data:font/ttf;base64,AAEAAA==",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "data:font/ttf;base64,AAEAAA=="
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "data_font_as_image",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "data:font/ttf;base64,AAEAAA==",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "data:font/ttf;base64,AAEAAA=="
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "data_image_as_font",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "data:image/png;base64,AA==",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "data:image/png;base64,AA=="
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "data_image_as_link",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "data:image/png;base64,AA==",
+      "used_for": "link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "data:image/png;base64,AA=="
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "image_from_another_site",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://cdn.example/a.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "https://cdn.example/a.png"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "image_over_http",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "http://cdn.example/a.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "http://cdn.example/a.png"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "image_over_http_during_development",
+      "page": "http://localhost:4000/orders",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "http://cdn.example/a.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "http://cdn.example/a.png"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "image_from_a_local_ipv4_server",
+      "page": "http://127.0.0.1:4000/",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "a.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "http://127.0.0.1:4000/a.png"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "image_from_a_local_ipv6_server",
+      "page": "http://[::1]:4000/",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "a.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "http://[::1]:4000/a.png"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "image_localhost",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://localhost/a.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://localhost/a.png"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "image_loopback",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://127.0.0.1/a.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://127.0.0.1/a.png"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "image_loopback_as_a_number",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://2130706433/a.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://127.0.0.1/a.png"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "image_loopback_in_hex",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://0x7f.1/a.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://127.0.0.1/a.png"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "image_loopback_ipv6",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://[::1]/a.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://[::1]/a.png"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "image_private_10",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://10.0.0.5/a.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://10.0.0.5/a.png"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "image_private_172",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://172.16.0.1/a.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://172.16.0.1/a.png"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "image_private_192",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://192.168.0.1/a.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://192.168.0.1/a.png"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "image_private_ipv6",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://[fd00::1]/a.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://[fd00::1]/a.png"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "image_private_ipv4_in_ipv6",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://[::ffff:192.168.0.1]/a.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://[::ffff:c0a8:1]/a.png"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "image_unspecified",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://0.0.0.0/a.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://0.0.0.0/a.png"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "image_unspecified_ipv6",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://[::]/a.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://[::]/a.png"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "image_link_local",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://169.254.169.254/a.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://169.254.169.254/a.png"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "image_link_local_ipv6",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://[fe80::1]/a.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://[fe80::1]/a.png"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "image_public_ip_address",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://172.32.0.1/a.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "https://172.32.0.1/a.png"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "image_other_port_of_the_same_host",
+      "page": "http://localhost:4000/orders",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "http://localhost:5000/a.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "http://localhost:5000/a.png"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "image_page_in_a_private_network",
+      "page": "https://192.168.0.1/",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "a.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "https://192.168.0.1/a.png"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "image_other_host_in_a_private_network",
+      "page": "https://192.168.0.1/",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://192.168.0.2/a.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://192.168.0.2/a.png"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "image_private_during_development",
+      "page": "http://localhost:4000/orders",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "http://192.168.0.1/a.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "http://192.168.0.1/a.png"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "image_redirect",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://cdn.example/a.png",
+      "used_for": "image",
+      "redirects": [
+        "https://cdn2.example/a.png"
+      ],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "https://cdn.example/a.png",
+          "https://cdn2.example/a.png"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "image_relative_redirect",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://cdn.example/a.png",
+      "used_for": "image",
+      "redirects": [
+        "/new/a.png"
+      ],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "https://cdn.example/a.png",
+          "https://cdn.example/new/a.png"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "image_redirect_to_http",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://cdn.example/a.png",
+      "used_for": "image",
+      "redirects": [
+        "http://cdn.example/a.png"
+      ],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://cdn.example/a.png",
+          "http://cdn.example/a.png"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "image_redirect_to_a_private_network",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://cdn.example/a.png",
+      "used_for": "image",
+      "redirects": [
+        "https://192.168.0.1/a.png"
+      ],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://cdn.example/a.png",
+          "https://192.168.0.1/a.png"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "image_second_redirect_to_a_private_network",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://cdn.example/a.png",
+      "used_for": "image",
+      "redirects": [
+        "https://cdn2.example/a.png",
+        "https://192.168.0.1/a.png"
+      ],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://cdn.example/a.png",
+          "https://cdn2.example/a.png",
+          "https://192.168.0.1/a.png"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "image_redirect_to_a_file",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://cdn.example/a.png",
+      "used_for": "image",
+      "redirects": [
+        "file:///etc/passwd"
+      ],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://cdn.example/a.png",
+          "file:///etc/passwd"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "font_from_another_site",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://cdn.example/a.ttf",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "https://cdn.example/a.ttf"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "font_over_http",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "http://cdn.example/a.ttf",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "http://cdn.example/a.ttf"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "font_over_http_during_development",
+      "page": "http://localhost:4000/orders",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "http://cdn.example/a.ttf",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "http://cdn.example/a.ttf"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "font_from_a_local_ipv4_server",
+      "page": "http://127.0.0.1:4000/",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "a.ttf",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "http://127.0.0.1:4000/a.ttf"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "font_from_a_local_ipv6_server",
+      "page": "http://[::1]:4000/",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "a.ttf",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "http://[::1]:4000/a.ttf"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "font_localhost",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://localhost/a.ttf",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://localhost/a.ttf"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "font_loopback",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://127.0.0.1/a.ttf",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://127.0.0.1/a.ttf"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "font_loopback_as_a_number",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://2130706433/a.ttf",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://127.0.0.1/a.ttf"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "font_loopback_in_hex",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://0x7f.1/a.ttf",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://127.0.0.1/a.ttf"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "font_loopback_ipv6",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://[::1]/a.ttf",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://[::1]/a.ttf"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "font_private_10",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://10.0.0.5/a.ttf",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://10.0.0.5/a.ttf"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "font_private_172",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://172.16.0.1/a.ttf",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://172.16.0.1/a.ttf"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "font_private_192",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://192.168.0.1/a.ttf",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://192.168.0.1/a.ttf"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "font_private_ipv6",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://[fd00::1]/a.ttf",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://[fd00::1]/a.ttf"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "font_private_ipv4_in_ipv6",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://[::ffff:192.168.0.1]/a.ttf",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://[::ffff:c0a8:1]/a.ttf"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "font_unspecified",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://0.0.0.0/a.ttf",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://0.0.0.0/a.ttf"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "font_unspecified_ipv6",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://[::]/a.ttf",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://[::]/a.ttf"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "font_link_local",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://169.254.169.254/a.ttf",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://169.254.169.254/a.ttf"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "font_link_local_ipv6",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://[fe80::1]/a.ttf",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://[fe80::1]/a.ttf"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "font_public_ip_address",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://172.32.0.1/a.ttf",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "https://172.32.0.1/a.ttf"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "font_other_port_of_the_same_host",
+      "page": "http://localhost:4000/orders",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "http://localhost:5000/a.ttf",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "http://localhost:5000/a.ttf"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "font_page_in_a_private_network",
+      "page": "https://192.168.0.1/",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "a.ttf",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "https://192.168.0.1/a.ttf"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "font_other_host_in_a_private_network",
+      "page": "https://192.168.0.1/",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://192.168.0.2/a.ttf",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://192.168.0.2/a.ttf"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "font_private_during_development",
+      "page": "http://localhost:4000/orders",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "http://192.168.0.1/a.ttf",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "http://192.168.0.1/a.ttf"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "font_redirect",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://cdn.example/a.ttf",
+      "used_for": "font",
+      "redirects": [
+        "https://cdn2.example/a.ttf"
+      ],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "https://cdn.example/a.ttf",
+          "https://cdn2.example/a.ttf"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "font_relative_redirect",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://cdn.example/a.ttf",
+      "used_for": "font",
+      "redirects": [
+        "/new/a.ttf"
+      ],
+      "expected": {
+        "allowed": true,
+        "resolved": [
+          "https://cdn.example/a.ttf",
+          "https://cdn.example/new/a.ttf"
+        ],
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "font_redirect_to_http",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://cdn.example/a.ttf",
+      "used_for": "font",
+      "redirects": [
+        "http://cdn.example/a.ttf"
+      ],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://cdn.example/a.ttf",
+          "http://cdn.example/a.ttf"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "font_redirect_to_a_private_network",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://cdn.example/a.ttf",
+      "used_for": "font",
+      "redirects": [
+        "https://192.168.0.1/a.ttf"
+      ],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://cdn.example/a.ttf",
+          "https://192.168.0.1/a.ttf"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "font_second_redirect_to_a_private_network",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://cdn.example/a.ttf",
+      "used_for": "font",
+      "redirects": [
+        "https://cdn2.example/a.ttf",
+        "https://192.168.0.1/a.ttf"
+      ],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://cdn.example/a.ttf",
+          "https://cdn2.example/a.ttf",
+          "https://192.168.0.1/a.ttf"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "font_redirect_to_a_file",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://cdn.example/a.ttf",
+      "used_for": "font",
+      "redirects": [
+        "file:///etc/passwd"
+      ],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://cdn.example/a.ttf",
+          "file:///etc/passwd"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
     }
   ],
   "font_extension_allowlist": {

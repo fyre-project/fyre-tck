@@ -2,9 +2,9 @@
 """Deterministic golden fixture generator for the Fyre Technology Compatibility Kit (fyre-tck).
 
 Produces bit-for-bit reproducible binary (.bin) and declarative (.json) fixtures matching:
-  - crane-mock v0.3.0 (FYRE_WIRE_V1, magic 0x46595201 / LE bytes 01 52 59 46)
-  - Fyre Client Specification v1.2.0
-  - VML 2.1.0 & VSS 1.1.0
+  - crane-mock (FYRE_WIRE_V2, magic 0x46595202 / LE bytes 02 52 59 46)
+  - Fyre Client Specification v2.0.0
+  - VML 2.2.0 & VSS 1.2.0
 
 Zero external dependencies (Python 3 standard library only).
 """
@@ -16,19 +16,25 @@ import hashlib
 import json
 import struct
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
-WIRE_MAGIC = 0x46595201  # Little-endian bytes: 01 52 59 46 ("FYR\x01")
+CLIENT_SPEC_VERSION = "2.0.0"
+VML_SPEC_VERSION = "2.2.0"
+VSS_SPEC_VERSION = "1.2.0"
+WIRE_VERSION = 2
+WIRE_MAGIC = 0x46595202
+WIRE_MAGIC_HEX = "02525946"  # Little-endian
+MIB = 1024 * 1024
 U64_MAX = (1 << 64) - 1  # 18446744073709551615
 
 
 # ---------------------------------------------------------------------------
-# FYRE_WIRE_V1 Encoder (matches crane-mock/src/wire.zig bit-for-bit)
+# FYRE_WIRE_V2 Encoder (matches crane-mock/src/wire.zig bit-for-bit)
 # ---------------------------------------------------------------------------
 
 
 class WireEncoder:
-    """Strict little-endian FYRE_WIRE_V1 binary encoder."""
+    """Strict little-endian FYRE_WIRE_V2 binary encoder."""
 
     def __init__(self) -> None:
         self._buf = bytearray()
@@ -180,6 +186,14 @@ class WireEncoder:
         op_type = op["op"]
         if op_type == "reset_document":
             self.write_u8(0)
+            self.write_str(op["url"])
+            self.write_opt_str(op["title"])
+            self.write_bool(op["clears_saved_templates"])
+            self.write_u32(len(op["templates"]))
+            for template in op["templates"]:
+                self.write_u8(template["kind"])
+                self.write_u8(template["presentation"])
+                self.write_subtree_node(template["root"])
             self.write_subtree_node(op["root"])
         elif op_type == "insert_subtree":
             self.write_u8(1)
@@ -244,6 +258,7 @@ class WireEncoder:
         self.write_u64(commit["tab_id"])
         self.write_u64(commit["sequence"])
         self.write_u64(commit["timestamp_ns"])
+        self.write_opt_str(commit["animation"])
         self.write_str_list(commit["style_table"])
         ops = commit["ops"]
         self.write_u32(len(ops))
@@ -259,6 +274,7 @@ class WireEncoder:
             self.write_u64(ev["node_id"])
             self.write_control_state(ev["state"])
             self.write_u64(ev["edit_revision"])
+            self.write_bool(ev["is_final"])
         elif tag == 2:  # key
             self.write_opt_u64(ev["node_id"])
             self.write_str(ev["key"])
@@ -277,11 +293,100 @@ class WireEncoder:
         elif tag == 6:  # custom_event
             self.write_u64(ev["node_id"])
             self.write_str(ev["name"])
-            self.write_opt_str(ev.get("detail_json"))
+            self.write_opt_str(ev["detail_json"])
+            self.write_bool(ev["is_from_user"])
         else:
             raise ValueError(f"Unsupported InputEvent tag (only 0..6 allowed): {tag}")
 
+    def write_navigation_event(self, ev: dict[str, Any]) -> None:
+        self.write_u64(ev["tab_id"])
+        self.write_u8(ev["kind"])
+        self.write_str(ev["url"])
+        self.write_opt_str(ev["title"])
+        self.write_i32(ev["entry_index"])
+        self.write_str(ev["entry_key"])
+        self.write_u8(ev["presentation_hint"])
+
+    def write_dialog_request(self, request: dict[str, Any]) -> None:
+        self.write_u64(request["id"])
+        self.write_u64(request["tab_id"])
+        self.write_u8(request["kind"])
+        self.write_str(request["origin"])
+        self.write_str(request["message"])
+        self.write_str(request["default_text"])
+
+    def write_console_message(self, console: dict[str, Any]) -> None:
+        self.write_u8(console["level"])
+        self.write_str(console["message"])
+
+    def write_navigation_failure(self, failure: dict[str, Any]) -> None:
+        self.write_u64(failure["tab_id"])
+        self.write_str(failure["url"])
+        self.write_str(failure["message"])
+        self.write_opt_i32(failure["status_code"])
+        self.write_bool(failure["is_offline"])
+
+    def write_connection_state(self, state: dict[str, Any]) -> None:
+        self.write_u8(state["tag"])
+        if state["kind"] == "disconnected":
+            self.write_opt_str(state["reason"])
+        elif state["kind"] == "error":
+            self.write_navigation_failure(state["failure"])
+
+    def write_open_url(self, request: dict[str, Any]) -> None:
+        self.write_u64(request["tab_id"])
+        self.write_str(request["url"])
+        self.write_u8(request["target"])
+        self.write_bool(request["has_user_activation"])
+
+    def write_call(self, call: dict[str, Any]) -> None:
+        self.write_u64(call["id"])
+        self.write_u64(call["tab_id"])
+        self.write_u64(call["node_id"])
+        self.write_str(call["origin"])
+        self.write_str(call["url"])
+        self.write_bool(call["has_user_activation"])
+        self.write_str(call["target"])
+        self.write_str(call["method"])
+        self.write_str(call["argument_json"])
+
+    def write_measure(self, measure: dict[str, Any]) -> None:
+        self.write_u64(measure["tab_id"])
+        self.write_u8(measure["mode"])
+
+    def write_client_profile(self, profile: dict[str, Any]) -> None:
+        self.write_str(profile["dialect"])
+        self.write_str(profile["media_type"])
+        self.write_kv_list(profile["params"])
+
+    def write_dialect_capabilities(self, caps: dict[str, Any]) -> None:
+        self.write_str(caps["dialect"])
+        self.write_str_list(caps["elements"])
+        self.write_str_list(caps["modifiers"])
+        self.write_bool(caps["has_signature_probe"])
+
+    def write_reachability_state(self, state: dict[str, Any]) -> None:
+        self.write_bool(state["is_connected"])
+        self.write_bool(state["is_expensive"])
+        self.write_bool(state["is_constrained"])
+        self.write_str(state["interface_kind"])
+
+    def write_dialog_response(self, response: dict[str, Any]) -> None:
+        self.write_bool(response["accepted"])
+        self.write_opt_str(response["text"])
+
+    def write_call_response(self, response: dict[str, Any]) -> None:
+        self.write_u8(response["tag"])
+        if response["kind"] == "value":
+            self.write_str(response["json"])
+        elif response["kind"] == "error":
+            self.write_str(response["name"])
+            self.write_str(response["message"])
+        else:
+            self.write_bytes(bytes.fromhex(response["data_hex"]))
+
     def write_font_face_payload(self, ff: dict[str, Any]) -> None:
+        self.write_u64(ff["tab_id"])
         self.write_u64(ff["node_id"])
         self.write_str(ff["family"])
         self.write_u16(ff["weight"])
@@ -320,6 +425,7 @@ class WireEncoder:
         for el in elements:
             self.write_element_definition_spec(el)
         self.write_str_list(manifest["modifiers"])
+        self.write_str_list(manifest["attribute_references"])
         self.write_str_list(manifest["native_functions"])
         self.write_str_list(manifest["capability_ids"])
 
@@ -346,6 +452,29 @@ def write_bin(path: Path, data: bytes) -> str:
 # ---------------------------------------------------------------------------
 
 
+def element(node_id: int, tag_name: str, children: list[dict[str, Any]] | None = None, **fields: Any) -> dict[str, Any]:
+    return {
+        "id": node_id,
+        "kind": 1,
+        "tag_name": tag_name,
+        "text_value": "",
+        "attributes": [],
+        "control_state": {"kind": "none"},
+        "interaction_states": 0,
+        "resolved_style_statements": None,
+        "children": children or [],
+        **fields,
+    }
+
+
+def utf16_length(value: str) -> int:
+    return len(value.encode("utf-16-le")) // 2
+
+
+def text(node_id: int, value: str) -> dict[str, Any]:
+    return element(node_id, "", kind=2, text_value=value)
+
+
 def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
     wire_dir = out_dir / "wire"
     wire_dir.mkdir(parents=True, exist_ok=True)
@@ -353,104 +482,138 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
     valid_entries: list[dict[str, Any]] = []
     invalid_entries: list[dict[str, Any]] = []
 
-    # 1. render_commit_basic
-    commit_basic: dict[str, Any] = {
-        "schema_version": 1,
-        "wire_version": 1,
-        "record_kind": "RenderCommit",
-        "magic_hex": "01525946",
+    def encode(write: Callable[[WireEncoder, Any], None], record: Any) -> bytes:
+        enc = WireEncoder()
+        write(enc, record)
+        return enc.to_bytes()
+
+    def add_valid(name: str, kind: str, raw: bytes, fields: dict[str, Any], event_kind: int | None = None) -> None:
+        """Write one fixture. `event_kind` is the host event (crane_mock_event_kind) whose payload it is."""
+        sha = write_bin(wire_dir / f"{name}.bin", raw)
+        head = {"record_kind": kind}
+        if event_kind is not None:
+            head["event_kind"] = event_kind
+        size = {"byte_length": len(raw), "sha256": sha}
+        doc = {"schema_version": 1, "wire_version": WIRE_VERSION, **head}
+        if kind in ("RenderCommit", "DialectManifest"):
+            doc["magic_hex"] = WIRE_MAGIC_HEX
+        write_json(wire_dir / f"{name}.json", {**doc, **fields, **size})
+        valid_entries.append({"name": name, "bin": f"{name}.bin", "json": f"{name}.json", **head, **size})
+
+    def add_bundle(
+        name: str,
+        kind: str,
+        write: Callable[[WireEncoder, Any], None],
+        records: list[dict[str, Any]],
+        event_kind: int | None = None,
+        **notes: Any,
+    ) -> None:
+        """Write several records of one kind into one file, each with its length in front."""
+        frames = [encode(write, record) for record in records]
+        bundle = WireEncoder()
+        bundle.write_u32(len(frames))
+        for frame in frames:
+            bundle.write_bytes(frame)
+        fields = {
+            "framing": "u32_count_plus_u32_len_prefixed_frames",
+            **notes,
+            "count": len(frames),
+            "records": [
+                {**record, "byte_length": len(frame), "hex": frame.hex()} for record, frame in zip(records, frames)
+            ],
+        }
+        add_valid(name, f"{kind}Bundle", bundle.to_bytes(), fields, event_kind)
+
+    def add_invalid(name: str, kind: str, raw: bytes, expected_errors: list[str], reason: str) -> None:
+        sha = write_bin(wire_dir / f"{name}.bin", raw)
+        invalid_entries.append({
+            "name": name,
+            "bin": f"{name}.bin",
+            "record_kind": kind,
+            "expected_errors": expected_errors,
+            "reason": reason,
+            "byte_length": len(raw),
+            "sha256": sha,
+        })
+
+    # -----------------------------------------------------------------------
+    # SubtreeNode and ControlState
+    # -----------------------------------------------------------------------
+
+    # Every NodeKind, every InteractionStates bit, and absent, empty and filled style lists
+    subtree = element(1, "", kind=0, children=[
+        element(2, "swiftui+vml", kind=4),
+        element(3, "", kind=3, text_value=" A comment "),
+        element(
+            4,
+            "Button",
+            attributes=[{"key": "showSheet", "value": ""}, {"key": "aria-label", "value": "Größer 🚀"}],
+            interaction_states=0x3F,
+            resolved_style_statements=["padding(16)", "font(.headline)"],
+            children=[text(5, "Bigger")],
+        ),
+        element(6, "template", kind=6, children=[
+            element(7, "", kind=5, children=[element(8, "Divider", resolved_style_statements=[])]),
+        ]),
+    ])
+    add_valid("subtree_node", "SubtreeNode", encode(WireEncoder.write_subtree_node, subtree), subtree)
+
+    add_bundle("control_states_all_8_tags", "ControlState", WireEncoder.write_control_state, [
+        {"tag": 0, "kind": "none"},
+        {"tag": 1, "kind": "text", "value": "Fyre 🚀", "selection_start": 5, "selection_end": 7},
+        {"tag": 2, "kind": "checked", "value": True},
+        {"tag": 3, "kind": "selection", "values": ["inbox", "archive"]},
+        {"tag": 4, "kind": "numeric", "value": -2.5, "min": -10.0, "max": 10.0, "step": None},
+        {"tag": 5, "kind": "date", "value": "2026-12-24T18:30:00Z"},
+        {"tag": 6, "kind": "multi_date", "values": ["2026-12-24", "2026-12-31"]},
+        {"tag": 7, "kind": "color", "value": "#FF9500"},
+    ])
+
+    # -----------------------------------------------------------------------
+    # RenderCommit (host event 1)
+    # -----------------------------------------------------------------------
+
+    def add_commit(name: str, commit: dict[str, Any]) -> None:
+        raw = encode(WireEncoder.write_render_commit, commit)
+        add_valid(name, "RenderCommit", raw, commit, event_kind=1)
+
+    add_commit("render_commit_basic", {
         "tab_id": 1,
         "sequence": 1,
         "timestamp_ns": 1734192000000000000,
-        "style_table": [
-            "padding(16)",
-            "foregroundStyle(#007AFF)",
-            "cornerRadius(12)",
-        ],
+        "animation": None,
+        "style_table": ["padding(16)", "foregroundStyle(#007AFF)", "cornerRadius(12)"],
         "ops": [
             {
                 "op": "reset_document",
                 "tag": 0,
-                "root": {
-                    "id": 1,
-                    "kind": 1,
-                    "tag_name": "VStack",
-                    "text_value": "",
-                    "attributes": [{"key": "spacing", "value": "12"}],
-                    "control_state": {"kind": "none"},
-                    "interaction_states": 0,
-                    "resolved_style_statements": None,
-                    "children": [
-                        {
-                            "id": 2,
-                            "kind": 1,
-                            "tag_name": "Text",
-                            "text_value": "",
-                            "attributes": [],
-                            "control_state": {"kind": "none"},
-                            "interaction_states": 0,
-                            "resolved_style_statements": ["font(.headline)"],
-                            "children": [
-                                {
-                                    "id": 3,
-                                    "kind": 2,
-                                    "tag_name": "",
-                                    "text_value": "Hello Fyre",
-                                    "attributes": [],
-                                    "control_state": {"kind": "none"},
-                                    "interaction_states": 0,
-                                    "resolved_style_statements": None,
-                                    "children": [],
-                                }
-                            ],
-                        },
-                        {
-                            "id": 4,
-                            "kind": 1,
-                            "tag_name": "TextField",
-                            "text_value": "",
-                            "attributes": [{"key": "placeholder", "value": "Name"}],
-                            "control_state": {
-                                "kind": "text",
-                                "value": "",
-                                "selection_start": 0,
-                                "selection_end": 0,
-                            },
-                            "interaction_states": 4,
-                            "resolved_style_statements": None,
-                            "children": [],
-                        },
-                        {
-                            "id": 5,
-                            "kind": 1,
-                            "tag_name": "Toggle",
-                            "text_value": "",
-                            "attributes": [{"key": "role", "value": "switch"}],
-                            "control_state": {"kind": "checked", "value": False},
-                            "interaction_states": 0,
-                            "resolved_style_statements": None,
-                            "children": [],
-                        },
-                    ],
-                },
+                "url": "https://app.example/",
+                "title": None,
+                "clears_saved_templates": False,
+                "templates": [],
+                "root": element(1, "VStack", attributes=[{"key": "spacing", "value": "12"}], children=[
+                    element(2, "Text", [text(3, "Hello Fyre")], resolved_style_statements=["font(.headline)"]),
+                    element(
+                        4,
+                        "TextField",
+                        attributes=[{"key": "placeholder", "value": "Name"}],
+                        control_state={"kind": "text", "value": "", "selection_start": 0, "selection_end": 0},
+                        interaction_states=4,
+                    ),
+                    element(
+                        5,
+                        "Toggle",
+                        attributes=[{"key": "role", "value": "switch"}],
+                        control_state={"kind": "checked", "value": False},
+                    ),
+                ]),
             },
-            {
-                "op": "set_attribute",
-                "tag": 3,
-                "node_id": 1,
-                "name": "data-theme",
-                "value": "dark",
-            },
+            {"op": "set_attribute", "tag": 3, "node_id": 1, "name": "data-theme", "value": "dark"},
             {
                 "op": "set_control_state",
                 "tag": 6,
                 "node_id": 4,
-                "state": {
-                    "kind": "text",
-                    "value": "Fyre 🚀",
-                    "selection_start": 7,
-                    "selection_end": 7,
-                },
+                "state": {"kind": "text", "value": "Fyre 🚀", "selection_start": 7, "selection_end": 7},
                 "acknowledged_edit_revision": 42,
             },
             {
@@ -460,187 +623,355 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 "state": {"kind": "checked", "value": True},
                 "acknowledged_edit_revision": 0,
             },
-            {
-                "op": "set_interned_styles",
-                "tag": 12,
-                "node_id": 1,
-                "indices": [0, 2],
-            },
+            {"op": "set_interned_styles", "tag": 12, "node_id": 1, "indices": [0, 2]},
         ],
-    }
-    enc = WireEncoder()
-    enc.write_render_commit(commit_basic)
-    raw = enc.to_bytes()
-    sha = write_bin(wire_dir / "render_commit_basic.bin", raw)
-    commit_basic["byte_length"] = len(raw)
-    commit_basic["sha256"] = sha
-    write_json(wire_dir / "render_commit_basic.json", commit_basic)
-    valid_entries.append({
-        "name": "render_commit_basic",
-        "bin": "render_commit_basic.bin",
-        "json": "render_commit_basic.json",
-        "record_kind": "RenderCommit",
-        "byte_length": len(raw),
-        "sha256": sha,
     })
 
-    # 2. render_commit_u64_max
-    commit_u64_max: dict[str, Any] = {
-        "schema_version": 1,
-        "wire_version": 1,
-        "record_kind": "RenderCommit",
-        "magic_hex": "01525946",
+    add_commit("render_commit_animation", {
+        "tab_id": 1,
+        "sequence": 2,
+        "timestamp_ns": 1734192000016000000,
+        "animation": ".bouncy",
+        "style_table": [],
+        "ops": [
+            {
+                "op": "insert_subtree",
+                "tag": 1,
+                "parent_id": 1,
+                "previous_sibling_id": 2,
+                "node": element(9, "Text", [text(10, "New")], resolved_style_statements=["transition(.slide)"]),
+            },
+        ],
+    })
+
+    # Every operation once, and those with an optional field also without it. A client can apply this commit.
+    add_commit("render_commit_all_13_ops", {
+        "tab_id": 3,
+        "sequence": 1,
+        "timestamp_ns": 1,
+        "animation": None,
+        "style_table": ["padding(8)", "bold()"],
+        "ops": [
+            {
+                "op": "reset_document",
+                "tag": 0,
+                "url": "https://app.example/ops",
+                "title": "All operations",
+                "clears_saved_templates": False,
+                "templates": [],
+                "root": element(1, "VStack", attributes=[{"key": "spacing", "value": "12"}], children=[
+                    element(2, "Text", [text(3, "Before")]),
+                    element(4, "Slider", control_state={
+                        "kind": "numeric", "value": 1.0, "min": 0.0, "max": 5.0, "step": 0.5,
+                    }),
+                    element(5, "ScrollView", [element(6, "Text")]),
+                ]),
+            },
+            {
+                "op": "insert_subtree",
+                "tag": 1,
+                "parent_id": 1,
+                "previous_sibling_id": 2,
+                "node": element(7, "Label", resolved_style_statements=["italic()"]),
+            },
+            {
+                "op": "insert_subtree",
+                "tag": 1,
+                "parent_id": 1,
+                "previous_sibling_id": None,
+                "node": element(8, "Divider"),
+            },
+            {"op": "remove_node", "tag": 2, "node_id": 8},
+            {"op": "set_attribute", "tag": 3, "node_id": 1, "name": "alignment", "value": "leading"},
+            {"op": "remove_attribute", "tag": 4, "node_id": 1, "name": "spacing"},
+            {"op": "set_text", "tag": 5, "node_id": 3, "text": "After"},
+            {
+                "op": "set_control_state",
+                "tag": 6,
+                "node_id": 4,
+                "state": {"kind": "numeric", "value": 2.5, "min": None, "max": None, "step": None},
+                "acknowledged_edit_revision": 3,
+            },
+            {"op": "set_focus", "tag": 7, "node_id": 4},
+            {"op": "set_focus", "tag": 7, "node_id": None},
+            {"op": "set_interaction_states", "tag": 8, "node_id": 4, "states": 0x11},
+            {"op": "scroll_to", "tag": 9, "node_id": 5, "x": 0.0, "y": 120.5, "animated": True},
+            {"op": "scroll_into_view", "tag": 10, "node_id": 6, "anchor": 5, "animated": False},
+            {"op": "set_resolved_styles", "tag": 11, "node_id": 2, "statements": ["font(.title)"]},
+            {"op": "set_resolved_styles", "tag": 11, "node_id": 7, "statements": None},
+            {"op": "set_interned_styles", "tag": 12, "node_id": 1, "indices": [1, 0]},
+        ],
+    })
+
+    def screen(first_id: int, message: str) -> dict[str, Any]:
+        label = element(first_id + 1, "Text", [text(first_id + 2, message)], resolved_style_statements=["bold()"])
+        return element(first_id, "VStack", [label], resolved_style_statements=[])
+
+    add_commit("render_commit_lifecycle_templates", {
+        "tab_id": 1,
+        "sequence": 5,
+        "timestamp_ns": 1734192001000000000,
+        "animation": None,
+        "style_table": [],
+        "ops": [
+            {
+                "op": "reset_document",
+                "tag": 0,
+                "url": "https://app.example/orders",
+                "title": "Orders",
+                "clears_saved_templates": True,
+                "templates": [
+                    {"kind": 0, "kind_name": "launch", "presentation": 0, "root": screen(100, "Welcome")},
+                    {"kind": 1, "kind_name": "connecting", "presentation": 1, "root": screen(110, "Connecting")},
+                    {"kind": 2, "kind_name": "disconnected", "presentation": 1, "root": screen(120, "Offline")},
+                    {"kind": 3, "kind_name": "error", "presentation": 2, "root": screen(130, "Something broke")},
+                ],
+                "root": element(1, "List"),
+            },
+        ],
+    })
+
+    add_commit("render_commit_u64_max", {
         "tab_id": U64_MAX,
         "tab_id_str": str(U64_MAX),
         "sequence": U64_MAX,
         "sequence_str": str(U64_MAX),
         "timestamp_ns": U64_MAX,
         "timestamp_ns_str": str(U64_MAX),
+        "animation": None,
         "style_table": [],
         "ops": [
             {
                 "op": "reset_document",
                 "tag": 0,
-                "root": {
-                    "id": U64_MAX,
-                    "id_str": str(U64_MAX),
-                    "kind": 1,
-                    "tag_name": "VStack",
-                    "text_value": "",
-                    "attributes": [],
-                    "control_state": {"kind": "none"},
-                    "interaction_states": 0,
-                    "resolved_style_statements": None,
-                    "children": [],
-                },
+                "url": "https://app.example/",
+                "title": None,
+                "clears_saved_templates": False,
+                "templates": [],
+                "root": element(U64_MAX, "VStack", id_str=str(U64_MAX)),
             },
             {
                 "op": "set_control_state",
                 "tag": 6,
                 "node_id": U64_MAX,
                 "node_id_str": str(U64_MAX),
-                "state": {
-                    "kind": "numeric",
-                    "value": 99.5,
-                    "min": 0.0,
-                    "max": 100.0,
-                    "step": 0.5,
-                },
+                "state": {"kind": "numeric", "value": 99.5, "min": 0.0, "max": 100.0, "step": 0.5},
                 "acknowledged_edit_revision": U64_MAX,
                 "acknowledged_edit_revision_str": str(U64_MAX),
             },
         ],
-    }
-    enc = WireEncoder()
-    enc.write_render_commit(commit_u64_max)
-    raw = enc.to_bytes()
-    sha = write_bin(wire_dir / "render_commit_u64_max.bin", raw)
-    commit_u64_max["byte_length"] = len(raw)
-    commit_u64_max["sha256"] = sha
-    write_json(wire_dir / "render_commit_u64_max.json", commit_u64_max)
-    valid_entries.append({
-        "name": "render_commit_u64_max",
-        "bin": "render_commit_u64_max.bin",
-        "json": "render_commit_u64_max.json",
-        "record_kind": "RenderCommit",
-        "byte_length": len(raw),
-        "sha256": sha,
     })
 
-    # 3. input_events_all_7_tags (tags 0..6 ONLY; length-prefixed frame bundle)
-    input_events: list[dict[str, Any]] = [
+    # 2,000 nested elements. The JSON only describes them, because many JSON parsers refuse such a depth.
+    depth = 2000
+    chain = text(depth + 1, "deep-leaf-2000")
+    for level in range(depth, 0, -1):
+        chain = element(level, "VStack", [chain])
+    deep_url = "https://app.example/deep"
+    deep_commit = {
+        "tab_id": 1,
+        "sequence": 1,
+        "timestamp_ns": 0,
+        "animation": None,
+        "style_table": [],
+        "ops": [
+            {
+                "op": "reset_document",
+                "url": deep_url,
+                "title": None,
+                "clears_saved_templates": False,
+                "templates": [],
+                "root": chain,
+            },
+        ],
+    }
+    add_valid(
+        "deep_tree_2000",
+        "RenderCommit",
+        encode(WireEncoder.write_render_commit, deep_commit),
         {
-            "tag": 0,
-            "kind": "activate",
-            "node_id": 42,
+            "tab_id": 1,
+            "sequence": 1,
+            "timestamp_ns": 0,
+            "op_count": 1,
+            "op_kind": "reset_document",
+            "url": deep_url,
+            "depth": depth,
+            "total_nodes": depth + 1,
+            "root_id": 1,
+            "root_tag": "VStack",
+            "leaf_id": depth + 1,
+            "leaf_kind": 2,
+            "leaf_text": "deep-leaf-2000",
         },
-        {
+        event_kind=1,
+    )
+
+    # -----------------------------------------------------------------------
+    # InputEvent
+    # -----------------------------------------------------------------------
+
+    def typed(value: str) -> dict[str, Any]:
+        end = utf16_length(value)
+        return {"kind": "text", "value": value, "selection_start": end, "selection_end": end}
+
+    add_bundle(
+        "input_events_all_7_tags",
+        "InputEvent",
+        WireEncoder.write_input_event,
+        [
+            {"tag": 0, "kind": "activate", "node_id": 42},
+            {
+                "tag": 1,
+                "kind": "edit_control",
+                "node_id": 4,
+                "state": typed("hello"),
+                "edit_revision": 7,
+                "is_final": True,
+            },
+            {
+                "tag": 2,
+                "kind": "key",
+                "node_id": 4,
+                "key": "Enter",
+                "code": "Enter",
+                "is_down": True,
+                "modifiers": 9,
+            },
+            {"tag": 3, "kind": "ime", "node_id": 4, "phase": 1, "phase_name": "update", "text": "にほん"},
+            {"tag": 4, "kind": "focus", "node_id": None},
+            {"tag": 5, "kind": "hover", "node_id": 42, "is_hovering": True},
+            {
+                "tag": 6,
+                "kind": "custom_event",
+                "node_id": 99,
+                "name": "dismiss",
+                "detail_json": '{"reason":"escape"}',
+                "is_from_user": True,
+            },
+        ],
+        allowed_tags=[0, 1, 2, 3, 4, 5, 6],
+        forbidden_tags=[7],
+    )
+
+    def edit(value: str, revision: int, is_final: bool) -> dict[str, Any]:
+        return {
             "tag": 1,
             "kind": "edit_control",
             "node_id": 4,
-            "state": {
-                "kind": "text",
-                "value": "hello",
-                "selection_start": 5,
-                "selection_end": 5,
-            },
-            "edit_revision": 7,
-        },
-        {
-            "tag": 2,
-            "kind": "key",
-            "node_id": 4,
-            "key": "Enter",
-            "code": "Enter",
-            "is_down": True,
-            "modifiers": 9,
-        },
-        {
-            "tag": 3,
-            "kind": "ime",
-            "node_id": 4,
-            "phase": 1,
-            "phase_name": "update",
-            "text": "にほん",
-        },
-        {
-            "tag": 4,
-            "kind": "focus",
-            "node_id": None,
-        },
-        {
-            "tag": 5,
-            "kind": "hover",
-            "node_id": 42,
-            "is_hovering": True,
-        },
-        {
+            "state": typed(value),
+            "edit_revision": revision,
+            "is_final": is_final,
+        }
+
+    def ime(phase: int, phase_name: str, value: str) -> dict[str, Any]:
+        return {"tag": 3, "kind": "ime", "node_id": 4, "phase": phase, "phase_name": phase_name, "text": value}
+
+    def custom_event(node_id: int, name: str, is_from_user: bool) -> dict[str, Any]:
+        return {
             "tag": 6,
             "kind": "custom_event",
-            "node_id": 99,
-            "name": "dismiss",
-            "detail_json": '{"reason":"escape"}',
-        },
-    ]
-    bundle_enc = WireEncoder()
-    bundle_enc.write_u32(len(input_events))
-    events_meta: list[dict[str, Any]] = []
-    for ev in input_events:
-        ev_enc = WireEncoder()
-        ev_enc.write_input_event(ev)
-        ev_bytes = ev_enc.to_bytes()
-        bundle_enc.write_u32(len(ev_bytes))
-        bundle_enc.write_raw(ev_bytes)
-        entry = dict(ev)
-        entry["byte_length"] = len(ev_bytes)
-        entry["hex"] = ev_bytes.hex()
-        events_meta.append(entry)
-    raw = bundle_enc.to_bytes()
-    sha = write_bin(wire_dir / "input_events_all_7_tags.bin", raw)
-    input_events_json: dict[str, Any] = {
-        "schema_version": 1,
-        "wire_version": 1,
-        "record_kind": "InputEventBundle",
-        "framing": "u32_count_plus_u32_len_prefixed_frames",
-        "allowed_tags": [0, 1, 2, 3, 4, 5, 6],
-        "forbidden_tags": [7],
-        "count": len(events_meta),
-        "events": events_meta,
-        "byte_length": len(raw),
-        "sha256": sha,
-    }
-    write_json(wire_dir / "input_events_all_7_tags.json", input_events_json)
-    valid_entries.append({
-        "name": "input_events_all_7_tags",
-        "bin": "input_events_all_7_tags.bin",
-        "json": "input_events_all_7_tags.json",
-        "record_kind": "InputEventBundle",
-        "framing": "u32_count_plus_u32_len_prefixed_frames",
-        "byte_length": len(raw),
-        "sha256": sha,
-    })
+            "node_id": node_id,
+            "name": name,
+            "detail_json": None,
+            "is_from_user": is_from_user,
+        }
 
-    # 4. font_face_binary (CRANE_EVENT_FONT_FACE kind 7, raw non-UTF-8 binary SFNT bytes + node_id)
+    # A user focuses a text field, sees a hint appear, types, composes twice and presses Return
+    add_bundle("input_events_text_editing", "InputEvent", WireEncoder.write_input_event, [
+        {"tag": 2, "kind": "key", "node_id": None, "key": "Tab", "code": "Tab", "is_down": False, "modifiers": 0},
+        {"tag": 4, "kind": "focus", "node_id": 4},
+        custom_event(5, "hintShown", False),
+        edit("H", 1, False),
+        ime(0, "start", ""),
+        ime(1, "update", "に"),
+        ime(3, "cancel", ""),
+        ime(0, "start", ""),
+        ime(2, "end", "日"),
+        edit("H日", 2, False),
+        edit("H日", 3, True),
+        custom_event(4, "submit", True),
+    ])
+
+    # -----------------------------------------------------------------------
+    # Host events 2 to 10
+    # -----------------------------------------------------------------------
+
+    navigation = {
+        "tab_id": 1,
+        "kind": 1,
+        "kind_name": "same_document_push",
+        "url": "https://app.example/orders/5#items",
+        "title": "Order 5",
+        "entry_index": 2,
+        "entry_key": "entry-2",
+        "presentation_hint": 3,
+        "presentation_hint_name": "sheet",
+    }
+    add_valid(
+        "host_event_navigation",
+        "NavigationEvent",
+        encode(WireEncoder.write_navigation_event, navigation),
+        navigation,
+        event_kind=2,
+    )
+
+    dialog = {
+        "id": 9,
+        "tab_id": 1,
+        "kind": 2,
+        "kind_name": "prompt",
+        "origin": "https://app.example",
+        "message": "What is your name?",
+        "default_text": "Ada",
+    }
+    add_valid(
+        "host_event_dialog_request",
+        "DialogRequest",
+        encode(WireEncoder.write_dialog_request, dialog),
+        dialog,
+        event_kind=3,
+    )
+
+    console = {"level": 3, "level_name": "warning", "message": "Unknown option: größe"}
+    add_valid(
+        "host_event_console",
+        "ConsoleMessage",
+        encode(WireEncoder.write_console_message, console),
+        console,
+        event_kind=4,
+    )
+
+    failure = {
+        "tab_id": 1,
+        "url": "https://app.example/orders",
+        "message": "Service Unavailable",
+        "status_code": 503,
+        "is_offline": False,
+    }
+    add_valid(
+        "host_event_navigation_failure",
+        "NavigationFailure",
+        encode(WireEncoder.write_navigation_failure, failure),
+        failure,
+        event_kind=5,
+    )
+
+    offline = {**failure, "message": "No connection", "status_code": None, "is_offline": True}
+    add_bundle(
+        "host_event_connection_state",
+        "ConnectionState",
+        WireEncoder.write_connection_state,
+        [
+            {"tag": 0, "kind": "launch"},
+            {"tag": 1, "kind": "connecting"},
+            {"tag": 2, "kind": "connected"},
+            {"tag": 3, "kind": "disconnected", "reason": "The server went away"},
+            {"tag": 4, "kind": "error", "failure": offline},
+        ],
+        event_kind=6,
+    )
+
     raw_sfnt = bytes([
         0x00, 0x01, 0x00, 0x00,  # TrueType sfnt version 1.0
         0xFF, 0xFE, 0x80, 0xC0,  # Deliberately invalid UTF-8 bytes
@@ -648,11 +979,8 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         0x00, 0x03, 0x00, 0x40,
         0xDE, 0xAD, 0xBE, 0xEF,
     ])
-    font_face_doc: dict[str, Any] = {
-        "schema_version": 1,
-        "wire_version": 1,
-        "record_kind": "FontFacePayload",
-        "event_kind": 7,
+    font_face = {
+        "tab_id": 1,
         "node_id": 77,
         "family": "FyreSans",
         "weight": 600,
@@ -665,410 +993,331 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         "font_bytes_hex": raw_sfnt.hex(),
         "font_bytes_is_valid_utf8": False,
     }
-    enc = WireEncoder()
-    enc.write_font_face_payload(font_face_doc)
-    raw = enc.to_bytes()
-    sha = write_bin(wire_dir / "font_face_binary.bin", raw)
-    font_face_doc["byte_length"] = len(raw)
-    font_face_doc["sha256"] = sha
-    write_json(wire_dir / "font_face_binary.json", font_face_doc)
-    valid_entries.append({
-        "name": "font_face_binary",
-        "bin": "font_face_binary.bin",
-        "json": "font_face_binary.json",
-        "record_kind": "FontFacePayload",
-        "byte_length": len(raw),
-        "sha256": sha,
-    })
+    add_valid(
+        "font_face_binary",
+        "FontFacePayload",
+        encode(WireEncoder.write_font_face_payload, font_face),
+        font_face,
+        event_kind=7,
+    )
 
-    # 5. css_env_physical (5 f64 physical CSS Env 1 clockwise insets + keyboard_height)
-    css_env_doc: dict[str, Any] = {
-        "schema_version": 1,
-        "wire_version": 1,
-        "record_kind": "CSSEnv",
-        "field_order": [
-            "safe_area_top",
-            "safe_area_right",
-            "safe_area_bottom",
-            "safe_area_left",
-            "keyboard_height",
+    open_url = {
+        "tab_id": 1,
+        "url": "https://news.example/today",
+        "target": 0,
+        "target_name": "browser",
+        "has_user_activation": True,
+    }
+    add_valid("host_event_open_url", "OpenURL", encode(WireEncoder.write_open_url, open_url), open_url, event_kind=8)
+
+    call = {
+        "id": 12,
+        "tab_id": 1,
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": True,
+        "target": "fyre.clipboard",
+        "method": "write",
+        "argument_json": '{"text":"Order 5"}',
+    }
+    raw_call = encode(WireEncoder.write_call, call)
+    add_valid("host_event_call", "Call", raw_call, call, event_kind=9)
+
+    measure = {"tab_id": 1, "mode": 2, "mode_name": "until stopped"}
+    add_valid("host_event_measure", "Measure", encode(WireEncoder.write_measure, measure), measure, event_kind=10)
+
+    # -----------------------------------------------------------------------
+    # Everything else that a client sends
+    # -----------------------------------------------------------------------
+
+    profile = {
+        "dialect": "swiftui",
+        "media_type": "text/swiftui+vml",
+        "params": [
+            {"key": "target", "value": "ios"},
+            {"key": "os", "value": "26.0"},
+            {"key": "color-scheme", "value": "dark"},
+            {"key": "reduced-motion", "value": "false"},
+            {"key": "tz", "value": "America/New_York"},
         ],
+    }
+    add_valid("client_profile", "ClientProfile", encode(WireEncoder.write_client_profile, profile), profile)
+
+    capabilities = {
+        "dialect": "swiftui",
+        "elements": ["VStack", "Text", "Link"],
+        "modifiers": ["padding", "font"],
+        "has_signature_probe": True,
+    }
+    add_valid(
+        "dialect_capabilities",
+        "DialectCapabilities",
+        encode(WireEncoder.write_dialect_capabilities, capabilities),
+        capabilities,
+    )
+
+    css_env = {
         "safe_area_top": 59.0,
         "safe_area_right": 0.0,
         "safe_area_bottom": 34.0,
         "safe_area_left": 12.5,
         "keyboard_height": 336.25,
     }
-    enc = WireEncoder()
-    enc.write_css_env(css_env_doc)
-    raw = enc.to_bytes()
-    sha = write_bin(wire_dir / "css_env_physical.bin", raw)
-    css_env_doc["byte_length"] = len(raw)
-    css_env_doc["sha256"] = sha
-    write_json(wire_dir / "css_env_physical.json", css_env_doc)
-    valid_entries.append({
-        "name": "css_env_physical",
-        "bin": "css_env_physical.bin",
-        "json": "css_env_physical.json",
-        "record_kind": "CSSEnv",
-        "byte_length": len(raw),
-        "sha256": sha,
-    })
+    add_valid(
+        "css_env_physical",
+        "CSSEnv",
+        encode(WireEncoder.write_css_env, css_env),
+        {"field_order": list(css_env), **css_env},
+    )
 
-    # 6. deep_tree_2000 (2,000-level deep SubtreeNode inside RenderCommit.ResetDocument)
-    depth = 2000
-    leaf: dict[str, Any] = {
-        "id": depth + 1,
-        "kind": 2,  # text
-        "tag_name": "",
-        "text_value": "deep-leaf-2000",
-        "attributes": [],
-        "control_state": {"kind": "none"},
-        "interaction_states": 0,
-        "resolved_style_statements": None,
-        "children": [],
+    reachability = {
+        "is_connected": True,
+        "is_expensive": True,
+        "is_constrained": False,
+        "interface_kind": "cellular",
     }
-    cur = leaf
-    for level in range(depth, 0, -1):
-        cur = {
-            "id": level,
-            "kind": 1,  # element
-            "tag_name": "VStack",
-            "text_value": "",
-            "attributes": [],
-            "control_state": {"kind": "none"},
-            "interaction_states": 0,
-            "resolved_style_statements": None,
-            "children": [cur],
+    add_valid(
+        "reachability_state",
+        "ReachabilityState",
+        encode(WireEncoder.write_reachability_state, reachability),
+        reachability,
+    )
+
+    dialog_response = {"accepted": True, "text": "Grace"}
+    add_valid(
+        "dialog_response",
+        "DialogResponse",
+        encode(WireEncoder.write_dialog_response, dialog_response),
+        dialog_response,
+    )
+
+    add_bundle("call_responses_all_3_tags", "CallResponse", WireEncoder.write_call_response, [
+        {"tag": 0, "kind": "value", "json": '{"text":"Grüße 🚀"}'},
+        {"tag": 1, "kind": "error", "name": "NotAllowedError", "message": "This call needs a tap"},
+        {"tag": 2, "kind": "bytes", "data_hex": "00fffe80c0"},
+    ])
+
+    def definition(tag_name: str, **fields: Any) -> dict[str, Any]:
+        return {
+            "tag_name": tag_name,
+            "observed_attributes": [],
+            "form_associated": False,
+            "control_state_schema": 0,
+            "default_aria_role": "",
+            "template_slots": [],
+            "context_specific_modifiers": False,
+            "js_properties": [],
+            "js_methods": [],
+            "dispatched_events": [],
+            **fields,
         }
-    deep_commit = {
-        "tab_id": 1,
-        "sequence": 1,
-        "timestamp_ns": 0,
-        "style_table": [],
-        "ops": [{"op": "reset_document", "root": cur}],
-    }
-    enc = WireEncoder()
-    enc.write_render_commit(deep_commit)
-    raw = enc.to_bytes()
-    sha = write_bin(wire_dir / "deep_tree_2000.bin", raw)
-    deep_tree_doc: dict[str, Any] = {
-        "schema_version": 1,
-        "wire_version": 1,
-        "record_kind": "RenderCommit",
-        "magic_hex": "01525946",
-        "tab_id": 1,
-        "sequence": 1,
-        "timestamp_ns": 0,
-        "op_count": 1,
-        "op_kind": "reset_document",
-        "depth": depth,
-        "total_nodes": depth + 1,
-        "root_id": 1,
-        "root_tag": "VStack",
-        "leaf_id": depth + 1,
-        "leaf_kind": 2,
-        "leaf_text": "deep-leaf-2000",
-        "byte_length": len(raw),
-        "sha256": sha,
-    }
-    write_json(wire_dir / "deep_tree_2000.json", deep_tree_doc)
-    valid_entries.append({
-        "name": "deep_tree_2000",
-        "bin": "deep_tree_2000.bin",
-        "json": "deep_tree_2000.json",
-        "record_kind": "RenderCommit",
-        "byte_length": len(raw),
-        "sha256": sha,
-    })
 
-    # 7. dialect_manifest_basic (bonus canonical DialectManifest verifying PascalCase Link/Title & canonical capability IDs)
-    manifest_doc: dict[str, Any] = {
-        "schema_version": 1,
-        "wire_version": 1,
-        "record_kind": "DialectManifest",
-        "magic_hex": "01525946",
+    # PascalCase <Link> and <Title> are elements of the dialect, not the reserved tags of the envelope
+    manifest_record = {
         "dialect": "swiftui",
         "content_type": "text/swiftui+vml",
         "vss_media_type": "text/swiftui+vss",
         "elements": [
-            {
-                "tag_name": "VStack",
-                "observed_attributes": ["spacing", "alignment"],
-                "form_associated": False,
-                "control_state_schema": 0,
-                "default_aria_role": "group",
-                "template_slots": [],
-                "context_specific_modifiers": False,
-                "js_properties": [],
-                "js_methods": [],
-                "dispatched_events": [],
-            },
-            {
-                "tag_name": "Link",
-                "observed_attributes": ["destination", "href"],
-                "form_associated": False,
-                "control_state_schema": 0,
-                "default_aria_role": "link",
-                "template_slots": ["label"],
-                "context_specific_modifiers": False,
-                "js_properties": ["destination"],
-                "js_methods": [],
-                "dispatched_events": ["activate"],
-            },
-            {
-                "tag_name": "Title",
-                "observed_attributes": ["aria-level"],
-                "form_associated": False,
-                "control_state_schema": 0,
-                "default_aria_role": "heading",
-                "template_slots": [],
-                "context_specific_modifiers": True,
-                "js_properties": [],
-                "js_methods": [],
-                "dispatched_events": [],
-            },
-            {
-                "tag_name": "TextField",
-                "observed_attributes": ["placeholder", "disabled"],
-                "form_associated": True,
-                "control_state_schema": 1,
-                "default_aria_role": "textbox",
-                "template_slots": ["label"],
-                "context_specific_modifiers": False,
-                "js_properties": ["value", "disabled"],
-                "js_methods": ["focus", "blur"],
-                "dispatched_events": ["input", "change", "submit"],
-            },
+            definition("VStack", observed_attributes=["spacing", "alignment"], default_aria_role="group"),
+            definition(
+                "Link",
+                observed_attributes=["destination", "href"],
+                default_aria_role="link",
+                template_slots=["label"],
+                js_properties=["destination"],
+                dispatched_events=["click"],
+            ),
+            definition(
+                "Title",
+                observed_attributes=["aria-level"],
+                default_aria_role="heading",
+                context_specific_modifiers=True,
+            ),
+            definition(
+                "TextField",
+                observed_attributes=["placeholder", "disabled"],
+                form_associated=True,
+                control_state_schema=1,
+                default_aria_role="textbox",
+                template_slots=["label"],
+                js_properties=["value", "disabled"],
+                js_methods=["focus", "blur"],
+                dispatched_events=["input", "change", "submit"],
+            ),
         ],
-        "modifiers": ["padding", "foregroundStyle", "cornerRadius", "font"],
+        "modifiers": ["padding", "foregroundStyle", "cornerRadius", "font", "sheet", "digitalCrownRotation"],
+        "attribute_references": ["sheet.isPresented", "digitalCrownRotation.0"],
         "native_functions": ["hapticFeedback"],
-        "capability_ids": [
-            "fyre.clipboard",
-            "fyre.filePicker",
-            "fyre.share",
-            "fyre.haptics",
-        ],
+        "capability_ids": ["fyre.clipboard", "fyre.filePicker", "fyre.files", "fyre.share", "fyre.haptics"],
     }
-    enc = WireEncoder()
-    enc.write_dialect_manifest(manifest_doc)
-    raw = enc.to_bytes()
-    sha = write_bin(wire_dir / "dialect_manifest_basic.bin", raw)
-    manifest_doc["byte_length"] = len(raw)
-    manifest_doc["sha256"] = sha
-    write_json(wire_dir / "dialect_manifest_basic.json", manifest_doc)
-    valid_entries.append({
-        "name": "dialect_manifest_basic",
-        "bin": "dialect_manifest_basic.bin",
-        "json": "dialect_manifest_basic.json",
-        "record_kind": "DialectManifest",
-        "byte_length": len(raw),
-        "sha256": sha,
-    })
+    add_valid(
+        "dialect_manifest_basic",
+        "DialectManifest",
+        encode(WireEncoder.write_dialect_manifest, manifest_record),
+        manifest_record,
+    )
 
     # -----------------------------------------------------------------------
     # Invalid / Adversarial Wire Fixtures (ALL MUST BE REJECTED CLEANLY)
     # -----------------------------------------------------------------------
 
-    # A. invalid_magic.bin
-    enc = WireEncoder()
-    enc.write_u32(0xDEADBEEF)  # Wrong magic
-    enc.write_u64(1)
-    enc.write_u64(1)
-    enc.write_u64(0)
-    enc.write_u32(0)  # style_table count
-    enc.write_u32(0)  # op_count
-    raw = enc.to_bytes()
-    sha = write_bin(wire_dir / "invalid_magic.bin", raw)
-    invalid_entries.append({
-        "name": "invalid_magic",
-        "bin": "invalid_magic.bin",
-        "record_kind": "RenderCommit",
-        "expected_errors": ["InvalidMagic"],
-        "reason": "Magic bytes EF BE AD DE do not match FYRE_WIRE_V1 magic 01 52 59 46 (0x46595201).",
-        "byte_length": len(raw),
-        "sha256": sha,
-    })
+    def commit_head(style_count: int = 0) -> WireEncoder:
+        """A RenderCommit of tab 1 up to and including the length of its style table."""
+        enc = WireEncoder()
+        enc.write_u32(WIRE_MAGIC)
+        enc.write_u64(1)  # tab_id
+        enc.write_u64(1)  # sequence
+        enc.write_u64(0)  # timestamp_ns
+        enc.write_opt_str(None)  # animation
+        enc.write_u32(style_count)
+        return enc
 
-    # B. invalid_input_tag_7_attribute_mutation.bin
+    def reset_head(template_count: int = 0) -> WireEncoder:
+        """A RenderCommit up to the root of its only operation, a reset_document."""
+        enc = commit_head()
+        enc.write_u32(1)  # op_count
+        enc.write_u8(0)  # reset_document
+        enc.write_str("https://app.example/")
+        enc.write_opt_str(None)  # title
+        enc.write_bool(False)  # clears_saved_templates
+        enc.write_u32(template_count)
+        return enc
+
+    empty_commit = commit_head()
+    empty_commit.write_u32(0)  # op_count
+    after_magic = empty_commit.to_bytes()[4:]
+    add_invalid(
+        "invalid_magic",
+        "RenderCommit",
+        struct.pack("<I", 0xDEADBEEF) + after_magic,
+        ["InvalidMagic"],
+        "Magic bytes EF BE AD DE do not match FYRE_WIRE_V2 magic 02 52 59 46 (0x46595202).",
+    )
+    add_invalid(
+        "invalid_magic_v1",
+        "RenderCommit",
+        struct.pack("<I", 0x46595201) + after_magic,
+        ["InvalidMagic"],
+        "Magic bytes 01 52 59 46 belong to FYRE_WIRE_V1. A client and an engine speak one version only.",
+    )
+
     enc = WireEncoder()
     enc.write_u8(7)  # Forbidden legacy tag 7 (AttributeMutation)
     enc.write_u64(10)
     enc.write_str("isPresented")
     enc.write_str("false")
-    raw = enc.to_bytes()
-    sha = write_bin(wire_dir / "invalid_input_tag_7_attribute_mutation.bin", raw)
-    invalid_entries.append({
-        "name": "invalid_input_tag_7_attribute_mutation",
-        "bin": "invalid_input_tag_7_attribute_mutation.bin",
-        "record_kind": "InputEvent",
-        "expected_errors": ["InvalidTag"],
-        "reason": "InputEvent tag 7 (two-way AttributeMutation) is forbidden; only tags 0..6 are valid.",
-        "byte_length": len(raw),
-        "sha256": sha,
-    })
+    add_invalid(
+        "invalid_input_tag_7_attribute_mutation",
+        "InputEvent",
+        enc.to_bytes(),
+        ["InvalidTag"],
+        "InputEvent tag 7 (two-way AttributeMutation) is forbidden; only tags 0..6 are valid.",
+    )
 
-    # C. invalid_utf8_in_string.bin
+    add_invalid(
+        "invalid_open_url_target",
+        "OpenURL",
+        encode(WireEncoder.write_open_url, {**open_url, "target": 2}),
+        ["InvalidTag"],
+        "OpenURL target 2 is unknown; only 0 (browser) and 1 (new window) are valid.",
+    )
+
     enc = WireEncoder()
-    enc.write_u32(WIRE_MAGIC)
-    enc.write_u64(1)
-    enc.write_u64(1)
-    enc.write_u64(1000)
-    enc.write_u32(1)  # 1 string in style_table
+    enc.write_u8(3)
+    enc.write_str("{}")
+    add_invalid(
+        "invalid_call_response_tag_3",
+        "CallResponse",
+        enc.to_bytes(),
+        ["InvalidTag"],
+        "CallResponse tag 3 is unknown; only 0 (value), 1 (error) and 2 (bytes) are valid.",
+    )
+
+    enc = commit_head(style_count=1)
     enc.write_bytes(b"bad\xff\xfeutf8")  # Invalid UTF-8 inside str field
-    enc.write_u32(0)  # 0 ops
-    raw = enc.to_bytes()
-    sha = write_bin(wire_dir / "invalid_utf8_in_string.bin", raw)
-    invalid_entries.append({
-        "name": "invalid_utf8_in_string",
-        "bin": "invalid_utf8_in_string.bin",
-        "record_kind": "RenderCommit",
-        "expected_errors": ["InvalidUtf8"],
-        "reason": "Contains invalid UTF-8 bytes 0xFF 0xFE inside a UTF-8 str field in style_table.",
-        "byte_length": len(raw),
-        "sha256": sha,
-    })
+    enc.write_u32(0)  # op_count
+    add_invalid(
+        "invalid_utf8_in_string",
+        "RenderCommit",
+        enc.to_bytes(),
+        ["InvalidUtf8"],
+        "Contains invalid UTF-8 bytes 0xFF 0xFE inside a UTF-8 str field in style_table.",
+    )
 
-    # D. oom_prealloc_bomb_str_list.bin (exact 32-byte frame with style_table count = 0xFFFFFFFF)
-    enc = WireEncoder()
-    enc.write_u32(WIRE_MAGIC)   # 4 bytes
-    enc.write_u64(1)            # 8 bytes
-    enc.write_u64(1)            # 8 bytes
-    enc.write_u64(0)            # 8 bytes
-    enc.write_u32(0xFFFFFFFF)   # 4 bytes -> total 32 bytes!
-    raw = enc.to_bytes()
-    assert len(raw) == 32
-    sha = write_bin(wire_dir / "oom_prealloc_bomb_str_list.bin", raw)
-    invalid_entries.append({
-        "name": "oom_prealloc_bomb_str_list",
-        "bin": "oom_prealloc_bomb_str_list.bin",
-        "record_kind": "RenderCommit",
-        "expected_errors": ["LimitExceeded", "UnexpectedEof"],
-        "reason": "32-byte frame declaring style_table count=0xFFFFFFFF (~76 GiB preallocation bomb).",
-        "byte_length": len(raw),
-        "sha256": sha,
-    })
+    too_many = ["LimitExceeded", "UnexpectedEof"]
+    raw = commit_head(style_count=0xFFFFFFFF).to_bytes()
+    add_invalid(
+        "oom_prealloc_bomb_str_list",
+        "RenderCommit",
+        raw,
+        too_many,
+        f"{len(raw)}-byte frame declaring style_table count=0xFFFFFFFF (~76 GiB preallocation bomb).",
+    )
 
-    # E. oom_prealloc_bomb_ops.bin (36-byte frame with op_count = 0xFFFFFFFF)
-    enc = WireEncoder()
-    enc.write_u32(WIRE_MAGIC)
-    enc.write_u64(1)
-    enc.write_u64(1)
-    enc.write_u64(0)
-    enc.write_u32(0)            # style_table count = 0
-    enc.write_u32(0xFFFFFFFF)   # op_count = 0xFFFFFFFF
+    enc = commit_head()
+    enc.write_u32(0xFFFFFFFF)  # op_count
     raw = enc.to_bytes()
-    sha = write_bin(wire_dir / "oom_prealloc_bomb_ops.bin", raw)
-    invalid_entries.append({
-        "name": "oom_prealloc_bomb_ops",
-        "bin": "oom_prealloc_bomb_ops.bin",
-        "record_kind": "RenderCommit",
-        "expected_errors": ["LimitExceeded", "UnexpectedEof"],
-        "reason": "Tiny 36-byte frame declaring op_count=0xFFFFFFFF.",
-        "byte_length": len(raw),
-        "sha256": sha,
-    })
+    add_invalid(
+        "oom_prealloc_bomb_ops",
+        "RenderCommit",
+        raw,
+        too_many,
+        f"Tiny {len(raw)}-byte frame declaring op_count=0xFFFFFFFF.",
+    )
 
-    # F. oom_prealloc_bomb_children.bin (tiny frame with SubtreeNode child_count = 0xFFFFFFFF)
-    enc = WireEncoder()
-    enc.write_u32(WIRE_MAGIC)
-    enc.write_u64(1)
-    enc.write_u64(1)
-    enc.write_u64(0)
-    enc.write_u32(0)            # style_table count = 0
-    enc.write_u32(1)            # op_count = 1
-    enc.write_u8(0)             # RenderOp.reset_document
-    enc.write_u64(1)            # node id = 1
-    enc.write_u8(1)             # kind = element
-    enc.write_str("VStack")     # tag_name
-    enc.write_str("")           # text_value
-    enc.write_u32(0)            # attributes count = 0
-    enc.write_u8(0)             # control_state = none
-    enc.write_u32(0)            # interaction_states = 0
-    enc.write_u8(0)             # resolved_style_statements = None
-    enc.write_u32(0xFFFFFFFF)   # child_count = 0xFFFFFFFF!
-    raw = enc.to_bytes()
-    sha = write_bin(wire_dir / "oom_prealloc_bomb_children.bin", raw)
-    invalid_entries.append({
-        "name": "oom_prealloc_bomb_children",
-        "bin": "oom_prealloc_bomb_children.bin",
-        "record_kind": "RenderCommit",
-        "expected_errors": ["LimitExceeded", "UnexpectedEof"],
-        "reason": "Tiny frame declaring SubtreeNode child_count=0xFFFFFFFF.",
-        "byte_length": len(raw),
-        "sha256": sha,
-    })
+    leaf = encode(WireEncoder.write_subtree_node, element(1, "VStack"))
+    add_invalid(
+        "oom_prealloc_bomb_children",
+        "RenderCommit",
+        reset_head().to_bytes() + leaf[:-4] + struct.pack("<I", 0xFFFFFFFF),  # child_count comes last
+        too_many,
+        "Tiny frame declaring SubtreeNode child_count=0xFFFFFFFF.",
+    )
 
-    # G. trailing_bytes.bin (valid RenderCommit + 1 extra trailing byte)
-    minimal_commit = {
-        "tab_id": 1,
-        "sequence": 1,
-        "timestamp_ns": 0,
-        "style_table": [],
-        "ops": [
-            {
-                "op": "reset_document",
-                "root": {
-                    "id": 1,
-                    "kind": 1,
-                    "tag_name": "VStack",
-                    "text_value": "",
-                    "attributes": [],
-                    "control_state": {"kind": "none"},
-                    "interaction_states": 0,
-                    "resolved_style_statements": None,
-                    "children": [],
-                },
-            }
-        ],
-    }
-    enc = WireEncoder()
-    enc.write_render_commit(minimal_commit)
-    enc.write_u8(0xFF)  # 1 illegal trailing byte
-    raw = enc.to_bytes()
-    sha = write_bin(wire_dir / "trailing_bytes.bin", raw)
-    invalid_entries.append({
-        "name": "trailing_bytes",
-        "bin": "trailing_bytes.bin",
-        "record_kind": "RenderCommit",
-        "expected_errors": ["TrailingBytes"],
-        "reason": "Valid RenderCommit followed by 1 unconsumed trailing byte (0xFF).",
-        "byte_length": len(raw),
-        "sha256": sha,
-    })
+    add_invalid(
+        "oom_prealloc_bomb_templates",
+        "RenderCommit",
+        reset_head(template_count=0xFFFFFFFF).to_bytes(),
+        too_many,
+        "Tiny frame declaring template_count=0xFFFFFFFF in a reset_document.",
+    )
 
-    # H. truncated_frame.bin (truncated mid-SubtreeNode)
-    enc = WireEncoder()
-    enc.write_u32(WIRE_MAGIC)
-    enc.write_u64(1)
-    enc.write_u64(1)
-    enc.write_u64(0)
-    enc.write_u32(0)       # style_table count = 0
-    enc.write_u32(1)       # op_count = 1
-    enc.write_u8(0)        # RenderOp.reset_document
-    enc.write_u64(1)       # node id = 1
-    enc.write_u8(1)        # kind = element
-    enc.write_u32(6)       # tag_name length = 6 ("VStack")
+    add_invalid(
+        "trailing_bytes",
+        "RenderCommit",
+        reset_head().to_bytes() + leaf + b"\xff",
+        ["TrailingBytes"],
+        "Valid RenderCommit followed by 1 unconsumed trailing byte (0xFF).",
+    )
+
+    enc = reset_head()
+    enc.write_u64(1)  # node id
+    enc.write_u8(1)  # kind = element
+    enc.write_u32(6)  # tag_name length = 6 ("VStack")
     enc.write_raw(b"VSt")  # Truncated mid-string!
-    raw = enc.to_bytes()
-    sha = write_bin(wire_dir / "truncated_frame.bin", raw)
-    invalid_entries.append({
-        "name": "truncated_frame",
-        "bin": "truncated_frame.bin",
-        "record_kind": "RenderCommit",
-        "expected_errors": ["UnexpectedEof"],
-        "reason": "Truncated mid-SubtreeNode tag_name field (declared 6 bytes, only 3 remain).",
-        "byte_length": len(raw),
-        "sha256": sha,
-    })
+    add_invalid(
+        "truncated_frame",
+        "RenderCommit",
+        enc.to_bytes(),
+        ["UnexpectedEof"],
+        "Truncated mid-SubtreeNode tag_name field (declared 6 bytes, only 3 remain).",
+    )
+
+    add_invalid(
+        "truncated_call",
+        "Call",
+        raw_call[: raw_call.index(b"write")],
+        ["UnexpectedEof"],
+        "A Call that ends after the length of its method name.",
+    )
 
     manifest = {
         "schema_version": 1,
-        "wire_version": 1,
+        "wire_version": WIRE_VERSION,
         "magic_u32": WIRE_MAGIC,
-        "magic_hex_le": "01525946",
-        "crane_mock_version": "0.3.0",
-        "client_spec_version": "1.2.0",
+        "magic_hex_le": WIRE_MAGIC_HEX,
+        "client_spec_version": CLIENT_SPEC_VERSION,
         "valid": valid_entries,
         "invalid": invalid_entries,
     }
@@ -1081,10 +1330,528 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+def generate_store_scenarios() -> list[dict[str, Any]]:
+    """Repair after lost commits, and commits that are applied as a whole or not at all (4.2, 4.4)."""
+
+    def page(state: str) -> dict[str, Any]:
+        """The nodes of the page below, as a client holds them, with the given `state` attribute."""
+        return {
+            "1": {"attributes": {"state": state}, "text": "", "styles": None, "children": [2]},
+            "2": {"attributes": {}, "text": "", "styles": None, "children": [3]},
+            "3": {"attributes": {}, "text": "Hello", "styles": None, "children": []},
+        }
+
+    def reset(state: str) -> dict[str, Any]:
+        root = element(1, "VStack", attributes=[{"key": "state", "value": state}], children=[
+            element(2, "Text", [text(3, "Hello")]),
+        ])
+        return {
+            "op": "reset_document",
+            "url": "https://app.example/",
+            "title": None,
+            "clears_saved_templates": False,
+            "templates": [],
+            "root": root,
+        }
+
+    def set_state(state: str) -> dict[str, Any]:
+        return {"op": "set_attribute", "node_id": 1, "name": "state", "value": state}
+
+    def after(result: str, sequence: int, resyncs: int, nodes: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "result": result,
+            "last_applied_sequence": sequence,
+            "last_applied_sequence_str": str(sequence),
+            "resync_requests": resyncs,
+            "nodes": nodes,
+        }
+
+    def commit(
+        sequence: int, ops: list[dict[str, Any]], expected: dict[str, Any], style_table: list[str] | None = None
+    ) -> dict[str, Any]:
+        return {
+            "commit": {
+                "sequence": sequence,
+                "sequence_str": str(sequence),
+                "style_table": style_table or [],
+                "ops": ops,
+            },
+            "expected": expected,
+        }
+
+    def wait(milliseconds: int, expected: dict[str, Any]) -> dict[str, Any]:
+        expected.pop("result")
+        return {"wait_ms": milliseconds, "expected": expected}
+
+    first_copy = commit(1, [reset("first")], after("applied", 1, 0, page("first")))
+
+    scenarios = [
+        {
+            "id": "first_copy_may_have_any_number",
+            "description": "The first copy of a tab sets the number from which the client counts on.",
+            "steps": [
+                commit(7, [reset("first")], after("applied", 7, 0, page("first"))),
+                commit(8, [set_state("second")], after("applied", 8, 0, page("second"))),
+            ],
+        },
+        {
+            "id": "first_commit_must_be_a_copy",
+            "description": "Without a page there is nothing to change, so the client asks for a copy.",
+            "steps": [
+                commit(1, [set_state("lost")], after("refused", 0, 1, {})),
+                commit(2, [reset("first")], after("applied", 2, 1, page("first"))),
+            ],
+        },
+        {
+            "id": "copy_with_a_newer_number_is_accepted",
+            "description": "A copy may skip numbers. That is no gap, and the client asks for nothing.",
+            "steps": [
+                first_copy,
+                commit(5, [reset("copy")], after("applied", 5, 0, page("copy"))),
+                commit(6, [set_state("next")], after("applied", 6, 0, page("next"))),
+            ],
+        },
+        {
+            "id": "copy_with_an_old_number_is_ignored",
+            "description": "A copy that is not newer than the page is ignored.",
+            "steps": [
+                commit(5, [reset("first")], after("applied", 5, 0, page("first"))),
+                commit(5, [reset("same")], after("ignored", 5, 0, page("first"))),
+                commit(3, [reset("old")], after("ignored", 5, 0, page("first"))),
+                commit(6, [set_state("next")], after("applied", 6, 0, page("next"))),
+            ],
+        },
+        {
+            "id": "repeated_number_is_ignored",
+            "description": "A commit with a number that has been applied changes nothing and asks for nothing.",
+            "steps": [
+                first_copy,
+                commit(2, [set_state("second")], after("applied", 2, 0, page("second"))),
+                commit(2, [set_state("repeated")], after("ignored", 2, 0, page("second"))),
+                commit(1, [set_state("older")], after("ignored", 2, 0, page("second"))),
+                commit(3, [set_state("third")], after("applied", 3, 0, page("third"))),
+            ],
+        },
+        {
+            "id": "one_gap_leads_to_one_request",
+            "description": "After a gap the client drops everything until the copy arrives, even the missing commit. A later gap leads to a new request.",
+            "steps": [
+                first_copy,
+                commit(3, [set_state("third")], after("refused", 1, 1, page("first"))),
+                commit(4, [set_state("fourth")], after("dropped", 1, 1, page("first"))),
+                commit(2, [set_state("second")], after("dropped", 1, 1, page("first"))),
+                commit(5, [reset("copy")], after("applied", 5, 1, page("copy"))),
+                commit(6, [set_state("sixth")], after("applied", 6, 1, page("sixth"))),
+                commit(8, [set_state("eighth")], after("refused", 6, 2, page("sixth"))),
+            ],
+        },
+        {
+            "id": "copy_after_a_gap_only_needs_a_newer_number",
+            "description": "The copy is compared with the last applied number, not with the one that showed the gap.",
+            "steps": [
+                first_copy,
+                commit(9, [set_state("ninth")], after("refused", 1, 1, page("first"))),
+                commit(4, [reset("copy")], after("applied", 4, 1, page("copy"))),
+                commit(5, [set_state("fifth")], after("applied", 5, 1, page("fifth"))),
+            ],
+        },
+        {
+            "id": "copy_must_start_with_reset_document",
+            "description": "A commit with a reset_document further back is no copy, so it needs the next number.",
+            "steps": [
+                first_copy,
+                commit(3, [set_state("third"), reset("late")], after("refused", 1, 1, page("first"))),
+            ],
+        },
+        {
+            "id": "asks_again_after_5_seconds",
+            "description": "Without a copy, the client asks again after 5 seconds. After the copy it stops asking.",
+            "steps": [
+                first_copy,
+                commit(3, [set_state("third")], after("refused", 1, 1, page("first"))),
+                wait(4000, after("", 1, 1, page("first"))),
+                wait(2000, after("", 1, 2, page("first"))),
+                commit(4, [set_state("fourth")], after("dropped", 1, 2, page("first"))),
+                commit(5, [reset("copy")], after("applied", 5, 2, page("copy"))),
+                wait(6000, after("", 5, 2, page("copy"))),
+            ],
+        },
+        {
+            "id": "undecodable_commit_leads_to_one_request",
+            "description": "A commit that cannot be decoded is like a missing one. `undecodable_commit` names a file in fixtures/wire/, which is made for tab 1.",
+            "steps": [
+                first_copy,
+                {
+                    "undecodable_commit": "truncated_frame.bin",
+                    "expected": after("refused", 1, 1, page("first")),
+                },
+                commit(3, [set_state("third")], after("dropped", 1, 1, page("first"))),
+                commit(4, [reset("copy")], after("applied", 4, 1, page("copy"))),
+            ],
+        },
+        {
+            "id": "zero_after_u64_max_is_refused",
+            "description": "After the highest number comes 1. 0 is never valid.",
+            "steps": [
+                commit(U64_MAX, [reset("first")], after("applied", U64_MAX, 0, page("first"))),
+                commit(0, [set_state("zero")], after("refused", U64_MAX, 1, page("first"))),
+                commit(1, [reset("copy")], after("applied", 1, 1, page("copy"))),
+            ],
+        },
+        {
+            "id": "whole_commit_is_applied_in_order",
+            "description": "An operation can use what an earlier one in the same commit has added.",
+            "steps": [
+                first_copy,
+                commit(
+                    2,
+                    [
+                        {
+                            "op": "insert_subtree",
+                            "parent_id": 1,
+                            "previous_sibling_id": 2,
+                            "node": element(4, "Divider"),
+                        },
+                        {"op": "set_attribute", "node_id": 4, "name": "id", "value": "line"},
+                        {"op": "set_interned_styles", "node_id": 4, "indices": [1, 0]},
+                        {"op": "remove_node", "node_id": 2},
+                    ],
+                    after("applied", 2, 0, {
+                        "1": {"attributes": {"state": "first"}, "text": "", "styles": None, "children": [4]},
+                        "4": {
+                            "attributes": {"id": "line"},
+                            "text": "",
+                            "styles": ["bold()", "padding(8)"],
+                            "children": [],
+                        },
+                    }),
+                    style_table=["padding(8)", "bold()"],
+                ),
+            ],
+        },
+    ]
+
+    def insert(parent_id: int, previous_sibling_id: int | None) -> dict[str, Any]:
+        return {
+            "op": "insert_subtree",
+            "parent_id": parent_id,
+            "previous_sibling_id": previous_sibling_id,
+            "node": element(4, "Divider"),
+        }
+
+    unknown = 99
+    unknown_node_ops: list[dict[str, Any]] = [
+        {"op": "remove_node", "node_id": unknown},
+        {"op": "set_attribute", "node_id": unknown, "name": "a", "value": "b"},
+        {"op": "remove_attribute", "node_id": unknown, "name": "a"},
+        {"op": "set_text", "node_id": unknown, "text": "Bye"},
+        {
+            "op": "set_control_state",
+            "node_id": unknown,
+            "state": {"kind": "checked", "value": True},
+            "acknowledged_edit_revision": 0,
+        },
+        {"op": "set_focus", "node_id": unknown},
+        {"op": "set_interaction_states", "node_id": unknown, "states": 1},
+        {"op": "scroll_to", "node_id": unknown, "x": 0.0, "y": 10.0, "animated": False},
+        {"op": "scroll_into_view", "node_id": unknown, "anchor": 0, "animated": False},
+        {"op": "set_resolved_styles", "node_id": unknown, "statements": ["bold()"]},
+        {"op": "set_interned_styles", "node_id": unknown, "indices": [0]},
+    ]
+    bad_ops = [
+        (f"unknown_node_in_{op['op']}", "The operation names a node that the client does not have.", [op])
+        for op in unknown_node_ops
+    ] + [
+        ("unknown_parent", "The parent of the new node does not exist.", [insert(unknown, None)]),
+        ("unknown_previous_sibling", "The sibling before the new node does not exist.", [insert(1, unknown)]),
+        ("previous_sibling_of_another_parent", "Node 3 is not a child of node 1.", [insert(1, 3)]),
+        ("parent_that_cannot_have_children", "Node 3 is a text.", [insert(3, None)]),
+        (
+            "index_outside_of_the_style_table",
+            "The style table has one entry, so 1 is no index of it.",
+            [{"op": "set_interned_styles", "node_id": 2, "indices": [0, 1]}],
+        ),
+        (
+            "node_removed_earlier_in_the_commit",
+            "Node 3 is gone together with its parent when the second operation names it.",
+            [{"op": "remove_node", "node_id": 2}, {"op": "set_text", "node_id": 3, "text": "Bye"}],
+        ),
+    ]
+    for scenario_id, description, ops in bad_ops:
+        scenarios.append({
+            "id": scenario_id,
+            "description": f"{description} The client keeps its tree, undoes the operations before it, and asks once.",
+            "steps": [
+                first_copy,
+                commit(
+                    2,
+                    [set_state("half")] + ops + [set_state("whole")],
+                    after("refused", 1, 1, page("first")),
+                    style_table=["bold()"],
+                ),
+                commit(3, [set_state("third")], after("dropped", 1, 1, page("first"))),
+                commit(4, [reset("copy")], after("applied", 4, 1, page("copy"))),
+            ],
+        })
+    return scenarios
+
+
+def generate_typing_scenarios() -> list[dict[str, Any]]:
+    """What a text control shows when answers are late (4.4, item 5)."""
+
+    def state(value: str, cursor: int | None) -> dict[str, Any]:
+        end = utf16_length(value) if cursor is None else cursor
+        return {"kind": "text", "value": value, "selection_start": end, "selection_end": end}
+
+    def showing(text: str, sent: int | None = None, cursor: int | None = None) -> dict[str, Any]:
+        """`sent` is the edit_revision of the edit_control that the client sends in this step."""
+        end = utf16_length(text) if cursor is None else cursor
+        return {"text": text, "selection_utf16": [end, end], "sent_edit_revision": sent}
+
+    def types(text: str, sent: int) -> dict[str, Any]:
+        return {"user_types": text, "expected": showing(text, sent)}
+
+    def answer(revision: int, value: str, expected: dict[str, Any], cursor: int | None = None) -> dict[str, Any]:
+        return {
+            "receives": {
+                "op": "set_control_state",
+                "node_id": 4,
+                "state": state(value, cursor),
+                "acknowledged_edit_revision": revision,
+            },
+            "expected": expected,
+        }
+
+    def copy_of_page(value: str, node_id: int = 4) -> dict[str, Any]:
+        field = element(node_id, "TextField", control_state=state(value, None))
+        return {
+            "op": "reset_document",
+            "url": "https://app.example/",
+            "title": None,
+            "clears_saved_templates": False,
+            "templates": [],
+            "root": element(1, "VStack", [field]),
+        }
+
+    def full_copy(value: str, expected: dict[str, Any], node_id: int = 4) -> dict[str, Any]:
+        return {"receives": copy_of_page(value, node_id), "expected": expected}
+
+    def commit(sequence: int, ops: list[dict[str, Any]], result: str, expected: dict[str, Any]) -> dict[str, Any]:
+        """Used where commit 2 is lost, so the client has always asked for one copy."""
+        return {
+            "receives_commit": {"sequence": sequence, "sequence_str": str(sequence), "ops": ops},
+            "expected": {**expected, "result": result, "resync_requests": 1},
+        }
+
+    # The page is commit 1. Commit 2 has the answer to edit 3, and is lost.
+    abc = showing("abc")
+    typed_and_lost = [
+        types("a", 1),
+        types("ab", 2),
+        types("abc", 3),
+        commit(3, [{"op": "set_attribute", "node_id": 1, "name": "busy", "value": "true"}], "refused", abc),
+    ]
+
+    def composes(phase: str, text: str, expected: dict[str, Any]) -> dict[str, Any]:
+        return {"ime": phase, "text": text, "expected": expected}
+
+    return [
+        {
+            "id": "late_answer_is_ignored",
+            "description": "An answer to an older edit never replaces newer text. The answer to the newest edit does.",
+            "steps": [
+                types("a", 1),
+                types("ab", 2),
+                answer(1, "A", showing("ab")),
+                answer(2, "AB", showing("AB")),
+                types("ABc", 3),
+            ],
+        },
+        {
+            "id": "correction_that_equals_an_older_text",
+            "description": "The page allows two characters. Its answer to the third one is a text that the user has typed before, and it is shown all the same, because only the number counts.",
+            "steps": [
+                types("1", 1),
+                types("12", 2),
+                types("123", 3),
+                answer(1, "1", showing("123")),
+                answer(2, "12", showing("123")),
+                answer(3, "12", showing("12")),
+            ],
+        },
+        {
+            "id": "same_text_leaves_the_cursor_alone",
+            "description": "Moving the cursor sends nothing, and an answer with the text that the user sees does not move it back.",
+            "steps": [
+                types("Hi 🚀", 1),
+                {"user_moves_cursor_to": 1, "expected": showing("Hi 🚀", cursor=1)},
+                answer(1, "Hi 🚀", showing("Hi 🚀", cursor=1)),
+                answer(0, "Hi 🚀", showing("Hi 🚀", cursor=1), cursor=0),
+            ],
+        },
+        {
+            "id": "page_sets_the_value_by_itself",
+            "description": "0 is always shown, even before the newest edit has been answered.",
+            "steps": [types("a", 1), types("ab", 2), answer(0, "", showing("")), types("c", 3)],
+        },
+        {
+            "id": "attribute_alone_changes_nothing",
+            "description": "A control takes its value only from its ControlState. The attribute that changes with it is only there for selectors and attr().",
+            "steps": [
+                types("a", 1),
+                answer(1, "a", showing("a")),
+                {
+                    "receives": {"op": "set_attribute", "node_id": 4, "name": "value", "value": "new"},
+                    "expected": showing("a"),
+                },
+                answer(0, "new", showing("new")),
+            ],
+        },
+        {
+            "id": "full_copy_does_not_replace_unanswered_text",
+            "description": "The copy has the element under the same node ID. The client waits for the answer to the newest edit.",
+            "steps": [
+                types("a", 1),
+                answer(1, "a", showing("a")),
+                types("ab", 2),
+                full_copy("a", showing("ab")),
+                answer(2, "AB", showing("AB")),
+                types("ABc", 3),
+            ],
+        },
+        {
+            "id": "lost_answer_comes_with_the_full_copy",
+            "description": "The commit with the answer to edit 3 is lost. The copy brings the answer again, after reset_document.",
+            "steps": [
+                *typed_and_lost,
+                commit(4, [copy_of_page("ABC"), answer(3, "ABC", {})["receives"]], "applied", showing("ABC")),
+                types("ABCd", 4),
+            ],
+        },
+        {
+            "id": "full_copy_without_the_lost_answer",
+            "description": "The same without the answer. The value in the copy alone does not replace the text of the user.",
+            "steps": [*typed_and_lost, commit(4, [copy_of_page("ABC")], "applied", abc)],
+        },
+        {
+            "id": "full_copy_with_an_older_answer",
+            "description": "The engine has only heard of edit 2 when it sends the copy. The client goes on waiting for the answer to edit 3.",
+            "steps": [
+                *typed_and_lost,
+                commit(4, [copy_of_page("AB"), answer(2, "AB", {})["receives"]], "applied", abc),
+                commit(5, [answer(3, "ABC", {})["receives"]], "applied", showing("ABC")),
+            ],
+        },
+        {
+            "id": "full_copy_after_the_newest_answer",
+            "description": "Nothing is open, so the value in the copy is shown. The numbers go on.",
+            "steps": [
+                types("a", 1),
+                answer(1, "a", showing("a")),
+                full_copy("b", showing("b")),
+                types("bc", 2),
+            ],
+        },
+        {
+            "id": "full_copy_with_another_element",
+            "description": "Another node ID is another element, with its own text and its own numbers.",
+            "steps": [types("a", 1), full_copy("new", showing("new"), node_id=9), types("news", 1)],
+        },
+        {
+            "id": "answer_waits_for_the_composed_word",
+            "client": "waits_for_the_word",
+            "description": "The word changes the text, so it is a new edit, and the answer to the old one is no longer shown. `text` includes the word that is being composed.",
+            "steps": [
+                types("x", 1),
+                composes("start", "", showing("x")),
+                composes("update", "に", showing("xに")),
+                answer(1, "X", showing("xに")),
+                composes("end", "日", showing("x日", 2)),
+                answer(2, "X日", showing("X日")),
+            ],
+        },
+        {
+            "id": "answer_is_shown_after_a_cancelled_word",
+            "client": "waits_for_the_word",
+            "description": "The text has not changed, so the answer that has waited is still the newest.",
+            "steps": [
+                types("x", 1),
+                composes("start", "", showing("x")),
+                composes("update", "に", showing("xに")),
+                answer(1, "X", showing("xに")),
+                composes("cancel", "", showing("X")),
+            ],
+        },
+        {
+            "id": "value_of_the_page_waits_for_the_composed_word",
+            "client": "waits_for_the_word",
+            "description": "A value with 0 waits, too, and is shown even if the word has changed the text.",
+            "steps": [
+                types("x", 1),
+                composes("start", "", showing("x")),
+                composes("update", "に", showing("xに")),
+                answer(0, "", showing("xに")),
+                composes("end", "日", showing("", 2)),
+            ],
+        },
+        {
+            "id": "answer_waits_for_the_composed_word_sent_early",
+            "client": "sends_unfinished_words",
+            "description": "Each change of the word is an edit. The answer to the last unfinished word waits, and is no longer shown because the word has changed again.",
+            "steps": [
+                types("x", 1),
+                composes("start", "", showing("x")),
+                composes("update", "に", showing("xに", 2)),
+                answer(1, "X", showing("xに")),
+                answer(2, "Xに", showing("xに")),
+                composes("end", "日", showing("x日", 3)),
+                answer(3, "X日", showing("X日")),
+            ],
+        },
+        {
+            "id": "answer_to_the_finished_word_sent_early",
+            "client": "sends_unfinished_words",
+            "description": "The word ends as the engine already knows it, so there is no new edit, and the answer that has waited is the newest.",
+            "steps": [
+                types("x", 1),
+                composes("start", "", showing("x")),
+                composes("update", "日", showing("x日", 2)),
+                answer(2, "X日", showing("x日")),
+                composes("end", "日", showing("X日")),
+            ],
+        },
+        {
+            "id": "cancelled_word_sent_early",
+            "client": "sends_unfinished_words",
+            "description": "The engine knows the unfinished word, so removing it is an edit, too.",
+            "steps": [
+                types("x", 1),
+                composes("start", "", showing("x")),
+                composes("update", "に", showing("xに", 2)),
+                answer(2, "Xに", showing("xに")),
+                composes("cancel", "", showing("x", 3)),
+                answer(3, "X", showing("X")),
+            ],
+        },
+        {
+            "id": "value_of_the_page_waits_for_the_composed_word_sent_early",
+            "client": "sends_unfinished_words",
+            "description": "A value with 0 waits, too, and is shown even if the word has changed the text.",
+            "steps": [
+                types("x", 1),
+                composes("start", "", showing("x")),
+                composes("update", "に", showing("xに", 2)),
+                answer(0, "", showing("xに")),
+                composes("end", "日", showing("", 3)),
+            ],
+        },
+    ]
+
+
 def generate_store_suite(out_dir: Path) -> dict[str, Any]:
     doc = {
         "schema_version": 1,
-        "spec_version": "1.2.0",
+        "spec_version": CLIENT_SPEC_VERSION,
         "description": "Declarative conformance vectors for FyreNodeStore commit sequencing, u64 wraparound, atomic rollback, and unidirectional control state reconciliation.",
         "cases": [
             {
@@ -1199,7 +1966,7 @@ def generate_store_suite(out_dir: Path) -> dict[str, Any]:
             },
             {
                 "id": "seq_u64_max_wraps_to_1",
-                "description": "After applying sequence u64::MAX (18446744073709551615), the next expected sequence wraps to 1 (NOT 0, NOT rejected as stale).",
+                "description": "After applying sequence u64::MAX (18446744073709551615), the next expected sequence wraps to 1 (NOT rejected as stale).",
                 "initial_last_sequence": U64_MAX,
                 "initial_last_sequence_str": str(U64_MAX),
                 "initial_tree": {
@@ -1210,20 +1977,6 @@ def generate_store_suite(out_dir: Path) -> dict[str, Any]:
                     "children": [],
                 },
                 "steps": [
-                    {
-                        "name": "reject_wrap_to_zero",
-                        "commit": {
-                            "sequence": 0,
-                            "sequence_str": "0",
-                            "ops": [
-                                {"op": "set_attribute", "node_id": 1, "name": "step", "value": "zero"}
-                            ],
-                        },
-                        "expected_accepted": False,
-                        "expected_diagnostic": "FYRE-BRIDGE-001",
-                        "expected_last_sequence_str": str(U64_MAX),
-                        "expected_attr_step": "max",
-                    },
                     {
                         "name": "accept_wrap_to_one",
                         "commit": {
@@ -1405,14 +2158,635 @@ def generate_store_suite(out_dir: Path) -> dict[str, Any]:
                 ],
             },
         ],
+        "scenarios_description": "One new tab each. A client runs the steps in order: it receives `commit`, or a commit that it cannot decode, or `wait_ms` pass. After each step it compares everything in `expected`. The commits leave out tab_id, timestamp_ns and animation. `resync_requests` counts from the start of the scenario.",
+        "results": {
+            "applied": "The whole commit is in the tree",
+            "ignored": "The number has already been applied. Nothing changes",
+            "refused": "Nothing changes. The client emits FYRE-BRIDGE-001 and calls requestResync(tabID)",
+            "dropped": "Nothing changes, and there is no new request, because the client waits for a copy",
+        },
+        "scenarios": generate_store_scenarios(),
+        "typing_description": "Each one starts with an empty text field, node 4 below node 1, that the user has just focused. `user_types` is the whole text after the edit. `receives` is an operation from the engine. `receives_commit` is a whole commit where its number matters, after the page itself as commit 1; `result` and `resync_requests` mean the same as in `scenarios`. `ime` is the phase of a composition at the end of the text, with the composed word in `text`. A client can send an unfinished word or wait until it is finished. Where that makes a difference, `client` says for which of the two the scenario is, and the client runs only its own. After each step the client compares what the user sees, and the edit_revision of the edit_control that it has sent, or null.",
+        "typing_scenarios": generate_typing_scenarios(),
     }
     write_json(out_dir / "store" / "sequence_and_atomicity.json", doc)
     return doc
 
 
 # ---------------------------------------------------------------------------
-# Suite 3: VSS 1.0 / 1.1 Conformance (fixtures/vss/)
+# Suite 3: VSS Conformance (fixtures/vss/)
 # ---------------------------------------------------------------------------
+
+
+def generate_attr_and_order_cases() -> list[dict[str, Any]]:
+    """What `attr()` inserts, and the order in which modifiers run (VSS 7.1, 8.3 and 11)."""
+
+    def case(
+        case_id: str,
+        description: str,
+        children: list[str],
+        vss: str | None,
+        resolved: dict[str, list[str]],
+        attribute_references: list[str] | None = None,
+        **expected: Any,
+    ) -> dict[str, Any]:
+        doc: dict[str, Any] = {"id": case_id, "description": description}
+        if attribute_references is not None:
+            doc["attribute_references"] = attribute_references
+        doc["vml"] = "<VStack>\n" + "".join(f"  {child}\n" for child in children) + "</VStack>\n"
+        doc["vss"] = vss
+        doc["expected"] = {"resolved_styles_by_id": resolved, **expected}
+        return doc
+
+    # The value of the attribute as XML, and what `attr()` inserts without a type
+    without_type = {
+        "whole": ("14", "14"),
+        "negative": ("-3", "-3"),
+        "plus": ("+2", "+2"),
+        "fraction": ("1.50", "1.50"),
+        "exponent": ("-1.5E-2", "-0.015"),
+        "thousand": ("1e3", "1000"),
+        "half": (".5", "0.5"),
+        "point_at_the_end": ("5.", '"5."'),
+        "too_large": ("1e400", '"1e400"'),
+        "true": ("true", "true"),
+        "false": ("false", "false"),
+        "text": ("Orders", '"Orders"'),
+        "empty": ("", '""'),
+        "capitals": ("True", '"True"'),
+        "unit": ("12px", '"12px"'),
+        "hex": ("0x10", '"0x10"'),
+        "not_a_number": ("NaN", '"NaN"'),
+        "date": ("2026-12-24", '"2026-12-24"'),
+        "space": (" 14 ", '" 14 "'),
+        "quotes": ("Say &quot;hi&quot; \\ bye", '"Say \\"hi\\" \\\\ bye"'),
+        "code": ("bold()", '"bold()"'),
+    }
+    typed = {
+        "number": ("-2.5", "-2.5"),
+        "integer": ("3", "3"),
+        "length": ("16", "16"),
+        "string": ("14", '"14"'),
+        "color": ("#FF3B30", "#FF3B30"),
+        "ident": ("leading", "leading"),
+        "angle": ("45deg", "45deg"),
+    }
+    # The value, and what type(number), type(integer) and type(length) insert. 7 is the fallback.
+    numbers = {
+        "half": (".5", "0.5", "7", "0.5"),
+        "thousand": ("1e3", "1000", "7", "1000"),
+        "exponent": ("-1.5E-2", "-0.015", "7", "-0.015"),
+        "trailing_zero": ("1.50", "1.50", "7", "1.50"),
+        "digits_and_sign": ("-3", "-3", "-3", "-3"),
+        "pixels": (".5px", "7", "7", "0.5"),
+        "point_at_the_end": ("5.", "7", "7", "7"),
+        "too_large": ("1e400", "7", "7", "7"),
+    }
+    misfits = {
+        "number": "12px",
+        "integer": "1.5",
+        "length": "wide",
+        "color": "12",
+        "ident": "two words",
+        "angle": "wide",
+        "boolean": "yes",
+    }
+    booleans = {
+        "empty": ("", "true"),
+        "true": ("true", "true"),
+        "one": ("1", "true"),
+        "name": ("compact", "true"),
+        "false": ("false", "false"),
+        "zero": ("0", "false"),
+        "yes": ("yes", None),
+        "capitals": ("TRUE", None),
+        "other_name": ("disabled", None),
+    }
+
+    inline_elements = [
+        '<Text id="text" data-pad="8" title="Orders" style="padding(attr(data-pad)).bold(); accessibilityLabel(attr(title))">A</Text>',
+        '<Text id="missing" style="padding(attr(data-pad)); italic()">B</Text>',
+        '<Text id="sheet" show="false" style="sheet(isPresented: attr(show), content: :details)">C</Text>',
+        '<Image id="image" style="frame(width: 40).resizable()"/>',
+    ]
+    inline_expected = {
+        "attribute_references": ["sheet.isPresented"],
+        "resolved": {
+            "text": ["padding(8)", "bold()", 'accessibilityLabel("Orders")'],
+            "missing": ["italic()"],
+            "sheet": ["sheet(isPresented: attr(show), content: :details)"],
+            "image": ["frame(width: 40)", "resizable()"],
+        },
+        "applied_styles_by_id": {
+            "text": ["bold()", "padding(8)", 'accessibilityLabel("Orders")'],
+            "missing": ["italic()"],
+            "sheet": ["sheet(isPresented: attr(show), content: :details)"],
+            "image": ["resizable()", "frame(width: 40)"],
+        },
+        "expects_diagnostic": True,
+    }
+
+    return [
+        case(
+            "attr_without_a_type",
+            "Numbers, true and false are inserted, and everything else as a quoted string. The engine writes a number without an exponent and with a digit before the point.",
+            [f'<Text id="{name}" data-value="{value}">A</Text>' for name, (value, _) in without_type.items()],
+            "Text { tag(attr(data-value)); }\n",
+            {name: [f"tag({inserted})"] for name, (_, inserted) in without_type.items()},
+        ),
+        case(
+            "title_that_is_a_number",
+            "The parameter of navigationTitle takes a text, so the client reads the number, true or false as the text that is written there. `text_arguments_by_id` is what the user sees.",
+            [
+                f'<VStack id="{name}" title="{title}" style="navigationTitle(attr(title))"/>'
+                for name, title in (("year", "2026"), ("version", "1.50"), ("word", "true"))
+            ],
+            None,
+            {
+                "year": ["navigationTitle(2026)"],
+                "version": ["navigationTitle(1.50)"],
+                "word": ["navigationTitle(true)"],
+            },
+            text_arguments_by_id={"year": "2026", "version": "1.50", "word": "true"},
+        ),
+        case(
+            "true_and_false_as_numbers",
+            "The parameter of disabled takes true or false, so the client reads 1 and 0 like them. `boolean_arguments_by_id` is what the client uses.",
+            [
+                f'<Button id="{name}" locked="{value}" style="disabled(attr(locked))"/>'
+                for name, value in (("one", "1"), ("zero", "0"), ("true", "true"), ("false", "false"))
+            ],
+            None,
+            {
+                "one": ["disabled(1)"],
+                "zero": ["disabled(0)"],
+                "true": ["disabled(true)"],
+                "false": ["disabled(false)"],
+            },
+            boolean_arguments_by_id={"one": True, "zero": False, "true": True, "false": False},
+        ),
+        case(
+            "attr_types",
+            "A type can stand in angle brackets, as in CSS, or without them. A bare number is a length.",
+            [f'<Text id="{name}" class="{name}" data-value="{value}">A</Text>' for name, (value, _) in typed.items()]
+            + ['<Text id="any" class="any" data-value=".leading">A</Text>'],
+            "".join(
+                f".{name} {{ tag(attr(data-value type(<{name}>))); tag(attr(data-value type({name}))); }}\n"
+                for name in typed
+            )
+            + ".any { tag(attr(data-value type(*))); }\n",
+            {name: [f"tag({inserted})"] * 2 for name, (_, inserted) in typed.items()} | {"any": ["tag(.leading)"]},
+        ),
+        case(
+            "attr_numbers_are_written_out",
+            "An integer has only digits and a sign. Any other number is inserted without an exponent and with a digit before the point.",
+            [f'<Text id="{name}" data-value="{value}">A</Text>' for name, (value, *_) in numbers.items()],
+            "Text { number(attr(data-value type(<number>), 7)); integer(attr(data-value type(<integer>), 7)); length(attr(data-value type(<length>), 7)); }\n",
+            {
+                name: [f"number({number})", f"integer({integer})", f"length({length})"]
+                for name, (_, number, integer, length) in numbers.items()
+            },
+        ),
+        case(
+            "attr_types_in_a_style_attribute",
+            "XML allows no `<` in an attribute, so the type stands without angle brackets there.",
+            [
+                f'<Text id="{name}" data-value="{value}" style="tag(attr(data-value type({name})))">A</Text>'
+                for name, (value, _) in typed.items()
+            ],
+            None,
+            {name: [f"tag({inserted})"] for name, (_, inserted) in typed.items()},
+        ),
+        case(
+            "attr_value_that_does_not_fit_the_type",
+            "With a fallback the fallback is inserted. Without one only this statement is skipped.",
+            [f'<Text id="{name}" class="{name}" data-value="{value}">A</Text>' for name, value in misfits.items()],
+            "".join(
+                f".{name} {{ tag(attr(data-value type(<{name}>), 7)); tag(attr(data-value type(<{name}>))); opacity(0.5); }}\n"
+                for name in misfits
+            ),
+            {name: ["tag(7)", "opacity(0.5)"] for name in misfits},
+            expects_diagnostic=True,
+        ),
+        case(
+            "attr_boolean",
+            "The type boolean knows an empty value, true, 1, the name of the attribute, false and 0. Everything else does not fit.",
+            [f'<Button id="{name}" compact="{value}"/>' for name, (value, _) in booleans.items()]
+            + ['<Button id="absent"/>'],
+            "Button { disabled(attr(compact type(<boolean>))); hidden(attr(compact type(boolean), false)); }\n",
+            {
+                name: [f"disabled({result})", f"hidden({result})"] if result else ["hidden(false)"]
+                for name, (_, result) in booleans.items()
+            }
+            | {"absent": ["hidden(false)"]},
+            expects_diagnostic=True,
+        ),
+        {
+            **case(
+                "length_with_a_unit",
+                "px is the unit of length of the dialect, so the engine leaves it out. A unit that only another dialect has does not fit.",
+                [
+                    '<Text id="bare" data-pad="12">A</Text>',
+                    '<Text id="pixels" data-pad="12px">B</Text>',
+                    '<Text id="jetpack" data-pad="16.dp">C</Text>',
+                ],
+                "Text { padding(attr(data-pad type(<length>))); frame(width: attr(data-pad type(<length>), 7)); }\n",
+                {
+                    "bare": ["padding(12)", "frame(width: 12)"],
+                    "pixels": ["padding(12)", "frame(width: 12)"],
+                    "jetpack": ["frame(width: 7)"],
+                },
+                expects_diagnostic=True,
+            ),
+            "dialect": "swiftui",
+        },
+        case(
+            "missing_attribute",
+            "The fallback may hold var() and attr() again. Without a fallback only this statement is skipped. The attribute of an ancestor and a name in other letter cases do not count.",
+            ['<VStack id="outer" data-pad="9"><Text id="inner" Data-Pad="8" data-other="5">A</Text></VStack>'],
+            "Text {\n"
+            "  --gap: 6;\n"
+            "  padding(attr(data-pad));\n"
+            "  padding(attr(data-pad, 14));\n"
+            "  padding(attr(data-pad type(<number>), 15));\n"
+            "  padding(attr(data-pad, var(--gap)));\n"
+            "  padding(attr(data-pad, attr(data-other)));\n"
+            "  padding(attr(data-pad, attr(data-missing, 16)));\n"
+            "  opacity(0.5);\n"
+            "}\n",
+            {
+                "outer": [],
+                "inner": ["padding(14)", "padding(15)", "padding(6)", "padding(5)", "padding(16)", "opacity(0.5)"],
+            },
+            expects_diagnostic=True,
+        ),
+        case(
+            "arguments_that_take_a_name",
+            "`attribute_references` is the list in the manifest. Its arguments keep attr() as it is written, even if the attribute is missing. Only a var() in it is replaced. All other arguments get the value, also those of a call inside an argument.",
+            [
+                '<VStack id="plain" show="false" style="sheet(isPresented: attr(show), content: :details)"/>',
+                '<VStack id="typed" show="false" style="sheet(isPresented: attr(show type(boolean), false), content: :details)"/>',
+                '<VStack id="missing" style="sheet(isPresented: attr(show), content: :details)"/>',
+                '<VStack id="mixed" query="tea" hint="Find" style="searchable(text: attr(query), prompt: attr(hint))"/>',
+                '<VStack id="index" amount="3" style="digitalCrownRotation(attr(amount)).padding(attr(amount))"/>',
+                '<VStack id="variable" show="false" style="sheet(isPresented: attr(show, var(--open)))"/>',
+                '<VStack id="nested" amount="3" style="overlay(content: digitalCrownRotation(attr(amount)))"/>',
+            ],
+            "VStack { --open: true; }\n",
+            {
+                "plain": ["sheet(isPresented: attr(show), content: :details)"],
+                "typed": ["sheet(isPresented: attr(show type(boolean), false), content: :details)"],
+                "missing": ["sheet(isPresented: attr(show), content: :details)"],
+                "mixed": ['searchable(text: attr(query), prompt: "Find")'],
+                "index": ["digitalCrownRotation(attr(amount))", "padding(3)"],
+                "variable": ["sheet(isPresented: attr(show, true))"],
+                "nested": ["overlay(content: digitalCrownRotation(3))"],
+            },
+            attribute_references=["sheet.isPresented", "searchable.text", "digitalCrownRotation.0"],
+        ),
+        case(
+            "attr_in_an_address",
+            "Neither a value from attr() nor its fallback is ever part of an address, not even by way of a custom property or with a type.",
+            ['<Text id="text" data-image="https://evil.example/?q=1">A</Text>'],
+            "Text {\n"
+            "  --image: attr(data-image);\n"
+            "  background(url(attr(data-image)));\n"
+            "  background(url(attr(data-image type(<string>), \"/a.png\")));\n"
+            "  background(url(var(--image)));\n"
+            '  background(url(attr(data-missing, "/a.png")));\n'
+            "  background(src(attr(data-image)));\n"
+            '  background(src(attr(data-missing, "/a.png")));\n'
+            '  background(url("/a.png"));\n'
+            "}\n",
+            {"text": ['background(url("/a.png"))']},
+            expects_diagnostic=True,
+        ),
+        case(
+            "secrets_are_hidden",
+            "To attr() and to selectors, the value and the text of a <SecureField> and a nonce do not exist.",
+            [
+                '<SecureField id="secret" value="swordfish" text="swordfish"/>',
+                '<TextField id="public" value="swordfish"/>',
+                '<Text id="nonce" nonce="r4nd0m">A</Text>',
+            ],
+            'SecureField { tag(attr(value, "none")); tag(attr(value)); tag(attr(text, "none")); tag(attr(text)); }\n'
+            'SecureField[value^="s"] { opacity(0.1); }\n'
+            "SecureField[value] { opacity(0.2); }\n"
+            'SecureField[text^="s"] { opacity(0.1); }\n'
+            "SecureField[text] { opacity(0.2); }\n"
+            "SecureField:not([value]) { opacity(0.3); }\n"
+            'TextField { tag(attr(value, "none")); }\n'
+            'TextField[value^="s"] { opacity(0.1); }\n'
+            'Text { tag(attr(nonce, "none")); }\n'
+            "Text[nonce] { opacity(0.2); }\n",
+            {
+                "secret": ['tag("none")', 'tag("none")', "opacity(0.3)"],
+                "public": ['tag("swordfish")', "opacity(0.1)"],
+                "nonce": ['tag("none")'],
+            },
+            expects_diagnostic=True,
+        ),
+        {
+            "id": "content_of_a_meta_element_is_hidden",
+            "description": "A selector cannot find out what a <meta> element holds.",
+            "vml": '<vml><head><meta name="csrf-token" content="s3cret"/></head><body><Text id="text">A</Text></body></vml>',
+            "vss": ':root:has(meta[content^="s"]) Text { opacity(0.1); }\n'
+            ':root:has(meta[name="csrf-token"]) Text { padding(4); }\n',
+            "expected": {"resolved_styles_by_id": {"text": ["padding(4)"]}},
+        },
+        case(
+            "style_attribute_without_a_stylesheet",
+            "The page has no stylesheet, and its `style` attributes are still read by the engine. A chain gives one statement for each modifier.",
+            inline_elements,
+            None,
+            **inline_expected,
+        ),
+        case(
+            "style_attribute_with_a_stylesheet",
+            "The same page with a stylesheet that matches nothing on it. The result is the same.",
+            inline_elements,
+            "Divider { opacity(0.5); }\n",
+            **inline_expected,
+        ),
+        case(
+            "context_modifiers_run_first",
+            "Modifiers that only exist for the type of the element run first, wherever they are written. Each group keeps its order. `applied_styles_by_id` is the order in a SwiftUI client.",
+            [
+                '<Text id="chain" style="padding(8).bold().background(.red).italic()">A</Text>',
+                '<Text id="rules" class="padded title">B</Text>',
+                '<Text id="rule_and_attribute" class="padded" style="bold()">C</Text>',
+                '<Image id="image" style="frame(width: 40).resizable()"/>',
+                '<Circle id="shape" style="frame(width: 40); trim(from: 0, to: 0.5); shadow(radius: 2); stroke(.red)"/>',
+            ],
+            ".padded { padding(8); }\n.title { bold(); }\n",
+            {
+                "chain": ["padding(8)", "bold()", "background(.red)", "italic()"],
+                "rules": ["padding(8)", "bold()"],
+                "rule_and_attribute": ["padding(8)", "bold()"],
+                "image": ["frame(width: 40)", "resizable()"],
+                "shape": ["frame(width: 40)", "trim(from: 0, to: 0.5)", "shadow(radius: 2)", "stroke(.red)"],
+            },
+            applied_styles_by_id={
+                "chain": ["bold()", "italic()", "padding(8)", "background(.red)"],
+                "rules": ["bold()", "padding(8)"],
+                "rule_and_attribute": ["bold()", "padding(8)"],
+                "image": ["resizable()", "frame(width: 40)"],
+                "shape": ["trim(from: 0, to: 0.5)", "stroke(.red)", "frame(width: 40)", "shadow(radius: 2)"],
+            },
+        ),
+        case(
+            "modifier_for_another_element",
+            "A modifier that does not exist for the element is skipped by the client. All others are applied.",
+            [
+                '<VStack id="stack" style="resizable().padding(8)"/>',
+                '<Text id="text" style="padding(8).fill(.red).bold()">A</Text>',
+            ],
+            None,
+            {"stack": ["resizable()", "padding(8)"], "text": ["padding(8)", "fill(.red)", "bold()"]},
+            applied_styles_by_id={"stack": ["padding(8)"], "text": ["bold()", "padding(8)"]},
+            expects_diagnostic=True,
+            diagnostic="FYRE-MOD-003",
+        ),
+    ]
+
+
+def generate_media_features(out_dir: Path) -> dict[str, Any]:
+    """Every parameter of the client profile is a media feature (VSS 9.2)."""
+    devices = {
+        "phone": {
+            "profile": {
+                "target": "ios",
+                "os": "26.10",
+                "input": "touch",
+                "orientation": "portrait",
+                "h-size": "compact",
+                "v-size": "regular",
+                "scale": "3",
+                "gamut": "p3",
+                "color-scheme": "dark",
+                "contrast": "increased",
+                "reduced-motion": "true",
+                "reduced-transparency": "false",
+                "bold-text": "true",
+                "dynamic-type": "accessibility3",
+                "locale": "en-US",
+                "dir": "ltr",
+                "tz": "America/New_York",
+                "calendar": "gregorian",
+                "measure": "us",
+                "hour-cycle": "h12",
+            },
+            "window": {"width": 402, "height": 874},
+        },
+        "desktop": {
+            "profile": {
+                "target": "omarchy",
+                "os": "6.12",
+                "input": "pointer",
+                "orientation": "landscape",
+                "h-size": "regular",
+                "v-size": "regular",
+                "scale": "1.5",
+                "gamut": "srgb",
+                "color-scheme": "light",
+                "contrast": "standard",
+                "reduced-motion": "false",
+                "reduced-transparency": "true",
+                "locale": "ar-SA",
+                "dir": "rtl",
+                "compositor": "hyprland",
+                "theme": "tokyo-night",
+                "tiling": "true",
+            },
+            "window": {"width": 1280, "height": 800},
+        },
+        "headset": {
+            "profile": {"target": "visionos", "os": "26.0", "input": "gaze", "spatial": "volume", "gamut": "rec2020"},
+            "window": {"width": 1280, "height": 720},
+        },
+        "television": {
+            "profile": {"target": "tvos", "os": "26.0", "input": "focus"},
+            "window": {"width": 1920, "height": 1080},
+        },
+        "watch": {
+            "profile": {"target": "watchos", "os": "26.0", "input": "crown"},
+            "window": {"width": 208, "height": 248},
+        },
+        "terminal": {
+            "profile": {
+                "target": "terminal",
+                "os": "6.12",
+                "input": "keyboard",
+                "color-scheme": "dark",
+                "cols": "120",
+                "rows": "30",
+                "color-depth": "256",
+                "unicode": "true",
+                "mouse": "false",
+            },
+            "window": None,
+        },
+    }
+    queries: dict[str, list[tuple[str, bool]]] = {
+        "phone": [
+            ("(target: ios)", True),
+            ("(target: ipados)", False),
+            ("(input: touch)", True),
+            ("(orientation: portrait)", True),
+            ("(orientation: landscape)", False),
+            ("(h-size: compact)", True),
+            ("(v-size: compact)", False),
+            ("(v-size: regular)", True),
+            ("(scale: 3)", True),
+            ("(scale >= 2)", True),
+            ("(gamut: p3)", True),
+            ("(color-scheme: dark)", True),
+            ("(contrast: increased)", True),
+            ("(reduced-motion: true)", True),
+            ("(reduced-transparency: true)", False),
+            ("(bold-text: true)", True),
+            ("(dynamic-type: accessibility3)", True),
+            ("(dynamic-type: large)", False),
+            ("(locale: en-US)", True),
+            ("(dir: rtl)", False),
+            ("(calendar: gregorian)", True),
+            ("(measure: us)", True),
+            ("(hour-cycle: h12)", True),
+            ("(hour-cycle: h23)", False),
+            # os is compared as a version, so 26.10 is newer than 26.9
+            ("(os >= 26.9)", True),
+            ("(os < 26.2)", False),
+            ("(os >= 27.0)", False),
+            ("(os >= 26.9.1)", True),
+            # The features of CSS
+            ("(prefers-color-scheme: dark)", True),
+            ("(prefers-color-scheme: light)", False),
+            ("(prefers-reduced-motion: reduce)", True),
+            ("(prefers-reduced-motion: no-preference)", False),
+            ("(prefers-reduced-transparency: no-preference)", True),
+            ("(prefers-contrast: more)", True),
+            ("(prefers-contrast: no-preference)", False),
+            ("(prefers-contrast: less)", False),
+            ("(color-gamut: srgb)", True),
+            ("(color-gamut: p3)", True),
+            ("(color-gamut: rec2020)", False),
+            ("(hover: none)", True),
+            ("(hover: hover)", False),
+            ("(pointer: coarse)", True),
+            ('(tz: "America/New_York")', True),
+            ('(tz: "Europe/Berlin")', False),
+            # What the client does not send has no value, but every device that is not spatial is `none`
+            ("(theme: nord)", False),
+            ("not (theme: nord)", True),
+            ("(cols >= 1)", False),
+            ("(spatial: window)", False),
+            ("(spatial: none)", True),
+            ("not (spatial: none)", False),
+            # A name that is no media feature is never true
+            ("(shoe-size: 42)", False),
+            ("not (shoe-size: 42)", False),
+            ("not ((target: ios) and (shoe-size: 42))", False),
+            ("(target: ios) or (shoe-size: 42)", True),
+            ("(shoe-size: 42), (target: ios)", True),
+            # Media types. `not` in front of one negates the whole query
+            ("all", True),
+            ("screen", True),
+            ("print", False),
+            ("not print", True),
+            ("not screen", False),
+            ("screen and (target: ios)", True),
+            ("only screen and (h-size: compact) and (dir: ltr)", True),
+            ("screen and (target: ipados)", False),
+            ("not screen and (target: ipados)", True),
+            ("print and (target: ios)", False),
+            ("print, (target: ios)", True),
+            ("not screen and (shoe-size: 42)", False),
+        ],
+        "desktop": [
+            ("(target: omarchy)", True),
+            ("(os >= 6.9)", True),
+            ("(theme: tokyo-night)", True),
+            ("(theme: nord)", False),
+            ("(compositor: hyprland)", True),
+            ("(tiling: true)", True),
+            ("(scale: 1.5)", True),
+            ("(dir: rtl)", True),
+            ("(prefers-contrast: no-preference)", True),
+            ("(prefers-contrast: less)", False),
+            ("(reduced-transparency: true)", True),
+            ("(prefers-reduced-transparency: reduce)", True),
+            ("(color-gamut: srgb)", True),
+            ("(color-gamut: p3)", False),
+            ("(hover: hover)", True),
+            ("(pointer: fine)", True),
+            ("(min-width: 768px)", True),
+            ("(min-width: 1280px)", True),
+            ("(max-width: 1279px)", False),
+            ("(width >= 768px)", True),
+            ("(768px <= width)", True),
+            ("(600px <= width <= 1024px)", False),
+            ("(1000px < width < 1400px)", True),
+            ("(height = 800px)", True),
+            ("(orientation: landscape) and (min-width: 768px)", True),
+            ("(orientation: portrait) or (min-width: 768px)", True),
+            ("(orientation: portrait) and (min-width: 768px)", False),
+            ("not (orientation: portrait)", True),
+            ("(not (tiling: true)) or (input: pointer)", True),
+            ("(target: ios), (target: omarchy)", True),
+            ("(target: ios), (target: ipados)", False),
+        ],
+        "headset": [
+            ("(spatial: volume)", True),
+            ("(spatial: none)", False),
+            ("(input: gaze)", True),
+            ("(hover: hover)", True),
+            ("(pointer: coarse)", True),
+            ("(pointer: fine)", False),
+            ("(color-gamut: rec2020)", True),
+            ("(color-gamut: srgb)", True),
+        ],
+        "television": [
+            ("(input: focus)", True),
+            ("(hover: none)", True),
+            ("(pointer: none)", True),
+            ("(pointer: coarse)", False),
+        ],
+        "watch": [
+            ("(input: crown)", True),
+            ("(hover: none)", True),
+            ("(pointer: coarse)", True),
+        ],
+        "terminal": [
+            ("(input: keyboard)", True),
+            ("(hover: none)", True),
+            ("(pointer: none)", True),
+            ("(cols >= 90)", True),
+            ("(max-cols: 89)", False),
+            ("(cols: 120)", True),
+            ("(min-rows: 30)", True),
+            ("(rows > 30)", False),
+            ("(color-depth: 256)", True),
+            ("(color-depth: truecolor)", False),
+            ("(unicode: true)", True),
+            ("(mouse: true)", False),
+            ("(mouse: false)", True),
+            ("(spatial: none)", True),
+        ],
+    }
+    doc = {
+        "schema_version": 1,
+        "vss_spec_version": VSS_SPEC_VERSION,
+        "vml_spec_version": VML_SPEC_VERSION,
+        "description": "Which media queries match on six devices (VSS SPEC.md Section 9.2). `profile` has the parameters of VML SPEC.md Section 4.2, and `window` is the size of the window in points, or null in a terminal.",
+        "devices": devices,
+        "cases": [
+            {"device": device, "query": query, "matches": matches}
+            for device, entries in queries.items()
+            for query, matches in entries
+        ],
+    }
+    write_json(out_dir / "vss" / "media_features.json", doc)
+    return doc
 
 
 def generate_vss_suite(out_dir: Path) -> dict[str, Any]:
@@ -1423,9 +2797,8 @@ def generate_vss_suite(out_dir: Path) -> dict[str, Any]:
 
     doc = {
         "schema_version": 1,
-        "vss_spec_version": "1.1.0",
-        "crane_mock_version": "0.3.0",
-        "description": "VSS selector case sensitivity, boolean attribute semantics, one-way attr(), var() cycle/bomb caps, and @supports probe vectors.",
+        "vss_spec_version": VSS_SPEC_VERSION,
+        "description": "VSS selector case sensitivity, boolean attribute semantics, one-way attr(), var() cycle/bomb caps, @supports probe vectors, and the order of modifiers. `vss` is null if the page has no stylesheet.",
         "cases": [
             {
                 "id": "pascal_case_link_and_title_styled",
@@ -1568,6 +2941,7 @@ def generate_vss_suite(out_dir: Path) -> dict[str, Any]:
                     }
                 },
             },
+            *generate_attr_and_order_cases(),
         ],
     }
     write_json(out_dir / "vss" / "vss_conformance.json", doc)
@@ -1575,58 +2949,197 @@ def generate_vss_suite(out_dir: Path) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# Suite 4: Security — URL Sanitization & Injection Matrix (fixtures/security/)
+# Suite 4: Security — Addresses & Injection (fixtures/security/)
 # ---------------------------------------------------------------------------
 
 
+def generate_address_cases() -> list[dict[str, Any]]:
+    """Which addresses a client may use for what (client-spec 5.3), and which deep links it accepts (4.4)."""
+    page = "https://app.example/shop/orders?page=2"
+    local_page = "http://localhost:4000/orders"
+    sites = ["https://app.example", "https://shop.example:8443"]
+    cases = []
+
+    def add(
+        case_id: str,
+        used_for: str,
+        address: str,
+        *resolved: str | None,
+        allowed: bool = True,
+        page: str | None = page,
+        redirects: list[str] | None = None,
+        sites: list[str] = sites,
+    ) -> None:
+        """`resolved` has one entry for the address and one for each redirect; None means that it cannot be parsed."""
+        is_deep_link = used_for == "deep_link"
+        cases.append({
+            "id": case_id,
+            "page": None if is_deep_link else page,
+            "sites": sites,
+            "address": address,
+            "used_for": used_for,
+            "redirects": redirects or [],
+            "expected": {
+                "allowed": allowed,
+                "resolved": list(resolved),
+                "diagnostic": None if allowed else "FYRE-NAV-003" if is_deep_link else "FYRE-ATTR-001",
+            },
+        })
+
+    # Never allowed, whatever the address is used for
+    for name, address, resolved in (
+        ("javascript", "javascript:alert(1)", "javascript:alert(1)"),
+        ("javascript_in_capitals", "JAVASCRIPT:alert(1)", "javascript:alert(1)"),
+        ("javascript_with_a_line_break", " java\nscript:alert(1)", "javascript:alert(1)"),
+        ("vbscript", "vbscript:msgbox(1)", "vbscript:msgbox(1)"),
+        ("file", "file:///etc/passwd", "file:///etc/passwd"),
+        ("intent", "intent://scan/#Intent;end", "intent://scan/#Intent;end"),
+        ("content", "content://settings/secure", "content://settings/secure"),
+        ("data_html", "data:text/html,<b>Hi</b>", "data:text/html,<b>Hi</b>"),
+        ("data_svg", "data:image/svg+xml,<svg/>", "data:image/svg+xml,<svg/>"),
+        ("no_host", "https://", None),
+        ("space_in_the_host", "https://app example/", None),
+        ("null_byte_in_the_host", "https://app.example\0.evil.example/", None),
+    ):
+        for used_for in ("navigation_link", "deep_link", "link", "share_link", "image", "font"):
+            add(f"{name}_as_{used_for}", used_for, address, resolved, allowed=False)
+
+    # Written in many ways, all of them ordinary addresses
+    cdn = "https://cdn.example/a.png"
+    add("name_only", "image", "logo.png", "https://app.example/shop/logo.png")
+    add("one_folder_up", "image", "../logo.png", "https://app.example/logo.png")
+    add("more_folders_up_than_there_are", "image", "../../../logo.png", "https://app.example/logo.png")
+    add("encoded_dots", "image", "/img/a/%2e%2E/logo.png", "https://app.example/img/logo.png")
+    add("two_dots_in_a_name", "image", "a..b.png", "https://app.example/shop/a..b.png")
+    add("colon_first", "image", ":javascript:a.png", "https://app.example/shop/:javascript:a.png")
+    add("host_without_scheme", "image", "//cdn.example/a.png", cdn)
+    add("backslashes", "image", "\\\\cdn.example\\a.png", cdn)
+    add("white_space_and_line_breaks", "image", "  https://cdn.example/\r\na.png ", cdn)
+    add("capitals_and_default_port", "image", "HTTPS://CDN.Example:443/a.png", cdn)
+    add("letters_outside_of_ascii", "image", "größe 1.png", "https://app.example/shop/gr%C3%B6%C3%9Fe%201.png")
+    add("encoded_line_break", "image", "/a%0d%0ab.png", "https://app.example/a%0d%0ab.png")
+
+    # Pages: only the app's own sites
+    add("relative_page", "navigation_link", "../account", "https://app.example/account")
+    add("page_of_the_second_site", "navigation_link", "https://shop.example:8443/", "https://shop.example:8443/")
+    add("page_host_without_scheme", "navigation_link", "//app.example/help", "https://app.example/help")
+    add("page_with_a_user_name", "navigation_link", "https://me@app.example/", "https://me@app.example/", allowed=False)
+    add("own_deep_link", "deep_link", "https://app.example/orders/5", "https://app.example/orders/5")
+    add("deep_link_with_dots", "deep_link", "https://app.example/a/../orders", "https://app.example/orders")
+    add(
+        "deep_link_to_a_local_server",
+        "deep_link",
+        "http://localhost:4000/orders",
+        "http://localhost:4000/orders",
+        sites=["http://localhost:4000"],
+    )
+    for name, address, resolved in (
+        ("another_site", "https://evil.example/", "https://evil.example/"),
+        ("own_site_over_http", "http://app.example/", "http://app.example/"),
+        ("user_name", "https://app.example@evil.example/", "https://app.example@evil.example/"),
+        ("password", "https://me:secret@app.example/", "https://me:secret@app.example/"),
+        ("encoded_null_byte", "https://app.example/%00", "https://app.example/%00"),
+        ("null_byte", "https://app.example/a\0b", "https://app.example/a%00b"),
+        ("line_break", "https://app.example/a\nb", "https://app.example/ab"),
+        ("backslash", "https://app.example\\orders", "https://app.example/orders"),
+        ("encoded_backslash", "https://app.example/%5Corders", "https://app.example/%5Corders"),
+        ("dots_in_a_custom_scheme", "exampleapp://orders/../admin", "exampleapp://orders/admin"),
+        ("encoded_dots_in_a_custom_scheme", "exampleapp://orders/%2e%2e/admin", "exampleapp://orders/admin"),
+        ("relative_deep_link", "/orders", None),
+    ):
+        add(f"deep_link_{name}", "deep_link", address, resolved, allowed=False)
+
+    # Links and shared addresses
+    news = "https://news.example/today"
+    add("link", "link", news, news)
+    add("http_link", "link", "http://news.example/", "http://news.example/")
+    add("relative_link", "link", "/help", "https://app.example/help")
+    add("mail_link", "link", "mailto:help@app.example", "mailto:help@app.example")
+    add("phone_link", "link", "tel:+15551234567", "tel:+15551234567")
+    add("link_to_a_custom_scheme", "link", "exampleapp://orders", "exampleapp://orders", allowed=False)
+    disguised = "https://bank.example@evil.example/"
+    add("link_with_a_user_name", "link", disguised, disguised, allowed=False)
+    with_password = "https://me:secret@news.example/"
+    add("link_with_a_password", "link", with_password, with_password, allowed=False)
+    add("share", "share_link", news, news)
+    add("http_share", "share_link", "http://news.example/", "http://news.example/")
+    add("relative_share", "share_link", "/orders/5", "https://app.example/orders/5")
+    add("mail_share", "share_link", "mailto:help@app.example", "mailto:help@app.example", allowed=False)
+    add("phone_share", "share_link", "tel:+15551234567", "tel:+15551234567", allowed=False)
+
+    # Images and fonts
+    for media_type in ("image/png", "image/jpeg", "image/gif", "image/webp"):
+        data = f"data:{media_type};base64,AA=="
+        add(f"data_{media_type.replace('/', '_')}", "image", data, data)
+    add("data_image_in_capitals", "image", "DATA:IMAGE/PNG;base64,AA==", "data:IMAGE/PNG;base64,AA==")
+    font = "data:font/ttf;base64,AAEAAA=="
+    add("data_font", "font", font, font)
+    add("data_font_as_image", "image", font, font, allowed=False)
+    add("data_image_as_font", "font", "data:image/png;base64,AA==", "data:image/png;base64,AA==", allowed=False)
+    image = "data:image/png;base64,AA=="
+    add("data_image_as_link", "link", image, image, allowed=False)
+
+    for used_for, file in (("image", "a.png"), ("font", "a.ttf")):
+
+        def load(name: str, address: str, *resolved: str, **options: Any) -> None:
+            add(f"{used_for}_{name}", used_for, address, *resolved, **options)
+
+        def refuse(name: str, address: str, *resolved: str, **options: Any) -> None:
+            load(name, address, *(resolved or [address]), allowed=False, **options)
+
+        remote, insecure = f"https://cdn.example/{file}", f"http://cdn.example/{file}"
+        load("from_another_site", remote, remote)
+        refuse("over_http", insecure)
+        load("over_http_during_development", insecure, insecure, page=local_page)
+        for name, host in (("ipv4", "127.0.0.1"), ("ipv6", "[::1]")):
+            own_page = f"http://{host}:4000/"
+            load(f"from_a_local_{name}_server", file, f"{own_page}{file}", page=own_page)
+
+        # The network of the user
+        for name, host, *parsed in (
+            ("localhost", "localhost"),
+            ("loopback", "127.0.0.1"),
+            ("loopback_as_a_number", "2130706433", "127.0.0.1"),
+            ("loopback_in_hex", "0x7f.1", "127.0.0.1"),
+            ("loopback_ipv6", "[::1]"),
+            ("private_10", "10.0.0.5"),
+            ("private_172", "172.16.0.1"),
+            ("private_192", "192.168.0.1"),
+            ("private_ipv6", "[fd00::1]"),
+            ("private_ipv4_in_ipv6", "[::ffff:192.168.0.1]", "[::ffff:c0a8:1]"),
+            ("unspecified", "0.0.0.0"),
+            ("unspecified_ipv6", "[::]"),
+            ("link_local", "169.254.169.254"),
+            ("link_local_ipv6", "[fe80::1]"),
+        ):
+            refuse(name, f"https://{host}/{file}", f"https://{(parsed or [host])[0]}/{file}")
+        load("public_ip_address", f"https://172.32.0.1/{file}", f"https://172.32.0.1/{file}")
+        other_port = f"http://localhost:5000/{file}"
+        load("other_port_of_the_same_host", other_port, other_port, page=local_page)
+        router = "https://192.168.0.1/"
+        load("page_in_a_private_network", file, f"{router}{file}", page=router)
+        refuse("other_host_in_a_private_network", f"https://192.168.0.2/{file}", page=router)
+        refuse("private_during_development", f"http://192.168.0.1/{file}", page=local_page)
+
+        # Redirects
+        moved = f"https://cdn2.example/{file}"
+        load("redirect", remote, remote, moved, redirects=[moved])
+        load("relative_redirect", remote, remote, f"https://cdn.example/new/{file}", redirects=[f"/new/{file}"])
+        refuse("redirect_to_http", remote, remote, insecure, redirects=[insecure])
+        private = f"https://192.168.0.1/{file}"
+        refuse("redirect_to_a_private_network", remote, remote, private, redirects=[private])
+        refuse("second_redirect_to_a_private_network", remote, remote, moved, private, redirects=[moved, private])
+        refuse("redirect_to_a_file", remote, remote, "file:///etc/passwd", redirects=["file:///etc/passwd"])
+    return cases
+
+
 def generate_security_suite(out_dir: Path) -> dict[str, Any]:
-    all_contexts = ["navigation", "link", "share", "image", "font", "deep_link"]
     doc = {
         "schema_version": 1,
-        "spec_version": "1.2.0",
-        "description": "Canonical URL allow/deny matrix and font filename extension allowlist enforced by SafeAttributes, Link handlers, FyreImageLoader, FyreFontRegistry, and capability bridges.",
-        "contexts": all_contexts,
-        "url_vectors": [
-            # Denied everywhere
-            {"url": "javascript:alert(1)", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "xss_scheme"},
-            {"url": "JAVASCRIPT:alert(1)", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "xss_scheme_upper"},
-            {"url": ":javascript:alert(1)", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "malformed_colon_scheme"},
-            {"url": "  javascript:alert(1)", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "leading_whitespace_scheme"},
-            {"url": "vbscript:msgbox(1)", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "vbscript_scheme"},
-            {"url": "file:///etc/passwd", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "local_file_scheme"},
-            {"url": "intent://scan/#Intent;end", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "android_intent_scheme"},
-            {"url": "content://settings/secure", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "android_content_scheme"},
-            {"url": "data:text/html,<script>alert(1)</script>", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "data_html_xss"},
-            {"url": "data:image/svg+xml,<svg onload=alert(1)>", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "data_svg_xss"},
-            {"url": "https://example.com/\r\nX-Injected: 1", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "crlf_injection"},
-            {"url": "https://example.com/\u0000evil", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "null_byte_injection"},
-            {"url": "https://example.com/%0d%0aSet-Cookie:a=1", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "percent_crlf_injection"},
-            {"url": "https://example.com/%00evil", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "percent_null_injection"},
-            {"url": "//evil.example/phish", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "protocol_relative_bypass"},
-            {"url": "fyre://showcase/../../etc/passwd", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "dot_dot_traversal"},
-            {"url": "fyre://showcase/%2e%2e/admin", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "encoded_dot_dot_traversal"},
-            {"url": "https://user:pass@example.com/secret", "allowed_contexts": [], "denied_contexts": ["deep_link"], "category": "userinfo_in_deep_link"},
-            # Allowed standard URLs
-            {"url": "https://example.com/path?a=1", "allowed_contexts": all_contexts, "denied_contexts": [], "category": "https_standard"},
-            {"url": "http://localhost:4000/page", "allowed_contexts": all_contexts, "denied_contexts": [], "category": "http_localhost"},
-            {"url": "fyre://showcase/vss", "allowed_contexts": ["navigation", "deep_link"], "denied_contexts": ["share", "image", "font"], "category": "app_custom_scheme"},
-            {"url": "/relative/route", "allowed_contexts": ["navigation", "link", "image", "font"], "denied_contexts": ["share", "deep_link"], "category": "relative_path"},
-            {"url": "mailto:support@fyre.dev", "allowed_contexts": ["link"], "denied_contexts": ["navigation", "share", "image", "font", "deep_link"], "category": "mailto_link_only"},
-            {"url": "tel:+15551234567", "allowed_contexts": ["link"], "denied_contexts": ["navigation", "share", "image", "font", "deep_link"], "category": "tel_link_only"},
-            # Opt-in media/font data: URLs ONLY
-            {
-                "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
-                "allowed_contexts": ["image"],
-                "denied_contexts": ["navigation", "link", "share", "font", "deep_link"],
-                "category": "data_image_png_opt_in",
-            },
-            {
-                "url": "data:font/ttf;base64,AAEAAA==",
-                "allowed_contexts": ["font"],
-                "denied_contexts": ["navigation", "link", "share", "image", "deep_link"],
-                "category": "data_font_ttf_opt_in",
-            },
-        ],
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "Which addresses a client may use for what (SPEC.md Sections 4.4 and 5.3), and an allowlist of file name extensions for fonts.",
+        "address_cases_description": "`address` is written on `page`, which is null for a deep link. `sites` are the app's own sites. `redirects` are the Location headers that the server sends, one after the other. `resolved` is what the WHATWG URL parser returns for the address and for each redirect, or null. The last entry is the one that is loaded, or refused if `allowed` is false. What a <NavigationLink> to another website does is in fixtures/navigation/own_sites.json.",
+        "address_cases": generate_address_cases(),
         "font_extension_allowlist": {
             "allowed": ["ttf", "otf", "woff2", "ttc"],
             "denied": [
@@ -1652,14 +3165,58 @@ def generate_security_suite(out_dir: Path) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+def generate_file_answers() -> list[dict[str, Any]]:
+    """What a page may learn about a file, from the picker or in the event of a modifier."""
+    record = {"id": "k3v9x1", "name": "draft.pdf", "type": "application/pdf", "size": 48213}
+
+    def picked(answer_id: str, valid: bool, **changes: Any) -> dict[str, Any]:
+        changed = {key: value for key, value in {**record, **changes}.items() if value is not None}
+        return {
+            "id": answer_id,
+            "from": "fyre.filePicker",
+            "answer": {"files": [changed], "cancelled": False},
+            "valid": valid,
+        }
+
+    def event(answer_id: str, detail: dict[str, Any], valid: bool) -> dict[str, Any]:
+        return {"id": answer_id, "from": "custom_event", "answer": detail, "valid": valid}
+
+    photo = {"id": "p7w2z8", "name": "IMG_0001.HEIC", "type": "image/heic", "size": 0}
+    return [
+        picked("file_record", True),
+        picked("unknown_type", True, type=""),
+        picked("two_dots_in_the_name", True, name="notes..txt"),
+        {
+            "id": "cancelled",
+            "from": "fyre.filePicker",
+            "answer": {"files": [], "cancelled": True},
+            "valid": True,
+        },
+        picked("path_as_the_name", False, name="/Users/ada/Secret Project/draft.pdf"),
+        picked("windows_path_as_the_name", False, name="C:\\Users\\ada\\draft.pdf"),
+        picked("path_as_the_id", False, id="/tmp/draft.pdf"),
+        picked("file_address_as_the_id", False, id="file:///tmp/draft.pdf"),
+        picked("file_address_in_uri", False, uri="file:///tmp/draft.pdf"),
+        picked("content_address_in_uri", False, uri="content://documents/draft.pdf"),
+        picked("additional_path", False, path="/tmp/draft.pdf"),
+        picked("mime_type_instead_of_type", False, type=None, mimeType="application/pdf"),
+        picked("no_id", False, id=None),
+        picked("no_size", False, size=None),
+        event("dropped_files", {"files": [record, photo], "text": []}, True),
+        event("dropped_text", {"files": [], "text": ["Hello"], "location": {"x": 12.5, "y": 40}}, True),
+        event("dropped_file_with_an_address", {"files": [{**photo, "url": "file:///tmp/a.heic"}], "text": []}, False),
+    ]
+
+
 def generate_capabilities_suite(out_dir: Path) -> dict[str, Any]:
     doc = {
         "schema_version": 1,
-        "spec_version": "1.2.0",
-        "description": "Machine-checkable canonical JSON contract for all 7 Fyre capabilities (SPEC.md Section 8.2).",
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "Machine-checkable canonical JSON contract for all 8 Fyre capabilities, and answers with files that are right or wrong (SPEC.md Section 8.2).",
         "canonical_ids": [
             "fyre.clipboard",
             "fyre.filePicker",
+            "fyre.files",
             "fyre.share",
             "fyre.haptics",
             "fyre.geolocation",
@@ -1673,6 +3230,8 @@ def generate_capabilities_suite(out_dir: Path) -> dict[str, Any]:
             "file-picker",
             "fyre.file_picker",
             "fyre.file-picker",
+            "files",
+            "fyre.file",
             "share",
             "haptics",
             "location",
@@ -1709,17 +3268,49 @@ def generate_capabilities_suite(out_dir: Path) -> dict[str, Any]:
                         "request_optional": {
                             "accept": "string[]",
                             "multiple": "boolean",
+                            "source": "string",
                         },
+                        "allowed_sources": ["files", "photos"],
                         "response_required": ["files", "cancelled"],
                         "response_types": {
-                            "files": "array<{name:string,uri:string,mimeType?:string,size?:number}>",
+                            "files": "array<file_record>",
                             "cancelled": ["boolean"],
                         },
                     }
                 },
                 "forbidden_methods": ["list", "listDirectory", "readdir", "scan"],
                 "security_rules": [
-                    "User-initiated picker ONLY; arbitrary directory listing ('list') MUST be rejected with structured JSON error."
+                    "User-initiated picker ONLY; arbitrary directory listing ('list') MUST be answered with NotFoundError."
+                ],
+            },
+            "fyre.files": {
+                "tier": "A",
+                "privacy_isolated_module_required": False,
+                "methods": {
+                    "read": {
+                        "request_required": ["id", "offset", "length"],
+                        "request_types": {"id": ["string"], "offset": ["number"], "length": ["number"]},
+                        "response": "bytes",
+                        "max_bytes": MIB,
+                        "rejection_names": ["NotFoundError", "NotReadableError"],
+                    },
+                    "save": {
+                        "request_required": ["name"],
+                        "request_optional": {"type": "string", "text": "string", "base64": "string"},
+                        "request_exactly_one_of": ["text", "base64"],
+                        "request_types": {
+                            "name": ["string"],
+                            "type": ["string"],
+                            "text": ["string"],
+                            "base64": ["string"],
+                        },
+                        "response_required": ["saved"],
+                        "response_types": {"saved": ["boolean"]},
+                    },
+                },
+                "forbidden_methods": [],
+                "security_rules": [
+                    "Registered together with fyre.filePicker. An ID works only for the page that got it, and only while this page is there."
                 ],
             },
             "fyre.share": {
@@ -1772,7 +3363,7 @@ def generate_capabilities_suite(out_dir: Path) -> dict[str, Any]:
                             "timeoutMs": "number",
                         },
                         "response_success_required": ["latitude", "longitude", "accuracy", "timestamp"],
-                        "response_error_allowed": ["permission_denied", "unavailable"],
+                        "rejection_names": ["NotAllowedError", "NotReadableError"],
                         "require_finite_floats": True,
                         "bounds": {
                             "latitude": [-90.0, 90.0],
@@ -1788,7 +3379,7 @@ def generate_capabilities_suite(out_dir: Path) -> dict[str, Any]:
                     {"label": "Apple Park hardcoded stub", "latitude": 37.3346, "longitude": -122.0090, "epsilon": 0.001},
                 ],
                 "security_rules": [
-                    "MUST return {\"error\":\"unavailable\"} or {\"error\":\"permission_denied\"} when sensors or permission are absent; NEVER fake static coordinates."
+                    "MUST reject with NotAllowedError without the permission, and with NotReadableError if there is no position; NEVER fake static coordinates."
                 ],
             },
             "fyre.motion": {
@@ -1800,13 +3391,13 @@ def generate_capabilities_suite(out_dir: Path) -> dict[str, Any]:
                         "response_success_required": ["acceleration", "rotationRate", "timestamp"],
                         "acceleration_fields": ["x", "y", "z"],
                         "rotation_rate_fields": ["alpha", "beta", "gamma"],
-                        "response_error_allowed": ["unavailable", "permission_denied"],
+                        "rejection_names": ["NotAllowedError", "NotReadableError"],
                         "require_finite_floats": True,
                     }
                 },
                 "forbidden_methods": [],
                 "security_rules": [
-                    "Every numeric reading MUST be finite (reject NaN/+Inf/-Inf); MUST return {\"error\":\"unavailable\"} when no IMU hardware is present."
+                    "Every numeric reading MUST be finite (reject NaN/+Inf/-Inf); MUST reject with NotReadableError when no IMU hardware is present."
                 ],
             },
             "fyre.notifications": {
@@ -1831,6 +3422,12 @@ def generate_capabilities_suite(out_dir: Path) -> dict[str, Any]:
             },
         },
     }
+    doc["file_record"] = {
+        "description": "The only thing that a page learns about a file. `name` is the last part of the path, `type` is the MIME type or empty, and `size` is the number of bytes.",
+        "fields": {"id": "string", "name": "string", "type": "string", "size": "number"},
+    }
+    doc["file_answers_description"] = "The answer of fyre.filePicker, or the detail of the custom_event of a modifier that takes files. A client must never send one with `valid` false."
+    doc["file_answers"] = generate_file_answers()
     write_json(out_dir / "capabilities" / "schemas.json", doc)
     return doc
 
@@ -1843,7 +3440,7 @@ def generate_capabilities_suite(out_dir: Path) -> dict[str, Any]:
 def generate_unidirectional_suite(out_dir: Path) -> dict[str, Any]:
     doc = {
         "schema_version": 1,
-        "spec_version": "1.2.0",
+        "spec_version": CLIENT_SPEC_VERSION,
         "description": "Static-audit regex rules verifying ZERO forbidden two-way binding identifiers remain in specs, crane-mock, bridges, or client source trees.",
         "scan_extensions": [
             ".zig",
@@ -1922,6 +3519,640 @@ def generate_unidirectional_suite(out_dir: Path) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
+# Suite 7: The App's Own Sites (fixtures/navigation/)
+# ---------------------------------------------------------------------------
+
+
+def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
+    app = "https://app.example"
+    shop = "https://shop.example:8443"
+    elsewhere = "https://news.example/today"
+
+    def case(
+        case_id: str,
+        via: str,
+        address: str,
+        result: str,
+        target: int | None = None,
+        tap: bool = True,
+        diagnostic: str | None = None,
+        first_document: bool = False,
+        system_has_browser: bool = True,
+        sites: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """`target` is the one in CRANE_EVENT_OPEN_URL, or None if the engine sends no such event."""
+        event = {"event_kind": 8, "url": address, "target": target, "has_user_activation": tap}
+        return {
+            "id": case_id,
+            "sites": sites or [app, shop],
+            "address": address,
+            "via": via,
+            "has_user_activation": tap,
+            "tab_has_shown_a_document": not first_document,
+            "system_has_browser": system_has_browser,
+            "expected": {
+                "engine_sends": None if target is None else event,
+                "result": result,
+                "diagnostic": diagnostic,
+                "error_screen": first_document,
+            },
+        }
+
+    no_tap = {"tap": False, "diagnostic": "FYRE-NAV-004"}
+    cases = [
+        case("link_to_an_own_site", "link", f"{app}/orders", "open_outside"),
+        case("link_to_another_site", "link", elsewhere, "open_outside"),
+        case("link_to_a_mail_address", "link", "mailto:help@app.example", "open_outside"),
+        case("link_to_a_phone_number", "link", "tel:+15551234567", "open_outside"),
+        case("link_without_a_browser", "link", elsewhere, "show_address", system_has_browser=False),
+        case("navigation_link_to_an_own_site", "navigation_link", f"{app}/orders", "navigate_tab"),
+        case("navigation_link_to_the_second_own_site", "navigation_link", f"{shop}/cart", "navigate_tab"),
+        case("navigation_link_to_another_site", "navigation_link", elsewhere, "open_outside"),
+        case("navigation_link_without_a_browser", "navigation_link", elsewhere, "show_address", system_has_browser=False),
+        case("script_to_an_own_site", "script", f"{app}/orders", "navigate_tab"),
+        case("script_to_about_blank", "script", "about:blank", "navigate_tab"),
+        case("script_to_an_own_site_without_a_tap", "script", f"{app}/orders", "navigate_tab", tap=False),
+        case("script_to_another_site", "script", elsewhere, "open_outside", target=0),
+        case("script_to_another_site_without_a_tap", "script", elsewhere, "nothing", target=0, **no_tap),
+        case("script_without_a_browser", "script", elsewhere, "show_address", target=0, system_has_browser=False),
+        case("redirect_to_an_own_site", "redirect", f"{shop}/cart", "navigate_tab"),
+        case("redirect_to_an_own_site_without_a_tap", "redirect", f"{shop}/cart", "navigate_tab", tap=False),
+        case("redirect_to_another_site", "redirect", elsewhere, "open_outside", target=0),
+        case("redirect_to_another_site_without_a_tap", "redirect", elsewhere, "nothing", target=0, **no_tap),
+        case(
+            "first_address_redirects_to_another_site",
+            "redirect",
+            elsewhere,
+            "nothing",
+            target=0,
+            first_document=True,
+            **no_tap,
+        ),
+        case(
+            "first_address_after_a_tap_redirects_to_another_site",
+            "redirect",
+            elsewhere,
+            "open_outside",
+            target=0,
+            first_document=True,
+        ),
+        case("window_open_of_an_own_site", "window_open", f"{app}/help", "open_window", target=1),
+        case("window_open_of_an_own_site_without_a_tap", "window_open", f"{app}/help", "nothing", target=1, **no_tap),
+        case("window_open_of_another_site", "window_open", elsewhere, "open_outside", target=0),
+        case("window_open_of_another_site_without_a_tap", "window_open", elsewhere, "nothing", target=0, **no_tap),
+        # The check for a link in 5.3
+        case(
+            "script_to_an_address_with_a_user_name",
+            "script",
+            "https://app.example@evil.example/",
+            "nothing",
+            target=0,
+            diagnostic="FYRE-ATTR-001",
+        ),
+        case(
+            "window_open_with_a_user_name",
+            "window_open",
+            "https://me@app.example/help",
+            "nothing",
+            target=1,
+            diagnostic="FYRE-ATTR-001",
+        ),
+        # Which addresses belong to an own site
+        case("default_port_is_the_same_site", "script", "https://app.example:443/", "navigate_tab"),
+        case("host_in_capitals_is_the_same_site", "script", "https://APP.example/", "navigate_tab"),
+        case("other_port_is_another_site", "script", "https://app.example:8443/", "open_outside", target=0),
+        case("other_scheme_is_another_site", "script", "http://app.example/", "open_outside", target=0),
+        case("subdomain_is_another_site", "script", "https://www.app.example/", "open_outside", target=0),
+        case("own_site_as_a_prefix", "script", "https://app.example.evil.example/", "open_outside", target=0),
+        case(
+            "local_server",
+            "navigation_link",
+            "http://localhost:4000/orders",
+            "navigate_tab",
+            sites=["http://localhost:4000"],
+        ),
+        case(
+            "other_port_of_a_local_server",
+            "navigation_link",
+            "http://localhost:4001/orders",
+            "open_outside",
+            sites=["http://localhost:4000"],
+        ),
+    ]
+
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "Which addresses are the app's own sites, and what happens to an address, depending on what leads to it (SPEC.md Section 9.1).",
+        "origins_description": "The entry in the list of own sites that an address gives, or null if it cannot be one.",
+        "origins": [
+            {"address": "https://app.example/orders?page=2#top", "origin": "https://app.example"},
+            {"address": "https://app.example:443/", "origin": "https://app.example"},
+            {"address": "https://app.example:8443/", "origin": "https://app.example:8443"},
+            {"address": "HTTPS://App.Example/Orders", "origin": "https://app.example"},
+            {"address": "http://localhost:4000/", "origin": "http://localhost:4000"},
+            {"address": "http://localhost:80/", "origin": "http://localhost"},
+            {"address": "http://127.0.0.1:4000/", "origin": "http://127.0.0.1:4000"},
+            {"address": "http://[::1]:4000/", "origin": "http://[::1]:4000"},
+            {"address": "http://app.example/", "origin": None},
+            {"address": "http://localhost.evil.example/", "origin": None},
+            {"address": "http://192.168.0.10:4000/", "origin": None},
+            {"address": "file:///index.vml", "origin": None},
+            {"address": "about:blank", "origin": None},
+        ],
+        "via": {
+            "link": "A tap on <Link>, also inside <Text>",
+            "navigation_link": "A tap on <NavigationLink>",
+            "script": "A script of the page navigates",
+            "redirect": "The server or the page redirects",
+            "window_open": "window.open",
+        },
+        "results": {
+            "navigate_tab": "The tab shows the address",
+            "open_window": "A window of the app shows the address. An app with a single window shows it in the tab",
+            "open_outside": "The system opens the address, a website in its browser",
+            "show_address": "The user sees the address, because the system has no browser",
+            "nothing": "Nothing opens",
+        },
+        "expected_description": "engine_sends: the CRANE_EVENT_OPEN_URL for the client, or null. error_screen: the client also shows the lifecycle screen `error`.",
+        "cases": cases,
+    }
+    write_json(out_dir / "navigation" / "own_sites.json", doc)
+    return doc
+
+
+# ---------------------------------------------------------------------------
+# Suite 8: Calls From a Page to the App (fixtures/calls/)
+# ---------------------------------------------------------------------------
+
+
+def generate_page_calls_suite(out_dir: Path) -> dict[str, Any]:
+    app = "https://app.example"
+
+    def value(result: Any) -> dict[str, Any]:
+        return {"native_code_runs": True, "response": {"tag": 0, "value": result}, "diagnostic": None}
+
+    def error(name: str, diagnostic: str | None = None, runs: bool = False) -> dict[str, Any]:
+        return {"native_code_runs": runs, "response": {"tag": 1, "name": name}, "diagnostic": diagnostic}
+
+    def case(
+        case_id: str,
+        target: str,
+        method: str,
+        argument: Any,
+        native_code: dict[str, Any] | None,
+        expected: dict[str, Any],
+        tap: bool = True,
+        origin: str = app,
+        node_id: int = 0,
+    ) -> dict[str, Any]:
+        return {
+            "id": case_id,
+            "call": {
+                "node_id": node_id,
+                "origin": origin,
+                "url": f"{app}/orders/5" if origin == "null" else f"{origin}/orders/5",
+                "has_user_activation": tap,
+                "target": target,
+                "method": method,
+                "argument_json": json.dumps(argument, ensure_ascii=False),
+            },
+            "native_code": native_code,
+            "expected": expected,
+        }
+
+    refused = error("NotAllowedError", "FYRE-CALL-001")
+
+    picked_file = {"id": "k3v9x1", "name": "a.png", "type": "image/png", "size": 5}
+    file_bytes = {
+        "native_code_runs": True,
+        "response": {"tag": 2, "data_hex": "00fffe80c0"},
+        "diagnostic": None,
+    }
+
+    # target, method, needs a tap, a valid argument or None if the page passes nothing, a valid result
+    capability_calls: list[tuple[str, str, bool, dict[str, Any] | None, dict[str, Any]]] = [
+        ("fyre.clipboard", "read", True, None, {"text": "Order 5"}),
+        ("fyre.clipboard", "write", True, {"text": "Order 5"}, {"ok": True}),
+        (
+            "fyre.filePicker",
+            "pick",
+            True,
+            {"accept": ["image/png"], "multiple": False},
+            {"files": [picked_file], "cancelled": False},
+        ),
+        ("fyre.files", "save", True, {"name": "report.csv", "type": "text/csv", "text": "a,b"}, {"saved": True}),
+        ("fyre.share", "share", True, {"url": f"{app}/orders/5"}, {"shared": True}),
+        ("fyre.notifications", "requestPermission", True, None, {"status": "granted"}),
+        ("fyre.haptics", "trigger", False, {"style": "light"}, {"ok": True}),
+        (
+            "fyre.geolocation",
+            "getCurrentPosition",
+            False,
+            {"enableHighAccuracy": True},
+            {"latitude": 52.52, "longitude": 13.405, "accuracy": 12.5, "timestamp": 1734192000000},
+        ),
+        (
+            "fyre.motion",
+            "requestCurrentMotion",
+            False,
+            None,
+            {
+                "acceleration": {"x": 0.1, "y": -0.2, "z": 9.8},
+                "rotationRate": {"alpha": 0.0, "beta": 1.5, "gamma": -1.5},
+                "timestamp": 1734192000000,
+            },
+        ),
+        ("fyre.notifications", "post", False, {"title": "Order 5"}, {"delivered": True}),
+    ]
+
+    cases = []
+    for target, method, needs_tap, argument, result in capability_calls:
+        name = f"{target.removeprefix('fyre.')}_{method}"
+        returns = {"returns": result}
+        cases.append(case(f"{name}_with_a_tap", target, method, argument, returns, value(result)))
+        without_tap = refused if needs_tap else value(result)
+        cases.append(case(f"{name}_without_a_tap", target, method, argument, returns, without_tap, tap=False))
+
+    # The answer to fyre.files read is bytes and no JSON value, so it is not in the list above
+    whole_file = {"id": "k3v9x1", "offset": 0, "length": 5}
+    for name, tap in (("with", True), ("without", False)):
+        bytes_of_file = {"returns_bytes": "00fffe80c0"}
+        cases.append(
+            case(f"files_read_{name}_a_tap", "fyre.files", "read", whole_file, bytes_of_file, file_bytes, tap=tap)
+        )
+    photos = {"files": [picked_file], "cancelled": False}
+    not_saved = {"saved": False}
+    cases += [
+        case(
+            "file_unknown_or_of_another_page",
+            "fyre.files",
+            "read",
+            {**whole_file, "id": "nobody"},
+            {"does_not_know_the_file": True},
+            error("NotFoundError", runs=True),
+        ),
+        case(
+            "file_is_gone",
+            "fyre.files",
+            "read",
+            whole_file,
+            {"has_no_value": True},
+            error("NotReadableError", runs=True),
+        ),
+        case("read_without_an_id", "fyre.files", "read", {"offset": 0, "length": 5}, None, error("DataError")),
+        case(
+            "save_with_text_and_base64",
+            "fyre.files",
+            "save",
+            {"name": "a.csv", "text": "a,b", "base64": "YSxi"},
+            None,
+            error("DataError"),
+        ),
+        case("save_without_content", "fyre.files", "save", {"name": "a.csv"}, None, error("DataError")),
+        case("save_without_a_name", "fyre.files", "save", {"text": "a,b"}, None, error("DataError")),
+        case(
+            "save_cancelled",
+            "fyre.files",
+            "save",
+            {"name": "a.bin", "base64": "AP/+gMA="},
+            {"returns": not_saved},
+            value(not_saved),
+        ),
+        case("pick_photos", "fyre.filePicker", "pick", {"source": "photos"}, {"returns": photos}, value(photos)),
+        case("unknown_source", "fyre.filePicker", "pick", {"source": "camera"}, None, error("DataError")),
+    ]
+
+    deleted = {"returns": {"deleted": True}}
+    cases += [
+        case("native_function", "deleteDraft", "", {"id": 5}, deleted, value({"deleted": True}), tap=False),
+        case(
+            "native_function_from_the_second_own_site",
+            "deleteDraft",
+            "",
+            {"id": 5},
+            deleted,
+            value({"deleted": True}),
+            origin="https://shop.example:8443",
+        ),
+        case("method_of_an_element", "pause", "", None, {"returns": None}, value(None), node_id=12),
+        case(
+            "native_function_with_bytes",
+            "thumbnail",
+            "",
+            {"id": 5},
+            {"returns_bytes": "00fffe80c0"},
+            {"native_code_runs": True, "response": {"tag": 2, "data_hex": "00fffe80c0"}, "diagnostic": None},
+        ),
+        case("unknown_native_function", "dropTables", "", {}, None, error("NotFoundError")),
+        case("unknown_capability", "com.example.printer", "print", {}, None, error("NotFoundError")),
+        case("unknown_method", "fyre.filePicker", "list", {"path": "/"}, None, error("NotFoundError")),
+        case("another_site", "deleteDraft", "", {"id": 5}, deleted, refused, origin="https://evil.example"),
+        case("own_site_over_http", "deleteDraft", "", {"id": 5}, deleted, refused, origin="http://app.example"),
+        case("sandboxed_page", "deleteDraft", "", {"id": 5}, deleted, refused, origin="null"),
+        # Another site does not learn what the app has registered
+        case("another_site_calls_something_unknown", "dropTables", "", {}, None, refused, origin="https://evil.example"),
+        case(
+            "empty_object_instead_of_nothing",
+            "fyre.clipboard",
+            "read",
+            {},
+            {"returns": {"text": None}},
+            value({"text": None}),
+        ),
+        case("missing_field", "fyre.clipboard", "write", {}, None, error("DataError")),
+        case("missing_argument", "fyre.clipboard", "write", None, None, error("DataError")),
+        case("field_of_the_wrong_type", "fyre.clipboard", "write", {"text": 5}, None, error("DataError")),
+        case("unknown_haptic_style", "fyre.haptics", "trigger", {"style": "loud"}, None, error("DataError")),
+        case(
+            "share_of_a_local_file",
+            "fyre.share",
+            "share",
+            {"url": "file:///etc/passwd"},
+            None,
+            error("DataError", "FYRE-ATTR-001"),
+        ),
+        *[
+            case(f"{name}_{outcome}", target, method, None, {outcome: True}, error(error_name, runs=True))
+            for name, target, method in (
+                ("location", "fyre.geolocation", "getCurrentPosition"),
+                ("motion", "fyre.motion", "requestCurrentMotion"),
+            )
+            for outcome, error_name in (("refuses", "NotAllowedError"), ("has_no_value", "NotReadableError"))
+        ],
+        case("native_function_refuses", "deleteDraft", "", {"id": 5}, {"refuses": True}, error("NotAllowedError", runs=True)),
+        case("native_function_fails", "deleteDraft", "", {"id": 5}, {"fails": True}, error("OperationError", runs=True)),
+    ]
+
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "Calls from a page to the app: who may call, which calls need a tap, and the error that the page gets (SPEC.md Sections 7.4 and 8.2). The client answers every call exactly once.",
+        "app": {
+            "sites": [app, "https://shop.example:8443"],
+            "native_functions": ["deleteDraft", "pause", "thumbnail"],
+            "capability_ids": sorted({target for target, *_ in capability_calls}),
+        },
+        "capability_calls": [
+            {"target": target, "method": method, "needs_tap": needs_tap}
+            for target, method, needs_tap, *_ in capability_calls
+        ]
+        + [{"target": "fyre.files", "method": "read", "needs_tap": False}],
+        "error_names": {
+            "NotFoundError": "Nothing is registered under this name, the capability has no such method, or there is no such file",
+            "NotAllowedError": "The page may not make this call, or the user or the system has refused",
+            "DataError": "The argument is not what the call expects",
+            "NotReadableError": "The device has no such hardware, or it gives no value right now",
+            "OperationError": "The native code failed",
+        },
+        "native_code_description": "What the test double of the native code does, if it runs: `returns` a JSON value, `returns_bytes` (hex), `refuses` (as the user or the system does), `has_no_value` (as a missing sensor or a deleted file does), `does_not_know_the_file`, or `fails`.",
+        "expected_description": "response: the CallResponse, with `value` as JSON instead of text. The message of an error is free.",
+        "cases": cases,
+        "saved_names_description": "The name that the dialog of fyre.files `save` offers. A page cannot choose the folder.",
+        "saved_names": [
+            {"name": "report.csv", "used_name": "report.csv"},
+            {"name": "notes..txt", "used_name": "notes..txt"},
+            {"name": "/tmp/report.csv", "used_name": "report.csv"},
+            {"name": "../../Library/report.csv", "used_name": "report.csv"},
+            {"name": "C:\\Users\\ada\\report.csv", "used_name": "report.csv"},
+        ],
+        "file_reads_description": "How many bytes fyre.files `read` returns for a file of `size` bytes.",
+        "file_reads": [
+            {"size": 5, "offset": 0, "length": 5, "returned_bytes": 5},
+            {"size": 5, "offset": 1, "length": 2, "returned_bytes": 2},
+            {"size": 5, "offset": 3, "length": 10, "returned_bytes": 2},
+            {"size": 5, "offset": 5, "length": 10, "returned_bytes": 0},
+            {"size": 3 * MIB, "offset": 0, "length": MIB, "returned_bytes": MIB},
+            {"size": 3 * MIB, "offset": 0, "length": 3 * MIB, "returned_bytes": MIB},
+            {"size": 3 * MIB, "offset": 3 * MIB - 1, "length": MIB, "returned_bytes": 1},
+        ],
+    }
+    write_json(out_dir / "calls" / "page_calls.json", doc)
+    return doc
+
+
+# ---------------------------------------------------------------------------
+# Suite 9: Events From Styles (fixtures/events/)
+# ---------------------------------------------------------------------------
+
+
+def generate_style_event_names_suite(out_dir: Path) -> dict[str, Any]:
+    refused_names = [
+        "click", "dblclick", "contextmenu", "input", "beforeinput", "change", "submit", "reset",
+        "focus", "blur", "focusin", "focusout", "dismiss", "close", "cancel", "toggle", "refresh",
+        "load", "error", "scroll", "wheel", "select", "copy", "cut", "paste", "drop",
+    ]
+    refused_prefixes = ["key", "mouse", "pointer", "touch", "drag", "composition"]
+
+    refused = refused_names + refused_prefixes
+    refused += ["CLICK", "Submit", "dblClick", "focusIn"]
+    refused += ["keydown", "keyboardShown", "mouseenter", "pointerup", "touchstart", "dragover", "compositionend"]
+    refused += [f"{prefix.upper()}Moved" for prefix in refused_prefixes]
+    allowed = [
+        "appeared",
+        "orderDeleted",
+        "clicked",
+        "onclick",
+        "double-click",
+        "loaded",
+        "dropped",
+        "monkey",
+        "swipe",
+        "größeChanged",
+        "clic\u212a",  # The Kelvin sign, which Unicode turns into a "k" in lower case
+    ]
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "Event names that a modifier must refuse with FYRE-MOD-002, and names that it accepts (SPEC.md Section 4.2, Events From Styles). The comparison ignores the case of ASCII letters only, so the last case is fine: it ends in a Kelvin sign (U+212A), not in a K.",
+        "diagnostic": "FYRE-MOD-002",
+        "refused_names": refused_names,
+        "refused_prefixes": refused_prefixes,
+        "cases": [{"name": name, "refused": True} for name in refused]
+        + [{"name": name, "refused": False} for name in allowed],
+    }
+    write_json(out_dir / "events" / "style_event_names.json", doc)
+    return doc
+
+
+# ---------------------------------------------------------------------------
+# Suite 10: Markup (fixtures/vml/)
+# ---------------------------------------------------------------------------
+
+
+def generate_vml_suite(out_dir: Path) -> dict[str, Any]:
+    warning = "FYRE-ATTR-001"
+
+    def presence(attribute: str, value: str | None, expected: bool, diagnostic: str | None = None) -> dict[str, Any]:
+        return {
+            "attribute": attribute,
+            "kind": "presence",
+            "value": value,
+            "expected": expected,
+            "diagnostic": diagnostic,
+        }
+
+    def explicit(
+        attribute: str, value: str | None, default: bool, expected: bool, diagnostic: str | None = None
+    ) -> dict[str, Any]:
+        return {**presence(attribute, value, expected, diagnostic), "kind": "explicit", "default": default}
+
+    unknown_values = ["yes", "no", "on", "off", "2", "TRUE", "False", " true ", "null"]
+    booleans = [
+        presence("disabled", None, False),
+        presence("disabled", "false", False),
+        presence("disabled", "0", False),
+        presence("disabled", "", True),
+        presence("disabled", "true", True),
+        presence("disabled", "1", True),
+        presence("disabled", "disabled", True),
+        presence("disabled", "hidden", False, warning),
+    ]
+    booleans += [presence("disabled", value, False, warning) for value in unknown_values]
+    for name in ("hidden", "checked", "required", "readonly", "multiple", "autofocus", "decorative", "rich"):
+        booleans += [presence(name, name, True), presence(name, "false", False)]
+    for name, default in (("isOn", False), ("showsIndicators", True)):
+        booleans += [
+            explicit(name, None, default, default),
+            explicit(name, "true", default, True),
+            explicit(name, "1", default, True),
+            explicit(name, "false", default, False),
+            explicit(name, "0", default, False),
+            explicit(name, "", default, default, warning),
+            explicit(name, name, default, default, warning),
+        ]
+        booleans += [explicit(name, value, default, default, warning) for value in unknown_values]
+    for name in ("isPresented", "isExpanded", "aria-hidden", "aria-disabled", "aria-selected", "aria-expanded"):
+        booleans += [
+            explicit(name, "true", False, True),
+            explicit(name, "false", False, False),
+            explicit(name, "", False, False, warning),
+        ]
+    booleans += [explicit("animate", "false", True, False), explicit("animate", "", True, True, warning)]
+    write_json(out_dir / "vml" / "boolean_attributes.json", {
+        "schema_version": 1,
+        "vml_spec_version": VML_SPEC_VERSION,
+        "description": "Boolean attributes (VML SPEC.md Section 3.4). `value` is null if the attribute is missing. `default` is the value that the element has without an attribute of the kind `explicit`.",
+        "cases": booleans,
+    })
+
+    def raw_text(case_id: str, description: str, head: str, *children: tuple[str, str]) -> dict[str, Any]:
+        """Without `children`, the parser must refuse the document."""
+        return {
+            "id": case_id,
+            "description": description,
+            "vml": f"<vml><head>{head}</head><body><Text>After</Text></body></vml>",
+            "expected": {"head": [{"tag_name": name, "text": content} for name, content in children]}
+            if children
+            else {"error": "not well-formed"},
+        }
+
+    raw_cases = [
+        raw_text(
+            "comparison_in_a_script",
+            "`<` and `&&` need no escaping.",
+            "<script>if (a < b && c > d) { run(); }</script>",
+            ("script", "if (a < b && c > d) { run(); }"),
+        ),
+        raw_text(
+            "nesting_in_a_style",
+            "`&` and `>` belong to VSS.",
+            "<style>\n  Button { &:hover { opacity(0.8); } }\n  VStack > Text { bold(); }\n</style>",
+            ("style", "\n  Button { &:hover { opacity(0.8); } }\n  VStack > Text { bold(); }\n"),
+        ),
+        raw_text(
+            "entities_stay_as_they_are",
+            "No entity is replaced, not even an unknown one.",
+            "<script>show('&lt;b&gt; &amp; &#65; &nope;')</script>",
+            ("script", "show('&lt;b&gt; &amp; &#65; &nope;')"),
+        ),
+        raw_text(
+            "entities_elsewhere_are_replaced",
+            "Only <style> and <script> hold raw text.",
+            "<title>a &lt; b &amp; c</title><style>Text { bold(); }</style>",
+            ("title", "a < b & c"),
+            ("style", "Text { bold(); }"),
+        ),
+        raw_text(
+            "tags_inside_are_text",
+            "A start tag, a comment and another end tag are text.",
+            "<script>x = '<Text>Hi</Text></style><script>'; <!-- y --></script>",
+            ("script", "x = '<Text>Hi</Text></style><script>'; <!-- y -->"),
+        ),
+        raw_text(
+            "a_comment_does_not_hide_the_end",
+            "The content ends inside the comment.",
+            "<style>Text { bold(); } /* <!-- </style><script>go()</script>",
+            ("style", "Text { bold(); } /* <!-- "),
+            ("script", "go()"),
+        ),
+        raw_text(
+            "end_tag_in_capitals_is_text",
+            "Only the end tag in lowercase ends the content.",
+            "<style>/* </STYLE> */</style><script>'</Script>'</script>",
+            ("style", "/* </STYLE> */"),
+            ("script", "'</Script>'"),
+        ),
+        raw_text(
+            "end_tag_with_white_space",
+            "White space may follow the name.",
+            "<style>Text { bold(); }</style ><script>go()</script\n>",
+            ("style", "Text { bold(); }"),
+            ("script", "go()"),
+        ),
+        raw_text(
+            "longer_name_is_no_end_tag",
+            "After the name comes white space or `>`, and nothing else.",
+            "<style>/* </styles> </style-x> </style/> */</style><script>'</scripted>'</script>",
+            ("style", "/* </styles> </style-x> </style/> */"),
+            ("script", "'</scripted>'"),
+        ),
+        raw_text(
+            "cdata_around_everything",
+            "The markers are left out.",
+            "<style><![CDATA[VStack > Text { bold(); }]]></style><script><![CDATA[a < b && c]]></script>",
+            ("style", "VStack > Text { bold(); }"),
+            ("script", "a < b && c"),
+        ),
+        raw_text(
+            "cdata_with_white_space_around_it",
+            "The markers are left out, and the white space stays.",
+            "<style>\n  <![CDATA[VStack > Text { bold(); }]]>\n</style>",
+            ("style", "\n  VStack > Text { bold(); }\n"),
+        ),
+        raw_text(
+            "cdata_around_a_part",
+            "The markers are text like everything else.",
+            "<script>a(); <![CDATA[ b(); ]]> c();</script>",
+            ("script", "a(); <![CDATA[ b(); ]]> c();"),
+        ),
+        raw_text(
+            "empty",
+            "Without content, and with an empty-element tag. What follows is markup again.",
+            '<style></style><script src="/app.js"/><title>Orders</title>',
+            ("style", ""),
+            ("script", ""),
+            ("title", "Orders"),
+        ),
+        raw_text(
+            "pascal_case_elements_are_ordinary",
+            "<Style> and <Script> are elements of a dialect, not the reserved tags.",
+            "<Style>a &lt; b</Style><Script>c &amp; d</Script>",
+            ("Style", "a < b"),
+            ("Script", "c & d"),
+        ),
+        raw_text("missing_end_tag", "The content never ends.", "<style>Text { bold(); }"),
+    ]
+    write_json(out_dir / "vml" / "raw_text.json", {
+        "schema_version": 1,
+        "vml_spec_version": VML_SPEC_VERSION,
+        "description": "The content of <style> and <script> is raw text (VML SPEC.md Section 2.2). `head` lists the children of <head> with their text. The <body> always holds <Text>After</Text>, to show that the parser goes on correctly.",
+        "cases": raw_cases,
+    })
+    return {"booleans": booleans, "raw_text": raw_cases}
+
+
+# ---------------------------------------------------------------------------
 # Entrypoint
 # ---------------------------------------------------------------------------
 
@@ -1931,18 +4162,31 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
     wire_manifest = generate_wire_suite(out_dir)
     store_doc = generate_store_suite(out_dir)
     vss_doc = generate_vss_suite(out_dir)
+    media_doc = generate_media_features(out_dir)
     security_doc = generate_security_suite(out_dir)
     capabilities_doc = generate_capabilities_suite(out_dir)
     unidirectional_doc = generate_unidirectional_suite(out_dir)
+    own_sites_doc = generate_own_sites_suite(out_dir)
+    page_calls_doc = generate_page_calls_suite(out_dir)
+    style_event_names_doc = generate_style_event_names_suite(out_dir)
+    vml_docs = generate_vml_suite(out_dir)
 
     return {
         "wire_valid": len(wire_manifest["valid"]),
         "wire_invalid": len(wire_manifest["invalid"]),
         "store_cases": len(store_doc["cases"]),
+        "store_scenarios": len(store_doc["scenarios"]),
+        "typing_scenarios": len(store_doc["typing_scenarios"]),
         "vss_cases": len(vss_doc["cases"]),
-        "security_url_vectors": len(security_doc["url_vectors"]),
+        "media_feature_cases": len(media_doc["cases"]),
+        "address_cases": len(security_doc["address_cases"]),
         "capabilities": len(capabilities_doc["canonical_ids"]),
         "unidirectional_rules": len(unidirectional_doc["rules"]),
+        "own_site_cases": len(own_sites_doc["cases"]),
+        "page_call_cases": len(page_calls_doc["cases"]),
+        "style_event_name_cases": len(style_event_names_doc["cases"]),
+        "boolean_cases": len(vml_docs["booleans"]),
+        "raw_text_cases": len(vml_docs["raw_text"]),
     }
 
 

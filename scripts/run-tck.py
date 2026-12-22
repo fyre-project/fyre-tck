@@ -23,19 +23,20 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
-WIRE_MAGIC = 0x46595201  # LE bytes: 01 52 59 46
+WIRE_MAGIC = 0x46595202  # LE bytes: 02 52 59 46
 MAX_TREE_NODES = 500_000
 MAX_COMMIT_OPS = 100_000
 MAX_LIST_ITEMS = 500_000
 MAX_STRING_BYTES = 32 * 1024 * 1024
 MAX_FRAME_BYTES = 64 * 1024 * 1024
 MIN_SUBTREE_NODE_WIRE_BYTES = 31
+MIN_LIFECYCLE_TEMPLATE_WIRE_BYTES = 33
 
 
 # ---------------------------------------------------------------------------
-# Independent Strict FYRE_WIRE_V1 Decoder (matches crane-mock/src/wire.zig)
+# Independent Strict FYRE_WIRE_V2 Decoder (matches crane-mock/src/wire.zig)
 # ---------------------------------------------------------------------------
 
 
@@ -47,7 +48,7 @@ class WireDecodeError(Exception):
 
 
 class StrictWireDecoder:
-    """Strict, iterative FYRE_WIRE_V1 decoder enforcing pre-alloc bounds & UTF-8."""
+    """Strict, iterative FYRE_WIRE_V2 decoder enforcing pre-alloc bounds & UTF-8."""
 
     def __init__(self, data: bytes) -> None:
         self.data = data
@@ -125,6 +126,12 @@ class StrictWireDecoder:
         out = self.data[self.pos : self.pos + length]
         self.pos += length
         return out
+
+    def read_enum(self, name: str, highest: int) -> int:
+        value = self.read_u8()
+        if value > highest:
+            raise WireDecodeError("InvalidTag", f"Invalid {name} {value}")
+        return value
 
     def read_opt_bytes(self) -> bytes | None:
         present = self.read_u8()
@@ -260,10 +267,30 @@ class StrictWireDecoder:
             else:
                 return completed
 
+    def read_lifecycle_templates(self) -> list[dict[str, Any]]:
+        count = self.read_u32()
+        self.check_list_prealloc(count, MAX_LIST_ITEMS, MIN_LIFECYCLE_TEMPLATE_WIRE_BYTES)
+        return [
+            {
+                "kind": self.read_enum("LifecycleKind", 3),
+                "presentation": self.read_enum("LifecyclePresentation", 2),
+                "root": self.read_subtree_node(),
+            }
+            for _ in range(count)
+        ]
+
     def read_render_op(self) -> dict[str, Any]:
         tag = self.read_u8()
         if tag == 0:
-            return {"op": "reset_document", "tag": 0, "root": self.read_subtree_node()}
+            return {
+                "op": "reset_document",
+                "tag": 0,
+                "url": self.read_str(),
+                "title": self.read_opt_str(),
+                "clears_saved_templates": self.read_bool(),
+                "templates": self.read_lifecycle_templates(),
+                "root": self.read_subtree_node(),
+            }
         if tag == 1:
             return {
                 "op": "insert_subtree",
@@ -324,9 +351,7 @@ class StrictWireDecoder:
             }
         if tag == 10:
             node_id = self.read_u64()
-            anchor = self.read_u8()
-            if anchor > 5:
-                raise WireDecodeError("InvalidTag", f"Invalid ScrollAnchor {anchor}")
+            anchor = self.read_enum("ScrollAnchor", 5)
             return {
                 "op": "scroll_into_view",
                 "tag": 10,
@@ -357,6 +382,7 @@ class StrictWireDecoder:
         tab_id = self.read_u64()
         sequence = self.read_u64()
         timestamp_ns = self.read_u64()
+        animation = self.read_opt_str()
         style_table = self.read_str_list()
         op_count = self.read_u32()
         if op_count > MAX_COMMIT_OPS or self.ops_used > MAX_COMMIT_OPS - op_count:
@@ -364,12 +390,11 @@ class StrictWireDecoder:
         self.ops_used += op_count
         self.check_list_prealloc(op_count, MAX_COMMIT_OPS, 2)
         ops = [self.read_render_op() for _ in range(op_count)]
-        if self.pos != len(self.data):
-            raise WireDecodeError("TrailingBytes", f"{self.remaining()} trailing bytes after RenderCommit")
         return {
             "tab_id": tab_id,
             "sequence": sequence,
             "timestamp_ns": timestamp_ns,
+            "animation": animation,
             "style_table": style_table,
             "ops": ops,
         }
@@ -382,12 +407,14 @@ class StrictWireDecoder:
             node_id = self.read_u64()
             state = self.read_control_state()
             edit_rev = self.read_u64()
+            is_final = self.read_bool()
             ev = {
                 "tag": 1,
                 "kind": "edit_control",
                 "node_id": node_id,
                 "state": state,
                 "edit_revision": edit_rev,
+                "is_final": is_final,
             }
         elif tag == 2:
             ev = {
@@ -401,9 +428,7 @@ class StrictWireDecoder:
             }
         elif tag == 3:
             node_id = self.read_u64()
-            phase = self.read_u8()
-            if phase > 2:
-                raise WireDecodeError("InvalidTag", f"Invalid IMEPhase {phase}")
+            phase = self.read_enum("IMEPhase", 3)
             ev = {"tag": 3, "kind": "ime", "node_id": node_id, "phase": phase, "text": self.read_str()}
         elif tag == 4:
             ev = {"tag": 4, "kind": "focus", "node_id": self.read_opt_u64()}
@@ -416,48 +441,135 @@ class StrictWireDecoder:
                 "node_id": self.read_u64(),
                 "name": self.read_str(),
                 "detail_json": self.read_opt_str(),
+                "is_from_user": self.read_bool(),
             }
         else:
             raise WireDecodeError("InvalidTag", f"Forbidden or unknown InputEvent tag {tag}")
-        if self.pos != len(self.data):
-            raise WireDecodeError("TrailingBytes", f"{self.remaining()} trailing bytes after InputEvent")
         return ev
 
+    def read_navigation_event(self) -> dict[str, Any]:
+        return {
+            "tab_id": self.read_u64(),
+            "kind": self.read_enum("NavigationKind", 3),
+            "url": self.read_str(),
+            "title": self.read_opt_str(),
+            "entry_index": self.read_i32(),
+            "entry_key": self.read_str(),
+            "presentation_hint": self.read_enum("PresentationHint", 5),
+        }
+
+    def read_dialog_request(self) -> dict[str, Any]:
+        return {
+            "id": self.read_u64(),
+            "tab_id": self.read_u64(),
+            "kind": self.read_enum("DialogKind", 2),
+            "origin": self.read_str(),
+            "message": self.read_str(),
+            "default_text": self.read_str(),
+        }
+
+    def read_console_message(self) -> dict[str, Any]:
+        return {"level": self.read_enum("ConsoleLevel", 4), "message": self.read_str()}
+
+    def read_navigation_failure(self) -> dict[str, Any]:
+        return {
+            "tab_id": self.read_u64(),
+            "url": self.read_str(),
+            "message": self.read_str(),
+            "status_code": self.read_opt_i32(),
+            "is_offline": self.read_bool(),
+        }
+
+    def read_connection_state(self) -> dict[str, Any]:
+        tag = self.read_enum("ConnectionState", 4)
+        if tag == 3:
+            return {"tag": tag, "kind": "disconnected", "reason": self.read_opt_str()}
+        if tag == 4:
+            return {"tag": tag, "kind": "error", "failure": self.read_navigation_failure()}
+        return {"tag": tag, "kind": ("launch", "connecting", "connected")[tag]}
+
     def read_font_face_payload(self) -> dict[str, Any]:
+        tab_id = self.read_u64()
         node_id = self.read_u64()
         family = self.read_str()
         weight = self.read_u16()
-        style = self.read_u8()
-        if style > 2:
-            raise WireDecodeError("InvalidTag", f"Invalid FontStyle {style}")
-        display = self.read_u8()
-        if display > 4:
-            raise WireDecodeError("InvalidTag", f"Invalid FontDisplay {display}")
+        style = self.read_enum("FontStyle", 2)
+        display = self.read_enum("FontDisplay", 4)
         src_url = self.read_opt_str()
         font_bytes = self.read_opt_bytes()
-        if self.pos != len(self.data):
-            raise WireDecodeError("TrailingBytes", f"{self.remaining()} trailing bytes after FontFacePayload")
         return {
+            "tab_id": tab_id,
             "node_id": node_id,
             "family": family,
             "weight": weight,
             "style": style,
             "display": display,
             "src_url": src_url,
-            "font_bytes": font_bytes,
+            "font_bytes_hex": None if font_bytes is None else font_bytes.hex(),
+        }
+
+    def read_open_url(self) -> dict[str, Any]:
+        return {
+            "tab_id": self.read_u64(),
+            "url": self.read_str(),
+            "target": self.read_enum("OpenURLTarget", 1),
+            "has_user_activation": self.read_bool(),
+        }
+
+    def read_call(self) -> dict[str, Any]:
+        return {
+            "id": self.read_u64(),
+            "tab_id": self.read_u64(),
+            "node_id": self.read_u64(),
+            "origin": self.read_str(),
+            "url": self.read_str(),
+            "has_user_activation": self.read_bool(),
+            "target": self.read_str(),
+            "method": self.read_str(),
+            "argument_json": self.read_str(),
+        }
+
+    def read_measure(self) -> dict[str, Any]:
+        return {"tab_id": self.read_u64(), "mode": self.read_enum("MeasureMode", 2)}
+
+    def read_client_profile(self) -> dict[str, Any]:
+        return {"dialect": self.read_str(), "media_type": self.read_str(), "params": self.read_kv_list()}
+
+    def read_dialect_capabilities(self) -> dict[str, Any]:
+        return {
+            "dialect": self.read_str(),
+            "elements": self.read_str_list(),
+            "modifiers": self.read_str_list(),
+            "has_signature_probe": self.read_bool(),
         }
 
     def read_css_env(self) -> dict[str, float]:
-        env = {
+        return {
             "safe_area_top": self.read_f64(),
             "safe_area_right": self.read_f64(),
             "safe_area_bottom": self.read_f64(),
             "safe_area_left": self.read_f64(),
             "keyboard_height": self.read_f64(),
         }
-        if self.pos != len(self.data):
-            raise WireDecodeError("TrailingBytes", f"{self.remaining()} trailing bytes after CSSEnv")
-        return env
+
+    def read_reachability_state(self) -> dict[str, Any]:
+        return {
+            "is_connected": self.read_bool(),
+            "is_expensive": self.read_bool(),
+            "is_constrained": self.read_bool(),
+            "interface_kind": self.read_str(),
+        }
+
+    def read_dialog_response(self) -> dict[str, Any]:
+        return {"accepted": self.read_bool(), "text": self.read_opt_str()}
+
+    def read_call_response(self) -> dict[str, Any]:
+        tag = self.read_enum("CallResponse", 2)
+        if tag == 0:
+            return {"tag": tag, "kind": "value", "json": self.read_str()}
+        if tag == 1:
+            return {"tag": tag, "kind": "error", "name": self.read_str(), "message": self.read_str()}
+        return {"tag": tag, "kind": "bytes", "data_hex": self.read_bytes().hex()}
 
     def read_element_definition_spec(self) -> dict[str, Any]:
         tag_name = self.read_str()
@@ -497,19 +609,59 @@ class StrictWireDecoder:
         self.check_list_prealloc(elem_count, MAX_LIST_ITEMS, 31)
         elements = [self.read_element_definition_spec() for _ in range(elem_count)]
         modifiers = self.read_str_list()
+        attribute_references = self.read_str_list()
         native_functions = self.read_str_list()
         capability_ids = self.read_str_list()
-        if self.pos != len(self.data):
-            raise WireDecodeError("TrailingBytes", f"{self.remaining()} trailing bytes after DialectManifest")
         return {
             "dialect": dialect,
             "content_type": content_type,
             "vss_media_type": vss_media_type,
             "elements": elements,
             "modifiers": modifiers,
+            "attribute_references": attribute_references,
             "native_functions": native_functions,
             "capability_ids": capability_ids,
         }
+
+
+RECORD_READERS = {
+    "SubtreeNode": StrictWireDecoder.read_subtree_node,
+    "ControlState": StrictWireDecoder.read_control_state,
+    "RenderCommit": StrictWireDecoder.read_render_commit,
+    "InputEvent": StrictWireDecoder.read_input_event,
+    "NavigationEvent": StrictWireDecoder.read_navigation_event,
+    "DialogRequest": StrictWireDecoder.read_dialog_request,
+    "ConsoleMessage": StrictWireDecoder.read_console_message,
+    "NavigationFailure": StrictWireDecoder.read_navigation_failure,
+    "ConnectionState": StrictWireDecoder.read_connection_state,
+    "FontFacePayload": StrictWireDecoder.read_font_face_payload,
+    "OpenURL": StrictWireDecoder.read_open_url,
+    "Call": StrictWireDecoder.read_call,
+    "Measure": StrictWireDecoder.read_measure,
+    "ClientProfile": StrictWireDecoder.read_client_profile,
+    "DialectCapabilities": StrictWireDecoder.read_dialect_capabilities,
+    "CSSEnv": StrictWireDecoder.read_css_env,
+    "ReachabilityState": StrictWireDecoder.read_reachability_state,
+    "DialogResponse": StrictWireDecoder.read_dialog_response,
+    "CallResponse": StrictWireDecoder.read_call_response,
+    "DialectManifest": StrictWireDecoder.read_dialect_manifest,
+}
+
+
+def decode_record(kind: str, raw: bytes) -> dict[str, Any]:
+    decoder = StrictWireDecoder(raw)
+    record = RECORD_READERS[kind](decoder)
+    if decoder.remaining() != 0:
+        raise WireDecodeError("TrailingBytes", f"{decoder.remaining()} trailing bytes after {kind}")
+    return record
+
+
+def split_bundle(raw: bytes) -> list[bytes]:
+    decoder = StrictWireDecoder(raw)
+    frames = [decoder.read_bytes() for _ in range(decoder.read_u32())]
+    if decoder.remaining() != 0:
+        raise WireDecodeError("TrailingBytes", f"{decoder.remaining()} trailing bytes after the bundle")
+    return frames
 
 
 # ---------------------------------------------------------------------------
@@ -526,87 +678,57 @@ def collect_tree_hashes(root: Path) -> dict[str, str]:
     return hashes
 
 
+def find_differences(decoded: Any, expected: Any, where: str) -> list[str]:
+    """Compare every decoded field with the JSON file, which may hold extra notes."""
+    if isinstance(decoded, dict):
+        return [
+            difference
+            for key, value in decoded.items()
+            for difference in find_differences(value, expected.get(key, "(missing)"), f"{where}.{key}")
+        ]
+    if isinstance(decoded, list) and isinstance(expected, list) and len(decoded) == len(expected):
+        return [
+            difference
+            for index, value in enumerate(decoded)
+            for difference in find_differences(value, expected[index], f"{where}[{index}]")
+        ]
+    return [] if decoded == expected else [f"{where}: decoded {decoded!r}, expected {expected!r}"]
+
+
 def verify_wire_fixtures_python(fixtures_dir: Path) -> tuple[bool, list[str]]:
     errors: list[str] = []
     wire_dir = fixtures_dir / "wire"
     manifest = json.loads((wire_dir / "manifest.json").read_text(encoding="utf-8"))
 
     for entry in manifest["valid"]:
-        bin_path = wire_dir / entry["bin"]
-        json_path = wire_dir / entry["json"]
-        raw = bin_path.read_bytes()
+        name, kind = entry["name"], entry["record_kind"]
+        raw = (wire_dir / entry["bin"]).read_bytes()
         if hashlib.sha256(raw).hexdigest() != entry["sha256"]:
             errors.append(f"{entry['bin']}: sha256 mismatch")
             continue
-        expected = json.loads(json_path.read_text(encoding="utf-8"))
-        kind = entry["record_kind"]
+        expected = json.loads((wire_dir / entry["json"]).read_text(encoding="utf-8"))
         try:
-            if kind == "RenderCommit":
-                decoded = StrictWireDecoder(raw).read_render_commit()
-                if decoded["tab_id"] != expected["tab_id"]:
-                    errors.append(f"{entry['name']}: tab_id mismatch")
-                if decoded["sequence"] != expected["sequence"]:
-                    errors.append(f"{entry['name']}: sequence mismatch")
-                if entry["name"] == "deep_tree_2000":
-                    node = decoded["ops"][0]["root"]
-                    steps = 0
-                    while node["children"]:
-                        node = node["children"][0]
-                        steps += 1
-                    if steps != expected["depth"] or node["id"] != expected["leaf_id"] or node["text_value"] != expected["leaf_text"]:
-                        errors.append(f"deep_tree_2000: depth/leaf mismatch (steps={steps}, leaf_id={node['id']})")
-                else:
-                    if decoded["style_table"] != expected["style_table"]:
-                        errors.append(f"{entry['name']}: style_table mismatch")
-                    if len(decoded["ops"]) != len(expected["ops"]):
-                        errors.append(f"{entry['name']}: ops len mismatch")
-            elif kind == "InputEventBundle":
-                dec = StrictWireDecoder(raw)
-                count = dec.read_u32()
-                if count != expected["count"]:
-                    errors.append(f"{entry['name']}: event count mismatch")
-                for i in range(count):
-                    frame_len = dec.read_u32()
-                    frame_bytes = dec.data[dec.pos : dec.pos + frame_len]
-                    dec.pos += frame_len
-                    ev = StrictWireDecoder(frame_bytes).read_input_event()
-                    exp_ev = expected["events"][i]
-                    if ev["tag"] != exp_ev["tag"] or ev["kind"] != exp_ev["kind"]:
-                        errors.append(f"{entry['name']}[{i}]: tag/kind mismatch")
-                if dec.pos != len(raw):
-                    errors.append(f"{entry['name']}: trailing bytes in bundle")
-            elif kind == "FontFacePayload":
-                decoded = StrictWireDecoder(raw).read_font_face_payload()
-                if decoded["node_id"] != expected["node_id"] or decoded["family"] != expected["family"]:
-                    errors.append(f"{entry['name']}: node_id/family mismatch")
-                if decoded["font_bytes"] != bytes.fromhex(expected["font_bytes_hex"]):
-                    errors.append(f"{entry['name']}: font_bytes mismatch")
-            elif kind == "CSSEnv":
-                decoded = StrictWireDecoder(raw).read_css_env()
-                for field in expected["field_order"]:
-                    if decoded[field] != expected[field]:
-                        errors.append(f"{entry['name']}: {field} mismatch")
-            elif kind == "DialectManifest":
-                decoded = StrictWireDecoder(raw).read_dialect_manifest()
-                if decoded["dialect"] != expected["dialect"] or len(decoded["elements"]) != len(expected["elements"]):
-                    errors.append(f"{entry['name']}: dialect/elements mismatch")
+            if kind.endswith("Bundle"):
+                records = [decode_record(kind.removesuffix("Bundle"), frame) for frame in split_bundle(raw)]
+                errors += find_differences(records, expected["records"], name)
+            elif name == "deep_tree_2000":
+                node = decode_record(kind, raw)["ops"][0]["root"]
+                steps = 0
+                while node["children"]:
+                    node = node["children"][0]
+                    steps += 1
+                if steps != expected["depth"] or node["id"] != expected["leaf_id"] or node["text_value"] != expected["leaf_text"]:
+                    errors.append(f"deep_tree_2000: depth/leaf mismatch (steps={steps}, leaf_id={node['id']})")
             else:
-                errors.append(f"Unknown record_kind: {kind}")
+                errors += find_differences(decode_record(kind, raw), expected, name)
         except WireDecodeError as exc:
-            errors.append(f"{entry['name']}: unexpected decode error {exc}")
+            errors.append(f"{name}: unexpected decode error {exc}")
 
     for entry in manifest["invalid"]:
         raw = (wire_dir / entry["bin"]).read_bytes()
-        kind = entry["record_kind"]
         expected_errs = set(entry["expected_errors"])
         try:
-            if kind == "RenderCommit":
-                StrictWireDecoder(raw).read_render_commit()
-            elif kind == "InputEvent":
-                StrictWireDecoder(raw).read_input_event()
-            else:
-                errors.append(f"{entry['name']}: unknown invalid record_kind {kind}")
-                continue
+            decode_record(entry["record_kind"], raw)
             errors.append(f"{entry['name']}: expected rejection {sorted(expected_errs)}, but decoded successfully!")
         except WireDecodeError as exc:
             if exc.code not in expected_errs:
@@ -615,172 +737,159 @@ def verify_wire_fixtures_python(fixtures_dir: Path) -> tuple[bool, list[str]]:
     return (len(errors) == 0, errors)
 
 
+# Record kinds whose functions in crane-mock/src/wire.zig have another name, or None if there are none.
+ZIG_RECORD_NAMES = {"ReachabilityState": "Reachability", "ConsoleMessage": None}
+
 ZIG_WIRE_VERIFY_TEMPLATE = r"""
 const std = @import("std");
 const wire = @import("wire.zig");
-const types = @import("types.zig");
 
-const render_commit_basic_bin = @embedFile("render_commit_basic.bin");
-const render_commit_u64_max_bin = @embedFile("render_commit_u64_max.bin");
-const input_events_bundle_bin = @embedFile("input_events_all_7_tags.bin");
-const font_face_binary_bin = @embedFile("font_face_binary.bin");
-const css_env_physical_bin = @embedFile("css_env_physical.bin");
-const deep_tree_2000_bin = @embedFile("deep_tree_2000.bin");
-const dialect_manifest_basic_bin = @embedFile("dialect_manifest_basic.bin");
+const Valid = struct { file: []const u8, record: []const u8, is_bundle: bool };
+const Invalid = struct { file: []const u8, record: []const u8, errors: []const []const u8 };
 
-const invalid_magic_bin = @embedFile("invalid_magic.bin");
-const invalid_input_tag_7_bin = @embedFile("invalid_input_tag_7_attribute_mutation.bin");
-const invalid_utf8_bin = @embedFile("invalid_utf8_in_string.bin");
-const oom_str_list_bin = @embedFile("oom_prealloc_bomb_str_list.bin");
-const oom_ops_bin = @embedFile("oom_prealloc_bomb_ops.bin");
-const oom_children_bin = @embedFile("oom_prealloc_bomb_children.bin");
-const trailing_bytes_bin = @embedFile("trailing_bytes.bin");
-const truncated_frame_bin = @embedFile("truncated_frame.bin");
+const valid = [_]Valid{
+%VALID%
+};
+const invalid = [_]Invalid{
+%INVALID%
+};
 
-test "fyre-tck valid wire fixtures decode cleanly with crane-mock wire.zig" {
-    const alloc = std.testing.allocator;
+fn Record(comptime name: []const u8) type {
+    const Result = @typeInfo(@TypeOf(@field(wire.Decoder, "read" ++ name))).@"fn".return_type.?;
+    return @typeInfo(Result).error_union.payload;
+}
 
-    // 1. render_commit_basic
-    {
-        var dec = wire.Decoder.init(render_commit_basic_bin);
-        var commit = try dec.readRenderCommit(alloc);
-        defer commit.deinit(alloc);
-        try std.testing.expectEqual(@as(u64, 1), commit.tab_id);
-        try std.testing.expectEqual(@as(u64, 1), commit.sequence);
-        try std.testing.expectEqual(@as(usize, 3), commit.style_table.len);
-        try std.testing.expectEqual(@as(usize, 5), commit.ops.len);
-        try std.testing.expectEqual(@as(u64, 42), commit.ops[2].set_control_state.acknowledged_edit_revision);
-        try std.testing.expectEqual(@as(u64, 0), commit.ops[3].set_control_state.acknowledged_edit_revision);
-    }
+fn read(comptime name: []const u8, dec: *wire.Decoder) wire.WireError!Record(name) {
+    const function = @field(wire.Decoder, "read" ++ name);
+    if (@typeInfo(@TypeOf(function)).@"fn".params.len == 1) return function(dec);
+    return function(dec, std.testing.allocator);
+}
 
-    // 2. render_commit_u64_max
-    {
-        var dec = wire.Decoder.init(render_commit_u64_max_bin);
-        var commit = try dec.readRenderCommit(alloc);
-        defer commit.deinit(alloc);
-        try std.testing.expectEqual(std.math.maxInt(u64), commit.tab_id);
-        try std.testing.expectEqual(std.math.maxInt(u64), commit.sequence);
-        try std.testing.expectEqual(std.math.maxInt(u64), commit.ops[0].reset_document.id);
-        try std.testing.expectEqual(std.math.maxInt(u64), commit.ops[1].set_control_state.acknowledged_edit_revision);
-    }
+fn deinit(comptime name: []const u8, record: *Record(name)) void {
+    if (@hasDecl(Record(name), "deinit")) record.deinit(std.testing.allocator);
+}
 
-    // 3. input_events_all_7_tags (length-prefixed bundle)
-    {
-        var bundle = wire.Decoder.init(input_events_bundle_bin);
-        const count = try bundle.readU32();
-        try std.testing.expectEqual(@as(u32, 7), count);
-        for (0..count) |i| {
-            const frame = try bundle.readBytesBorrowed();
-            var ev_dec = wire.Decoder.init(frame);
-            var ev = try ev_dec.readInputEvent(alloc);
-            defer ev.deinit(alloc);
-            try std.testing.expectEqual(@as(u8, @intCast(i)), @intFromEnum(ev));
-            try std.testing.expectEqual(frame.len, ev_dec.pos);
-            if (i == 1) {
-                try std.testing.expectEqual(@as(u64, 7), ev.edit_control.edit_revision);
-            } else if (i == 2) {
-                try std.testing.expectEqual(@as(?u64, 4), ev.key.node_id);
-            } else if (i == 6) {
-                try std.testing.expectEqualStrings("dismiss", ev.custom_event.name);
-            }
+fn expectRoundTrip(comptime name: []const u8, bytes: []const u8) !void {
+    var dec = wire.Decoder.init(bytes);
+    var record = try read(name, &dec);
+    defer deinit(name, &record);
+    try std.testing.expectEqual(bytes.len, dec.pos);
+
+    var enc = wire.Encoder.init(std.testing.allocator);
+    defer enc.deinit();
+    const write = @field(wire.Encoder, "write" ++ name);
+    const by_value = @typeInfo(@TypeOf(write)).@"fn".params[1].type.? == Record(name);
+    try write(&enc, if (by_value) record else &record);
+    try std.testing.expectEqualSlices(u8, bytes, enc.buf.items);
+}
+
+test "fyre-tck valid wire fixtures survive a round trip through crane-mock wire.zig" {
+    inline for (valid) |fixture| {
+        errdefer std.debug.print("in {s}\n", .{fixture.file});
+        const bytes = @embedFile(fixture.file);
+        if (fixture.is_bundle) {
+            var bundle = wire.Decoder.init(bytes);
+            for (0..try bundle.readU32()) |_| try expectRoundTrip(fixture.record, try bundle.readBytesBorrowed());
+            try std.testing.expectEqual(bytes.len, bundle.pos);
+        } else {
+            try expectRoundTrip(fixture.record, bytes);
         }
-        try std.testing.expectEqual(input_events_bundle_bin.len, bundle.pos);
     }
+}
 
-    // 4. font_face_binary
+// A round trip does not notice two fields of the same type that are swapped in both directions.
+test "fyre-tck fields arrive where crane-mock expects them" {
+    const expectEqual = std.testing.expectEqual;
+    const expectEqualStrings = std.testing.expectEqualStrings;
     {
-        var dec = wire.Decoder.init(font_face_binary_bin);
-        var ff = try dec.readFontFacePayload(alloc);
-        defer ff.deinit(alloc);
-        try std.testing.expectEqual(@as(u64, 77), ff.node_id);
-        try std.testing.expectEqualStrings("FyreSans", ff.family);
-        try std.testing.expectEqual(@as(u16, 600), ff.weight);
-        try std.testing.expect(ff.font_bytes != null);
-        try std.testing.expectEqual(@as(usize, 20), ff.font_bytes.?.len);
-        try std.testing.expectEqual(@as(u8, 0xFF), ff.font_bytes.?[4]);
-        try std.testing.expectEqual(@as(u8, 0xFE), ff.font_bytes.?[5]);
-        try std.testing.expectEqual(font_face_binary_bin.len, dec.pos);
+        var dec = wire.Decoder.init(@embedFile("render_commit_lifecycle_templates.bin"));
+        var commit = try read("RenderCommit", &dec);
+        defer deinit("RenderCommit", &commit);
+        try expectEqual(1, commit.tab_id);
+        try expectEqual(5, commit.sequence);
+        try expectEqualStrings("https://app.example/orders", commit.ops[0].reset_document.url);
+        try expectEqualStrings("Orders", commit.ops[0].reset_document.title.?);
+        try expectEqual(4, commit.ops[0].reset_document.templates.len);
     }
-
-    // 5. css_env_physical
     {
-        var dec = wire.Decoder.init(css_env_physical_bin);
-        const env = try dec.readCSSEnv();
-        try std.testing.expectEqual(@as(f64, 59.0), env.safe_area_top);
-        try std.testing.expectEqual(@as(f64, 0.0), env.safe_area_right);
-        try std.testing.expectEqual(@as(f64, 34.0), env.safe_area_bottom);
-        try std.testing.expectEqual(@as(f64, 12.5), env.safe_area_left);
-        try std.testing.expectEqual(@as(f64, 336.25), env.keyboard_height);
-        try std.testing.expectEqual(css_env_physical_bin.len, dec.pos);
+        var dec = wire.Decoder.init(@embedFile("host_event_dialog_request.bin"));
+        var dialog = try read("DialogRequest", &dec);
+        defer deinit("DialogRequest", &dialog);
+        try expectEqual(9, dialog.id);
+        try expectEqual(1, dialog.tab_id);
+        try expectEqualStrings("https://app.example", dialog.origin);
+        try expectEqualStrings("What is your name?", dialog.message);
+        try expectEqualStrings("Ada", dialog.default_text);
     }
-
-    // 6. deep_tree_2000
     {
-        var dec = wire.Decoder.init(deep_tree_2000_bin);
-        var commit = try dec.readRenderCommit(alloc);
-        defer commit.deinit(alloc);
-        var cur: *const types.SubtreeNode = &commit.ops[0].reset_document;
-        var steps: usize = 0;
-        while (cur.children.len > 0) : (steps += 1) {
-            cur = &cur.children[0];
-        }
-        try std.testing.expectEqual(@as(usize, 2000), steps);
-        try std.testing.expectEqual(@as(u64, 2001), cur.id);
-        try std.testing.expectEqualStrings("deep-leaf-2000", cur.text_value);
+        var dec = wire.Decoder.init(@embedFile("font_face_binary.bin"));
+        var face = try read("FontFacePayload", &dec);
+        defer deinit("FontFacePayload", &face);
+        try expectEqual(1, face.tab_id);
+        try expectEqual(77, face.node_id);
     }
-
-    // 7. dialect_manifest_basic
     {
-        var dec = wire.Decoder.init(dialect_manifest_basic_bin);
-        var m = try dec.readDialectManifest(alloc);
-        defer m.deinit(alloc);
-        try std.testing.expectEqualStrings("swiftui", m.dialect);
-        try std.testing.expectEqual(@as(usize, 4), m.elements.len);
-        try std.testing.expectEqualStrings("Link", m.elements[1].tag_name);
-        try std.testing.expectEqualStrings("Title", m.elements[2].tag_name);
+        var dec = wire.Decoder.init(@embedFile("host_event_call.bin"));
+        var call = try read("Call", &dec);
+        defer deinit("Call", &call);
+        try expectEqual(12, call.id);
+        try expectEqual(1, call.tab_id);
+        try expectEqual(0, call.node_id);
+        try expectEqualStrings("https://app.example", call.origin);
+        try expectEqualStrings("https://app.example/orders/5", call.url);
+        try expectEqualStrings("fyre.clipboard", call.target);
+        try expectEqualStrings("write", call.method);
+    }
+    {
+        var dec = wire.Decoder.init(@embedFile("css_env_physical.bin"));
+        const env = try read("CSSEnv", &dec);
+        try expectEqual(59.0, env.safe_area_top);
+        try expectEqual(0.0, env.safe_area_right);
+        try expectEqual(34.0, env.safe_area_bottom);
+        try expectEqual(12.5, env.safe_area_left);
+        try expectEqual(336.25, env.keyboard_height);
     }
 }
 
 test "fyre-tck invalid wire fixtures rejected cleanly with zero leaks by crane-mock wire.zig" {
-    const alloc = std.testing.allocator;
-
-    {
-        var dec = wire.Decoder.init(invalid_magic_bin);
-        try std.testing.expectError(error.InvalidMagic, dec.readRenderCommit(alloc));
-    }
-    {
-        var dec = wire.Decoder.init(invalid_input_tag_7_bin);
-        try std.testing.expectError(error.InvalidTag, dec.readInputEvent(alloc));
-    }
-    {
-        var dec = wire.Decoder.init(invalid_utf8_bin);
-        try std.testing.expectError(error.InvalidUtf8, dec.readRenderCommit(alloc));
-    }
-    {
-        var dec = wire.Decoder.init(oom_str_list_bin);
-        const res = dec.readRenderCommit(alloc);
-        try std.testing.expect(res == error.LimitExceeded or res == error.UnexpectedEof);
-    }
-    {
-        var dec = wire.Decoder.init(oom_ops_bin);
-        const res = dec.readRenderCommit(alloc);
-        try std.testing.expect(res == error.LimitExceeded or res == error.UnexpectedEof);
-    }
-    {
-        var dec = wire.Decoder.init(oom_children_bin);
-        const res = dec.readRenderCommit(alloc);
-        try std.testing.expect(res == error.LimitExceeded or res == error.UnexpectedEof);
-    }
-    {
-        var dec = wire.Decoder.init(trailing_bytes_bin);
-        try std.testing.expectError(error.TrailingBytes, dec.readRenderCommit(alloc));
-    }
-    {
-        var dec = wire.Decoder.init(truncated_frame_bin);
-        try std.testing.expectError(error.UnexpectedEof, dec.readRenderCommit(alloc));
+    inline for (invalid) |fixture| {
+        errdefer std.debug.print("in {s}\n", .{fixture.file});
+        var dec = wire.Decoder.init(@embedFile(fixture.file));
+        if (read(fixture.record, &dec)) |decoded| {
+            var record = decoded;
+            deinit(fixture.record, &record);
+            return error.DecodedAnInvalidFixture;
+        } else |err| {
+            for (fixture.errors) |expected| {
+                if (std.mem.eql(u8, expected, @errorName(err))) break;
+            } else return err;
+        }
     }
 }
 """
+
+
+def zig_wire_verify_source(manifest: dict[str, Any]) -> str:
+    def record_name(entry: dict[str, Any]) -> str | None:
+        kind = entry["record_kind"].removesuffix("Bundle")
+        return ZIG_RECORD_NAMES.get(kind, kind)
+
+    def lines(entries: list[dict[str, Any]], extra: Callable[[dict[str, Any]], str]) -> str:
+        return "\n".join(
+            f'    .{{ .file = "{entry["bin"]}", .record = "{record_name(entry)}", {extra(entry)} }},'
+            for entry in entries
+            if record_name(entry) is not None
+        )
+
+    def is_bundle(entry: dict[str, Any]) -> str:
+        return f".is_bundle = {str(entry['record_kind'].endswith('Bundle')).lower()}"
+
+    def errors(entry: dict[str, Any]) -> str:
+        return f".errors = &.{{ {', '.join(json.dumps(name) for name in entry['expected_errors'])} }}"
+
+    return ZIG_WIRE_VERIFY_TEMPLATE.replace("%VALID%", lines(manifest["valid"], is_bundle)).replace(
+        "%INVALID%", lines(manifest["invalid"], errors)
+    )
 
 
 def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str, Any]:
@@ -797,9 +906,11 @@ def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str
         tmp_path = Path(tmp)
         shutil.copy2(wire_zig, tmp_path / "wire.zig")
         shutil.copy2(types_zig, tmp_path / "types.zig")
-        for bin_file in (repo_root / "fixtures" / "wire").glob("*.bin"):
+        wire_dir = repo_root / "fixtures" / "wire"
+        for bin_file in wire_dir.glob("*.bin"):
             shutil.copy2(bin_file, tmp_path / bin_file.name)
-        (tmp_path / "tck_verify.zig").write_text(ZIG_WIRE_VERIFY_TEMPLATE, encoding="utf-8")
+        manifest = json.loads((wire_dir / "manifest.json").read_text(encoding="utf-8"))
+        (tmp_path / "tck_verify.zig").write_text(zig_wire_verify_source(manifest), encoding="utf-8")
 
         proc = subprocess.run(
             [zig_bin, "test", "--test-filter", "fyre-tck", "tck_verify.zig"],
@@ -826,7 +937,13 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
     required_files = [
         "wire/manifest.json",
         "store/sequence_and_atomicity.json",
+        "navigation/own_sites.json",
+        "calls/page_calls.json",
+        "events/style_event_names.json",
+        "vml/boolean_attributes.json",
+        "vml/raw_text.json",
         "vss/vss_conformance.json",
+        "vss/media_features.json",
         "security/url_and_injection.json",
         "capabilities/schemas.json",
         "unidirectional/banned_patterns.json",
@@ -847,6 +964,7 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
         expected_ids = {
             "fyre.clipboard",
             "fyre.filePicker",
+            "fyre.files",
             "fyre.share",
             "fyre.haptics",
             "fyre.geolocation",
@@ -854,7 +972,7 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
             "fyre.notifications",
         }
         if set(caps["canonical_ids"]) != expected_ids or set(caps["capabilities"].keys()) != expected_ids:
-            errors.append("capabilities/schemas.json does not match the 7 canonical fyre.* capability IDs")
+            errors.append("capabilities/schemas.json does not match the 8 canonical fyre.* capability IDs")
 
         banned = json.loads((fixtures_dir / "unidirectional/banned_patterns.json").read_text(encoding="utf-8"))
         for rule in banned["rules"]:

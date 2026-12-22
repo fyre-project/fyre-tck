@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "OpenURL",
+  "event_kind": 8,
+  "tab_id": 1,
+  "url": "https://news.example/today",
+  "target": 0,
+  "target_name": "browser",
+  "has_user_activation": true,
+  "byte_length": 40,
+  "sha256": "042b3e1c4ce9f48c000911755bb11f2aa47884dda21732f0ca6020cbaf03386b"
+}

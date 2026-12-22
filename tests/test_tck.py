@@ -11,6 +11,7 @@ import copy
 import hashlib
 import ipaddress
 import json
+import math
 import re
 import shutil
 import struct
@@ -18,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -732,6 +734,8 @@ class TextControlModel:
         self.put({"value": text, "selection_start": cursor, "selection_end": cursor})
 
     def receive(self, op: dict[str, Any]) -> None:
+        if op["op"] == "set_attribute":
+            return  # The value of a control only comes from its ControlState (4.2)
         if op["op"] == "reset_document":
             (node,) = op["root"]["children"]
             if node["id"] != self.node_id:
@@ -789,11 +793,9 @@ class StatementSkipped(Exception):
 class StyleModel:
     """How `attr()` and modifiers become the list of an element (VSS 7.1, 8.3 and 11), for simple selectors."""
 
-    NUMBER = r"[+-]?\d+(\.\d+)?([eE][+-]?\d+)?"
+    NUMBER = r"[+-]?(\d+(\.\d+)?|\.\d+)([eE][+-]?\d+)?"
     TYPES = {
-        "number": NUMBER,
         "integer": r"[+-]?\d+",
-        "length": NUMBER + "(px)?",  # In SwiftUI, which has no other unit
         "angle": NUMBER + "deg",
         "color": r"#([0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})",
         "ident": r"[A-Za-z_][A-Za-z0-9_-]*",
@@ -852,16 +854,25 @@ class StyleModel:
 
     def convert(self, name: str, value: str, kind: str | None) -> str | None:
         """The tokens that `attr()` inserts, or None if the value does not fit the type."""
-        if kind is None and (value in ("true", "false") or re.fullmatch(self.NUMBER, value)):
+        number = self.write_number(value.removesuffix("px") if kind == "length" else value)
+        if kind in ("number", "length") or (kind is None and number is not None):
+            return number
+        if kind is None and value in ("true", "false"):
             return value
         if kind in (None, "string"):
             return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
         if kind == "boolean":
             is_known = value in ("", "true", "1", name, "false", "0")
             return ("false" if value in ("false", "0") else "true") if is_known else None
-        if not re.fullmatch(self.TYPES[kind], value):
+        return value if re.fullmatch(self.TYPES[kind], value) else None
+
+    def write_number(self, value: str) -> str | None:
+        """A number without an exponent and with a digit before the point, or None."""
+        if not re.fullmatch(self.NUMBER, value) or math.isinf(float(value)):
             return None
-        return value.removesuffix("px") if kind == "length" else value
+        if "e" in value.lower():
+            return format(Decimal(value), "f")
+        return re.sub(r"^([+-]?)\.", r"\g<1>0.", value)
 
     def substitute(
         self, source: str, element: ElementTree.Element, variables: dict[str, str], functions: str = "attr|var"
@@ -1450,7 +1461,12 @@ class TestTyping(unittest.TestCase):
                 for step in scenario["steps"]:
                     self.assertEqual(model.run(step), step["expected"])
         self.assertLessEqual(
-            {"correction_that_equals_an_older_text", "full_copy_does_not_replace_unanswered_text"}, set(scenarios)
+            {
+                "correction_that_equals_an_older_text",
+                "full_copy_does_not_replace_unanswered_text",
+                "attribute_alone_changes_nothing",
+            },
+            set(scenarios),
         )
         for name, scenario in scenarios.items():
             composes = any("ime" in step for step in scenario["steps"])
@@ -1574,6 +1590,7 @@ class TestStyles(unittest.TestCase):
                 "attr_value_that_does_not_fit_the_type",
                 "attr_boolean",
                 "length_with_a_unit",
+                "attr_numbers_are_written_out",
                 "true_and_false_as_numbers",
                 "missing_attribute",
                 "arguments_that_take_a_name",

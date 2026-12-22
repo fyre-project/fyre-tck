@@ -9076,6 +9076,81 @@
       ]
     },
     {
+      "id": "attribute_alone_changes_nothing",
+      "description": "A control takes its value only from its ControlState. The attribute that changes with it is only there for selectors and attr().",
+      "steps": [
+        {
+          "user_types": "a",
+          "expected": {
+            "text": "a",
+            "selection_utf16": [
+              1,
+              1
+            ],
+            "sent_edit_revision": 1
+          }
+        },
+        {
+          "receives": {
+            "op": "set_control_state",
+            "node_id": 4,
+            "state": {
+              "kind": "text",
+              "value": "a",
+              "selection_start": 1,
+              "selection_end": 1
+            },
+            "acknowledged_edit_revision": 1
+          },
+          "expected": {
+            "text": "a",
+            "selection_utf16": [
+              1,
+              1
+            ],
+            "sent_edit_revision": null
+          }
+        },
+        {
+          "receives": {
+            "op": "set_attribute",
+            "node_id": 4,
+            "name": "value",
+            "value": "new"
+          },
+          "expected": {
+            "text": "a",
+            "selection_utf16": [
+              1,
+              1
+            ],
+            "sent_edit_revision": null
+          }
+        },
+        {
+          "receives": {
+            "op": "set_control_state",
+            "node_id": 4,
+            "state": {
+              "kind": "text",
+              "value": "new",
+              "selection_start": 3,
+              "selection_end": 3
+            },
+            "acknowledged_edit_revision": 0
+          },
+          "expected": {
+            "text": "new",
+            "selection_utf16": [
+              3,
+              3
+            ],
+            "sent_edit_revision": null
+          }
+        }
+      ]
+    },
+    {
       "id": "full_copy_does_not_replace_unanswered_text",
       "description": "The copy has the element under the same node ID. The client waits for the answer to the newest edit.",
       "steps": [

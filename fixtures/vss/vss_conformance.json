@@ -142,8 +142,8 @@
     },
     {
       "id": "attr_without_a_type",
-      "description": "Numbers, true and false are inserted as they are written, and everything else as a quoted string.",
-      "vml": "<VStack>\n  <Text id=\"whole\" data-value=\"14\">A</Text>\n  <Text id=\"negative\" data-value=\"-3\">A</Text>\n  <Text id=\"plus\" data-value=\"+2\">A</Text>\n  <Text id=\"fraction\" data-value=\"1.50\">A</Text>\n  <Text id=\"exponent\" data-value=\"-1.5E-2\">A</Text>\n  <Text id=\"true\" data-value=\"true\">A</Text>\n  <Text id=\"false\" data-value=\"false\">A</Text>\n  <Text id=\"text\" data-value=\"Orders\">A</Text>\n  <Text id=\"empty\" data-value=\"\">A</Text>\n  <Text id=\"capitals\" data-value=\"True\">A</Text>\n  <Text id=\"unit\" data-value=\"12px\">A</Text>\n  <Text id=\"hex\" data-value=\"0x10\">A</Text>\n  <Text id=\"not_a_number\" data-value=\"NaN\">A</Text>\n  <Text id=\"date\" data-value=\"2026-12-24\">A</Text>\n  <Text id=\"space\" data-value=\" 14 \">A</Text>\n  <Text id=\"quotes\" data-value=\"Say &quot;hi&quot; \\ bye\">A</Text>\n  <Text id=\"code\" data-value=\"bold()\">A</Text>\n</VStack>\n",
+      "description": "Numbers, true and false are inserted, and everything else as a quoted string. The engine writes a number without an exponent and with a digit before the point.",
+      "vml": "<VStack>\n  <Text id=\"whole\" data-value=\"14\">A</Text>\n  <Text id=\"negative\" data-value=\"-3\">A</Text>\n  <Text id=\"plus\" data-value=\"+2\">A</Text>\n  <Text id=\"fraction\" data-value=\"1.50\">A</Text>\n  <Text id=\"exponent\" data-value=\"-1.5E-2\">A</Text>\n  <Text id=\"thousand\" data-value=\"1e3\">A</Text>\n  <Text id=\"half\" data-value=\".5\">A</Text>\n  <Text id=\"point_at_the_end\" data-value=\"5.\">A</Text>\n  <Text id=\"too_large\" data-value=\"1e400\">A</Text>\n  <Text id=\"true\" data-value=\"true\">A</Text>\n  <Text id=\"false\" data-value=\"false\">A</Text>\n  <Text id=\"text\" data-value=\"Orders\">A</Text>\n  <Text id=\"empty\" data-value=\"\">A</Text>\n  <Text id=\"capitals\" data-value=\"True\">A</Text>\n  <Text id=\"unit\" data-value=\"12px\">A</Text>\n  <Text id=\"hex\" data-value=\"0x10\">A</Text>\n  <Text id=\"not_a_number\" data-value=\"NaN\">A</Text>\n  <Text id=\"date\" data-value=\"2026-12-24\">A</Text>\n  <Text id=\"space\" data-value=\" 14 \">A</Text>\n  <Text id=\"quotes\" data-value=\"Say &quot;hi&quot; \\ bye\">A</Text>\n  <Text id=\"code\" data-value=\"bold()\">A</Text>\n</VStack>\n",
       "vss": "Text { tag(attr(data-value)); }\n",
       "expected": {
         "resolved_styles_by_id": {
@@ -160,7 +160,19 @@
             "tag(1.50)"
           ],
           "exponent": [
-            "tag(-1.5E-2)"
+            "tag(-0.015)"
+          ],
+          "thousand": [
+            "tag(1000)"
+          ],
+          "half": [
+            "tag(0.5)"
+          ],
+          "point_at_the_end": [
+            "tag(\"5.\")"
+          ],
+          "too_large": [
+            "tag(\"1e400\")"
           ],
           "true": [
             "tag(true)"
@@ -290,6 +302,56 @@
           ],
           "any": [
             "tag(.leading)"
+          ]
+        }
+      }
+    },
+    {
+      "id": "attr_numbers_are_written_out",
+      "description": "An integer has only digits and a sign. Any other number is inserted without an exponent and with a digit before the point.",
+      "vml": "<VStack>\n  <Text id=\"half\" data-value=\".5\">A</Text>\n  <Text id=\"thousand\" data-value=\"1e3\">A</Text>\n  <Text id=\"exponent\" data-value=\"-1.5E-2\">A</Text>\n  <Text id=\"trailing_zero\" data-value=\"1.50\">A</Text>\n  <Text id=\"digits_and_sign\" data-value=\"-3\">A</Text>\n  <Text id=\"pixels\" data-value=\".5px\">A</Text>\n  <Text id=\"point_at_the_end\" data-value=\"5.\">A</Text>\n  <Text id=\"too_large\" data-value=\"1e400\">A</Text>\n</VStack>\n",
+      "vss": "Text { number(attr(data-value type(<number>), 7)); integer(attr(data-value type(<integer>), 7)); length(attr(data-value type(<length>), 7)); }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "half": [
+            "number(0.5)",
+            "integer(7)",
+            "length(0.5)"
+          ],
+          "thousand": [
+            "number(1000)",
+            "integer(7)",
+            "length(1000)"
+          ],
+          "exponent": [
+            "number(-0.015)",
+            "integer(7)",
+            "length(-0.015)"
+          ],
+          "trailing_zero": [
+            "number(1.50)",
+            "integer(7)",
+            "length(1.50)"
+          ],
+          "digits_and_sign": [
+            "number(-3)",
+            "integer(-3)",
+            "length(-3)"
+          ],
+          "pixels": [
+            "number(7)",
+            "integer(7)",
+            "length(0.5)"
+          ],
+          "point_at_the_end": [
+            "number(7)",
+            "integer(7)",
+            "length(7)"
+          ],
+          "too_large": [
+            "number(7)",
+            "integer(7)",
+            "length(7)"
           ]
         }
       }

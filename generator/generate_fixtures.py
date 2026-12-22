@@ -1681,6 +1681,19 @@ def generate_typing_scenarios() -> list[dict[str, Any]]:
             "steps": [types("a", 1), types("ab", 2), answer(0, "", showing("")), types("c", 3)],
         },
         {
+            "id": "attribute_alone_changes_nothing",
+            "description": "A control takes its value only from its ControlState. The attribute that changes with it is only there for selectors and attr().",
+            "steps": [
+                types("a", 1),
+                answer(1, "a", showing("a")),
+                {
+                    "receives": {"op": "set_attribute", "node_id": 4, "name": "value", "value": "new"},
+                    "expected": showing("a"),
+                },
+                answer(0, "new", showing("new")),
+            ],
+        },
+        {
             "id": "full_copy_does_not_replace_unanswered_text",
             "description": "The copy has the element under the same node ID. The client waits for the answer to the newest edit.",
             "steps": [
@@ -2154,7 +2167,11 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
         "negative": ("-3", "-3"),
         "plus": ("+2", "+2"),
         "fraction": ("1.50", "1.50"),
-        "exponent": ("-1.5E-2", "-1.5E-2"),
+        "exponent": ("-1.5E-2", "-0.015"),
+        "thousand": ("1e3", "1000"),
+        "half": (".5", "0.5"),
+        "point_at_the_end": ("5.", '"5."'),
+        "too_large": ("1e400", '"1e400"'),
         "true": ("true", "true"),
         "false": ("false", "false"),
         "text": ("Orders", '"Orders"'),
@@ -2176,6 +2193,17 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
         "color": ("#FF3B30", "#FF3B30"),
         "ident": ("leading", "leading"),
         "angle": ("45deg", "45deg"),
+    }
+    # The value, and what type(number), type(integer) and type(length) insert. 7 is the fallback.
+    numbers = {
+        "half": (".5", "0.5", "7", "0.5"),
+        "thousand": ("1e3", "1000", "7", "1000"),
+        "exponent": ("-1.5E-2", "-0.015", "7", "-0.015"),
+        "trailing_zero": ("1.50", "1.50", "7", "1.50"),
+        "digits_and_sign": ("-3", "-3", "-3", "-3"),
+        "pixels": (".5px", "7", "7", "0.5"),
+        "point_at_the_end": ("5.", "7", "7", "7"),
+        "too_large": ("1e400", "7", "7", "7"),
     }
     misfits = {
         "number": "12px",
@@ -2224,7 +2252,7 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
     return [
         case(
             "attr_without_a_type",
-            "Numbers, true and false are inserted as they are written, and everything else as a quoted string.",
+            "Numbers, true and false are inserted, and everything else as a quoted string. The engine writes a number without an exponent and with a digit before the point.",
             [f'<Text id="{name}" data-value="{value}">A</Text>' for name, (value, _) in without_type.items()],
             "Text { tag(attr(data-value)); }\n",
             {name: [f"tag({inserted})"] for name, (_, inserted) in without_type.items()},
@@ -2271,6 +2299,16 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
             )
             + ".any { tag(attr(data-value type(*))); }\n",
             {name: [f"tag({inserted})"] * 2 for name, (_, inserted) in typed.items()} | {"any": ["tag(.leading)"]},
+        ),
+        case(
+            "attr_numbers_are_written_out",
+            "An integer has only digits and a sign. Any other number is inserted without an exponent and with a digit before the point.",
+            [f'<Text id="{name}" data-value="{value}">A</Text>' for name, (value, *_) in numbers.items()],
+            "Text { number(attr(data-value type(<number>), 7)); integer(attr(data-value type(<integer>), 7)); length(attr(data-value type(<length>), 7)); }\n",
+            {
+                name: [f"number({number})", f"integer({integer})", f"length({length})"]
+                for name, (_, number, integer, length) in numbers.items()
+            },
         ),
         case(
             "attr_types_in_a_style_attribute",

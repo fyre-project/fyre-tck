@@ -23,7 +23,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 WIRE_MAGIC = 0x46595202  # LE bytes: 02 52 59 46
 MAX_TREE_NODES = 500_000
@@ -733,172 +733,159 @@ def verify_wire_fixtures_python(fixtures_dir: Path) -> tuple[bool, list[str]]:
     return (len(errors) == 0, errors)
 
 
+# Record kinds whose functions in crane-mock/src/wire.zig have another name, or None if there are none.
+ZIG_RECORD_NAMES = {"ReachabilityState": "Reachability", "ConsoleMessage": None}
+
 ZIG_WIRE_VERIFY_TEMPLATE = r"""
 const std = @import("std");
 const wire = @import("wire.zig");
-const types = @import("types.zig");
 
-const render_commit_basic_bin = @embedFile("render_commit_basic.bin");
-const render_commit_u64_max_bin = @embedFile("render_commit_u64_max.bin");
-const input_events_bundle_bin = @embedFile("input_events_all_7_tags.bin");
-const font_face_binary_bin = @embedFile("font_face_binary.bin");
-const css_env_physical_bin = @embedFile("css_env_physical.bin");
-const deep_tree_2000_bin = @embedFile("deep_tree_2000.bin");
-const dialect_manifest_basic_bin = @embedFile("dialect_manifest_basic.bin");
+const Valid = struct { file: []const u8, record: []const u8, is_bundle: bool };
+const Invalid = struct { file: []const u8, record: []const u8, errors: []const []const u8 };
 
-const invalid_magic_bin = @embedFile("invalid_magic.bin");
-const invalid_input_tag_7_bin = @embedFile("invalid_input_tag_7_attribute_mutation.bin");
-const invalid_utf8_bin = @embedFile("invalid_utf8_in_string.bin");
-const oom_str_list_bin = @embedFile("oom_prealloc_bomb_str_list.bin");
-const oom_ops_bin = @embedFile("oom_prealloc_bomb_ops.bin");
-const oom_children_bin = @embedFile("oom_prealloc_bomb_children.bin");
-const trailing_bytes_bin = @embedFile("trailing_bytes.bin");
-const truncated_frame_bin = @embedFile("truncated_frame.bin");
+const valid = [_]Valid{
+%VALID%
+};
+const invalid = [_]Invalid{
+%INVALID%
+};
 
-test "fyre-tck valid wire fixtures decode cleanly with crane-mock wire.zig" {
-    const alloc = std.testing.allocator;
+fn Record(comptime name: []const u8) type {
+    const Result = @typeInfo(@TypeOf(@field(wire.Decoder, "read" ++ name))).@"fn".return_type.?;
+    return @typeInfo(Result).error_union.payload;
+}
 
-    // 1. render_commit_basic
-    {
-        var dec = wire.Decoder.init(render_commit_basic_bin);
-        var commit = try dec.readRenderCommit(alloc);
-        defer commit.deinit(alloc);
-        try std.testing.expectEqual(@as(u64, 1), commit.tab_id);
-        try std.testing.expectEqual(@as(u64, 1), commit.sequence);
-        try std.testing.expectEqual(@as(usize, 3), commit.style_table.len);
-        try std.testing.expectEqual(@as(usize, 5), commit.ops.len);
-        try std.testing.expectEqual(@as(u64, 42), commit.ops[2].set_control_state.acknowledged_edit_revision);
-        try std.testing.expectEqual(@as(u64, 0), commit.ops[3].set_control_state.acknowledged_edit_revision);
-    }
+fn read(comptime name: []const u8, dec: *wire.Decoder) wire.WireError!Record(name) {
+    const function = @field(wire.Decoder, "read" ++ name);
+    if (@typeInfo(@TypeOf(function)).@"fn".params.len == 1) return function(dec);
+    return function(dec, std.testing.allocator);
+}
 
-    // 2. render_commit_u64_max
-    {
-        var dec = wire.Decoder.init(render_commit_u64_max_bin);
-        var commit = try dec.readRenderCommit(alloc);
-        defer commit.deinit(alloc);
-        try std.testing.expectEqual(std.math.maxInt(u64), commit.tab_id);
-        try std.testing.expectEqual(std.math.maxInt(u64), commit.sequence);
-        try std.testing.expectEqual(std.math.maxInt(u64), commit.ops[0].reset_document.id);
-        try std.testing.expectEqual(std.math.maxInt(u64), commit.ops[1].set_control_state.acknowledged_edit_revision);
-    }
+fn deinit(comptime name: []const u8, record: *Record(name)) void {
+    if (@hasDecl(Record(name), "deinit")) record.deinit(std.testing.allocator);
+}
 
-    // 3. input_events_all_7_tags (length-prefixed bundle)
-    {
-        var bundle = wire.Decoder.init(input_events_bundle_bin);
-        const count = try bundle.readU32();
-        try std.testing.expectEqual(@as(u32, 7), count);
-        for (0..count) |i| {
-            const frame = try bundle.readBytesBorrowed();
-            var ev_dec = wire.Decoder.init(frame);
-            var ev = try ev_dec.readInputEvent(alloc);
-            defer ev.deinit(alloc);
-            try std.testing.expectEqual(@as(u8, @intCast(i)), @intFromEnum(ev));
-            try std.testing.expectEqual(frame.len, ev_dec.pos);
-            if (i == 1) {
-                try std.testing.expectEqual(@as(u64, 7), ev.edit_control.edit_revision);
-            } else if (i == 2) {
-                try std.testing.expectEqual(@as(?u64, 4), ev.key.node_id);
-            } else if (i == 6) {
-                try std.testing.expectEqualStrings("dismiss", ev.custom_event.name);
-            }
+fn expectRoundTrip(comptime name: []const u8, bytes: []const u8) !void {
+    var dec = wire.Decoder.init(bytes);
+    var record = try read(name, &dec);
+    defer deinit(name, &record);
+    try std.testing.expectEqual(bytes.len, dec.pos);
+
+    var enc = wire.Encoder.init(std.testing.allocator);
+    defer enc.deinit();
+    const write = @field(wire.Encoder, "write" ++ name);
+    const by_value = @typeInfo(@TypeOf(write)).@"fn".params[1].type.? == Record(name);
+    try write(&enc, if (by_value) record else &record);
+    try std.testing.expectEqualSlices(u8, bytes, enc.buf.items);
+}
+
+test "fyre-tck valid wire fixtures survive a round trip through crane-mock wire.zig" {
+    inline for (valid) |fixture| {
+        errdefer std.debug.print("in {s}\n", .{fixture.file});
+        const bytes = @embedFile(fixture.file);
+        if (fixture.is_bundle) {
+            var bundle = wire.Decoder.init(bytes);
+            for (0..try bundle.readU32()) |_| try expectRoundTrip(fixture.record, try bundle.readBytesBorrowed());
+            try std.testing.expectEqual(bytes.len, bundle.pos);
+        } else {
+            try expectRoundTrip(fixture.record, bytes);
         }
-        try std.testing.expectEqual(input_events_bundle_bin.len, bundle.pos);
     }
+}
 
-    // 4. font_face_binary
+// A round trip does not notice two fields of the same type that are swapped in both directions.
+test "fyre-tck fields arrive where crane-mock expects them" {
+    const expectEqual = std.testing.expectEqual;
+    const expectEqualStrings = std.testing.expectEqualStrings;
     {
-        var dec = wire.Decoder.init(font_face_binary_bin);
-        var ff = try dec.readFontFacePayload(alloc);
-        defer ff.deinit(alloc);
-        try std.testing.expectEqual(@as(u64, 77), ff.node_id);
-        try std.testing.expectEqualStrings("FyreSans", ff.family);
-        try std.testing.expectEqual(@as(u16, 600), ff.weight);
-        try std.testing.expect(ff.font_bytes != null);
-        try std.testing.expectEqual(@as(usize, 20), ff.font_bytes.?.len);
-        try std.testing.expectEqual(@as(u8, 0xFF), ff.font_bytes.?[4]);
-        try std.testing.expectEqual(@as(u8, 0xFE), ff.font_bytes.?[5]);
-        try std.testing.expectEqual(font_face_binary_bin.len, dec.pos);
+        var dec = wire.Decoder.init(@embedFile("render_commit_lifecycle_templates.bin"));
+        var commit = try read("RenderCommit", &dec);
+        defer deinit("RenderCommit", &commit);
+        try expectEqual(1, commit.tab_id);
+        try expectEqual(5, commit.sequence);
+        try expectEqualStrings("https://app.example/orders", commit.ops[0].reset_document.url);
+        try expectEqualStrings("Orders", commit.ops[0].reset_document.title.?);
+        try expectEqual(4, commit.ops[0].reset_document.templates.len);
     }
-
-    // 5. css_env_physical
     {
-        var dec = wire.Decoder.init(css_env_physical_bin);
-        const env = try dec.readCSSEnv();
-        try std.testing.expectEqual(@as(f64, 59.0), env.safe_area_top);
-        try std.testing.expectEqual(@as(f64, 0.0), env.safe_area_right);
-        try std.testing.expectEqual(@as(f64, 34.0), env.safe_area_bottom);
-        try std.testing.expectEqual(@as(f64, 12.5), env.safe_area_left);
-        try std.testing.expectEqual(@as(f64, 336.25), env.keyboard_height);
-        try std.testing.expectEqual(css_env_physical_bin.len, dec.pos);
+        var dec = wire.Decoder.init(@embedFile("host_event_dialog_request.bin"));
+        var dialog = try read("DialogRequest", &dec);
+        defer deinit("DialogRequest", &dialog);
+        try expectEqual(9, dialog.id);
+        try expectEqual(1, dialog.tab_id);
+        try expectEqualStrings("https://app.example", dialog.origin);
+        try expectEqualStrings("What is your name?", dialog.message);
+        try expectEqualStrings("Ada", dialog.default_text);
     }
-
-    // 6. deep_tree_2000
     {
-        var dec = wire.Decoder.init(deep_tree_2000_bin);
-        var commit = try dec.readRenderCommit(alloc);
-        defer commit.deinit(alloc);
-        var cur: *const types.SubtreeNode = &commit.ops[0].reset_document;
-        var steps: usize = 0;
-        while (cur.children.len > 0) : (steps += 1) {
-            cur = &cur.children[0];
-        }
-        try std.testing.expectEqual(@as(usize, 2000), steps);
-        try std.testing.expectEqual(@as(u64, 2001), cur.id);
-        try std.testing.expectEqualStrings("deep-leaf-2000", cur.text_value);
+        var dec = wire.Decoder.init(@embedFile("font_face_binary.bin"));
+        var face = try read("FontFacePayload", &dec);
+        defer deinit("FontFacePayload", &face);
+        try expectEqual(1, face.tab_id);
+        try expectEqual(77, face.node_id);
     }
-
-    // 7. dialect_manifest_basic
     {
-        var dec = wire.Decoder.init(dialect_manifest_basic_bin);
-        var m = try dec.readDialectManifest(alloc);
-        defer m.deinit(alloc);
-        try std.testing.expectEqualStrings("swiftui", m.dialect);
-        try std.testing.expectEqual(@as(usize, 4), m.elements.len);
-        try std.testing.expectEqualStrings("Link", m.elements[1].tag_name);
-        try std.testing.expectEqualStrings("Title", m.elements[2].tag_name);
+        var dec = wire.Decoder.init(@embedFile("host_event_call.bin"));
+        var call = try read("Call", &dec);
+        defer deinit("Call", &call);
+        try expectEqual(12, call.id);
+        try expectEqual(1, call.tab_id);
+        try expectEqual(0, call.node_id);
+        try expectEqualStrings("https://app.example", call.origin);
+        try expectEqualStrings("https://app.example/orders/5", call.url);
+        try expectEqualStrings("fyre.clipboard", call.target);
+        try expectEqualStrings("write", call.method);
+    }
+    {
+        var dec = wire.Decoder.init(@embedFile("css_env_physical.bin"));
+        const env = try read("CSSEnv", &dec);
+        try expectEqual(59.0, env.safe_area_top);
+        try expectEqual(0.0, env.safe_area_right);
+        try expectEqual(34.0, env.safe_area_bottom);
+        try expectEqual(12.5, env.safe_area_left);
+        try expectEqual(336.25, env.keyboard_height);
     }
 }
 
 test "fyre-tck invalid wire fixtures rejected cleanly with zero leaks by crane-mock wire.zig" {
-    const alloc = std.testing.allocator;
-
-    {
-        var dec = wire.Decoder.init(invalid_magic_bin);
-        try std.testing.expectError(error.InvalidMagic, dec.readRenderCommit(alloc));
-    }
-    {
-        var dec = wire.Decoder.init(invalid_input_tag_7_bin);
-        try std.testing.expectError(error.InvalidTag, dec.readInputEvent(alloc));
-    }
-    {
-        var dec = wire.Decoder.init(invalid_utf8_bin);
-        try std.testing.expectError(error.InvalidUtf8, dec.readRenderCommit(alloc));
-    }
-    {
-        var dec = wire.Decoder.init(oom_str_list_bin);
-        const res = dec.readRenderCommit(alloc);
-        try std.testing.expect(res == error.LimitExceeded or res == error.UnexpectedEof);
-    }
-    {
-        var dec = wire.Decoder.init(oom_ops_bin);
-        const res = dec.readRenderCommit(alloc);
-        try std.testing.expect(res == error.LimitExceeded or res == error.UnexpectedEof);
-    }
-    {
-        var dec = wire.Decoder.init(oom_children_bin);
-        const res = dec.readRenderCommit(alloc);
-        try std.testing.expect(res == error.LimitExceeded or res == error.UnexpectedEof);
-    }
-    {
-        var dec = wire.Decoder.init(trailing_bytes_bin);
-        try std.testing.expectError(error.TrailingBytes, dec.readRenderCommit(alloc));
-    }
-    {
-        var dec = wire.Decoder.init(truncated_frame_bin);
-        try std.testing.expectError(error.UnexpectedEof, dec.readRenderCommit(alloc));
+    inline for (invalid) |fixture| {
+        errdefer std.debug.print("in {s}\n", .{fixture.file});
+        var dec = wire.Decoder.init(@embedFile(fixture.file));
+        if (read(fixture.record, &dec)) |decoded| {
+            var record = decoded;
+            deinit(fixture.record, &record);
+            return error.DecodedAnInvalidFixture;
+        } else |err| {
+            for (fixture.errors) |expected| {
+                if (std.mem.eql(u8, expected, @errorName(err))) break;
+            } else return err;
+        }
     }
 }
 """
+
+
+def zig_wire_verify_source(manifest: dict[str, Any]) -> str:
+    def record_name(entry: dict[str, Any]) -> str | None:
+        kind = entry["record_kind"].removesuffix("Bundle")
+        return ZIG_RECORD_NAMES.get(kind, kind)
+
+    def lines(entries: list[dict[str, Any]], extra: Callable[[dict[str, Any]], str]) -> str:
+        return "\n".join(
+            f'    .{{ .file = "{entry["bin"]}", .record = "{record_name(entry)}", {extra(entry)} }},'
+            for entry in entries
+            if record_name(entry) is not None
+        )
+
+    def is_bundle(entry: dict[str, Any]) -> str:
+        return f".is_bundle = {str(entry['record_kind'].endswith('Bundle')).lower()}"
+
+    def errors(entry: dict[str, Any]) -> str:
+        return f".errors = &.{{ {', '.join(json.dumps(name) for name in entry['expected_errors'])} }}"
+
+    return ZIG_WIRE_VERIFY_TEMPLATE.replace("%VALID%", lines(manifest["valid"], is_bundle)).replace(
+        "%INVALID%", lines(manifest["invalid"], errors)
+    )
 
 
 def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str, Any]:
@@ -915,9 +902,11 @@ def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str
         tmp_path = Path(tmp)
         shutil.copy2(wire_zig, tmp_path / "wire.zig")
         shutil.copy2(types_zig, tmp_path / "types.zig")
-        for bin_file in (repo_root / "fixtures" / "wire").glob("*.bin"):
+        wire_dir = repo_root / "fixtures" / "wire"
+        for bin_file in wire_dir.glob("*.bin"):
             shutil.copy2(bin_file, tmp_path / bin_file.name)
-        (tmp_path / "tck_verify.zig").write_text(ZIG_WIRE_VERIFY_TEMPLATE, encoding="utf-8")
+        manifest = json.loads((wire_dir / "manifest.json").read_text(encoding="utf-8"))
+        (tmp_path / "tck_verify.zig").write_text(zig_wire_verify_source(manifest), encoding="utf-8")
 
         proc = subprocess.run(
             [zig_bin, "test", "--test-filter", "fyre-tck", "tck_verify.zig"],

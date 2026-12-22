@@ -689,29 +689,6 @@
       }
     },
     {
-      "id": "own_site_as_a_user_name",
-      "sites": [
-        "https://app.example",
-        "https://shop.example:8443"
-      ],
-      "address": "https://app.example@evil.example/",
-      "via": "script",
-      "has_user_activation": true,
-      "tab_has_shown_a_document": true,
-      "system_has_browser": true,
-      "expected": {
-        "engine_sends": {
-          "event_kind": 8,
-          "url": "https://app.example@evil.example/",
-          "target": 0,
-          "has_user_activation": true
-        },
-        "result": "open_outside",
-        "diagnostic": null,
-        "error_screen": false
-      }
-    },
-    {
       "id": "local_server",
       "sites": [
         "http://localhost:4000"

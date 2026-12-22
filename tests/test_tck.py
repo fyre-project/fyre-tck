@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import ipaddress
 import json
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -735,6 +737,38 @@ def read_head(markup: str) -> list[dict[str, str]] | None:
     return children if not markup.strip() else None
 
 
+def is_address_allowed(case: dict[str, Any], resolved: str | None) -> bool:
+    """The table for addresses in client-spec 5.3, and the deep links in 4.4. `resolved` is what the parser returns."""
+    if resolved is None:
+        return False
+    used_for, address = case["used_for"], urlsplit(resolved)
+    page = urlsplit(case["page"] or "")
+    if used_for == "deep_link" and re.search(r"[\x00-\x1f\x7f\\]|%00|%5c", case["address"], re.IGNORECASE):
+        return False
+    if used_for in ("navigation_link", "deep_link", "link") and "@" in address.netloc:
+        return False
+    if used_for in ("navigation_link", "deep_link"):
+        return own_site_origin(resolved) in case["sites"]
+    if used_for in ("link", "share_link"):
+        return address.scheme in {"link": ("https", "http", "mailto", "tel"), "share_link": ("https", "http")}[used_for]
+
+    # An image or a font
+    if address.scheme == "data":
+        pattern = {"image": r"image/(png|jpeg|gif|webp)[;,]", "font": r"font/(ttf|otf|woff2)[;,]"}[used_for]
+        return re.match(pattern, address.path, re.IGNORECASE) is not None
+    is_page_local = page.scheme == "http" and page.hostname in ("localhost", "127.0.0.1", "::1")
+    if address.scheme != "https" and not (address.scheme == "http" and is_page_local):
+        return False
+    if address.hostname == page.hostname:
+        return True
+    try:
+        ip = ipaddress.ip_address(address.hostname)
+    except ValueError:
+        return address.hostname != "localhost"
+    ip = getattr(ip, "ipv4_mapped", None) or ip
+    return not (ip.is_private or ip.is_link_local or ip.is_loopback)
+
+
 def own_site_origin(address: str) -> str | None:
     """The origin of an address that can be an own site (9.1), or None."""
     parts = urlsplit(address)
@@ -1118,6 +1152,52 @@ class TestMarkup(unittest.TestCase):
                 self.assertEqual("error" in expected, head is None)
 
 
+class TestAddresses(unittest.TestCase):
+    USES = {"navigation_link", "deep_link", "link", "share_link", "image", "font"}
+
+    def setUp(self) -> None:
+        self.cases = load_json("security", "url_and_injection.json")["address_cases"]
+
+    def test_cases_follow_the_table(self) -> None:
+        self.assertEqual(len({case["id"] for case in self.cases}), len(self.cases))
+        for case in self.cases:
+            with self.subTest(case["id"]):
+                # Every address before the last one must be allowed, or the client would not have come that far
+                *before, last = case["expected"]["resolved"]
+                self.assertEqual(len(before), len(case["redirects"]))
+                for resolved in before:
+                    self.assertTrue(is_address_allowed(case, resolved), resolved)
+                allowed = is_address_allowed(case, last)
+                self.assertEqual(allowed, case["expected"]["allowed"])
+                refusal = "FYRE-NAV-003" if case["used_for"] == "deep_link" else "FYRE-ATTR-001"
+                self.assertEqual(case["expected"]["diagnostic"], None if allowed else refusal)
+
+    def test_addresses_resolve_as_the_whatwg_url_parser_says(self) -> None:
+        """Python has no such parser, but Node.js does."""
+        script = """
+            const cases = JSON.parse(require("fs").readFileSync(0, "utf8"));
+            const parse = (address, base) => { try { return new URL(address, base).href } catch { return null } };
+            console.log(JSON.stringify(cases.map(({ page, address, redirects }) => {
+              const resolved = [parse(address, page ?? undefined)];
+              for (const location of redirects) resolved.push(parse(location, resolved.at(-1)));
+              return resolved;
+            })));
+        """
+        node = shutil.which("node")
+        run = node and subprocess.run([node, "-e", script], input=json.dumps(self.cases), capture_output=True, text=True)
+        if not run or run.returncode != 0:
+            self.skipTest("Node.js is not available")
+        for case, resolved in zip(self.cases, json.loads(run.stdout), strict=True):
+            with self.subTest(case["id"]):
+                self.assertEqual(case["expected"]["resolved"], resolved)
+
+    def test_every_use_is_covered(self) -> None:
+        covered = {(case["used_for"], case["expected"]["allowed"]) for case in self.cases}
+        self.assertEqual(covered, {(use, allowed) for use in self.USES for allowed in (True, False)})
+        redirected = {(case["used_for"], case["expected"]["allowed"]) for case in self.cases if case["redirects"]}
+        self.assertEqual(redirected, {(use, allowed) for use in ("image", "font") for allowed in (True, False)})
+
+
 class TestOwnSites(unittest.TestCase):
     def setUp(self) -> None:
         self.doc = load_json("navigation", "own_sites.json")
@@ -1256,25 +1336,7 @@ class TestSuitesAndRunner(unittest.TestCase):
             },
         )
 
-        sec = json.loads((FIXTURES_DIR / "security" / "url_and_injection.json").read_text(encoding="utf-8"))
-        urls = {v["url"]: v for v in sec["url_vectors"]}
-        for must_deny in (
-            "javascript:alert(1)",
-            "JAVASCRIPT:alert(1)",
-            ":javascript:alert(1)",
-            "  javascript:alert(1)",
-            "vbscript:msgbox(1)",
-            "file:///etc/passwd",
-            "intent://scan/#Intent;end",
-            "content://settings/secure",
-            "data:text/html,<script>alert(1)</script>",
-            "https://example.com/\r\nX-Injected: 1",
-            "https://example.com/\u0000evil",
-            "fyre://showcase/../../etc/passwd",
-            "fyre://showcase/%2e%2e/admin",
-        ):
-            self.assertIn(must_deny, urls)
-            self.assertEqual(urls[must_deny]["allowed_contexts"], [])
+        sec = load_json("security", "url_and_injection.json")
         self.assertEqual(sec["font_extension_allowlist"]["allowed"], ["ttf", "otf", "woff2", "ttc"])
 
         caps = json.loads((FIXTURES_DIR / "capabilities" / "schemas.json").read_text(encoding="utf-8"))

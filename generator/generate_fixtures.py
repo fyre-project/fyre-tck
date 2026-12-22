@@ -2068,58 +2068,195 @@ def generate_vss_suite(out_dir: Path) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# Suite 4: Security — URL Sanitization & Injection Matrix (fixtures/security/)
+# Suite 4: Security — Addresses & Injection (fixtures/security/)
 # ---------------------------------------------------------------------------
 
 
+def generate_address_cases() -> list[dict[str, Any]]:
+    """Which addresses a client may use for what (client-spec 5.3), and which deep links it accepts (4.4)."""
+    page = "https://app.example/shop/orders?page=2"
+    local_page = "http://localhost:4000/orders"
+    sites = ["https://app.example", "https://shop.example:8443"]
+    cases = []
+
+    def add(
+        case_id: str,
+        used_for: str,
+        address: str,
+        *resolved: str | None,
+        allowed: bool = True,
+        page: str | None = page,
+        redirects: list[str] | None = None,
+        sites: list[str] = sites,
+    ) -> None:
+        """`resolved` has one entry for the address and one for each redirect; None means that it cannot be parsed."""
+        is_deep_link = used_for == "deep_link"
+        cases.append({
+            "id": case_id,
+            "page": None if is_deep_link else page,
+            "sites": sites,
+            "address": address,
+            "used_for": used_for,
+            "redirects": redirects or [],
+            "expected": {
+                "allowed": allowed,
+                "resolved": list(resolved),
+                "diagnostic": None if allowed else "FYRE-NAV-003" if is_deep_link else "FYRE-ATTR-001",
+            },
+        })
+
+    # Never allowed, whatever the address is used for
+    for name, address, resolved in (
+        ("javascript", "javascript:alert(1)", "javascript:alert(1)"),
+        ("javascript_in_capitals", "JAVASCRIPT:alert(1)", "javascript:alert(1)"),
+        ("javascript_with_a_line_break", " java\nscript:alert(1)", "javascript:alert(1)"),
+        ("vbscript", "vbscript:msgbox(1)", "vbscript:msgbox(1)"),
+        ("file", "file:///etc/passwd", "file:///etc/passwd"),
+        ("intent", "intent://scan/#Intent;end", "intent://scan/#Intent;end"),
+        ("content", "content://settings/secure", "content://settings/secure"),
+        ("data_html", "data:text/html,<b>Hi</b>", "data:text/html,<b>Hi</b>"),
+        ("data_svg", "data:image/svg+xml,<svg/>", "data:image/svg+xml,<svg/>"),
+        ("no_host", "https://", None),
+        ("space_in_the_host", "https://app example/", None),
+        ("null_byte_in_the_host", "https://app.example\0.evil.example/", None),
+    ):
+        for used_for in ("navigation_link", "deep_link", "link", "share_link", "image", "font"):
+            add(f"{name}_as_{used_for}", used_for, address, resolved, allowed=False)
+
+    # Written in many ways, all of them ordinary addresses
+    cdn = "https://cdn.example/a.png"
+    add("name_only", "image", "logo.png", "https://app.example/shop/logo.png")
+    add("one_folder_up", "image", "../logo.png", "https://app.example/logo.png")
+    add("more_folders_up_than_there_are", "image", "../../../logo.png", "https://app.example/logo.png")
+    add("encoded_dots", "image", "/img/a/%2e%2E/logo.png", "https://app.example/img/logo.png")
+    add("two_dots_in_a_name", "image", "a..b.png", "https://app.example/shop/a..b.png")
+    add("colon_first", "image", ":javascript:a.png", "https://app.example/shop/:javascript:a.png")
+    add("host_without_scheme", "image", "//cdn.example/a.png", cdn)
+    add("backslashes", "image", "\\\\cdn.example\\a.png", cdn)
+    add("white_space_and_line_breaks", "image", "  https://cdn.example/\r\na.png ", cdn)
+    add("capitals_and_default_port", "image", "HTTPS://CDN.Example:443/a.png", cdn)
+    add("letters_outside_of_ascii", "image", "größe 1.png", "https://app.example/shop/gr%C3%B6%C3%9Fe%201.png")
+    add("encoded_line_break", "image", "/a%0d%0ab.png", "https://app.example/a%0d%0ab.png")
+
+    # Pages: only the app's own sites
+    add("relative_page", "navigation_link", "../account", "https://app.example/account")
+    add("page_of_the_second_site", "navigation_link", "https://shop.example:8443/", "https://shop.example:8443/")
+    add("page_host_without_scheme", "navigation_link", "//app.example/help", "https://app.example/help")
+    add("page_with_a_user_name", "navigation_link", "https://me@app.example/", "https://me@app.example/", allowed=False)
+    add("own_deep_link", "deep_link", "https://app.example/orders/5", "https://app.example/orders/5")
+    add("deep_link_with_dots", "deep_link", "https://app.example/a/../orders", "https://app.example/orders")
+    add(
+        "deep_link_to_a_local_server",
+        "deep_link",
+        "http://localhost:4000/orders",
+        "http://localhost:4000/orders",
+        sites=["http://localhost:4000"],
+    )
+    for name, address, resolved in (
+        ("another_site", "https://evil.example/", "https://evil.example/"),
+        ("own_site_over_http", "http://app.example/", "http://app.example/"),
+        ("user_name", "https://app.example@evil.example/", "https://app.example@evil.example/"),
+        ("password", "https://me:secret@app.example/", "https://me:secret@app.example/"),
+        ("encoded_null_byte", "https://app.example/%00", "https://app.example/%00"),
+        ("null_byte", "https://app.example/a\0b", "https://app.example/a%00b"),
+        ("line_break", "https://app.example/a\nb", "https://app.example/ab"),
+        ("backslash", "https://app.example\\orders", "https://app.example/orders"),
+        ("encoded_backslash", "https://app.example/%5Corders", "https://app.example/%5Corders"),
+        ("dots_in_a_custom_scheme", "exampleapp://orders/../admin", "exampleapp://orders/admin"),
+        ("encoded_dots_in_a_custom_scheme", "exampleapp://orders/%2e%2e/admin", "exampleapp://orders/admin"),
+        ("relative_deep_link", "/orders", None),
+    ):
+        add(f"deep_link_{name}", "deep_link", address, resolved, allowed=False)
+
+    # Links and shared addresses
+    news = "https://news.example/today"
+    add("link", "link", news, news)
+    add("http_link", "link", "http://news.example/", "http://news.example/")
+    add("relative_link", "link", "/help", "https://app.example/help")
+    add("mail_link", "link", "mailto:help@app.example", "mailto:help@app.example")
+    add("phone_link", "link", "tel:+15551234567", "tel:+15551234567")
+    add("link_to_a_custom_scheme", "link", "exampleapp://orders", "exampleapp://orders", allowed=False)
+    disguised = "https://bank.example@evil.example/"
+    add("link_with_a_user_name", "link", disguised, disguised, allowed=False)
+    with_password = "https://me:secret@news.example/"
+    add("link_with_a_password", "link", with_password, with_password, allowed=False)
+    add("share", "share_link", news, news)
+    add("http_share", "share_link", "http://news.example/", "http://news.example/")
+    add("relative_share", "share_link", "/orders/5", "https://app.example/orders/5")
+    add("mail_share", "share_link", "mailto:help@app.example", "mailto:help@app.example", allowed=False)
+    add("phone_share", "share_link", "tel:+15551234567", "tel:+15551234567", allowed=False)
+
+    # Images and fonts
+    for media_type in ("image/png", "image/jpeg", "image/gif", "image/webp"):
+        data = f"data:{media_type};base64,AA=="
+        add(f"data_{media_type.replace('/', '_')}", "image", data, data)
+    add("data_image_in_capitals", "image", "DATA:IMAGE/PNG;base64,AA==", "data:IMAGE/PNG;base64,AA==")
+    font = "data:font/ttf;base64,AAEAAA=="
+    add("data_font", "font", font, font)
+    add("data_font_as_image", "image", font, font, allowed=False)
+    add("data_image_as_font", "font", "data:image/png;base64,AA==", "data:image/png;base64,AA==", allowed=False)
+    image = "data:image/png;base64,AA=="
+    add("data_image_as_link", "link", image, image, allowed=False)
+
+    for used_for, file in (("image", "a.png"), ("font", "a.ttf")):
+
+        def load(name: str, address: str, *resolved: str, **options: Any) -> None:
+            add(f"{used_for}_{name}", used_for, address, *resolved, **options)
+
+        def refuse(name: str, address: str, *resolved: str, **options: Any) -> None:
+            load(name, address, *(resolved or [address]), allowed=False, **options)
+
+        remote, insecure = f"https://cdn.example/{file}", f"http://cdn.example/{file}"
+        load("from_another_site", remote, remote)
+        refuse("over_http", insecure)
+        load("over_http_during_development", insecure, insecure, page=local_page)
+        for name, host in (("ipv4", "127.0.0.1"), ("ipv6", "[::1]")):
+            own_page = f"http://{host}:4000/"
+            load(f"from_a_local_{name}_server", file, f"{own_page}{file}", page=own_page)
+
+        # The network of the user
+        for name, host, *parsed in (
+            ("localhost", "localhost"),
+            ("loopback", "127.0.0.1"),
+            ("loopback_as_a_number", "2130706433", "127.0.0.1"),
+            ("loopback_in_hex", "0x7f.1", "127.0.0.1"),
+            ("loopback_ipv6", "[::1]"),
+            ("private_10", "10.0.0.5"),
+            ("private_172", "172.16.0.1"),
+            ("private_192", "192.168.0.1"),
+            ("private_ipv6", "[fd00::1]"),
+            ("private_ipv4_in_ipv6", "[::ffff:192.168.0.1]", "[::ffff:c0a8:1]"),
+            ("link_local", "169.254.169.254"),
+            ("link_local_ipv6", "[fe80::1]"),
+        ):
+            refuse(name, f"https://{host}/{file}", f"https://{(parsed or [host])[0]}/{file}")
+        load("public_ip_address", f"https://172.32.0.1/{file}", f"https://172.32.0.1/{file}")
+        other_port = f"http://localhost:5000/{file}"
+        load("other_port_of_the_same_host", other_port, other_port, page=local_page)
+        router = "https://192.168.0.1/"
+        load("page_in_a_private_network", file, f"{router}{file}", page=router)
+        refuse("other_host_in_a_private_network", f"https://192.168.0.2/{file}", page=router)
+        refuse("private_during_development", f"http://192.168.0.1/{file}", page=local_page)
+
+        # Redirects
+        moved = f"https://cdn2.example/{file}"
+        load("redirect", remote, remote, moved, redirects=[moved])
+        load("relative_redirect", remote, remote, f"https://cdn.example/new/{file}", redirects=[f"/new/{file}"])
+        refuse("redirect_to_http", remote, remote, insecure, redirects=[insecure])
+        private = f"https://192.168.0.1/{file}"
+        refuse("redirect_to_a_private_network", remote, remote, private, redirects=[private])
+        refuse("second_redirect_to_a_private_network", remote, remote, moved, private, redirects=[moved, private])
+        refuse("redirect_to_a_file", remote, remote, "file:///etc/passwd", redirects=["file:///etc/passwd"])
+    return cases
+
+
 def generate_security_suite(out_dir: Path) -> dict[str, Any]:
-    all_contexts = ["navigation", "link", "share", "image", "font", "deep_link"]
     doc = {
         "schema_version": 1,
         "spec_version": CLIENT_SPEC_VERSION,
-        "description": "Canonical URL allow/deny matrix and font filename extension allowlist enforced by SafeAttributes, Link handlers, FyreImageLoader, FyreFontRegistry, and capability bridges.",
-        "contexts": all_contexts,
-        "url_vectors": [
-            # Denied everywhere
-            {"url": "javascript:alert(1)", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "xss_scheme"},
-            {"url": "JAVASCRIPT:alert(1)", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "xss_scheme_upper"},
-            {"url": ":javascript:alert(1)", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "malformed_colon_scheme"},
-            {"url": "  javascript:alert(1)", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "leading_whitespace_scheme"},
-            {"url": "vbscript:msgbox(1)", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "vbscript_scheme"},
-            {"url": "file:///etc/passwd", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "local_file_scheme"},
-            {"url": "intent://scan/#Intent;end", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "android_intent_scheme"},
-            {"url": "content://settings/secure", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "android_content_scheme"},
-            {"url": "data:text/html,<script>alert(1)</script>", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "data_html_xss"},
-            {"url": "data:image/svg+xml,<svg onload=alert(1)>", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "data_svg_xss"},
-            {"url": "https://example.com/\r\nX-Injected: 1", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "crlf_injection"},
-            {"url": "https://example.com/\u0000evil", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "null_byte_injection"},
-            {"url": "https://example.com/%0d%0aSet-Cookie:a=1", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "percent_crlf_injection"},
-            {"url": "https://example.com/%00evil", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "percent_null_injection"},
-            {"url": "//evil.example/phish", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "protocol_relative_bypass"},
-            {"url": "fyre://showcase/../../etc/passwd", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "dot_dot_traversal"},
-            {"url": "fyre://showcase/%2e%2e/admin", "allowed_contexts": [], "denied_contexts": all_contexts, "category": "encoded_dot_dot_traversal"},
-            {"url": "https://user:pass@example.com/secret", "allowed_contexts": [], "denied_contexts": ["deep_link"], "category": "userinfo_in_deep_link"},
-            # Allowed standard URLs
-            {"url": "https://example.com/path?a=1", "allowed_contexts": all_contexts, "denied_contexts": [], "category": "https_standard"},
-            {"url": "http://localhost:4000/page", "allowed_contexts": all_contexts, "denied_contexts": [], "category": "http_localhost"},
-            {"url": "fyre://showcase/vss", "allowed_contexts": ["navigation", "deep_link"], "denied_contexts": ["share", "image", "font"], "category": "app_custom_scheme"},
-            {"url": "/relative/route", "allowed_contexts": ["navigation", "link", "image", "font"], "denied_contexts": ["share", "deep_link"], "category": "relative_path"},
-            {"url": "mailto:support@fyre.dev", "allowed_contexts": ["link"], "denied_contexts": ["navigation", "share", "image", "font", "deep_link"], "category": "mailto_link_only"},
-            {"url": "tel:+15551234567", "allowed_contexts": ["link"], "denied_contexts": ["navigation", "share", "image", "font", "deep_link"], "category": "tel_link_only"},
-            # Opt-in media/font data: URLs ONLY
-            {
-                "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
-                "allowed_contexts": ["image"],
-                "denied_contexts": ["navigation", "link", "share", "font", "deep_link"],
-                "category": "data_image_png_opt_in",
-            },
-            {
-                "url": "data:font/ttf;base64,AAEAAA==",
-                "allowed_contexts": ["font"],
-                "denied_contexts": ["navigation", "link", "share", "image", "deep_link"],
-                "category": "data_font_ttf_opt_in",
-            },
-        ],
+        "description": "Which addresses a client may use for what (SPEC.md Sections 4.4 and 5.3), and an allowlist of file name extensions for fonts.",
+        "address_cases_description": "`address` is written on `page`, which is null for a deep link. `sites` are the app's own sites. `redirects` are the Location headers that the server sends, one after the other. `resolved` is what the WHATWG URL parser returns for the address and for each redirect, or null. The last entry is the one that is loaded, or refused if `allowed` is false. What a <NavigationLink> to another website does is in fixtures/navigation/own_sites.json.",
+        "address_cases": generate_address_cases(),
         "font_extension_allowlist": {
             "allowed": ["ttf", "otf", "woff2", "ttc"],
             "denied": [
@@ -2502,7 +2639,6 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
         case("other_scheme_is_another_site", "script", "http://app.example/", "open_outside", target=0),
         case("subdomain_is_another_site", "script", "https://www.app.example/", "open_outside", target=0),
         case("own_site_as_a_prefix", "script", "https://app.example.evil.example/", "open_outside", target=0),
-        case("own_site_as_a_user_name", "script", "https://app.example@evil.example/", "open_outside", target=0),
         case(
             "local_server",
             "navigation_link",
@@ -2969,7 +3105,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "store_cases": len(store_doc["cases"]),
         "store_scenarios": len(store_doc["scenarios"]),
         "vss_cases": len(vss_doc["cases"]),
-        "security_url_vectors": len(security_doc["url_vectors"]),
+        "address_cases": len(security_doc["address_cases"]),
         "capabilities": len(capabilities_doc["canonical_ids"]),
         "unidirectional_rules": len(unidirectional_doc["rules"]),
         "own_site_cases": len(own_sites_doc["cases"]),

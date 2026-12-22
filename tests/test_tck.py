@@ -704,6 +704,77 @@ class ReferenceClient:
         }
 
 
+class TextControlModel:
+    """The rules for typing in client-spec 4.4, item 5."""
+
+    def __init__(self) -> None:
+        self.start(4, {"value": "", "selection_start": 0, "selection_end": 0})
+
+    def start(self, node_id: int, state: dict[str, Any]) -> None:
+        self.node_id = node_id
+        self.revision = self.answered = 0
+        self.waiting: dict[str, Any] | None = None
+        self.before_word: str | None = None  # Not None while the user composes a word
+        self.put(state)
+
+    def put(self, state: dict[str, Any]) -> None:
+        self.text = state["value"]
+        self.selection = [state["selection_start"], state["selection_end"]]
+
+    def edit(self, text: str) -> int:
+        cursor = len(text.encode("utf-16-le")) // 2
+        self.put({"value": text, "selection_start": cursor, "selection_end": cursor})
+        self.revision += 1
+        return self.revision
+
+    def receive(self, op: dict[str, Any]) -> None:
+        if op["op"] == "reset_document":
+            (node,) = op["root"]["children"]
+            if node["id"] != self.node_id:
+                self.start(node["id"], node["control_state"])
+            elif self.answered == self.revision:
+                self.show(node["control_state"])
+            return
+        acknowledged = op["acknowledged_edit_revision"]
+        if 0 < acknowledged < self.revision:
+            return
+        self.answered = max(self.answered, acknowledged)
+        if self.before_word is None:
+            self.show(op["state"])
+        else:
+            self.waiting = op
+
+    def show(self, state: dict[str, Any]) -> None:
+        if state["value"] != self.text:
+            self.put(state)
+
+    def compose(self, phase: str, word: str) -> int | None:
+        if phase == "start":
+            self.before_word = self.text
+        text = self.before_word + word
+        cursor = len(text.encode("utf-16-le")) // 2
+        self.put({"value": text, "selection_start": cursor, "selection_end": cursor})
+        if phase in ("start", "update"):
+            return None
+        sent = self.edit(text) if text != self.before_word else None
+        self.before_word, waiting, self.waiting = None, self.waiting, None
+        if waiting and (sent is None or waiting["acknowledged_edit_revision"] == 0):
+            self.show(waiting["state"])
+        return sent
+
+    def run(self, step: dict[str, Any]) -> dict[str, Any]:
+        sent = None
+        if "user_types" in step:
+            sent = self.edit(step["user_types"])
+        elif "user_moves_cursor_to" in step:
+            self.selection = [step["user_moves_cursor_to"]] * 2
+        elif "ime" in step:
+            sent = self.compose(step["ime"], step["text"])
+        else:
+            self.receive(step["receives"])
+        return {"text": self.text, "selection_utf16": self.selection, "sent_edit_revision": sent}
+
+
 class StatementSkipped(Exception):
     pass
 
@@ -1264,6 +1335,31 @@ class TestStoreScenarios(unittest.TestCase):
             },
             set(self.scenarios),
         )
+
+
+class TestTyping(unittest.TestCase):
+    def test_scenarios_follow_the_rules(self) -> None:
+        scenarios = {s["id"]: s for s in load_json("store", "sequence_and_atomicity.json")["typing_scenarios"]}
+        for name, scenario in scenarios.items():
+            with self.subTest(name):
+                model = TextControlModel()
+                for step in scenario["steps"]:
+                    self.assertEqual(model.run(step), step["expected"])
+        self.assertLessEqual(
+            {"correction_that_equals_an_older_text", "full_copy_does_not_replace_unanswered_text"}, set(scenarios)
+        )
+
+    def test_the_older_case_follows_the_rules(self) -> None:
+        cases = {c["id"]: c for c in load_json("store", "sequence_and_atomicity.json")["cases"]}
+        case = cases["unidirectional_no_local_attr_mutation"]
+        model = TextControlModel()
+        for local in case["local_edits"]:
+            self.assertEqual(model.edit(local["text"]), local["edit_revision"])
+            self.assertEqual(model.selection, local["selection_utf16"])
+        for step in case["reconciliation_steps"]:
+            model.receive(step["incoming_op"])
+            self.assertEqual(model.text, step["expected_displayed_text"])
+            self.assertEqual(model.selection, step["expected_selection_utf16"])
 
 
 class TestStyleEventNames(unittest.TestCase):

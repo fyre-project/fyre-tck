@@ -467,6 +467,10 @@ def element(node_id: int, tag_name: str, children: list[dict[str, Any]] | None =
     }
 
 
+def utf16_length(value: str) -> int:
+    return len(value.encode("utf-16-le")) // 2
+
+
 def text(node_id: int, value: str) -> dict[str, Any]:
     return element(node_id, "", kind=2, text_value=value)
 
@@ -808,7 +812,8 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
     # -----------------------------------------------------------------------
 
     def typed(value: str) -> dict[str, Any]:
-        return {"kind": "text", "value": value, "selection_start": len(value), "selection_end": len(value)}
+        end = utf16_length(value)
+        return {"kind": "text", "value": value, "selection_start": end, "selection_end": end}
 
     add_bundle(
         "input_events_all_7_tags",
@@ -1590,6 +1595,152 @@ def generate_store_scenarios() -> list[dict[str, Any]]:
     return scenarios
 
 
+def generate_typing_scenarios() -> list[dict[str, Any]]:
+    """What a text control shows when answers are late (4.4, item 5)."""
+
+    def state(value: str, cursor: int | None) -> dict[str, Any]:
+        end = utf16_length(value) if cursor is None else cursor
+        return {"kind": "text", "value": value, "selection_start": end, "selection_end": end}
+
+    def showing(text: str, sent: int | None = None, cursor: int | None = None) -> dict[str, Any]:
+        """`sent` is the edit_revision of the edit_control that the client sends in this step."""
+        end = utf16_length(text) if cursor is None else cursor
+        return {"text": text, "selection_utf16": [end, end], "sent_edit_revision": sent}
+
+    def types(text: str, sent: int) -> dict[str, Any]:
+        return {"user_types": text, "expected": showing(text, sent)}
+
+    def answer(revision: int, value: str, expected: dict[str, Any], cursor: int | None = None) -> dict[str, Any]:
+        return {
+            "receives": {
+                "op": "set_control_state",
+                "node_id": 4,
+                "state": state(value, cursor),
+                "acknowledged_edit_revision": revision,
+            },
+            "expected": expected,
+        }
+
+    def full_copy(value: str, expected: dict[str, Any], node_id: int = 4) -> dict[str, Any]:
+        field = element(node_id, "TextField", control_state=state(value, None))
+        return {
+            "receives": {
+                "op": "reset_document",
+                "url": "https://app.example/",
+                "title": None,
+                "clears_saved_templates": False,
+                "templates": [],
+                "root": element(1, "VStack", [field]),
+            },
+            "expected": expected,
+        }
+
+    def composes(phase: str, text: str, expected: dict[str, Any]) -> dict[str, Any]:
+        return {"ime": phase, "text": text, "expected": expected}
+
+    return [
+        {
+            "id": "late_answer_is_ignored",
+            "description": "An answer to an older edit never replaces newer text. The answer to the newest edit does.",
+            "steps": [
+                types("a", 1),
+                types("ab", 2),
+                answer(1, "A", showing("ab")),
+                answer(2, "AB", showing("AB")),
+                types("ABc", 3),
+            ],
+        },
+        {
+            "id": "correction_that_equals_an_older_text",
+            "description": "The page allows two characters. Its answer to the third one is a text that the user has typed before, and it is shown all the same, because only the number counts.",
+            "steps": [
+                types("1", 1),
+                types("12", 2),
+                types("123", 3),
+                answer(1, "1", showing("123")),
+                answer(2, "12", showing("123")),
+                answer(3, "12", showing("12")),
+            ],
+        },
+        {
+            "id": "same_text_leaves_the_cursor_alone",
+            "description": "Moving the cursor sends nothing, and an answer with the text that the user sees does not move it back.",
+            "steps": [
+                types("Hi 🚀", 1),
+                {"user_moves_cursor_to": 1, "expected": showing("Hi 🚀", cursor=1)},
+                answer(1, "Hi 🚀", showing("Hi 🚀", cursor=1)),
+                answer(0, "Hi 🚀", showing("Hi 🚀", cursor=1), cursor=0),
+            ],
+        },
+        {
+            "id": "page_sets_the_value_by_itself",
+            "description": "0 is always shown, even before the newest edit has been answered.",
+            "steps": [types("a", 1), types("ab", 2), answer(0, "", showing("")), types("c", 3)],
+        },
+        {
+            "id": "full_copy_does_not_replace_unanswered_text",
+            "description": "The copy has the element under the same node ID. The client waits for the answer to the newest edit.",
+            "steps": [
+                types("a", 1),
+                answer(1, "a", showing("a")),
+                types("ab", 2),
+                full_copy("a", showing("ab")),
+                answer(2, "AB", showing("AB")),
+                types("ABc", 3),
+            ],
+        },
+        {
+            "id": "full_copy_after_the_newest_answer",
+            "description": "Nothing is open, so the value in the copy is shown. The numbers go on.",
+            "steps": [
+                types("a", 1),
+                answer(1, "a", showing("a")),
+                full_copy("b", showing("b")),
+                types("bc", 2),
+            ],
+        },
+        {
+            "id": "full_copy_with_another_element",
+            "description": "Another node ID is another element, with its own text and its own numbers.",
+            "steps": [types("a", 1), full_copy("new", showing("new"), node_id=9), types("news", 1)],
+        },
+        {
+            "id": "answer_waits_for_the_composed_word",
+            "description": "The word changes the text, so it is a new edit, and the answer to the old one is no longer shown. `text` includes the word that is being composed.",
+            "steps": [
+                types("x", 1),
+                composes("start", "", showing("x")),
+                composes("update", "に", showing("xに")),
+                answer(1, "X", showing("xに")),
+                composes("end", "日", showing("x日", 2)),
+                answer(2, "X日", showing("X日")),
+            ],
+        },
+        {
+            "id": "answer_is_shown_after_a_cancelled_word",
+            "description": "The text has not changed, so the answer that has waited is still the newest.",
+            "steps": [
+                types("x", 1),
+                composes("start", "", showing("x")),
+                composes("update", "に", showing("xに")),
+                answer(1, "X", showing("xに")),
+                composes("cancel", "", showing("X")),
+            ],
+        },
+        {
+            "id": "value_of_the_page_waits_for_the_composed_word",
+            "description": "A value with 0 waits, too, and is shown even if the word has changed the text.",
+            "steps": [
+                types("x", 1),
+                composes("start", "", showing("x")),
+                composes("update", "に", showing("xに")),
+                answer(0, "", showing("xに")),
+                composes("end", "日", showing("", 2)),
+            ],
+        },
+    ]
+
+
 def generate_store_suite(out_dir: Path) -> dict[str, Any]:
     doc = {
         "schema_version": 1,
@@ -1908,6 +2059,8 @@ def generate_store_suite(out_dir: Path) -> dict[str, Any]:
             "dropped": "Nothing changes, and there is no new request, because the client waits for a copy",
         },
         "scenarios": generate_store_scenarios(),
+        "typing_description": "Each one starts with an empty text field, node 4 below node 1, that the user has just focused. `user_types` is the whole text after the edit. `receives` is an operation from the engine. `ime` is the phase of a composition at the end of the text, with the composed word in `text`. After each step the client compares what the user sees, and the edit_revision of the edit_control that it has sent, or null.",
+        "typing_scenarios": generate_typing_scenarios(),
     }
     write_json(out_dir / "store" / "sequence_and_atomicity.json", doc)
     return doc
@@ -3624,6 +3777,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "wire_invalid": len(wire_manifest["invalid"]),
         "store_cases": len(store_doc["cases"]),
         "store_scenarios": len(store_doc["scenarios"]),
+        "typing_scenarios": len(store_doc["typing_scenarios"]),
         "vss_cases": len(vss_doc["cases"]),
         "address_cases": len(security_doc["address_cases"]),
         "capabilities": len(capabilities_doc["canonical_ids"]),

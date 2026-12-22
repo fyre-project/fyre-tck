@@ -963,6 +963,7 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
         expected_ids = {
             "fyre.clipboard",
             "fyre.filePicker",
+            "fyre.files",
             "fyre.share",
             "fyre.haptics",
             "fyre.geolocation",
@@ -970,7 +971,7 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
             "fyre.notifications",
         }
         if set(caps["canonical_ids"]) != expected_ids or set(caps["capabilities"].keys()) != expected_ids:
-            errors.append("capabilities/schemas.json does not match the 7 canonical fyre.* capability IDs")
+            errors.append("capabilities/schemas.json does not match the 8 canonical fyre.* capability IDs")
 
         banned = json.loads((fixtures_dir / "unidirectional/banned_patterns.json").read_text(encoding="utf-8"))
         for rule in banned["rules"]:

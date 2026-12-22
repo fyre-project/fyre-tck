@@ -965,22 +965,47 @@ def answer_call(app: dict[str, Any], needs_tap: set[tuple[str, str]], case: dict
             return error("NotFoundError")
         schema, argument = schemas[target]["methods"][method], json.loads(call["argument_json"]) or {}
         for field in schema.get("request_required", []):
-            if not isinstance(argument.get(field), str):
+            if field not in argument:
                 return error("DataError")
-        if argument.get("style") not in schema.get("allowed_styles", [argument.get("style")]):
-            return error("DataError")
+        python_types = {"string": str, "number": (int, float)}
+        for field, types in schema.get("request_types", {}).items():
+            if field in argument and not isinstance(argument[field], tuple(python_types[name] for name in types)):
+                return error("DataError")
+        for field, allowed in (("style", "allowed_styles"), ("source", "allowed_sources")):
+            if field in argument and argument[field] not in schema[allowed]:
+                return error("DataError")
         scheme = urlsplit(argument.get("url", "")).scheme
         if scheme in schemas[target].get("url_forbidden_schemes", []):
             return error("DataError", "FYRE-ATTR-001")
     outcome, value = next(iter(case["native_code"].items()))
     if outcome == "refuses":
         return error("NotAllowedError", runs=True)
+    if outcome == "does_not_know_the_file":
+        return error("NotFoundError", runs=True)
     if outcome == "has_no_value":
         return error("NotReadableError", runs=True)
     if outcome == "fails":
         return error("OperationError", runs=True)
     response = {"tag": 0, "value": value} if outcome == "returns" else {"tag": 2, "data_hex": value}
     return {"native_code_runs": True, "response": response, "diagnostic": None}
+
+
+def has_only_file_records(answer: dict[str, Any]) -> bool:
+    """A page gets file records and never learns where a file is (client-spec 8.2)."""
+
+    def is_file_record(record: dict[str, Any]) -> bool:
+        return (
+            record.keys() == {"id", "name", "type", "size"}
+            and all(isinstance(record[key], str) for key in ("id", "name", "type"))
+            and isinstance(record["size"], int)
+            and record["size"] >= 0
+            and record["id"] != ""
+            and not re.search(r"[/\\]|^file:", record["id"])
+            and not re.search(r"[/\\]|^file:", record["name"])
+            and re.fullmatch(r"([\w.+-]+/[\w.+-]+)?", record["type"]) is not None
+        )
+
+    return all(is_file_record(record) for record in answer["files"])
 
 
 # ---------------------------------------------------------------------------
@@ -1454,6 +1479,7 @@ class TestPageCalls(unittest.TestCase):
                 ("fyre.clipboard", "read"),
                 ("fyre.clipboard", "write"),
                 ("fyre.filePicker", "pick"),
+                ("fyre.files", "save"),
                 ("fyre.share", "share"),
                 ("fyre.notifications", "requestPermission"),
             },
@@ -1481,6 +1507,25 @@ class TestPageCalls(unittest.TestCase):
         calls = [case["call"] for case in self.doc["cases"] if case["call"]["argument_json"] == "null"]
         self.assertTrue(any(call["method"] for call in calls), "a capability")
         self.assertTrue(any(not call["method"] for call in calls), "a native function")
+
+    def test_file_answers(self) -> None:
+        schemas = load_json("capabilities", "schemas.json")
+        for case in schemas["file_answers"]:
+            with self.subTest(case["id"]):
+                self.assertEqual(has_only_file_records(case["answer"]), case["valid"])
+                self.assertIn(case["from"], ("fyre.filePicker", "custom_event"))
+        for case in self.doc["cases"]:
+            if case["call"]["target"] == "fyre.filePicker" and case["expected"]["response"]["tag"] == 0:
+                self.assertTrue(has_only_file_records(case["expected"]["response"]["value"]))
+
+    def test_file_reads(self) -> None:
+        limit = load_json("capabilities", "schemas.json")["capabilities"]["fyre.files"]["methods"]["read"]["max_bytes"]
+        self.assertEqual(limit, 1024 * 1024)
+        for case in self.doc["file_reads"]:
+            with self.subTest(case):
+                left = case["size"] - case["offset"]
+                self.assertEqual(case["returned_bytes"], min(case["length"], left, limit))
+        self.assertTrue(any(case["returned_bytes"] == limit for case in self.doc["file_reads"]))
 
     def test_sensors_never_answer_with_an_error_object(self) -> None:
         schemas = load_json("capabilities", "schemas.json")["capabilities"]
@@ -1537,7 +1582,7 @@ class TestSuitesAndRunner(unittest.TestCase):
         self.assertEqual(sec["font_extension_allowlist"]["allowed"], ["ttf", "otf", "woff2", "ttc"])
 
         caps = json.loads((FIXTURES_DIR / "capabilities" / "schemas.json").read_text(encoding="utf-8"))
-        self.assertEqual(len(caps["canonical_ids"]), 7)
+        self.assertEqual(len(caps["canonical_ids"]), 8)
         self.assertIn("list", caps["capabilities"]["fyre.filePicker"]["forbidden_methods"])
         self.assertIn("fyre.location", caps["forbidden_alias_ids"])
 

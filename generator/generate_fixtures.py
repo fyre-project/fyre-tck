@@ -24,6 +24,7 @@ VML_SPEC_VERSION = "2.1.0"
 WIRE_VERSION = 2
 WIRE_MAGIC = 0x46595202
 WIRE_MAGIC_HEX = "02525946"  # Little-endian
+MIB = 1024 * 1024
 U64_MAX = (1 << 64) - 1  # 18446744073709551615
 
 
@@ -1141,7 +1142,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         "modifiers": ["padding", "foregroundStyle", "cornerRadius", "font", "sheet", "digitalCrownRotation"],
         "attribute_references": ["sheet.isPresented", "digitalCrownRotation.0"],
         "native_functions": ["hapticFeedback"],
-        "capability_ids": ["fyre.clipboard", "fyre.filePicker", "fyre.share", "fyre.haptics"],
+        "capability_ids": ["fyre.clipboard", "fyre.filePicker", "fyre.files", "fyre.share", "fyre.haptics"],
     }
     add_valid(
         "dialect_manifest_basic",
@@ -2632,14 +2633,58 @@ def generate_security_suite(out_dir: Path) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+def generate_file_answers() -> list[dict[str, Any]]:
+    """What a page may learn about a file, from the picker or in the event of a modifier."""
+    record = {"id": "k3v9x1", "name": "draft.pdf", "type": "application/pdf", "size": 48213}
+
+    def picked(answer_id: str, valid: bool, **changes: Any) -> dict[str, Any]:
+        changed = {key: value for key, value in {**record, **changes}.items() if value is not None}
+        return {
+            "id": answer_id,
+            "from": "fyre.filePicker",
+            "answer": {"files": [changed], "cancelled": False},
+            "valid": valid,
+        }
+
+    def event(answer_id: str, detail: dict[str, Any], valid: bool) -> dict[str, Any]:
+        return {"id": answer_id, "from": "custom_event", "answer": detail, "valid": valid}
+
+    photo = {"id": "p7w2z8", "name": "IMG_0001.HEIC", "type": "image/heic", "size": 0}
+    return [
+        picked("file_record", True),
+        picked("unknown_type", True, type=""),
+        picked("two_dots_in_the_name", True, name="notes..txt"),
+        {
+            "id": "cancelled",
+            "from": "fyre.filePicker",
+            "answer": {"files": [], "cancelled": True},
+            "valid": True,
+        },
+        picked("path_as_the_name", False, name="/Users/ada/Secret Project/draft.pdf"),
+        picked("windows_path_as_the_name", False, name="C:\\Users\\ada\\draft.pdf"),
+        picked("path_as_the_id", False, id="/tmp/draft.pdf"),
+        picked("file_address_as_the_id", False, id="file:///tmp/draft.pdf"),
+        picked("file_address_in_uri", False, uri="file:///tmp/draft.pdf"),
+        picked("content_address_in_uri", False, uri="content://documents/draft.pdf"),
+        picked("additional_path", False, path="/tmp/draft.pdf"),
+        picked("mime_type_instead_of_type", False, type=None, mimeType="application/pdf"),
+        picked("no_id", False, id=None),
+        picked("no_size", False, size=None),
+        event("dropped_files", {"files": [record, photo], "text": []}, True),
+        event("dropped_text", {"files": [], "text": ["Hello"], "location": {"x": 12.5, "y": 40}}, True),
+        event("dropped_file_with_an_address", {"files": [{**photo, "url": "file:///tmp/a.heic"}], "text": []}, False),
+    ]
+
+
 def generate_capabilities_suite(out_dir: Path) -> dict[str, Any]:
     doc = {
         "schema_version": 1,
         "spec_version": CLIENT_SPEC_VERSION,
-        "description": "Machine-checkable canonical JSON contract for all 7 Fyre capabilities (SPEC.md Section 8.2).",
+        "description": "Machine-checkable canonical JSON contract for all 8 Fyre capabilities, and answers with files that are right or wrong (SPEC.md Section 8.2).",
         "canonical_ids": [
             "fyre.clipboard",
             "fyre.filePicker",
+            "fyre.files",
             "fyre.share",
             "fyre.haptics",
             "fyre.geolocation",
@@ -2653,6 +2698,8 @@ def generate_capabilities_suite(out_dir: Path) -> dict[str, Any]:
             "file-picker",
             "fyre.file_picker",
             "fyre.file-picker",
+            "files",
+            "fyre.file",
             "share",
             "haptics",
             "location",
@@ -2689,10 +2736,12 @@ def generate_capabilities_suite(out_dir: Path) -> dict[str, Any]:
                         "request_optional": {
                             "accept": "string[]",
                             "multiple": "boolean",
+                            "source": "string",
                         },
+                        "allowed_sources": ["files", "photos"],
                         "response_required": ["files", "cancelled"],
                         "response_types": {
-                            "files": "array<{name:string,uri:string,mimeType?:string,size?:number}>",
+                            "files": "array<file_record>",
                             "cancelled": ["boolean"],
                         },
                     }
@@ -2700,6 +2749,35 @@ def generate_capabilities_suite(out_dir: Path) -> dict[str, Any]:
                 "forbidden_methods": ["list", "listDirectory", "readdir", "scan"],
                 "security_rules": [
                     "User-initiated picker ONLY; arbitrary directory listing ('list') MUST be answered with NotFoundError."
+                ],
+            },
+            "fyre.files": {
+                "tier": "A",
+                "privacy_isolated_module_required": False,
+                "methods": {
+                    "read": {
+                        "request_required": ["id", "offset", "length"],
+                        "request_types": {"id": ["string"], "offset": ["number"], "length": ["number"]},
+                        "response": "bytes",
+                        "max_bytes": MIB,
+                        "rejection_names": ["NotFoundError", "NotReadableError"],
+                    },
+                    "save": {
+                        "request_required": ["name"],
+                        "request_optional": {"type": "string", "text": "string", "base64": "string"},
+                        "request_types": {
+                            "name": ["string"],
+                            "type": ["string"],
+                            "text": ["string"],
+                            "base64": ["string"],
+                        },
+                        "response_required": ["saved"],
+                        "response_types": {"saved": ["boolean"]},
+                    },
+                },
+                "forbidden_methods": [],
+                "security_rules": [
+                    "Registered together with fyre.filePicker. An ID works only for the page that got it, and only while this page is there."
                 ],
             },
             "fyre.share": {
@@ -2811,6 +2889,12 @@ def generate_capabilities_suite(out_dir: Path) -> dict[str, Any]:
             },
         },
     }
+    doc["file_record"] = {
+        "description": "The only thing that a page learns about a file. `name` is the last part of the path, `type` is the MIME type or empty, and `size` is the number of bytes.",
+        "fields": {"id": "string", "name": "string", "type": "string", "size": "number"},
+    }
+    doc["file_answers_description"] = "The answer of fyre.filePicker, or the detail of the custom_event of a modifier that takes files. A client must never send one with `valid` false."
+    doc["file_answers"] = generate_file_answers()
     write_json(out_dir / "capabilities" / "schemas.json", doc)
     return doc
 
@@ -3105,6 +3189,13 @@ def generate_page_calls_suite(out_dir: Path) -> dict[str, Any]:
 
     refused = error("NotAllowedError", "FYRE-CALL-001")
 
+    picked_file = {"id": "k3v9x1", "name": "a.png", "type": "image/png", "size": 5}
+    file_bytes = {
+        "native_code_runs": True,
+        "response": {"tag": 2, "data_hex": "00fffe80c0"},
+        "diagnostic": None,
+    }
+
     # target, method, needs a tap, a valid argument or None if the page passes nothing, a valid result
     capability_calls: list[tuple[str, str, bool, dict[str, Any] | None, dict[str, Any]]] = [
         ("fyre.clipboard", "read", True, None, {"text": "Order 5"}),
@@ -3114,8 +3205,9 @@ def generate_page_calls_suite(out_dir: Path) -> dict[str, Any]:
             "pick",
             True,
             {"accept": ["image/png"], "multiple": False},
-            {"files": [{"name": "a.png", "uri": "content://a.png"}], "cancelled": False},
+            {"files": [picked_file], "cancelled": False},
         ),
+        ("fyre.files", "save", True, {"name": "report.csv", "type": "text/csv", "text": "a,b"}, {"saved": True}),
         ("fyre.share", "share", True, {"url": f"{app}/orders/5"}, {"shared": True}),
         ("fyre.notifications", "requestPermission", True, None, {"status": "granted"}),
         ("fyre.haptics", "trigger", False, {"style": "light"}, {"ok": True}),
@@ -3147,6 +3239,46 @@ def generate_page_calls_suite(out_dir: Path) -> dict[str, Any]:
         cases.append(case(f"{name}_with_a_tap", target, method, argument, returns, value(result)))
         without_tap = refused if needs_tap else value(result)
         cases.append(case(f"{name}_without_a_tap", target, method, argument, returns, without_tap, tap=False))
+
+    # The answer to fyre.files read is bytes and no JSON value, so it is not in the list above
+    whole_file = {"id": "k3v9x1", "offset": 0, "length": 5}
+    for name, tap in (("with", True), ("without", False)):
+        bytes_of_file = {"returns_bytes": "00fffe80c0"}
+        cases.append(
+            case(f"files_read_{name}_a_tap", "fyre.files", "read", whole_file, bytes_of_file, file_bytes, tap=tap)
+        )
+    photos = {"files": [picked_file], "cancelled": False}
+    not_saved = {"saved": False}
+    cases += [
+        case(
+            "file_unknown_or_of_another_page",
+            "fyre.files",
+            "read",
+            {**whole_file, "id": "nobody"},
+            {"does_not_know_the_file": True},
+            error("NotFoundError", runs=True),
+        ),
+        case(
+            "file_is_gone",
+            "fyre.files",
+            "read",
+            whole_file,
+            {"has_no_value": True},
+            error("NotReadableError", runs=True),
+        ),
+        case("read_without_an_id", "fyre.files", "read", {"offset": 0, "length": 5}, None, error("DataError")),
+        case("save_without_a_name", "fyre.files", "save", {"text": "a,b"}, None, error("DataError")),
+        case(
+            "save_cancelled",
+            "fyre.files",
+            "save",
+            {"name": "a.bin", "base64": "AP/+gMA="},
+            {"returns": not_saved},
+            value(not_saved),
+        ),
+        case("pick_photos", "fyre.filePicker", "pick", {"source": "photos"}, {"returns": photos}, value(photos)),
+        case("unknown_source", "fyre.filePicker", "pick", {"source": "camera"}, None, error("DataError")),
+    ]
 
     deleted = {"returns": {"deleted": True}}
     cases += [
@@ -3221,7 +3353,8 @@ def generate_page_calls_suite(out_dir: Path) -> dict[str, Any]:
         "capability_calls": [
             {"target": target, "method": method, "needs_tap": needs_tap}
             for target, method, needs_tap, *_ in capability_calls
-        ],
+        ]
+        + [{"target": "fyre.files", "method": "read", "needs_tap": False}],
         "error_names": {
             "NotFoundError": "Nothing is registered under this name, or the capability has no such method",
             "NotAllowedError": "The page may not make this call, or the user or the system has refused",
@@ -3229,9 +3362,19 @@ def generate_page_calls_suite(out_dir: Path) -> dict[str, Any]:
             "NotReadableError": "The device has no such hardware, or it gives no value right now",
             "OperationError": "The native code failed",
         },
-        "native_code_description": "What the test double of the native code does, if it runs: `returns` a JSON value, `returns_bytes` (hex), `refuses` (as the user or the system does), `has_no_value` (as a missing sensor does), or `fails`.",
+        "native_code_description": "What the test double of the native code does, if it runs: `returns` a JSON value, `returns_bytes` (hex), `refuses` (as the user or the system does), `has_no_value` (as a missing sensor or a deleted file does), `does_not_know_the_file`, or `fails`.",
         "expected_description": "response: the CallResponse, with `value` as JSON instead of text. The message of an error is free.",
         "cases": cases,
+        "file_reads_description": "How many bytes fyre.files `read` returns for a file of `size` bytes.",
+        "file_reads": [
+            {"size": 5, "offset": 0, "length": 5, "returned_bytes": 5},
+            {"size": 5, "offset": 1, "length": 2, "returned_bytes": 2},
+            {"size": 5, "offset": 3, "length": 10, "returned_bytes": 2},
+            {"size": 5, "offset": 5, "length": 10, "returned_bytes": 0},
+            {"size": 3 * MIB, "offset": 0, "length": MIB, "returned_bytes": MIB},
+            {"size": 3 * MIB, "offset": 0, "length": 3 * MIB, "returned_bytes": MIB},
+            {"size": 3 * MIB, "offset": 3 * MIB - 1, "length": MIB, "returned_bytes": 1},
+        ],
     }
     write_json(out_dir / "calls" / "page_calls.json", doc)
     return doc

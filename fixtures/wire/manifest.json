@@ -226,8 +226,8 @@
       "bin": "dialect_manifest_basic.bin",
       "json": "dialect_manifest_basic.json",
       "record_kind": "DialectManifest",
-      "byte_length": 665,
-      "sha256": "a336af1e9ba0d479d3a5f0b278365fea300dd7bf4c19286e40dad6588f60cdd6"
+      "byte_length": 679,
+      "sha256": "71b9b0d66a805d8c4c87d74edf556216e06bc7e3a823117cc364242db77ac59d"
     }
   ],
   "invalid": [

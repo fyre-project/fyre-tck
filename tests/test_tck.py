@@ -711,6 +711,10 @@ class TextControlModel:
 
     def __init__(self, sends_unfinished_words: bool = False) -> None:
         self.sends_unfinished_words = sends_unfinished_words
+        field = {"id": 4, "kind": 1}
+        page = {"op": "reset_document", "root": {"id": 1, "kind": 1, "children": [field]}}
+        self.client = ReferenceClient()
+        self.client.receive({"sequence": 1, "ops": [page]})
         self.start(4, {"value": "", "selection_start": 0, "selection_end": 0})
 
     def start(self, node_id: int, state: dict[str, Any]) -> None:
@@ -781,9 +785,17 @@ class TextControlModel:
             self.selection = [step["user_moves_cursor_to"]] * 2
         elif "ime" in step:
             sent = self.compose(step["ime"], step["text"])
-        else:
+        elif "receives" in step:
             self.receive(step["receives"])
-        return {"text": self.text, "selection_utf16": self.selection, "sent_edit_revision": sent}
+        seen = {"text": self.text, "selection_utf16": self.selection, "sent_edit_revision": sent}
+        if "receives_commit" not in step:
+            return seen
+        result = self.client.receive(step["receives_commit"])
+        if result == "applied":
+            for op in step["receives_commit"]["ops"]:
+                self.receive(op)
+        seen |= {"text": self.text, "selection_utf16": self.selection}
+        return {**seen, "result": result, "resync_requests": self.client.resync_requests}
 
 
 class StatementSkipped(Exception):
@@ -833,7 +845,11 @@ class StyleModel:
 
     @staticmethod
     def attribute(element: ElementTree.Element, name: str) -> str | None:
-        is_secret = name == "nonce" or (element.tag, name) in (("SecureField", "value"), ("meta", "content"))
+        is_secret = name == "nonce" or (element.tag, name) in (
+            ("SecureField", "value"),
+            ("SecureField", "text"),
+            ("meta", "content"),
+        )
         return None if is_secret else element.get(name)
 
     def matches(self, element: ElementTree.Element, selector: str) -> bool:
@@ -889,7 +905,7 @@ class StyleModel:
                 name, kind = re.fullmatch(r"([\w-]+)(?:\s+type\(<?([a-z*]+)>?\))?", head).groups()
                 value = self.attribute(element, name)
                 result = None if value is None else self.convert(name, value, kind)
-                if result is not None and re.search(r"url\([^()]*$", source[: call.start()]):
+                if re.search(r"\b(url|src)\([^()]*$", source[: call.start()]):
                     raise StatementSkipped
             if result is None:
                 if not fallback:
@@ -971,6 +987,10 @@ class MediaModel:
 
     def condition(self, query: str) -> bool | None:
         """None is the "unknown" of CSS: a name that is no media feature, also after `not`."""
+        if with_type := re.fullmatch(r"(?:(not|only)\s+)?(all|screen|print)(?:\s+and\s+(.*))?", query):
+            prefix, media_type, rest = with_type.groups()
+            result = media_type != "print" and (self.condition(rest) if rest else True)
+            return not result if prefix == "not" and result is not None else result
         if query.startswith("not "):
             result = self.condition(query.removeprefix("not ").strip())
             return None if result is None else not result
@@ -989,6 +1009,8 @@ class MediaModel:
             mirrored = {"<=": ">=", "<": ">", ">=": "<=", ">": "<"}[first]
             return self.compare(name, mirrored, low) and self.compare(name, second, high)
         name, operator, value = parts
+        if name[0].isdigit():
+            name, operator, value = value, {"<=": ">=", "<": ">", ">=": "<=", ">": "<", "=": "="}[operator], name
         value = value.strip('"')
         if re.sub("^(min|max)-", "", name) not in self.PARAMETERS + self.CSS_FEATURES:
             return None
@@ -1465,6 +1487,9 @@ class TestTyping(unittest.TestCase):
                 "correction_that_equals_an_older_text",
                 "full_copy_does_not_replace_unanswered_text",
                 "attribute_alone_changes_nothing",
+                "lost_answer_comes_with_the_full_copy",
+                "full_copy_without_the_lost_answer",
+                "full_copy_with_an_older_answer",
             },
             set(scenarios),
         )

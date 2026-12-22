@@ -245,6 +245,11 @@
     },
     {
       "device": "phone",
+      "query": "(os >= 26.9.1)",
+      "matches": true
+    },
+    {
+      "device": "phone",
       "query": "(prefers-color-scheme: dark)",
       "matches": true
     },
@@ -379,6 +384,66 @@
       "matches": true
     },
     {
+      "device": "phone",
+      "query": "all",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "screen",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "print",
+      "matches": false
+    },
+    {
+      "device": "phone",
+      "query": "not print",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "not screen",
+      "matches": false
+    },
+    {
+      "device": "phone",
+      "query": "screen and (target: ios)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "only screen and (h-size: compact) and (dir: ltr)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "screen and (target: ipados)",
+      "matches": false
+    },
+    {
+      "device": "phone",
+      "query": "not screen and (target: ipados)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "print and (target: ios)",
+      "matches": false
+    },
+    {
+      "device": "phone",
+      "query": "print, (target: ios)",
+      "matches": true
+    },
+    {
+      "device": "phone",
+      "query": "not screen and (shoe-size: 42)",
+      "matches": false
+    },
+    {
       "device": "desktop",
       "query": "(target: omarchy)",
       "matches": true
@@ -476,6 +541,11 @@
     {
       "device": "desktop",
       "query": "(width >= 768px)",
+      "matches": true
+    },
+    {
+      "device": "desktop",
+      "query": "(768px <= width)",
       "matches": true
     },
     {

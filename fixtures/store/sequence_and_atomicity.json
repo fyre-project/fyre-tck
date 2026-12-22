@@ -8760,7 +8760,7 @@
       ]
     }
   ],
-  "typing_description": "Each one starts with an empty text field, node 4 below node 1, that the user has just focused. `user_types` is the whole text after the edit. `receives` is an operation from the engine. `ime` is the phase of a composition at the end of the text, with the composed word in `text`. A client can send an unfinished word or wait until it is finished. Where that makes a difference, `client` says for which of the two the scenario is, and the client runs only its own. After each step the client compares what the user sees, and the edit_revision of the edit_control that it has sent, or null.",
+  "typing_description": "Each one starts with an empty text field, node 4 below node 1, that the user has just focused. `user_types` is the whole text after the edit. `receives` is an operation from the engine. `receives_commit` is a whole commit where its number matters, after the page itself as commit 1; `result` and `resync_requests` mean the same as in `scenarios`. `ime` is the phase of a composition at the end of the text, with the composed word in `text`. A client can send an unfinished word or wait until it is finished. Where that makes a difference, `client` says for which of the two the scenario is, and the client runs only its own. After each step the client compares what the user sees, and the edit_revision of the edit_control that it has sent, or null.",
   "typing_scenarios": [
     {
       "id": "late_answer_is_ignored",
@@ -9274,6 +9274,422 @@
               3
             ],
             "sent_edit_revision": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "lost_answer_comes_with_the_full_copy",
+      "description": "The commit with the answer to edit 3 is lost. The copy brings the answer again, after reset_document.",
+      "steps": [
+        {
+          "user_types": "a",
+          "expected": {
+            "text": "a",
+            "selection_utf16": [
+              1,
+              1
+            ],
+            "sent_edit_revision": 1
+          }
+        },
+        {
+          "user_types": "ab",
+          "expected": {
+            "text": "ab",
+            "selection_utf16": [
+              2,
+              2
+            ],
+            "sent_edit_revision": 2
+          }
+        },
+        {
+          "user_types": "abc",
+          "expected": {
+            "text": "abc",
+            "selection_utf16": [
+              3,
+              3
+            ],
+            "sent_edit_revision": 3
+          }
+        },
+        {
+          "receives_commit": {
+            "sequence": 3,
+            "sequence_str": "3",
+            "ops": [
+              {
+                "op": "set_attribute",
+                "node_id": 1,
+                "name": "busy",
+                "value": "true"
+              }
+            ]
+          },
+          "expected": {
+            "text": "abc",
+            "selection_utf16": [
+              3,
+              3
+            ],
+            "sent_edit_revision": null,
+            "result": "refused",
+            "resync_requests": 1
+          }
+        },
+        {
+          "receives_commit": {
+            "sequence": 4,
+            "sequence_str": "4",
+            "ops": [
+              {
+                "op": "reset_document",
+                "url": "https://app.example/",
+                "title": null,
+                "clears_saved_templates": false,
+                "templates": [],
+                "root": {
+                  "id": 1,
+                  "kind": 1,
+                  "tag_name": "VStack",
+                  "text_value": "",
+                  "attributes": [],
+                  "control_state": {
+                    "kind": "none"
+                  },
+                  "interaction_states": 0,
+                  "resolved_style_statements": null,
+                  "children": [
+                    {
+                      "id": 4,
+                      "kind": 1,
+                      "tag_name": "TextField",
+                      "text_value": "",
+                      "attributes": [],
+                      "control_state": {
+                        "kind": "text",
+                        "value": "ABC",
+                        "selection_start": 3,
+                        "selection_end": 3
+                      },
+                      "interaction_states": 0,
+                      "resolved_style_statements": null,
+                      "children": []
+                    }
+                  ]
+                }
+              },
+              {
+                "op": "set_control_state",
+                "node_id": 4,
+                "state": {
+                  "kind": "text",
+                  "value": "ABC",
+                  "selection_start": 3,
+                  "selection_end": 3
+                },
+                "acknowledged_edit_revision": 3
+              }
+            ]
+          },
+          "expected": {
+            "text": "ABC",
+            "selection_utf16": [
+              3,
+              3
+            ],
+            "sent_edit_revision": null,
+            "result": "applied",
+            "resync_requests": 1
+          }
+        },
+        {
+          "user_types": "ABCd",
+          "expected": {
+            "text": "ABCd",
+            "selection_utf16": [
+              4,
+              4
+            ],
+            "sent_edit_revision": 4
+          }
+        }
+      ]
+    },
+    {
+      "id": "full_copy_without_the_lost_answer",
+      "description": "The same without the answer. The value in the copy alone does not replace the text of the user.",
+      "steps": [
+        {
+          "user_types": "a",
+          "expected": {
+            "text": "a",
+            "selection_utf16": [
+              1,
+              1
+            ],
+            "sent_edit_revision": 1
+          }
+        },
+        {
+          "user_types": "ab",
+          "expected": {
+            "text": "ab",
+            "selection_utf16": [
+              2,
+              2
+            ],
+            "sent_edit_revision": 2
+          }
+        },
+        {
+          "user_types": "abc",
+          "expected": {
+            "text": "abc",
+            "selection_utf16": [
+              3,
+              3
+            ],
+            "sent_edit_revision": 3
+          }
+        },
+        {
+          "receives_commit": {
+            "sequence": 3,
+            "sequence_str": "3",
+            "ops": [
+              {
+                "op": "set_attribute",
+                "node_id": 1,
+                "name": "busy",
+                "value": "true"
+              }
+            ]
+          },
+          "expected": {
+            "text": "abc",
+            "selection_utf16": [
+              3,
+              3
+            ],
+            "sent_edit_revision": null,
+            "result": "refused",
+            "resync_requests": 1
+          }
+        },
+        {
+          "receives_commit": {
+            "sequence": 4,
+            "sequence_str": "4",
+            "ops": [
+              {
+                "op": "reset_document",
+                "url": "https://app.example/",
+                "title": null,
+                "clears_saved_templates": false,
+                "templates": [],
+                "root": {
+                  "id": 1,
+                  "kind": 1,
+                  "tag_name": "VStack",
+                  "text_value": "",
+                  "attributes": [],
+                  "control_state": {
+                    "kind": "none"
+                  },
+                  "interaction_states": 0,
+                  "resolved_style_statements": null,
+                  "children": [
+                    {
+                      "id": 4,
+                      "kind": 1,
+                      "tag_name": "TextField",
+                      "text_value": "",
+                      "attributes": [],
+                      "control_state": {
+                        "kind": "text",
+                        "value": "ABC",
+                        "selection_start": 3,
+                        "selection_end": 3
+                      },
+                      "interaction_states": 0,
+                      "resolved_style_statements": null,
+                      "children": []
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "expected": {
+            "text": "abc",
+            "selection_utf16": [
+              3,
+              3
+            ],
+            "sent_edit_revision": null,
+            "result": "applied",
+            "resync_requests": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "full_copy_with_an_older_answer",
+      "description": "The engine has only heard of edit 2 when it sends the copy. The client goes on waiting for the answer to edit 3.",
+      "steps": [
+        {
+          "user_types": "a",
+          "expected": {
+            "text": "a",
+            "selection_utf16": [
+              1,
+              1
+            ],
+            "sent_edit_revision": 1
+          }
+        },
+        {
+          "user_types": "ab",
+          "expected": {
+            "text": "ab",
+            "selection_utf16": [
+              2,
+              2
+            ],
+            "sent_edit_revision": 2
+          }
+        },
+        {
+          "user_types": "abc",
+          "expected": {
+            "text": "abc",
+            "selection_utf16": [
+              3,
+              3
+            ],
+            "sent_edit_revision": 3
+          }
+        },
+        {
+          "receives_commit": {
+            "sequence": 3,
+            "sequence_str": "3",
+            "ops": [
+              {
+                "op": "set_attribute",
+                "node_id": 1,
+                "name": "busy",
+                "value": "true"
+              }
+            ]
+          },
+          "expected": {
+            "text": "abc",
+            "selection_utf16": [
+              3,
+              3
+            ],
+            "sent_edit_revision": null,
+            "result": "refused",
+            "resync_requests": 1
+          }
+        },
+        {
+          "receives_commit": {
+            "sequence": 4,
+            "sequence_str": "4",
+            "ops": [
+              {
+                "op": "reset_document",
+                "url": "https://app.example/",
+                "title": null,
+                "clears_saved_templates": false,
+                "templates": [],
+                "root": {
+                  "id": 1,
+                  "kind": 1,
+                  "tag_name": "VStack",
+                  "text_value": "",
+                  "attributes": [],
+                  "control_state": {
+                    "kind": "none"
+                  },
+                  "interaction_states": 0,
+                  "resolved_style_statements": null,
+                  "children": [
+                    {
+                      "id": 4,
+                      "kind": 1,
+                      "tag_name": "TextField",
+                      "text_value": "",
+                      "attributes": [],
+                      "control_state": {
+                        "kind": "text",
+                        "value": "AB",
+                        "selection_start": 2,
+                        "selection_end": 2
+                      },
+                      "interaction_states": 0,
+                      "resolved_style_statements": null,
+                      "children": []
+                    }
+                  ]
+                }
+              },
+              {
+                "op": "set_control_state",
+                "node_id": 4,
+                "state": {
+                  "kind": "text",
+                  "value": "AB",
+                  "selection_start": 2,
+                  "selection_end": 2
+                },
+                "acknowledged_edit_revision": 2
+              }
+            ]
+          },
+          "expected": {
+            "text": "abc",
+            "selection_utf16": [
+              3,
+              3
+            ],
+            "sent_edit_revision": null,
+            "result": "applied",
+            "resync_requests": 1
+          }
+        },
+        {
+          "receives_commit": {
+            "sequence": 5,
+            "sequence_str": "5",
+            "ops": [
+              {
+                "op": "set_control_state",
+                "node_id": 4,
+                "state": {
+                  "kind": "text",
+                  "value": "ABC",
+                  "selection_start": 3,
+                  "selection_end": 3
+                },
+                "acknowledged_edit_revision": 3
+              }
+            ]
+          },
+          "expected": {
+            "text": "ABC",
+            "selection_utf16": [
+              3,
+              3
+            ],
+            "sent_edit_revision": null,
+            "result": "applied",
+            "resync_requests": 1
           }
         }
       ]

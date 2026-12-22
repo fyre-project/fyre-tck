@@ -1624,19 +1624,35 @@ def generate_typing_scenarios() -> list[dict[str, Any]]:
             "expected": expected,
         }
 
-    def full_copy(value: str, expected: dict[str, Any], node_id: int = 4) -> dict[str, Any]:
+    def copy_of_page(value: str, node_id: int = 4) -> dict[str, Any]:
         field = element(node_id, "TextField", control_state=state(value, None))
         return {
-            "receives": {
-                "op": "reset_document",
-                "url": "https://app.example/",
-                "title": None,
-                "clears_saved_templates": False,
-                "templates": [],
-                "root": element(1, "VStack", [field]),
-            },
-            "expected": expected,
+            "op": "reset_document",
+            "url": "https://app.example/",
+            "title": None,
+            "clears_saved_templates": False,
+            "templates": [],
+            "root": element(1, "VStack", [field]),
         }
+
+    def full_copy(value: str, expected: dict[str, Any], node_id: int = 4) -> dict[str, Any]:
+        return {"receives": copy_of_page(value, node_id), "expected": expected}
+
+    def commit(sequence: int, ops: list[dict[str, Any]], result: str, expected: dict[str, Any]) -> dict[str, Any]:
+        """Used where commit 2 is lost, so the client has always asked for one copy."""
+        return {
+            "receives_commit": {"sequence": sequence, "sequence_str": str(sequence), "ops": ops},
+            "expected": {**expected, "result": result, "resync_requests": 1},
+        }
+
+    # The page is commit 1. Commit 2 has the answer to edit 3, and is lost.
+    abc = showing("abc")
+    typed_and_lost = [
+        types("a", 1),
+        types("ab", 2),
+        types("abc", 3),
+        commit(3, [{"op": "set_attribute", "node_id": 1, "name": "busy", "value": "true"}], "refused", abc),
+    ]
 
     def composes(phase: str, text: str, expected: dict[str, Any]) -> dict[str, Any]:
         return {"ime": phase, "text": text, "expected": expected}
@@ -1703,6 +1719,29 @@ def generate_typing_scenarios() -> list[dict[str, Any]]:
                 full_copy("a", showing("ab")),
                 answer(2, "AB", showing("AB")),
                 types("ABc", 3),
+            ],
+        },
+        {
+            "id": "lost_answer_comes_with_the_full_copy",
+            "description": "The commit with the answer to edit 3 is lost. The copy brings the answer again, after reset_document.",
+            "steps": [
+                *typed_and_lost,
+                commit(4, [copy_of_page("ABC"), answer(3, "ABC", {})["receives"]], "applied", showing("ABC")),
+                types("ABCd", 4),
+            ],
+        },
+        {
+            "id": "full_copy_without_the_lost_answer",
+            "description": "The same without the answer. The value in the copy alone does not replace the text of the user.",
+            "steps": [*typed_and_lost, commit(4, [copy_of_page("ABC")], "applied", abc)],
+        },
+        {
+            "id": "full_copy_with_an_older_answer",
+            "description": "The engine has only heard of edit 2 when it sends the copy. The client goes on waiting for the answer to edit 3.",
+            "steps": [
+                *typed_and_lost,
+                commit(4, [copy_of_page("AB"), answer(2, "AB", {})["receives"]], "applied", abc),
+                commit(5, [answer(3, "ABC", {})["receives"]], "applied", showing("ABC")),
             ],
         },
         {
@@ -2129,7 +2168,7 @@ def generate_store_suite(out_dir: Path) -> dict[str, Any]:
             "dropped": "Nothing changes, and there is no new request, because the client waits for a copy",
         },
         "scenarios": generate_store_scenarios(),
-        "typing_description": "Each one starts with an empty text field, node 4 below node 1, that the user has just focused. `user_types` is the whole text after the edit. `receives` is an operation from the engine. `ime` is the phase of a composition at the end of the text, with the composed word in `text`. A client can send an unfinished word or wait until it is finished. Where that makes a difference, `client` says for which of the two the scenario is, and the client runs only its own. After each step the client compares what the user sees, and the edit_revision of the edit_control that it has sent, or null.",
+        "typing_description": "Each one starts with an empty text field, node 4 below node 1, that the user has just focused. `user_types` is the whole text after the edit. `receives` is an operation from the engine. `receives_commit` is a whole commit where its number matters, after the page itself as commit 1; `result` and `resync_requests` mean the same as in `scenarios`. `ime` is the phase of a composition at the end of the text, with the composed word in `text`. A client can send an unfinished word or wait until it is finished. Where that makes a difference, `client` says for which of the two the scenario is, and the client runs only its own. After each step the client compares what the user sees, and the edit_revision of the edit_control that it has sent, or null.",
         "typing_scenarios": generate_typing_scenarios(),
     }
     write_json(out_dir / "store" / "sequence_and_atomicity.json", doc)
@@ -2409,13 +2448,16 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
         ),
         case(
             "attr_in_an_address",
-            "A value from attr() is never part of an address, not even by way of a custom property or with a type.",
+            "Neither a value from attr() nor its fallback is ever part of an address, not even by way of a custom property or with a type.",
             ['<Text id="text" data-image="https://evil.example/?q=1">A</Text>'],
             "Text {\n"
             "  --image: attr(data-image);\n"
             "  background(url(attr(data-image)));\n"
             "  background(url(attr(data-image type(<string>), \"/a.png\")));\n"
             "  background(url(var(--image)));\n"
+            '  background(url(attr(data-missing, "/a.png")));\n'
+            "  background(src(attr(data-image)));\n"
+            '  background(src(attr(data-missing, "/a.png")));\n'
             '  background(url("/a.png"));\n'
             "}\n",
             {"text": ['background(url("/a.png"))']},
@@ -2423,22 +2465,24 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
         ),
         case(
             "secrets_are_hidden",
-            "To attr() and to selectors, the value of a <SecureField> and a nonce do not exist.",
+            "To attr() and to selectors, the value and the text of a <SecureField> and a nonce do not exist.",
             [
-                '<SecureField id="secret" value="swordfish"/>',
+                '<SecureField id="secret" value="swordfish" text="swordfish"/>',
                 '<TextField id="public" value="swordfish"/>',
                 '<Text id="nonce" nonce="r4nd0m">A</Text>',
             ],
-            'SecureField { tag(attr(value, "none")); tag(attr(value)); }\n'
+            'SecureField { tag(attr(value, "none")); tag(attr(value)); tag(attr(text, "none")); tag(attr(text)); }\n'
             'SecureField[value^="s"] { opacity(0.1); }\n'
             "SecureField[value] { opacity(0.2); }\n"
+            'SecureField[text^="s"] { opacity(0.1); }\n'
+            "SecureField[text] { opacity(0.2); }\n"
             "SecureField:not([value]) { opacity(0.3); }\n"
             'TextField { tag(attr(value, "none")); }\n'
             'TextField[value^="s"] { opacity(0.1); }\n'
             'Text { tag(attr(nonce, "none")); }\n'
             "Text[nonce] { opacity(0.2); }\n",
             {
-                "secret": ['tag("none")', "opacity(0.3)"],
+                "secret": ['tag("none")', 'tag("none")', "opacity(0.3)"],
                 "public": ['tag("swordfish")', "opacity(0.1)"],
                 "nonce": ['tag("none")'],
             },
@@ -2615,6 +2659,7 @@ def generate_media_features(out_dir: Path) -> dict[str, Any]:
             ("(os >= 26.9)", True),
             ("(os < 26.2)", False),
             ("(os >= 27.0)", False),
+            ("(os >= 26.9.1)", True),
             # The features of CSS
             ("(prefers-color-scheme: dark)", True),
             ("(prefers-color-scheme: light)", False),
@@ -2645,6 +2690,19 @@ def generate_media_features(out_dir: Path) -> dict[str, Any]:
             ("not ((target: ios) and (shoe-size: 42))", False),
             ("(target: ios) or (shoe-size: 42)", True),
             ("(shoe-size: 42), (target: ios)", True),
+            # Media types. `not` in front of one negates the whole query
+            ("all", True),
+            ("screen", True),
+            ("print", False),
+            ("not print", True),
+            ("not screen", False),
+            ("screen and (target: ios)", True),
+            ("only screen and (h-size: compact) and (dir: ltr)", True),
+            ("screen and (target: ipados)", False),
+            ("not screen and (target: ipados)", True),
+            ("print and (target: ios)", False),
+            ("print, (target: ios)", True),
+            ("not screen and (shoe-size: 42)", False),
         ],
         "desktop": [
             ("(target: omarchy)", True),
@@ -2667,6 +2725,7 @@ def generate_media_features(out_dir: Path) -> dict[str, Any]:
             ("(min-width: 1280px)", True),
             ("(max-width: 1279px)", False),
             ("(width >= 768px)", True),
+            ("(768px <= width)", True),
             ("(600px <= width <= 1024px)", False),
             ("(1000px < width < 1400px)", True),
             ("(height = 800px)", True),

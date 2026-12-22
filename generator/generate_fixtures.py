@@ -20,6 +20,7 @@ from typing import Any, Callable
 
 CLIENT_SPEC_VERSION = "2.0.0"
 CRANE_MOCK_VERSION = "0.4.0"
+VML_SPEC_VERSION = "2.1.0"
 WIRE_VERSION = 2
 WIRE_MAGIC = 0x46595202
 WIRE_MAGIC_HEX = "02525946"  # Little-endian
@@ -2778,6 +2779,173 @@ def generate_style_event_names_suite(out_dir: Path) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
+# Suite 10: Markup (fixtures/vml/)
+# ---------------------------------------------------------------------------
+
+
+def generate_vml_suite(out_dir: Path) -> dict[str, Any]:
+    warning = "FYRE-ATTR-001"
+
+    def presence(attribute: str, value: str | None, expected: bool, diagnostic: str | None = None) -> dict[str, Any]:
+        return {
+            "attribute": attribute,
+            "kind": "presence",
+            "value": value,
+            "expected": expected,
+            "diagnostic": diagnostic,
+        }
+
+    def explicit(
+        attribute: str, value: str | None, default: bool, expected: bool, diagnostic: str | None = None
+    ) -> dict[str, Any]:
+        return {**presence(attribute, value, expected, diagnostic), "kind": "explicit", "default": default}
+
+    unknown_values = ["yes", "no", "on", "off", "2", "TRUE", "False", " true ", "null"]
+    booleans = [
+        presence("disabled", None, False),
+        presence("disabled", "false", False),
+        presence("disabled", "0", False),
+        presence("disabled", "", True),
+        presence("disabled", "true", True),
+        presence("disabled", "1", True),
+        presence("disabled", "disabled", True),
+        presence("disabled", "hidden", False, warning),
+    ]
+    booleans += [presence("disabled", value, False, warning) for value in unknown_values]
+    for name in ("hidden", "checked", "required", "readonly", "multiple", "autofocus", "decorative", "rich"):
+        booleans += [presence(name, name, True), presence(name, "false", False)]
+    for name, default in (("isOn", False), ("showsIndicators", True)):
+        booleans += [
+            explicit(name, None, default, default),
+            explicit(name, "true", default, True),
+            explicit(name, "1", default, True),
+            explicit(name, "false", default, False),
+            explicit(name, "0", default, False),
+            explicit(name, "", default, default, warning),
+            explicit(name, name, default, default, warning),
+        ]
+        booleans += [explicit(name, value, default, default, warning) for value in unknown_values]
+    for name in ("isPresented", "isExpanded", "aria-hidden", "aria-disabled", "aria-selected", "aria-expanded"):
+        booleans += [explicit(name, "true", False, True), explicit(name, "", False, False, warning)]
+    booleans += [explicit("animate", "false", True, False), explicit("animate", "", True, True, warning)]
+    write_json(out_dir / "vml" / "boolean_attributes.json", {
+        "schema_version": 1,
+        "vml_spec_version": VML_SPEC_VERSION,
+        "description": "Boolean attributes (VML SPEC.md Section 3.4). `value` is null if the attribute is missing. `default` is the value that the element has without an attribute of the kind `explicit`.",
+        "cases": booleans,
+    })
+
+    def raw_text(case_id: str, description: str, head: str, *children: tuple[str, str]) -> dict[str, Any]:
+        """Without `children`, the parser must refuse the document."""
+        return {
+            "id": case_id,
+            "description": description,
+            "vml": f"<vml><head>{head}</head><body><Text>After</Text></body></vml>",
+            "expected": {"head": [{"tag_name": name, "text": content} for name, content in children]}
+            if children
+            else {"error": "not well-formed"},
+        }
+
+    raw_cases = [
+        raw_text(
+            "comparison_in_a_script",
+            "`<` and `&&` need no escaping.",
+            "<script>if (a < b && c > d) { run(); }</script>",
+            ("script", "if (a < b && c > d) { run(); }"),
+        ),
+        raw_text(
+            "nesting_in_a_style",
+            "`&` and `>` belong to VSS.",
+            "<style>\n  Button { &:hover { opacity(0.8); } }\n  VStack > Text { bold(); }\n</style>",
+            ("style", "\n  Button { &:hover { opacity(0.8); } }\n  VStack > Text { bold(); }\n"),
+        ),
+        raw_text(
+            "entities_stay_as_they_are",
+            "No entity is replaced, not even an unknown one.",
+            "<script>show('&lt;b&gt; &amp; &#65; &nope;')</script>",
+            ("script", "show('&lt;b&gt; &amp; &#65; &nope;')"),
+        ),
+        raw_text(
+            "entities_elsewhere_are_replaced",
+            "Only <style> and <script> hold raw text.",
+            "<title>a &lt; b &amp; c</title><style>Text { bold(); }</style>",
+            ("title", "a < b & c"),
+            ("style", "Text { bold(); }"),
+        ),
+        raw_text(
+            "tags_inside_are_text",
+            "A start tag, a comment and another end tag are text.",
+            "<script>x = '<Text>Hi</Text></style><script>'; <!-- y --></script>",
+            ("script", "x = '<Text>Hi</Text></style><script>'; <!-- y -->"),
+        ),
+        raw_text(
+            "a_comment_does_not_hide_the_end",
+            "The content ends inside the comment.",
+            "<style>Text { bold(); } /* <!-- </style><script>go()</script>",
+            ("style", "Text { bold(); } /* <!-- "),
+            ("script", "go()"),
+        ),
+        raw_text(
+            "end_tag_in_capitals",
+            "The case of the letters in the end tag does not matter.",
+            "<style>Text { bold(); }</STYLE><script>go()</Script>",
+            ("style", "Text { bold(); }"),
+            ("script", "go()"),
+        ),
+        raw_text(
+            "end_tag_with_white_space",
+            "White space may follow the name.",
+            "<style>Text { bold(); }</style ><script>go()</script\n>",
+            ("style", "Text { bold(); }"),
+            ("script", "go()"),
+        ),
+        raw_text(
+            "longer_name_is_no_end_tag",
+            "After the name comes white space, `/` or `>`.",
+            "<style>/* </styles> </style-x> */</style><script>'</scripted>'</script>",
+            ("style", "/* </styles> </style-x> */"),
+            ("script", "'</scripted>'"),
+        ),
+        raw_text(
+            "cdata_around_everything",
+            "The markers are left out.",
+            "<style><![CDATA[VStack > Text { bold(); }]]></style><script><![CDATA[a < b && c]]></script>",
+            ("style", "VStack > Text { bold(); }"),
+            ("script", "a < b && c"),
+        ),
+        raw_text(
+            "cdata_around_a_part",
+            "The markers are text like everything else.",
+            "<script>a(); <![CDATA[ b(); ]]> c();</script>",
+            ("script", "a(); <![CDATA[ b(); ]]> c();"),
+        ),
+        raw_text(
+            "empty",
+            "Without content, and with an empty-element tag. What follows is markup again.",
+            '<style></style><script src="/app.js"/><title>Orders</title>',
+            ("style", ""),
+            ("script", ""),
+            ("title", "Orders"),
+        ),
+        raw_text(
+            "pascal_case_elements_are_ordinary",
+            "<Style> and <Script> are elements of a dialect, not the reserved tags.",
+            "<Style>a &lt; b</Style><Script>c &amp; d</Script>",
+            ("Style", "a < b"),
+            ("Script", "c & d"),
+        ),
+        raw_text("missing_end_tag", "The content never ends.", "<style>Text { bold(); }"),
+    ]
+    write_json(out_dir / "vml" / "raw_text.json", {
+        "schema_version": 1,
+        "vml_spec_version": VML_SPEC_VERSION,
+        "description": "The content of <style> and <script> is raw text (VML SPEC.md Section 2.2). `head` lists the children of <head> with their text. The <body> always holds <Text>After</Text>, to show that the parser goes on correctly.",
+        "cases": raw_cases,
+    })
+    return {"booleans": booleans, "raw_text": raw_cases}
+
+
+# ---------------------------------------------------------------------------
 # Entrypoint
 # ---------------------------------------------------------------------------
 
@@ -2793,6 +2961,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
     own_sites_doc = generate_own_sites_suite(out_dir)
     page_calls_doc = generate_page_calls_suite(out_dir)
     style_event_names_doc = generate_style_event_names_suite(out_dir)
+    vml_docs = generate_vml_suite(out_dir)
 
     return {
         "wire_valid": len(wire_manifest["valid"]),
@@ -2806,6 +2975,8 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "own_site_cases": len(own_sites_doc["cases"]),
         "page_call_cases": len(page_calls_doc["cases"]),
         "style_event_name_cases": len(style_event_names_doc["cases"]),
+        "boolean_cases": len(vml_docs["booleans"]),
+        "raw_text_cases": len(vml_docs["raw_text"]),
     }
 
 

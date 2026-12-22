@@ -19,6 +19,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
+from xml.sax.saxutils import unescape
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 FIXTURES_DIR = REPO_ROOT / "fixtures"
@@ -700,6 +701,40 @@ class ReferenceClient:
         }
 
 
+def read_boolean(case: dict[str, Any]) -> tuple[bool, str | None]:
+    """The two kinds of boolean attributes (VML 3.4)."""
+    value = case["value"]
+    is_presence = case["kind"] == "presence"
+    fallback = False if is_presence else case["default"]
+    if value is None:
+        return fallback, None
+    if value in ("true", "1") or (is_presence and value in ("", case["attribute"])):
+        return True, None
+    if value in ("false", "0"):
+        return False, None
+    return fallback, "FYRE-ATTR-001"
+
+
+def read_head(markup: str) -> list[dict[str, str]] | None:
+    """The children of a <head>, with raw text in <style> and <script> (VML 2.2), or None if one does not end."""
+    children = []
+    while start := re.match(r"\s*<([A-Za-z]+)[^<>]*?(/?)>", markup):
+        name, markup = start[1], markup[start.end() :]
+        content = ""
+        if not start[2]:
+            is_raw = name in ("style", "script")
+            end = re.search(rf"</{name}(?=[\s/>])[^>]*>", markup, re.IGNORECASE if is_raw else 0)
+            if end is None:
+                return None
+            content, markup = markup[: end.start()], markup[end.end() :]
+            if not is_raw:
+                content = unescape(content)
+            elif content.startswith("<![CDATA[") and content.endswith("]]>"):
+                content = content[len("<![CDATA[") : -len("]]>")]
+        children.append({"tag_name": name, "text": content})
+    return children if not markup.strip() else None
+
+
 def own_site_origin(address: str) -> str | None:
     """The origin of an address that can be an own site (9.1), or None."""
     parts = urlsplit(address)
@@ -1058,6 +1093,29 @@ class TestStyleEventNames(unittest.TestCase):
             self.assertTrue(any(name.startswith(prefix) for name in refused), prefix)
             self.assertTrue(any(name.startswith(prefix.upper()) for name in refused), prefix)
         self.assertTrue(any(not case["refused"] for case in self.doc["cases"]))
+
+
+class TestMarkup(unittest.TestCase):
+    def test_booleans(self) -> None:
+        doc = load_json("vml", "boolean_attributes.json")
+        for case in doc["cases"]:
+            with self.subTest(f"{case['attribute']}={case['value']!r}"):
+                self.assertEqual(read_boolean(case), (case["expected"], case["diagnostic"]))
+        for kind in ("presence", "explicit"):
+            values = {case["value"] for case in doc["cases"] if case["kind"] == kind}
+            self.assertLessEqual({None, "", "true", "1", "false", "0", "yes", "TRUE"}, values)
+        explicit = [case for case in doc["cases"] if case["kind"] == "explicit"]
+        self.assertEqual({case["default"] for case in explicit if case["diagnostic"]}, {True, False})
+
+    def test_raw_text(self) -> None:
+        for case in load_json("vml", "raw_text.json")["cases"]:
+            with self.subTest(case["id"]):
+                start, end = "<vml><head>", "</head><body><Text>After</Text></body></vml>"
+                self.assertTrue(case["vml"].startswith(start) and case["vml"].endswith(end))
+                head = read_head(case["vml"][len(start) : -len(end)])
+                expected = case["expected"]
+                self.assertEqual(head, expected.get("head"))
+                self.assertEqual("error" in expected, head is None)
 
 
 class TestOwnSites(unittest.TestCase):

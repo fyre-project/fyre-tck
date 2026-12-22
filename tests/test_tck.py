@@ -707,7 +707,8 @@ class ReferenceClient:
 class TextControlModel:
     """The rules for typing in client-spec 4.4, item 5."""
 
-    def __init__(self) -> None:
+    def __init__(self, sends_unfinished_words: bool = False) -> None:
+        self.sends_unfinished_words = sends_unfinished_words
         self.start(4, {"value": "", "selection_start": 0, "selection_end": 0})
 
     def start(self, node_id: int, state: dict[str, Any]) -> None:
@@ -722,10 +723,13 @@ class TextControlModel:
         self.selection = [state["selection_start"], state["selection_end"]]
 
     def edit(self, text: str) -> int:
-        cursor = len(text.encode("utf-16-le")) // 2
-        self.put({"value": text, "selection_start": cursor, "selection_end": cursor})
+        self.put_at_end(text)
         self.revision += 1
         return self.revision
+
+    def put_at_end(self, text: str) -> None:
+        cursor = len(text.encode("utf-16-le")) // 2
+        self.put({"value": text, "selection_start": cursor, "selection_end": cursor})
 
     def receive(self, op: dict[str, Any]) -> None:
         if op["op"] == "reset_document":
@@ -750,16 +754,19 @@ class TextControlModel:
 
     def compose(self, phase: str, word: str) -> int | None:
         if phase == "start":
-            self.before_word = self.text
+            self.before_word = self.sent_text = self.text
         text = self.before_word + word
-        cursor = len(text.encode("utf-16-le")) // 2
-        self.put({"value": text, "selection_start": cursor, "selection_end": cursor})
-        if phase in ("start", "update"):
-            return None
-        sent = self.edit(text) if text != self.before_word else None
-        self.before_word, waiting, self.waiting = None, self.waiting, None
-        if waiting and (sent is None or waiting["acknowledged_edit_revision"] == 0):
-            self.show(waiting["state"])
+        is_finished = phase in ("end", "cancel")
+        if text != self.sent_text and (is_finished or self.sends_unfinished_words):
+            sent = self.edit(text)
+            self.sent_text = text
+        else:
+            sent = None
+            self.put_at_end(text)
+        if is_finished:
+            self.before_word, waiting, self.waiting = None, self.waiting, None
+            if waiting and waiting["acknowledged_edit_revision"] in (0, self.revision):
+                self.show(waiting["state"])
         return sent
 
     def run(self, step: dict[str, Any]) -> dict[str, Any]:
@@ -917,6 +924,11 @@ class MediaModel:
     """Media queries over the client profile (VSS 9.2 and 14, VML 4.2)."""
 
     GAMUTS = ["srgb", "p3", "rec2020"]
+    PARAMETERS = """target os input spatial orientation h-size v-size scale gamut color-scheme contrast
+        reduced-motion reduced-transparency bold-text dynamic-type locale dir tz calendar measure hour-cycle
+        compositor theme tiling cols rows color-depth unicode mouse""".split()
+    CSS_FEATURES = """prefers-color-scheme prefers-reduced-motion prefers-reduced-transparency prefers-contrast
+        color-gamut hover pointer width height orientation""".split()
 
     def __init__(self, device: dict[str, Any]) -> None:
         self.profile = device["profile"]
@@ -934,33 +946,41 @@ class MediaModel:
             return {"true": "reduce", "false": "no-preference"}.get(profile.get(feature.removeprefix("prefers-")))
         if feature == "prefers-contrast":
             return {"increased": "more", "standard": "no-preference"}.get(profile.get("contrast"))
-        if feature in ("hover", "pointer"):
-            answers = {"touch": ("none", "coarse"), "pointer": ("hover", "fine")}
-            return answers[profile["input"]][feature == "pointer"]
+        if feature == "hover":
+            return "hover" if profile["input"] in ("pointer", "gaze") else "none"
+        if feature == "pointer":
+            coarse = dict.fromkeys(("touch", "gaze", "crown"), "coarse")
+            return {"pointer": "fine", **coarse}.get(profile["input"], "none")
         if feature == "spatial":
             return profile.get("spatial", "none")
         return profile.get(feature)
 
     def matches(self, query: str) -> bool:
-        return any(self.condition(part) for part in StyleModel.split(query, ","))
+        return any(self.condition(part) is True for part in StyleModel.split(query, ","))
 
-    def condition(self, query: str) -> bool:
+    def condition(self, query: str) -> bool | None:
+        """None is the "unknown" of CSS: a name that is no media feature, also after `not`."""
         if query.startswith("not "):
-            return not self.condition(query.removeprefix("not ").strip())
-        for word, combine in (("and", all), ("or", any)):
+            result = self.condition(query.removeprefix("not ").strip())
+            return None if result is None else not result
+        for word, decisive in (("and", False), ("or", True)):
             parts = re.split(rf"(?<=\))\s+{word}\s+(?=\()", query)
             if len(parts) > 1 and all(part.count("(") == part.count(")") for part in parts):
-                return combine(self.condition(part) for part in parts)
+                results = [self.condition(part) for part in parts]
+                return decisive if decisive in results else None if None in results else not decisive
         inner = query[1:-1].strip()
         return self.condition(inner) if inner.startswith(("(", "not ")) else self.feature(inner)
 
-    def feature(self, source: str) -> bool:
+    def feature(self, source: str) -> bool | None:
         parts = re.split(r"\s*(<=|>=|<|>|=|:)\s*", source)
         if len(parts) == 5:
             low, first, name, second, high = parts
             mirrored = {"<=": ">=", "<": ">", ">=": "<=", ">": "<"}[first]
             return self.compare(name, mirrored, low) and self.compare(name, second, high)
         name, operator, value = parts
+        value = value.strip('"')
+        if re.sub("^(min|max)-", "", name) not in self.PARAMETERS + self.CSS_FEATURES:
+            return None
         for prefix, comparison in (("min-", ">="), ("max-", "<=")):
             if name.startswith(prefix):
                 return self.compare(name.removeprefix(prefix), comparison, value)
@@ -1123,6 +1143,9 @@ def answer_call(app: dict[str, Any], needs_tap: set[tuple[str, str]], case: dict
         for field, types in schema.get("request_types", {}).items():
             if field in argument and not isinstance(argument[field], tuple(python_types[name] for name in types)):
                 return error("DataError")
+        one_of = schema.get("request_exactly_one_of")
+        if one_of and sum(field in argument for field in one_of) != 1:
+            return error("DataError")
         for field, allowed in (("style", "allowed_styles"), ("source", "allowed_sources")):
             if field in argument and argument[field] not in schema[allowed]:
                 return error("DataError")
@@ -1423,12 +1446,17 @@ class TestTyping(unittest.TestCase):
         scenarios = {s["id"]: s for s in load_json("store", "sequence_and_atomicity.json")["typing_scenarios"]}
         for name, scenario in scenarios.items():
             with self.subTest(name):
-                model = TextControlModel()
+                model = TextControlModel(scenario.get("client") == "sends_unfinished_words")
                 for step in scenario["steps"]:
                     self.assertEqual(model.run(step), step["expected"])
         self.assertLessEqual(
             {"correction_that_equals_an_older_text", "full_copy_does_not_replace_unanswered_text"}, set(scenarios)
         )
+        for name, scenario in scenarios.items():
+            composes = any("ime" in step for step in scenario["steps"])
+            self.assertEqual("client" in scenario, composes, name)
+        clients = {scenario["client"] for scenario in scenarios.values() if "client" in scenario}
+        self.assertEqual(clients, {"sends_unfinished_words", "waits_for_the_word"})
 
     def test_the_older_case_follows_the_rules(self) -> None:
         cases = {c["id"]: c for c in load_json("store", "sequence_and_atomicity.json")["cases"]}
@@ -1559,10 +1587,6 @@ class TestStyles(unittest.TestCase):
 
 
 class TestMediaFeatures(unittest.TestCase):
-    PARAMETERS = """target os input spatial orientation h-size v-size scale gamut color-scheme contrast
-        reduced-motion reduced-transparency bold-text dynamic-type locale dir tz calendar measure hour-cycle
-        compositor theme tiling cols rows color-depth unicode mouse""".split()
-
     def setUp(self) -> None:
         self.doc = load_json("vss", "media_features.json")
 
@@ -1573,14 +1597,16 @@ class TestMediaFeatures(unittest.TestCase):
 
     def test_every_parameter_is_a_feature(self) -> None:
         sent = {name for device in self.doc["devices"].values() for name in device["profile"]}
-        self.assertEqual(sent, set(self.PARAMETERS))
+        self.assertEqual(sent, set(MediaModel.PARAMETERS))
+        inputs = {device["profile"]["input"] for device in self.doc["devices"].values()}
+        self.assertEqual(inputs, {"touch", "pointer", "focus", "crown", "gaze", "keyboard"})
         queries = " ".join(case["query"] for case in self.doc["cases"] if case["matches"])
-        for name in set(self.PARAMETERS) - {"tz"}:  # The grammar has no way to write America/New_York
+        for name in MediaModel.PARAMETERS:
             self.assertRegex(queries, rf"\((min-|max-)?{name}(:| [<>=])")
 
     def test_the_wire_fixture_has_known_parameters(self) -> None:
         params = {kv["key"]: kv["value"] for kv in load_json("wire", "client_profile.json")["params"]}
-        self.assertLessEqual(set(params), set(self.PARAMETERS))
+        self.assertLessEqual(set(params), set(MediaModel.PARAMETERS))
         self.assertEqual(params["color-scheme"], "dark")
         self.assertNotIn("theme", params)  # The theme of a desktop, which iOS does not have
 
@@ -1721,6 +1747,13 @@ class TestPageCalls(unittest.TestCase):
         for case in self.doc["cases"]:
             if case["call"]["target"] == "fyre.filePicker" and case["expected"]["response"]["tag"] == 0:
                 self.assertTrue(has_only_file_records(case["expected"]["response"]["value"]))
+
+    def test_a_path_is_cut_from_the_name_of_a_saved_file(self) -> None:
+        self.assertTrue(any(case["name"] != case["used_name"] for case in self.doc["saved_names"]))
+        for case in self.doc["saved_names"]:
+            self.assertEqual(re.split(r"[/\\]", case["name"])[-1], case["used_name"])
+        ids = {case["id"] for case in self.doc["cases"]}
+        self.assertLessEqual({"save_with_text_and_base64", "save_without_content"}, ids)
 
     def test_file_reads(self) -> None:
         limit = load_json("capabilities", "schemas.json")["capabilities"]["fyre.files"]["methods"]["read"]["max_bytes"]

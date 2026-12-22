@@ -1709,6 +1709,7 @@ def generate_typing_scenarios() -> list[dict[str, Any]]:
         },
         {
             "id": "answer_waits_for_the_composed_word",
+            "client": "waits_for_the_word",
             "description": "The word changes the text, so it is a new edit, and the answer to the old one is no longer shown. `text` includes the word that is being composed.",
             "steps": [
                 types("x", 1),
@@ -1721,6 +1722,7 @@ def generate_typing_scenarios() -> list[dict[str, Any]]:
         },
         {
             "id": "answer_is_shown_after_a_cancelled_word",
+            "client": "waits_for_the_word",
             "description": "The text has not changed, so the answer that has waited is still the newest.",
             "steps": [
                 types("x", 1),
@@ -1732,6 +1734,7 @@ def generate_typing_scenarios() -> list[dict[str, Any]]:
         },
         {
             "id": "value_of_the_page_waits_for_the_composed_word",
+            "client": "waits_for_the_word",
             "description": "A value with 0 waits, too, and is shown even if the word has changed the text.",
             "steps": [
                 types("x", 1),
@@ -1739,6 +1742,57 @@ def generate_typing_scenarios() -> list[dict[str, Any]]:
                 composes("update", "に", showing("xに")),
                 answer(0, "", showing("xに")),
                 composes("end", "日", showing("", 2)),
+            ],
+        },
+        {
+            "id": "answer_waits_for_the_composed_word_sent_early",
+            "client": "sends_unfinished_words",
+            "description": "Each change of the word is an edit. The answer to the last unfinished word waits, and is no longer shown because the word has changed again.",
+            "steps": [
+                types("x", 1),
+                composes("start", "", showing("x")),
+                composes("update", "に", showing("xに", 2)),
+                answer(1, "X", showing("xに")),
+                answer(2, "Xに", showing("xに")),
+                composes("end", "日", showing("x日", 3)),
+                answer(3, "X日", showing("X日")),
+            ],
+        },
+        {
+            "id": "answer_to_the_finished_word_sent_early",
+            "client": "sends_unfinished_words",
+            "description": "The word ends as the engine already knows it, so there is no new edit, and the answer that has waited is the newest.",
+            "steps": [
+                types("x", 1),
+                composes("start", "", showing("x")),
+                composes("update", "日", showing("x日", 2)),
+                answer(2, "X日", showing("x日")),
+                composes("end", "日", showing("X日")),
+            ],
+        },
+        {
+            "id": "cancelled_word_sent_early",
+            "client": "sends_unfinished_words",
+            "description": "The engine knows the unfinished word, so removing it is an edit, too.",
+            "steps": [
+                types("x", 1),
+                composes("start", "", showing("x")),
+                composes("update", "に", showing("xに", 2)),
+                answer(2, "Xに", showing("xに")),
+                composes("cancel", "", showing("x", 3)),
+                answer(3, "X", showing("X")),
+            ],
+        },
+        {
+            "id": "value_of_the_page_waits_for_the_composed_word_sent_early",
+            "client": "sends_unfinished_words",
+            "description": "A value with 0 waits, too, and is shown even if the word has changed the text.",
+            "steps": [
+                types("x", 1),
+                composes("start", "", showing("x")),
+                composes("update", "に", showing("xに", 2)),
+                answer(0, "", showing("xに")),
+                composes("end", "日", showing("", 3)),
             ],
         },
     ]
@@ -2062,7 +2116,7 @@ def generate_store_suite(out_dir: Path) -> dict[str, Any]:
             "dropped": "Nothing changes, and there is no new request, because the client waits for a copy",
         },
         "scenarios": generate_store_scenarios(),
-        "typing_description": "Each one starts with an empty text field, node 4 below node 1, that the user has just focused. `user_types` is the whole text after the edit. `receives` is an operation from the engine. `ime` is the phase of a composition at the end of the text, with the composed word in `text`. After each step the client compares what the user sees, and the edit_revision of the edit_control that it has sent, or null.",
+        "typing_description": "Each one starts with an empty text field, node 4 below node 1, that the user has just focused. `user_types` is the whole text after the edit. `receives` is an operation from the engine. `ime` is the phase of a composition at the end of the text, with the composed word in `text`. A client can send an unfinished word or wait until it is finished. Where that makes a difference, `client` says for which of the two the scenario is, and the client runs only its own. After each step the client compares what the user sees, and the edit_revision of the edit_control that it has sent, or null.",
         "typing_scenarios": generate_typing_scenarios(),
     }
     write_json(out_dir / "store" / "sequence_and_atomicity.json", doc)
@@ -2470,6 +2524,14 @@ def generate_media_features(out_dir: Path) -> dict[str, Any]:
             "profile": {"target": "visionos", "os": "26.0", "input": "gaze", "spatial": "volume", "gamut": "rec2020"},
             "window": {"width": 1280, "height": 720},
         },
+        "television": {
+            "profile": {"target": "tvos", "os": "26.0", "input": "focus"},
+            "window": {"width": 1920, "height": 1080},
+        },
+        "watch": {
+            "profile": {"target": "watchos", "os": "26.0", "input": "crown"},
+            "window": {"width": 208, "height": 248},
+        },
         "terminal": {
             "profile": {
                 "target": "terminal",
@@ -2530,11 +2592,21 @@ def generate_media_features(out_dir: Path) -> dict[str, Any]:
             ("(hover: none)", True),
             ("(hover: hover)", False),
             ("(pointer: coarse)", True),
-            # What the client does not send matches nothing, but every device that is not spatial is `none`
+            ('(tz: "America/New_York")', True),
+            ('(tz: "Europe/Berlin")', False),
+            # What the client does not send has no value, but every device that is not spatial is `none`
             ("(theme: nord)", False),
+            ("not (theme: nord)", True),
             ("(cols >= 1)", False),
             ("(spatial: window)", False),
             ("(spatial: none)", True),
+            ("not (spatial: none)", False),
+            # A name that is no media feature is never true
+            ("(shoe-size: 42)", False),
+            ("not (shoe-size: 42)", False),
+            ("not ((target: ios) and (shoe-size: 42))", False),
+            ("(target: ios) or (shoe-size: 42)", True),
+            ("(shoe-size: 42), (target: ios)", True),
         ],
         "desktop": [
             ("(target: omarchy)", True),
@@ -2572,10 +2644,27 @@ def generate_media_features(out_dir: Path) -> dict[str, Any]:
             ("(spatial: volume)", True),
             ("(spatial: none)", False),
             ("(input: gaze)", True),
+            ("(hover: hover)", True),
+            ("(pointer: coarse)", True),
+            ("(pointer: fine)", False),
             ("(color-gamut: rec2020)", True),
             ("(color-gamut: srgb)", True),
         ],
+        "television": [
+            ("(input: focus)", True),
+            ("(hover: none)", True),
+            ("(pointer: none)", True),
+            ("(pointer: coarse)", False),
+        ],
+        "watch": [
+            ("(input: crown)", True),
+            ("(hover: none)", True),
+            ("(pointer: coarse)", True),
+        ],
         "terminal": [
+            ("(input: keyboard)", True),
+            ("(hover: none)", True),
+            ("(pointer: none)", True),
             ("(cols >= 90)", True),
             ("(max-cols: 89)", False),
             ("(cols: 120)", True),
@@ -2593,7 +2682,7 @@ def generate_media_features(out_dir: Path) -> dict[str, Any]:
         "schema_version": 1,
         "vss_spec_version": VSS_SPEC_VERSION,
         "vml_spec_version": VML_SPEC_VERSION,
-        "description": "Which media queries match on four devices (VSS SPEC.md Section 9.2). `profile` has the parameters of VML SPEC.md Section 4.2, and `window` is the size of the window in points, or null in a terminal.",
+        "description": "Which media queries match on six devices (VSS SPEC.md Section 9.2). `profile` has the parameters of VML SPEC.md Section 4.2, and `window` is the size of the window in points, or null in a terminal.",
         "devices": devices,
         "cases": [
             {"device": device, "query": query, "matches": matches}
@@ -3114,6 +3203,7 @@ def generate_capabilities_suite(out_dir: Path) -> dict[str, Any]:
                     "save": {
                         "request_required": ["name"],
                         "request_optional": {"type": "string", "text": "string", "base64": "string"},
+                        "request_exactly_one_of": ["text", "base64"],
                         "request_types": {
                             "name": ["string"],
                             "type": ["string"],
@@ -3617,6 +3707,15 @@ def generate_page_calls_suite(out_dir: Path) -> dict[str, Any]:
             error("NotReadableError", runs=True),
         ),
         case("read_without_an_id", "fyre.files", "read", {"offset": 0, "length": 5}, None, error("DataError")),
+        case(
+            "save_with_text_and_base64",
+            "fyre.files",
+            "save",
+            {"name": "a.csv", "text": "a,b", "base64": "YSxi"},
+            None,
+            error("DataError"),
+        ),
+        case("save_without_content", "fyre.files", "save", {"name": "a.csv"}, None, error("DataError")),
         case("save_without_a_name", "fyre.files", "save", {"text": "a,b"}, None, error("DataError")),
         case(
             "save_cancelled",
@@ -3706,7 +3805,7 @@ def generate_page_calls_suite(out_dir: Path) -> dict[str, Any]:
         ]
         + [{"target": "fyre.files", "method": "read", "needs_tap": False}],
         "error_names": {
-            "NotFoundError": "Nothing is registered under this name, or the capability has no such method",
+            "NotFoundError": "Nothing is registered under this name, the capability has no such method, or there is no such file",
             "NotAllowedError": "The page may not make this call, or the user or the system has refused",
             "DataError": "The argument is not what the call expects",
             "NotReadableError": "The device has no such hardware, or it gives no value right now",
@@ -3715,6 +3814,14 @@ def generate_page_calls_suite(out_dir: Path) -> dict[str, Any]:
         "native_code_description": "What the test double of the native code does, if it runs: `returns` a JSON value, `returns_bytes` (hex), `refuses` (as the user or the system does), `has_no_value` (as a missing sensor or a deleted file does), `does_not_know_the_file`, or `fails`.",
         "expected_description": "response: the CallResponse, with `value` as JSON instead of text. The message of an error is free.",
         "cases": cases,
+        "saved_names_description": "The name that the dialog of fyre.files `save` offers. A page cannot choose the folder.",
+        "saved_names": [
+            {"name": "report.csv", "used_name": "report.csv"},
+            {"name": "notes..txt", "used_name": "notes..txt"},
+            {"name": "/tmp/report.csv", "used_name": "report.csv"},
+            {"name": "../../Library/report.csv", "used_name": "report.csv"},
+            {"name": "C:\\Users\\ada\\report.csv", "used_name": "report.csv"},
+        ],
         "file_reads_description": "How many bytes fyre.files `read` returns for a file of `size` bytes.",
         "file_reads": [
             {"size": 5, "offset": 0, "length": 5, "returned_bytes": 5},

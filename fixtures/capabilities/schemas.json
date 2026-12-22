@@ -141,6 +141,10 @@
             "text": "string",
             "base64": "string"
           },
+          "request_exactly_one_of": [
+            "text",
+            "base64"
+          ],
           "request_types": {
             "name": [
               "string"

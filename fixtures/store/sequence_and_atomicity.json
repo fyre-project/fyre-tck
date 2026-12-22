@@ -8760,7 +8760,7 @@
       ]
     }
   ],
-  "typing_description": "Each one starts with an empty text field, node 4 below node 1, that the user has just focused. `user_types` is the whole text after the edit. `receives` is an operation from the engine. `ime` is the phase of a composition at the end of the text, with the composed word in `text`. After each step the client compares what the user sees, and the edit_revision of the edit_control that it has sent, or null.",
+  "typing_description": "Each one starts with an empty text field, node 4 below node 1, that the user has just focused. `user_types` is the whole text after the edit. `receives` is an operation from the engine. `ime` is the phase of a composition at the end of the text, with the composed word in `text`. A client can send an unfinished word or wait until it is finished. Where that makes a difference, `client` says for which of the two the scenario is, and the client runs only its own. After each step the client compares what the user sees, and the edit_revision of the edit_control that it has sent, or null.",
   "typing_scenarios": [
     {
       "id": "late_answer_is_ignored",
@@ -9376,6 +9376,7 @@
     },
     {
       "id": "answer_waits_for_the_composed_word",
+      "client": "waits_for_the_word",
       "description": "The word changes the text, so it is a new edit, and the answer to the old one is no longer shown. `text` includes the word that is being composed.",
       "steps": [
         {
@@ -9471,6 +9472,7 @@
     },
     {
       "id": "answer_is_shown_after_a_cancelled_word",
+      "client": "waits_for_the_word",
       "description": "The text has not changed, so the answer that has waited is still the newest.",
       "steps": [
         {
@@ -9545,6 +9547,7 @@
     },
     {
       "id": "value_of_the_page_waits_for_the_composed_word",
+      "client": "waits_for_the_word",
       "description": "A value with 0 waits, too, and is shown even if the word has changed the text.",
       "steps": [
         {
@@ -9613,6 +9616,369 @@
               0
             ],
             "sent_edit_revision": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "answer_waits_for_the_composed_word_sent_early",
+      "client": "sends_unfinished_words",
+      "description": "Each change of the word is an edit. The answer to the last unfinished word waits, and is no longer shown because the word has changed again.",
+      "steps": [
+        {
+          "user_types": "x",
+          "expected": {
+            "text": "x",
+            "selection_utf16": [
+              1,
+              1
+            ],
+            "sent_edit_revision": 1
+          }
+        },
+        {
+          "ime": "start",
+          "text": "",
+          "expected": {
+            "text": "x",
+            "selection_utf16": [
+              1,
+              1
+            ],
+            "sent_edit_revision": null
+          }
+        },
+        {
+          "ime": "update",
+          "text": "に",
+          "expected": {
+            "text": "xに",
+            "selection_utf16": [
+              2,
+              2
+            ],
+            "sent_edit_revision": 2
+          }
+        },
+        {
+          "receives": {
+            "op": "set_control_state",
+            "node_id": 4,
+            "state": {
+              "kind": "text",
+              "value": "X",
+              "selection_start": 1,
+              "selection_end": 1
+            },
+            "acknowledged_edit_revision": 1
+          },
+          "expected": {
+            "text": "xに",
+            "selection_utf16": [
+              2,
+              2
+            ],
+            "sent_edit_revision": null
+          }
+        },
+        {
+          "receives": {
+            "op": "set_control_state",
+            "node_id": 4,
+            "state": {
+              "kind": "text",
+              "value": "Xに",
+              "selection_start": 2,
+              "selection_end": 2
+            },
+            "acknowledged_edit_revision": 2
+          },
+          "expected": {
+            "text": "xに",
+            "selection_utf16": [
+              2,
+              2
+            ],
+            "sent_edit_revision": null
+          }
+        },
+        {
+          "ime": "end",
+          "text": "日",
+          "expected": {
+            "text": "x日",
+            "selection_utf16": [
+              2,
+              2
+            ],
+            "sent_edit_revision": 3
+          }
+        },
+        {
+          "receives": {
+            "op": "set_control_state",
+            "node_id": 4,
+            "state": {
+              "kind": "text",
+              "value": "X日",
+              "selection_start": 2,
+              "selection_end": 2
+            },
+            "acknowledged_edit_revision": 3
+          },
+          "expected": {
+            "text": "X日",
+            "selection_utf16": [
+              2,
+              2
+            ],
+            "sent_edit_revision": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "answer_to_the_finished_word_sent_early",
+      "client": "sends_unfinished_words",
+      "description": "The word ends as the engine already knows it, so there is no new edit, and the answer that has waited is the newest.",
+      "steps": [
+        {
+          "user_types": "x",
+          "expected": {
+            "text": "x",
+            "selection_utf16": [
+              1,
+              1
+            ],
+            "sent_edit_revision": 1
+          }
+        },
+        {
+          "ime": "start",
+          "text": "",
+          "expected": {
+            "text": "x",
+            "selection_utf16": [
+              1,
+              1
+            ],
+            "sent_edit_revision": null
+          }
+        },
+        {
+          "ime": "update",
+          "text": "日",
+          "expected": {
+            "text": "x日",
+            "selection_utf16": [
+              2,
+              2
+            ],
+            "sent_edit_revision": 2
+          }
+        },
+        {
+          "receives": {
+            "op": "set_control_state",
+            "node_id": 4,
+            "state": {
+              "kind": "text",
+              "value": "X日",
+              "selection_start": 2,
+              "selection_end": 2
+            },
+            "acknowledged_edit_revision": 2
+          },
+          "expected": {
+            "text": "x日",
+            "selection_utf16": [
+              2,
+              2
+            ],
+            "sent_edit_revision": null
+          }
+        },
+        {
+          "ime": "end",
+          "text": "日",
+          "expected": {
+            "text": "X日",
+            "selection_utf16": [
+              2,
+              2
+            ],
+            "sent_edit_revision": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "cancelled_word_sent_early",
+      "client": "sends_unfinished_words",
+      "description": "The engine knows the unfinished word, so removing it is an edit, too.",
+      "steps": [
+        {
+          "user_types": "x",
+          "expected": {
+            "text": "x",
+            "selection_utf16": [
+              1,
+              1
+            ],
+            "sent_edit_revision": 1
+          }
+        },
+        {
+          "ime": "start",
+          "text": "",
+          "expected": {
+            "text": "x",
+            "selection_utf16": [
+              1,
+              1
+            ],
+            "sent_edit_revision": null
+          }
+        },
+        {
+          "ime": "update",
+          "text": "に",
+          "expected": {
+            "text": "xに",
+            "selection_utf16": [
+              2,
+              2
+            ],
+            "sent_edit_revision": 2
+          }
+        },
+        {
+          "receives": {
+            "op": "set_control_state",
+            "node_id": 4,
+            "state": {
+              "kind": "text",
+              "value": "Xに",
+              "selection_start": 2,
+              "selection_end": 2
+            },
+            "acknowledged_edit_revision": 2
+          },
+          "expected": {
+            "text": "xに",
+            "selection_utf16": [
+              2,
+              2
+            ],
+            "sent_edit_revision": null
+          }
+        },
+        {
+          "ime": "cancel",
+          "text": "",
+          "expected": {
+            "text": "x",
+            "selection_utf16": [
+              1,
+              1
+            ],
+            "sent_edit_revision": 3
+          }
+        },
+        {
+          "receives": {
+            "op": "set_control_state",
+            "node_id": 4,
+            "state": {
+              "kind": "text",
+              "value": "X",
+              "selection_start": 1,
+              "selection_end": 1
+            },
+            "acknowledged_edit_revision": 3
+          },
+          "expected": {
+            "text": "X",
+            "selection_utf16": [
+              1,
+              1
+            ],
+            "sent_edit_revision": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "value_of_the_page_waits_for_the_composed_word_sent_early",
+      "client": "sends_unfinished_words",
+      "description": "A value with 0 waits, too, and is shown even if the word has changed the text.",
+      "steps": [
+        {
+          "user_types": "x",
+          "expected": {
+            "text": "x",
+            "selection_utf16": [
+              1,
+              1
+            ],
+            "sent_edit_revision": 1
+          }
+        },
+        {
+          "ime": "start",
+          "text": "",
+          "expected": {
+            "text": "x",
+            "selection_utf16": [
+              1,
+              1
+            ],
+            "sent_edit_revision": null
+          }
+        },
+        {
+          "ime": "update",
+          "text": "に",
+          "expected": {
+            "text": "xに",
+            "selection_utf16": [
+              2,
+              2
+            ],
+            "sent_edit_revision": 2
+          }
+        },
+        {
+          "receives": {
+            "op": "set_control_state",
+            "node_id": 4,
+            "state": {
+              "kind": "text",
+              "value": "",
+              "selection_start": 0,
+              "selection_end": 0
+            },
+            "acknowledged_edit_revision": 0
+          },
+          "expected": {
+            "text": "xに",
+            "selection_utf16": [
+              2,
+              2
+            ],
+            "sent_edit_revision": null
+          }
+        },
+        {
+          "ime": "end",
+          "text": "日",
+          "expected": {
+            "text": "",
+            "selection_utf16": [
+              0,
+              0
+            ],
+            "sent_edit_revision": 3
           }
         }
       ]

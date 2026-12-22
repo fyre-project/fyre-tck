@@ -81,7 +81,7 @@
     }
   ],
   "error_names": {
-    "NotFoundError": "Nothing is registered under this name, or the capability has no such method",
+    "NotFoundError": "Nothing is registered under this name, the capability has no such method, or there is no such file",
     "NotAllowedError": "The page may not make this call, or the user or the system has refused",
     "DataError": "The argument is not what the call expects",
     "NotReadableError": "The device has no such hardware, or it gives no value right now",
@@ -808,6 +808,48 @@
       }
     },
     {
+      "id": "save_with_text_and_base64",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": true,
+        "target": "fyre.files",
+        "method": "save",
+        "argument_json": "{\"name\": \"a.csv\", \"text\": \"a,b\", \"base64\": \"YSxi\"}"
+      },
+      "native_code": null,
+      "expected": {
+        "native_code_runs": false,
+        "response": {
+          "tag": 1,
+          "name": "DataError"
+        },
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "save_without_content",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": true,
+        "target": "fyre.files",
+        "method": "save",
+        "argument_json": "{\"name\": \"a.csv\"}"
+      },
+      "native_code": null,
+      "expected": {
+        "native_code_runs": false,
+        "response": {
+          "tag": 1,
+          "name": "DataError"
+        },
+        "diagnostic": null
+      }
+    },
+    {
       "id": "save_without_a_name",
       "call": {
         "node_id": 0,
@@ -1447,6 +1489,29 @@
         },
         "diagnostic": null
       }
+    }
+  ],
+  "saved_names_description": "The name that the dialog of fyre.files `save` offers. A page cannot choose the folder.",
+  "saved_names": [
+    {
+      "name": "report.csv",
+      "used_name": "report.csv"
+    },
+    {
+      "name": "notes..txt",
+      "used_name": "notes..txt"
+    },
+    {
+      "name": "/tmp/report.csv",
+      "used_name": "report.csv"
+    },
+    {
+      "name": "../../Library/report.csv",
+      "used_name": "report.csv"
+    },
+    {
+      "name": "C:\\Users\\ada\\report.csv",
+      "used_name": "report.csv"
     }
   ],
   "file_reads_description": "How many bytes fyre.files `read` returns for a file of `size` bytes.",

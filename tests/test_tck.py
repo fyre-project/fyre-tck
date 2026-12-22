@@ -781,7 +781,9 @@ class StyleModel:
         if kind == "boolean":
             is_known = value in ("", "true", "1", name, "false", "0")
             return ("false" if value in ("false", "0") else "true") if is_known else None
-        return value if re.fullmatch(self.TYPES[kind], value) else None
+        if not re.fullmatch(self.TYPES[kind], value):
+            return None
+        return value.removesuffix("px") if kind == "length" else value
 
     def substitute(self, source: str, element: ElementTree.Element, variables: dict[str, str]) -> str:
         while call := re.search(r"\b(attr|var)\(", source):
@@ -1317,9 +1319,9 @@ class TestStyles(unittest.TestCase):
                 self.assertEqual({key: model.applied(elements[key]) for key in applied}, applied)
                 for key, value in expected.get("text_arguments_by_id", {}).items():
                     self.assertEqual(resolved[key], [f"navigationTitle({value})"])
-                for key, value in expected.get("lengths_by_id", {}).items():
-                    (length,) = re.findall(rf"\(({model.NUMBER})(?:px)?\)", resolved[key][0])
-                    self.assertEqual(float(length[0]), value)
+                for key, value in expected.get("boolean_arguments_by_id", {}).items():
+                    written = ("true", "1") if value else ("false", "0")
+                    self.assertIn(resolved[key], [[f"disabled({word})"] for word in written])
                 skips_modifiers = any(len(applied[key]) < len(resolved[key]) for key in applied)
                 self.assertEqual(expected.get("diagnostic"), "FYRE-MOD-003" if skips_modifiers else None)
                 self.assertEqual(expected.get("expects_diagnostic", False), model.has_warnings or skips_modifiers)
@@ -1342,6 +1344,7 @@ class TestStyles(unittest.TestCase):
                 "attr_value_that_does_not_fit_the_type",
                 "attr_boolean",
                 "length_with_a_unit",
+                "true_and_false_as_numbers",
                 "missing_attribute",
                 "arguments_that_take_a_name",
                 "attr_in_an_address",

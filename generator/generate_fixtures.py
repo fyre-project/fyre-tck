@@ -2034,6 +2034,22 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
             text_arguments_by_id={"year": "2026", "version": "1.50", "word": "true"},
         ),
         case(
+            "true_and_false_as_numbers",
+            "The parameter of disabled takes true or false, so the client reads 1 and 0 like them. `boolean_arguments_by_id` is what the client uses.",
+            [
+                f'<Button id="{name}" locked="{value}" style="disabled(attr(locked))"/>'
+                for name, value in (("one", "1"), ("zero", "0"), ("true", "true"), ("false", "false"))
+            ],
+            None,
+            {
+                "one": ["disabled(1)"],
+                "zero": ["disabled(0)"],
+                "true": ["disabled(true)"],
+                "false": ["disabled(false)"],
+            },
+            boolean_arguments_by_id={"one": True, "zero": False, "true": True, "false": False},
+        ),
+        case(
             "attr_types",
             "A type can stand in angle brackets, as in CSS, or without them. A bare number is a length.",
             [f'<Text id="{name}" class="{name}" data-value="{value}">A</Text>' for name, (value, _) in typed.items()]
@@ -2082,7 +2098,7 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
         {
             **case(
                 "length_with_a_unit",
-                "px is the unit of length of the dialect, so 12px and 12 are the same. A unit that only another dialect has does not fit. `lengths_by_id` is what the client uses.",
+                "px is the unit of length of the dialect, so the engine leaves it out. A unit that only another dialect has does not fit.",
                 [
                     '<Text id="bare" data-pad="12">A</Text>',
                     '<Text id="pixels" data-pad="12px">B</Text>',
@@ -2091,10 +2107,9 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
                 "Text { padding(attr(data-pad type(<length>))); frame(width: attr(data-pad type(<length>), 7)); }\n",
                 {
                     "bare": ["padding(12)", "frame(width: 12)"],
-                    "pixels": ["padding(12px)", "frame(width: 12px)"],
+                    "pixels": ["padding(12)", "frame(width: 12)"],
                     "jetpack": ["frame(width: 7)"],
                 },
-                lengths_by_id={"bare": 12, "pixels": 12},
                 expects_diagnostic=True,
             ),
             "dialect": "swiftui",

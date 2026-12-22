@@ -226,6 +226,34 @@
       }
     },
     {
+      "id": "true_and_false_as_numbers",
+      "description": "The parameter of disabled takes true or false, so the client reads 1 and 0 like them. `boolean_arguments_by_id` is what the client uses.",
+      "vml": "<VStack>\n  <Button id=\"one\" locked=\"1\" style=\"disabled(attr(locked))\"/>\n  <Button id=\"zero\" locked=\"0\" style=\"disabled(attr(locked))\"/>\n  <Button id=\"true\" locked=\"true\" style=\"disabled(attr(locked))\"/>\n  <Button id=\"false\" locked=\"false\" style=\"disabled(attr(locked))\"/>\n</VStack>\n",
+      "vss": null,
+      "expected": {
+        "resolved_styles_by_id": {
+          "one": [
+            "disabled(1)"
+          ],
+          "zero": [
+            "disabled(0)"
+          ],
+          "true": [
+            "disabled(true)"
+          ],
+          "false": [
+            "disabled(false)"
+          ]
+        },
+        "boolean_arguments_by_id": {
+          "one": true,
+          "zero": false,
+          "true": true,
+          "false": false
+        }
+      }
+    },
+    {
       "id": "attr_types",
       "description": "A type can stand in angle brackets, as in CSS, or without them. A bare number is a length.",
       "vml": "<VStack>\n  <Text id=\"number\" class=\"number\" data-value=\"-2.5\">A</Text>\n  <Text id=\"integer\" class=\"integer\" data-value=\"3\">A</Text>\n  <Text id=\"length\" class=\"length\" data-value=\"16\">A</Text>\n  <Text id=\"string\" class=\"string\" data-value=\"14\">A</Text>\n  <Text id=\"color\" class=\"color\" data-value=\"#FF3B30\">A</Text>\n  <Text id=\"ident\" class=\"ident\" data-value=\"leading\">A</Text>\n  <Text id=\"angle\" class=\"angle\" data-value=\"45deg\">A</Text>\n  <Text id=\"any\" class=\"any\" data-value=\".leading\">A</Text>\n</VStack>\n",
@@ -385,7 +413,7 @@
     },
     {
       "id": "length_with_a_unit",
-      "description": "px is the unit of length of the dialect, so 12px and 12 are the same. A unit that only another dialect has does not fit. `lengths_by_id` is what the client uses.",
+      "description": "px is the unit of length of the dialect, so the engine leaves it out. A unit that only another dialect has does not fit.",
       "vml": "<VStack>\n  <Text id=\"bare\" data-pad=\"12\">A</Text>\n  <Text id=\"pixels\" data-pad=\"12px\">B</Text>\n  <Text id=\"jetpack\" data-pad=\"16.dp\">C</Text>\n</VStack>\n",
       "vss": "Text { padding(attr(data-pad type(<length>))); frame(width: attr(data-pad type(<length>), 7)); }\n",
       "expected": {
@@ -395,16 +423,12 @@
             "frame(width: 12)"
           ],
           "pixels": [
-            "padding(12px)",
-            "frame(width: 12px)"
+            "padding(12)",
+            "frame(width: 12)"
           ],
           "jetpack": [
             "frame(width: 7)"
           ]
-        },
-        "lengths_by_id": {
-          "bare": 12,
-          "pixels": 12
         },
         "expects_diagnostic": true
       },

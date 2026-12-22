@@ -1165,7 +1165,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         enc.write_u32(style_count)
         return enc
 
-    def reset_head() -> WireEncoder:
+    def reset_head(template_count: int = 0) -> WireEncoder:
         """A RenderCommit up to the root of its only operation, a reset_document."""
         enc = commit_head()
         enc.write_u32(1)  # op_count
@@ -1173,7 +1173,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         enc.write_str("https://app.example/")
         enc.write_opt_str(None)  # title
         enc.write_bool(False)  # clears_saved_templates
-        enc.write_u32(0)  # template_count
+        enc.write_u32(template_count)
         return enc
 
     empty_commit = commit_head()
@@ -1265,6 +1265,14 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         reset_head().to_bytes() + leaf[:-4] + struct.pack("<I", 0xFFFFFFFF),  # child_count comes last
         too_many,
         "Tiny frame declaring SubtreeNode child_count=0xFFFFFFFF.",
+    )
+
+    add_invalid(
+        "oom_prealloc_bomb_templates",
+        "RenderCommit",
+        reset_head(template_count=0xFFFFFFFF).to_bytes(),
+        too_many,
+        "Tiny frame declaring template_count=0xFFFFFFFF in a reset_document.",
     )
 
     add_invalid(
@@ -1549,6 +1557,7 @@ def generate_store_scenarios() -> list[dict[str, Any]]:
     ] + [
         ("unknown_parent", "The parent of the new node does not exist.", [insert(unknown, None)]),
         ("unknown_previous_sibling", "The sibling before the new node does not exist.", [insert(1, unknown)]),
+        ("previous_sibling_of_another_parent", "Node 3 is not a child of node 1.", [insert(1, 3)]),
         ("parent_that_cannot_have_children", "Node 3 is a text.", [insert(3, None)]),
         (
             "index_outside_of_the_style_table",
@@ -2070,6 +2079,26 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
             | {"absent": ["hidden(false)"]},
             expects_diagnostic=True,
         ),
+        {
+            **case(
+                "length_with_a_unit",
+                "px is the unit of length of the dialect, so 12px and 12 are the same. A unit that only another dialect has does not fit. `lengths_by_id` is what the client uses.",
+                [
+                    '<Text id="bare" data-pad="12">A</Text>',
+                    '<Text id="pixels" data-pad="12px">B</Text>',
+                    '<Text id="jetpack" data-pad="16.dp">C</Text>',
+                ],
+                "Text { padding(attr(data-pad type(<length>))); frame(width: attr(data-pad type(<length>), 7)); }\n",
+                {
+                    "bare": ["padding(12)", "frame(width: 12)"],
+                    "pixels": ["padding(12px)", "frame(width: 12px)"],
+                    "jetpack": ["frame(width: 7)"],
+                },
+                lengths_by_id={"bare": 12, "pixels": 12},
+                expects_diagnostic=True,
+            ),
+            "dialect": "swiftui",
+        },
         case(
             "missing_attribute",
             "The fallback may hold var() and attr() again. Without a fallback only this statement is skipped. The attribute of an ancestor and a name in other letter cases do not count.",
@@ -2530,6 +2559,8 @@ def generate_address_cases() -> list[dict[str, Any]]:
             ("private_192", "192.168.0.1"),
             ("private_ipv6", "[fd00::1]"),
             ("private_ipv4_in_ipv6", "[::ffff:192.168.0.1]", "[::ffff:c0a8:1]"),
+            ("unspecified", "0.0.0.0"),
+            ("unspecified_ipv6", "[::]"),
             ("link_local", "169.254.169.254"),
             ("link_local_ipv6", "[fe80::1]"),
         ):
@@ -2936,6 +2967,23 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
         case("window_open_of_an_own_site_without_a_tap", "window_open", f"{app}/help", "nothing", target=1, **no_tap),
         case("window_open_of_another_site", "window_open", elsewhere, "open_outside", target=0),
         case("window_open_of_another_site_without_a_tap", "window_open", elsewhere, "nothing", target=0, **no_tap),
+        # The check for a link in 5.3
+        case(
+            "script_to_an_address_with_a_user_name",
+            "script",
+            "https://app.example@evil.example/",
+            "nothing",
+            target=0,
+            diagnostic="FYRE-ATTR-001",
+        ),
+        case(
+            "window_open_with_a_user_name",
+            "window_open",
+            "https://me@app.example/help",
+            "nothing",
+            target=1,
+            diagnostic="FYRE-ATTR-001",
+        ),
         # Which addresses belong to an own site
         case("default_port_is_the_same_site", "script", "https://app.example:443/", "navigate_tab"),
         case("host_in_capitals_is_the_same_site", "script", "https://APP.example/", "navigate_tab"),
@@ -3266,7 +3314,11 @@ def generate_vml_suite(out_dir: Path) -> dict[str, Any]:
         ]
         booleans += [explicit(name, value, default, default, warning) for value in unknown_values]
     for name in ("isPresented", "isExpanded", "aria-hidden", "aria-disabled", "aria-selected", "aria-expanded"):
-        booleans += [explicit(name, "true", False, True), explicit(name, "", False, False, warning)]
+        booleans += [
+            explicit(name, "true", False, True),
+            explicit(name, "false", False, False),
+            explicit(name, "", False, False, warning),
+        ]
     booleans += [explicit("animate", "false", True, False), explicit("animate", "", True, True, warning)]
     write_json(out_dir / "vml" / "boolean_attributes.json", {
         "schema_version": 1,
@@ -3326,11 +3378,11 @@ def generate_vml_suite(out_dir: Path) -> dict[str, Any]:
             ("script", "go()"),
         ),
         raw_text(
-            "end_tag_in_capitals",
-            "The case of the letters in the end tag does not matter.",
-            "<style>Text { bold(); }</STYLE><script>go()</Script>",
-            ("style", "Text { bold(); }"),
-            ("script", "go()"),
+            "end_tag_in_capitals_is_text",
+            "Only the end tag in lowercase ends the content.",
+            "<style>/* </STYLE> */</style><script>'</Script>'</script>",
+            ("style", "/* </STYLE> */"),
+            ("script", "'</Script>'"),
         ),
         raw_text(
             "end_tag_with_white_space",
@@ -3341,9 +3393,9 @@ def generate_vml_suite(out_dir: Path) -> dict[str, Any]:
         ),
         raw_text(
             "longer_name_is_no_end_tag",
-            "After the name comes white space, `/` or `>`.",
-            "<style>/* </styles> </style-x> */</style><script>'</scripted>'</script>",
-            ("style", "/* </styles> </style-x> */"),
+            "After the name comes white space or `>`, and nothing else.",
+            "<style>/* </styles> </style-x> </style/> */</style><script>'</scripted>'</script>",
+            ("style", "/* </styles> </style-x> </style/> */"),
             ("script", "'</scripted>'"),
         ),
         raw_text(
@@ -3352,6 +3404,12 @@ def generate_vml_suite(out_dir: Path) -> dict[str, Any]:
             "<style><![CDATA[VStack > Text { bold(); }]]></style><script><![CDATA[a < b && c]]></script>",
             ("style", "VStack > Text { bold(); }"),
             ("script", "a < b && c"),
+        ),
+        raw_text(
+            "cdata_with_white_space_around_it",
+            "The markers are left out, and the white space stays.",
+            "<style>\n  <![CDATA[VStack > Text { bold(); }]]>\n</style>",
+            ("style", "\n  VStack > Text { bold(); }\n"),
         ),
         raw_text(
             "cdata_around_a_part",

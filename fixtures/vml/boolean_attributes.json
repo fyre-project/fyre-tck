@@ -501,6 +501,14 @@
     {
       "attribute": "isPresented",
       "kind": "explicit",
+      "value": "false",
+      "expected": false,
+      "diagnostic": null,
+      "default": false
+    },
+    {
+      "attribute": "isPresented",
+      "kind": "explicit",
       "value": "",
       "expected": false,
       "diagnostic": "FYRE-ATTR-001",
@@ -517,6 +525,14 @@
     {
       "attribute": "isExpanded",
       "kind": "explicit",
+      "value": "false",
+      "expected": false,
+      "diagnostic": null,
+      "default": false
+    },
+    {
+      "attribute": "isExpanded",
+      "kind": "explicit",
       "value": "",
       "expected": false,
       "diagnostic": "FYRE-ATTR-001",
@@ -527,6 +543,14 @@
       "kind": "explicit",
       "value": "true",
       "expected": true,
+      "diagnostic": null,
+      "default": false
+    },
+    {
+      "attribute": "aria-hidden",
+      "kind": "explicit",
+      "value": "false",
+      "expected": false,
       "diagnostic": null,
       "default": false
     },
@@ -543,6 +567,14 @@
       "kind": "explicit",
       "value": "true",
       "expected": true,
+      "diagnostic": null,
+      "default": false
+    },
+    {
+      "attribute": "aria-disabled",
+      "kind": "explicit",
+      "value": "false",
+      "expected": false,
       "diagnostic": null,
       "default": false
     },
@@ -559,6 +591,14 @@
       "kind": "explicit",
       "value": "true",
       "expected": true,
+      "diagnostic": null,
+      "default": false
+    },
+    {
+      "attribute": "aria-selected",
+      "kind": "explicit",
+      "value": "false",
+      "expected": false,
       "diagnostic": null,
       "default": false
     },
@@ -575,6 +615,14 @@
       "kind": "explicit",
       "value": "true",
       "expected": true,
+      "diagnostic": null,
+      "default": false
+    },
+    {
+      "attribute": "aria-expanded",
+      "kind": "explicit",
+      "value": "false",
+      "expected": false,
       "diagnostic": null,
       "default": false
     },

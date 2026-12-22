@@ -561,6 +561,52 @@
       }
     },
     {
+      "id": "script_to_an_address_with_a_user_name",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example@evil.example/",
+      "via": "script",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": {
+          "event_kind": 8,
+          "url": "https://app.example@evil.example/",
+          "target": 0,
+          "has_user_activation": true
+        },
+        "result": "nothing",
+        "diagnostic": "FYRE-ATTR-001",
+        "error_screen": false
+      }
+    },
+    {
+      "id": "window_open_with_a_user_name",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://me@app.example/help",
+      "via": "window_open",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": {
+          "event_kind": 8,
+          "url": "https://me@app.example/help",
+          "target": 1,
+          "has_user_activation": true
+        },
+        "result": "nothing",
+        "diagnostic": "FYRE-ATTR-001",
+        "error_screen": false
+      }
+    },
+    {
       "id": "default_port_is_the_same_site",
       "sites": [
         "https://app.example",

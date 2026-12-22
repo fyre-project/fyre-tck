@@ -384,6 +384,33 @@
       }
     },
     {
+      "id": "length_with_a_unit",
+      "description": "px is the unit of length of the dialect, so 12px and 12 are the same. A unit that only another dialect has does not fit. `lengths_by_id` is what the client uses.",
+      "vml": "<VStack>\n  <Text id=\"bare\" data-pad=\"12\">A</Text>\n  <Text id=\"pixels\" data-pad=\"12px\">B</Text>\n  <Text id=\"jetpack\" data-pad=\"16.dp\">C</Text>\n</VStack>\n",
+      "vss": "Text { padding(attr(data-pad type(<length>))); frame(width: attr(data-pad type(<length>), 7)); }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "bare": [
+            "padding(12)",
+            "frame(width: 12)"
+          ],
+          "pixels": [
+            "padding(12px)",
+            "frame(width: 12px)"
+          ],
+          "jetpack": [
+            "frame(width: 7)"
+          ]
+        },
+        "lengths_by_id": {
+          "bare": 12,
+          "pixels": 12
+        },
+        "expects_diagnostic": true
+      },
+      "dialect": "swiftui"
+    },
+    {
       "id": "missing_attribute",
       "description": "The fallback may hold var() and attr() again. Without a fallback only this statement is skipped. The attribute of an ancestor and a name in other letter cases do not count.",
       "vml": "<VStack>\n  <VStack id=\"outer\" data-pad=\"9\"><Text id=\"inner\" Data-Pad=\"8\" data-other=\"5\">A</Text></VStack>\n</VStack>\n",

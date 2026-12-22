@@ -715,7 +715,7 @@ class StyleModel:
     TYPES = {
         "number": NUMBER,
         "integer": r"[+-]?\d+",
-        "length": NUMBER + r"(\.?[a-z]+)?",
+        "length": NUMBER + "(px)?",  # In SwiftUI, which has no other unit
         "angle": NUMBER + "deg",
         "color": r"#([0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})",
         "ident": r"[A-Za-z_][A-Za-z0-9_-]*",
@@ -859,14 +859,14 @@ def read_head(markup: str) -> list[dict[str, str]] | None:
         content = ""
         if not start[2]:
             is_raw = name in ("style", "script")
-            end = re.search(rf"</{name}(?=[\s/>])[^>]*>", markup, re.IGNORECASE if is_raw else 0)
+            end = re.search(rf"</{name}\s*>", markup)
             if end is None:
                 return None
             content, markup = markup[: end.start()], markup[end.end() :]
             if not is_raw:
                 content = unescape(content)
-            elif content.startswith("<![CDATA[") and content.endswith("]]>"):
-                content = content[len("<![CDATA[") : -len("]]>")]
+            elif cdata := re.fullmatch(r"(\s*)<!\[CDATA\[(.*)\]\]>(\s*)", content, re.DOTALL):
+                content = "".join(cdata.groups())
         children.append({"tag_name": name, "text": content})
     return children if not markup.strip() else None
 
@@ -900,7 +900,7 @@ def is_address_allowed(case: dict[str, Any], resolved: str | None) -> bool:
     except ValueError:
         return address.hostname != "localhost"
     ip = getattr(ip, "ipv4_mapped", None) or ip
-    return not (ip.is_private or ip.is_link_local or ip.is_loopback)
+    return not (ip.is_private or ip.is_link_local or ip.is_loopback or ip.is_unspecified)
 
 
 def own_site_origin(address: str) -> str | None:
@@ -937,6 +937,8 @@ def follow_address(case: dict[str, Any]) -> dict[str, Any]:
     result["error_screen"] = not case["tab_has_shown_a_document"]
     if not case["has_user_activation"]:
         return {**result, "result": "nothing", "diagnostic": "FYRE-NAV-004"}
+    if "@" in urlsplit(case["address"]).netloc:
+        return {**result, "result": "nothing", "diagnostic": "FYRE-ATTR-001"}
     return {**result, "result": "open_window" if target == 1 else outside}
 
 
@@ -1138,6 +1140,7 @@ class TestWireNegativeFixtures(unittest.TestCase):
         "oom_prealloc_bomb_str_list": "LimitExceeded",
         "oom_prealloc_bomb_ops": "LimitExceeded",
         "oom_prealloc_bomb_children": "LimitExceeded",
+        "oom_prealloc_bomb_templates": "LimitExceeded",
         "trailing_bytes": "TrailingBytes",
         "truncated_frame": "UnexpectedEof",
         "truncated_call": "UnexpectedEof",
@@ -1226,6 +1229,7 @@ class TestStoreScenarios(unittest.TestCase):
                 "zero_after_u64_max_is_refused",
                 "unknown_parent",
                 "unknown_previous_sibling",
+                "previous_sibling_of_another_parent",
                 "parent_that_cannot_have_children",
                 "index_outside_of_the_style_table",
                 "node_removed_earlier_in_the_commit",
@@ -1274,6 +1278,8 @@ class TestMarkup(unittest.TestCase):
             self.assertLessEqual({None, "", "true", "1", "false", "0", "yes", "TRUE"}, values)
         explicit = [case for case in doc["cases"] if case["kind"] == "explicit"]
         self.assertEqual({case["default"] for case in explicit if case["diagnostic"]}, {True, False})
+        aria = {case["attribute"] for case in doc["cases"] if case["attribute"].startswith("aria-")}
+        self.assertEqual(aria, {"aria-hidden", "aria-disabled", "aria-selected", "aria-expanded"})
 
     def test_raw_text(self) -> None:
         for case in load_json("vml", "raw_text.json")["cases"]:
@@ -1311,6 +1317,9 @@ class TestStyles(unittest.TestCase):
                 self.assertEqual({key: model.applied(elements[key]) for key in applied}, applied)
                 for key, value in expected.get("text_arguments_by_id", {}).items():
                     self.assertEqual(resolved[key], [f"navigationTitle({value})"])
+                for key, value in expected.get("lengths_by_id", {}).items():
+                    (length,) = re.findall(rf"\(({model.NUMBER})(?:px)?\)", resolved[key][0])
+                    self.assertEqual(float(length[0]), value)
                 skips_modifiers = any(len(applied[key]) < len(resolved[key]) for key in applied)
                 self.assertEqual(expected.get("diagnostic"), "FYRE-MOD-003" if skips_modifiers else None)
                 self.assertEqual(expected.get("expects_diagnostic", False), model.has_warnings or skips_modifiers)
@@ -1332,6 +1341,7 @@ class TestStyles(unittest.TestCase):
                 "attr_types_in_a_style_attribute",
                 "attr_value_that_does_not_fit_the_type",
                 "attr_boolean",
+                "length_with_a_unit",
                 "missing_attribute",
                 "arguments_that_take_a_name",
                 "attr_in_an_address",
@@ -1414,6 +1424,12 @@ class TestOwnSites(unittest.TestCase):
             for via in ("script", "redirect", "window_open"):
                 self.assertIn((via, is_own, True), covered)
                 self.assertIn((via, is_own, False), covered)
+        with_user_name = {
+            case["expected"]["engine_sends"]["target"]
+            for case in self.doc["cases"]
+            if "@" in urlsplit(case["address"]).netloc
+        }
+        self.assertEqual(with_user_name, {0, 1})
         results = {case["expected"]["result"] for case in self.doc["cases"]}
         self.assertEqual(results, set(self.doc["results"]))
 

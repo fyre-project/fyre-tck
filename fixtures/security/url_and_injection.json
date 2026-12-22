@@ -2524,6 +2524,42 @@
       }
     },
     {
+      "id": "image_unspecified",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://0.0.0.0/a.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://0.0.0.0/a.png"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "image_unspecified_ipv6",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://[::]/a.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://[::]/a.png"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
       "id": "image_link_local",
       "page": "https://app.example/shop/orders?page=2",
       "sites": [
@@ -3043,6 +3079,42 @@
         "allowed": false,
         "resolved": [
           "https://[::ffff:c0a8:1]/a.ttf"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "font_unspecified",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://0.0.0.0/a.ttf",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://0.0.0.0/a.ttf"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "font_unspecified_ipv6",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://[::]/a.ttf",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://[::]/a.ttf"
         ],
         "diagnostic": "FYRE-ATTR-001"
       }

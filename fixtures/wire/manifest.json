@@ -334,6 +334,18 @@
       "sha256": "94ce0006575cae7460c0baaf2dba129456baaf80059ef53b21e36016e8d785ca"
     },
     {
+      "name": "oom_prealloc_bomb_templates",
+      "bin": "oom_prealloc_bomb_templates.bin",
+      "record_kind": "RenderCommit",
+      "expected_errors": [
+        "LimitExceeded",
+        "UnexpectedEof"
+      ],
+      "reason": "Tiny frame declaring template_count=0xFFFFFFFF in a reset_document.",
+      "byte_length": 68,
+      "sha256": "1c90622e606b384a65b3f809f7c6c423260d447fc33a68c1cbd34dfaf63b271a"
+    },
+    {
       "name": "trailing_bytes",
       "bin": "trailing_bytes.bin",
       "record_kind": "RenderCommit",

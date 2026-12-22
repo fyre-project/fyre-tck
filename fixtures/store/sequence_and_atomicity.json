@@ -7523,6 +7523,320 @@
       ]
     },
     {
+      "id": "previous_sibling_of_another_parent",
+      "description": "Node 3 is not a child of node 1. The client keeps its tree, undoes the operations before it, and asks once.",
+      "steps": [
+        {
+          "commit": {
+            "sequence": 1,
+            "sequence_str": "1",
+            "style_table": [],
+            "ops": [
+              {
+                "op": "reset_document",
+                "url": "https://app.example/",
+                "title": null,
+                "clears_saved_templates": false,
+                "templates": [],
+                "root": {
+                  "id": 1,
+                  "kind": 1,
+                  "tag_name": "VStack",
+                  "text_value": "",
+                  "attributes": [
+                    {
+                      "key": "state",
+                      "value": "first"
+                    }
+                  ],
+                  "control_state": {
+                    "kind": "none"
+                  },
+                  "interaction_states": 0,
+                  "resolved_style_statements": null,
+                  "children": [
+                    {
+                      "id": 2,
+                      "kind": 1,
+                      "tag_name": "Text",
+                      "text_value": "",
+                      "attributes": [],
+                      "control_state": {
+                        "kind": "none"
+                      },
+                      "interaction_states": 0,
+                      "resolved_style_statements": null,
+                      "children": [
+                        {
+                          "id": 3,
+                          "kind": 2,
+                          "tag_name": "",
+                          "text_value": "Hello",
+                          "attributes": [],
+                          "control_state": {
+                            "kind": "none"
+                          },
+                          "interaction_states": 0,
+                          "resolved_style_statements": null,
+                          "children": []
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "expected": {
+            "result": "applied",
+            "last_applied_sequence": 1,
+            "last_applied_sequence_str": "1",
+            "resync_requests": 0,
+            "nodes": {
+              "1": {
+                "attributes": {
+                  "state": "first"
+                },
+                "text": "",
+                "styles": null,
+                "children": [
+                  2
+                ]
+              },
+              "2": {
+                "attributes": {},
+                "text": "",
+                "styles": null,
+                "children": [
+                  3
+                ]
+              },
+              "3": {
+                "attributes": {},
+                "text": "Hello",
+                "styles": null,
+                "children": []
+              }
+            }
+          }
+        },
+        {
+          "commit": {
+            "sequence": 2,
+            "sequence_str": "2",
+            "style_table": [
+              "bold()"
+            ],
+            "ops": [
+              {
+                "op": "set_attribute",
+                "node_id": 1,
+                "name": "state",
+                "value": "half"
+              },
+              {
+                "op": "insert_subtree",
+                "parent_id": 1,
+                "previous_sibling_id": 3,
+                "node": {
+                  "id": 4,
+                  "kind": 1,
+                  "tag_name": "Divider",
+                  "text_value": "",
+                  "attributes": [],
+                  "control_state": {
+                    "kind": "none"
+                  },
+                  "interaction_states": 0,
+                  "resolved_style_statements": null,
+                  "children": []
+                }
+              },
+              {
+                "op": "set_attribute",
+                "node_id": 1,
+                "name": "state",
+                "value": "whole"
+              }
+            ]
+          },
+          "expected": {
+            "result": "refused",
+            "last_applied_sequence": 1,
+            "last_applied_sequence_str": "1",
+            "resync_requests": 1,
+            "nodes": {
+              "1": {
+                "attributes": {
+                  "state": "first"
+                },
+                "text": "",
+                "styles": null,
+                "children": [
+                  2
+                ]
+              },
+              "2": {
+                "attributes": {},
+                "text": "",
+                "styles": null,
+                "children": [
+                  3
+                ]
+              },
+              "3": {
+                "attributes": {},
+                "text": "Hello",
+                "styles": null,
+                "children": []
+              }
+            }
+          }
+        },
+        {
+          "commit": {
+            "sequence": 3,
+            "sequence_str": "3",
+            "style_table": [],
+            "ops": [
+              {
+                "op": "set_attribute",
+                "node_id": 1,
+                "name": "state",
+                "value": "third"
+              }
+            ]
+          },
+          "expected": {
+            "result": "dropped",
+            "last_applied_sequence": 1,
+            "last_applied_sequence_str": "1",
+            "resync_requests": 1,
+            "nodes": {
+              "1": {
+                "attributes": {
+                  "state": "first"
+                },
+                "text": "",
+                "styles": null,
+                "children": [
+                  2
+                ]
+              },
+              "2": {
+                "attributes": {},
+                "text": "",
+                "styles": null,
+                "children": [
+                  3
+                ]
+              },
+              "3": {
+                "attributes": {},
+                "text": "Hello",
+                "styles": null,
+                "children": []
+              }
+            }
+          }
+        },
+        {
+          "commit": {
+            "sequence": 4,
+            "sequence_str": "4",
+            "style_table": [],
+            "ops": [
+              {
+                "op": "reset_document",
+                "url": "https://app.example/",
+                "title": null,
+                "clears_saved_templates": false,
+                "templates": [],
+                "root": {
+                  "id": 1,
+                  "kind": 1,
+                  "tag_name": "VStack",
+                  "text_value": "",
+                  "attributes": [
+                    {
+                      "key": "state",
+                      "value": "copy"
+                    }
+                  ],
+                  "control_state": {
+                    "kind": "none"
+                  },
+                  "interaction_states": 0,
+                  "resolved_style_statements": null,
+                  "children": [
+                    {
+                      "id": 2,
+                      "kind": 1,
+                      "tag_name": "Text",
+                      "text_value": "",
+                      "attributes": [],
+                      "control_state": {
+                        "kind": "none"
+                      },
+                      "interaction_states": 0,
+                      "resolved_style_statements": null,
+                      "children": [
+                        {
+                          "id": 3,
+                          "kind": 2,
+                          "tag_name": "",
+                          "text_value": "Hello",
+                          "attributes": [],
+                          "control_state": {
+                            "kind": "none"
+                          },
+                          "interaction_states": 0,
+                          "resolved_style_statements": null,
+                          "children": []
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "expected": {
+            "result": "applied",
+            "last_applied_sequence": 4,
+            "last_applied_sequence_str": "4",
+            "resync_requests": 1,
+            "nodes": {
+              "1": {
+                "attributes": {
+                  "state": "copy"
+                },
+                "text": "",
+                "styles": null,
+                "children": [
+                  2
+                ]
+              },
+              "2": {
+                "attributes": {},
+                "text": "",
+                "styles": null,
+                "children": [
+                  3
+                ]
+              },
+              "3": {
+                "attributes": {},
+                "text": "Hello",
+                "styles": null,
+                "children": []
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
       "id": "parent_that_cannot_have_children",
       "description": "Node 3 is a text. The client keeps its tree, undoes the operations before it, and asks once.",
       "steps": [

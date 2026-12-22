@@ -23,16 +23,16 @@ Executable conformance test vectors, golden binary wire fixtures, and static-aud
 
 | # | Suite Directory | Files | Purpose |
 |---|---|---|---|
-| 1 | `fixtures/wire/` | `manifest.json`, 26 valid `.bin`+`.json` pairs, 12 invalid `.bin` files | One golden `FYRE_WIRE_V2` fixture for every record in section 4.2 of the client spec, and 12 that a decoder must refuse. See [below](#wire-fixtures). |
-| 2 | `fixtures/store/` | `sequence_and_atomicity.json` | `cases`: 7 `FyreNodeStore` vectors for sequence numbers, atomic rollback, and `edit_revision`/`acknowledged_edit_revision` reconciliation without client DOM attribute writeback. `scenarios`: 28 vectors in one common format for the repair after lost commits and for commits that are applied as a whole or not at all. |
-| 3 | `fixtures/vss/` | `vss_conformance.json` | 20 VSS 1.1 vectors: PascalCase `<Link>`/`<Title>` preservation & styling, `disabled="false"`/`"0"` vs `:disabled`, one-way `attr(accent type(<color>), #007AFF)`, `var()` cycle & billion-laughs bomb caps, `@supports` modifier probing, what `attr()` inserts with and without a type, missing attributes, arguments that take a name, `attr()` in an address, secrets, and the order of modifiers that only fit one type of element. |
-| 4 | `fixtures/security/` | `url_and_injection.json` | 181 addresses, each with its page, its use (`navigation_link`, `deep_link`, `link`, `share_link`, `image`, `font`) and its redirects. The client resolves each one with the WHATWG URL algorithm and then allows or refuses it. Plus a font extension allowlist (`ttf`, `otf`, `woff2`, `ttc`). |
+| 1 | `fixtures/wire/` | `manifest.json`, 26 valid `.bin`+`.json` pairs, 13 invalid `.bin` files | One golden `FYRE_WIRE_V2` fixture for every record in section 4.2 of the client spec, and 13 that a decoder must refuse. See [below](#wire-fixtures). |
+| 2 | `fixtures/store/` | `sequence_and_atomicity.json` | `cases`: 7 `FyreNodeStore` vectors for sequence numbers, atomic rollback, and `edit_revision`/`acknowledged_edit_revision` reconciliation without client DOM attribute writeback. `scenarios`: 29 vectors in one common format for the repair after lost commits and for commits that are applied as a whole or not at all. |
+| 3 | `fixtures/vss/` | `vss_conformance.json` | 21 VSS 1.1 vectors: PascalCase `<Link>`/`<Title>` preservation & styling, `disabled="false"`/`"0"` vs `:disabled`, one-way `attr(accent type(<color>), #007AFF)`, `var()` cycle & billion-laughs bomb caps, `@supports` modifier probing, what `attr()` inserts with and without a type, missing attributes, arguments that take a name, `attr()` in an address, secrets, and the order of modifiers that only fit one type of element. |
+| 4 | `fixtures/security/` | `url_and_injection.json` | 185 addresses, each with its page, its use (`navigation_link`, `deep_link`, `link`, `share_link`, `image`, `font`) and its redirects. The client resolves each one with the WHATWG URL algorithm and then allows or refuses it. Plus a font extension allowlist (`ttf`, `otf`, `woff2`, `ttc`). |
 | 5 | `fixtures/capabilities/` | `schemas.json` | Machine-checkable contracts for all 7 canonical capability IDs (`fyre.clipboard`, `fyre.filePicker`, `fyre.share`, `fyre.haptics`, `fyre.geolocation`, `fyre.motion`, `fyre.notifications`), forbidden aliases, forbidden `fyre.filePicker.list`, forbidden fake coordinates, and strict finite-float checks. |
 | 6 | `fixtures/unidirectional/` | `banned_patterns.json` | Static-audit regex rules enforcing zero forbidden two-way binding identifiers across specs, `crane-mock`, bridges, and client repositories. |
-| 7 | `fixtures/navigation/` | `own_sites.json` | Which addresses are the app's own sites, and 32 cases for what happens to an address: `via` says what leads to it, `sites` lists the own sites, `has_user_activation` is the tap, and `expected` says what must happen. |
+| 7 | `fixtures/navigation/` | `own_sites.json` | Which addresses are the app's own sites, and 34 cases for what happens to an address: `via` says what leads to it, `sites` lists the own sites, `has_user_activation` is the tap, and `expected` says what must happen. |
 | 8 | `fixtures/calls/` | `page_calls.json` | Which capability calls need a tap, the five error names, and 41 calls from a page with the one answer that each must get. |
 | 9 | `fixtures/events/` | `style_event_names.json` | Event names that a modifier in a style must refuse, in other letter cases too, and names that are fine. |
-| 10 | `fixtures/vml/` | `boolean_attributes.json`, `raw_text.json` | 79 values of boolean attributes, and 14 documents with raw text in `<style>` and `<script>`, each with what the parser must return. |
+| 10 | `fixtures/vml/` | `boolean_attributes.json`, `raw_text.json` | 85 values of boolean attributes, and 15 documents with raw text in `<style>` and `<script>`, each with what the parser must return. |
 
 ### Wire Fixtures
 
@@ -49,7 +49,7 @@ A `record_kind` that ends in `Bundle` stands for several records of one kind: `u
 | Host event 7 | `font_face_binary` |
 | Host events 8 to 10 | `host_event_open_url`, `host_event_call`, `host_event_measure` |
 | What else a client sends | `client_profile`, `dialect_capabilities`, `css_env_physical`, `reachability_state`, `dialog_response`, `call_responses_all_3_tags`, `dialect_manifest_basic` |
-| Must be refused | `invalid_magic`, `invalid_magic_v1`, `invalid_input_tag_7_attribute_mutation`, `invalid_open_url_target`, `invalid_call_response_tag_3`, `invalid_utf8_in_string`, `oom_prealloc_bomb_str_list`, `oom_prealloc_bomb_ops`, `oom_prealloc_bomb_children`, `trailing_bytes`, `truncated_frame`, `truncated_call` |
+| Must be refused | `invalid_magic`, `invalid_magic_v1`, `invalid_input_tag_7_attribute_mutation`, `invalid_open_url_target`, `invalid_call_response_tag_3`, `invalid_utf8_in_string`, `oom_prealloc_bomb_str_list`, `oom_prealloc_bomb_ops`, `oom_prealloc_bomb_children`, `oom_prealloc_bomb_templates`, `trailing_bytes`, `truncated_frame`, `truncated_call` |
 
 ---
 
@@ -62,7 +62,7 @@ fyre-tck/
 ├── generator/
 │   └── generate_fixtures.py      # Deterministic stdlib-only Python 3 generator
 ├── fixtures/
-│   ├── wire/                     # manifest.json + 26 valid (.bin/.json) + 12 invalid (.bin)
+│   ├── wire/                     # manifest.json + 26 valid (.bin/.json) + 13 invalid (.bin)
 │   ├── store/sequence_and_atomicity.json
 │   ├── vss/vss_conformance.json
 │   ├── security/url_and_injection.json

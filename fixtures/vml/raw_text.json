@@ -90,18 +90,18 @@
       }
     },
     {
-      "id": "end_tag_in_capitals",
-      "description": "The case of the letters in the end tag does not matter.",
-      "vml": "<vml><head><style>Text { bold(); }</STYLE><script>go()</Script></head><body><Text>After</Text></body></vml>",
+      "id": "end_tag_in_capitals_is_text",
+      "description": "Only the end tag in lowercase ends the content.",
+      "vml": "<vml><head><style>/* </STYLE> */</style><script>'</Script>'</script></head><body><Text>After</Text></body></vml>",
       "expected": {
         "head": [
           {
             "tag_name": "style",
-            "text": "Text { bold(); }"
+            "text": "/* </STYLE> */"
           },
           {
             "tag_name": "script",
-            "text": "go()"
+            "text": "'</Script>'"
           }
         ]
       }
@@ -125,13 +125,13 @@
     },
     {
       "id": "longer_name_is_no_end_tag",
-      "description": "After the name comes white space, `/` or `>`.",
-      "vml": "<vml><head><style>/* </styles> </style-x> */</style><script>'</scripted>'</script></head><body><Text>After</Text></body></vml>",
+      "description": "After the name comes white space or `>`, and nothing else.",
+      "vml": "<vml><head><style>/* </styles> </style-x> </style/> */</style><script>'</scripted>'</script></head><body><Text>After</Text></body></vml>",
       "expected": {
         "head": [
           {
             "tag_name": "style",
-            "text": "/* </styles> </style-x> */"
+            "text": "/* </styles> </style-x> </style/> */"
           },
           {
             "tag_name": "script",
@@ -153,6 +153,19 @@
           {
             "tag_name": "script",
             "text": "a < b && c"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cdata_with_white_space_around_it",
+      "description": "The markers are left out, and the white space stays.",
+      "vml": "<vml><head><style>\n  <![CDATA[VStack > Text { bold(); }]]>\n</style></head><body><Text>After</Text></body></vml>",
+      "expected": {
+        "head": [
+          {
+            "tag_name": "style",
+            "text": "\n  VStack > Text { bold(); }\n"
           }
         ]
       }

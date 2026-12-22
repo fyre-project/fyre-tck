@@ -21,6 +21,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
+from xml.etree import ElementTree
 from xml.sax.saxutils import unescape
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -703,6 +704,139 @@ class ReferenceClient:
         }
 
 
+class StatementSkipped(Exception):
+    pass
+
+
+class StyleModel:
+    """How `attr()` and modifiers become the list of an element (VSS 7.1, 8.3 and 11), for simple selectors."""
+
+    NUMBER = r"[+-]?\d+(\.\d+)?([eE][+-]?\d+)?"
+    TYPES = {
+        "number": NUMBER,
+        "integer": r"[+-]?\d+",
+        "length": NUMBER + r"(\.?[a-z]+)?",
+        "angle": NUMBER + "deg",
+        "color": r"#([0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})",
+        "ident": r"[A-Za-z_][A-Za-z0-9_-]*",
+        "*": r".+",
+    }
+    ONLY_FOR = {
+        "Text": {"bold", "italic"},
+        "Image": {"resizable", "renderingMode"},
+        "Circle": {"fill", "stroke", "trim"},
+    }
+
+    def __init__(self, case: dict[str, Any]) -> None:
+        self.root = ElementTree.fromstring(case["vml"])
+        self.rules = re.findall(r"([^{}]+)\{([^{}]*)\}", case["vss"] or "")
+        self.references = case.get("attribute_references", [])
+        self.has_warnings = False
+
+    @staticmethod
+    def split(source: str, separator: str) -> list[str]:
+        """Split at separators outside of strings and parentheses."""
+        parts, depth, quote, escaped = [""], 0, "", False
+        for character in source:
+            if quote:
+                quote = "" if character == quote and not escaped else quote
+                escaped = character == "\\" and not escaped
+            elif character in "\"'":
+                quote = character
+            elif character in "()":
+                depth += 1 if character == "(" else -1
+            elif character == separator and depth == 0:
+                parts.append("")
+                continue
+            parts[-1] += character
+        return [part.strip() for part in parts if part.strip()]
+
+    @staticmethod
+    def attribute(element: ElementTree.Element, name: str) -> str | None:
+        is_secret = name == "nonce" or (element.tag, name) in (("SecureField", "value"), ("meta", "content"))
+        return None if is_secret else element.get(name)
+
+    def matches(self, element: ElementTree.Element, selector: str) -> bool:
+        tag, conditions = re.fullmatch(r"([A-Za-z]*)(.*)", selector.strip()).groups()
+        if tag and tag != element.tag:
+            return False
+        for css_class, negation, name, prefix in re.findall(
+            r"""\.([\w-]+)|(:not\()?\[([\w-]+)(?:\^="([^"]*)")?\]\)?""", conditions
+        ):
+            if css_class:
+                if css_class not in element.get("class", "").split():
+                    return False
+                continue
+            value = self.attribute(element, name)
+            if (value is not None and value.startswith(prefix)) == bool(negation):
+                return False
+        return True
+
+    def convert(self, name: str, value: str, kind: str | None) -> str | None:
+        """The tokens that `attr()` inserts, or None if the value does not fit the type."""
+        if kind is None and (value in ("true", "false") or re.fullmatch(self.NUMBER, value)):
+            return value
+        if kind in (None, "string"):
+            return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+        if kind == "boolean":
+            is_known = value in ("", "true", "1", name, "false", "0")
+            return ("false" if value in ("false", "0") else "true") if is_known else None
+        return value if re.fullmatch(self.TYPES[kind], value) else None
+
+    def substitute(self, source: str, element: ElementTree.Element, variables: dict[str, str]) -> str:
+        while call := re.search(r"\b(attr|var)\(", source):
+            depth, end = 1, call.end()
+            while depth:
+                depth += {"(": 1, ")": -1}.get(source[end], 0)
+                end += 1
+            head, *fallback = self.split(source[call.end() : end - 1], ",")
+            if call[1] == "var":
+                result = variables.get(head)
+            else:
+                name, kind = re.fullmatch(r"([\w-]+)(?:\s+type\(<?([a-z*]+)>?\))?", head).groups()
+                value = self.attribute(element, name)
+                result = None if value is None else self.convert(name, value, kind)
+                if result is not None and re.search(r"url\([^()]*$", source[: call.start()]):
+                    raise StatementSkipped
+            if result is None:
+                if not fallback:
+                    raise StatementSkipped
+                result = ", ".join(fallback)
+            source = source[: call.start()] + result + source[end:]
+        return source
+
+    def resolve(self, statement: str, element: ElementTree.Element, variables: dict[str, str]) -> str:
+        modifier, arguments = re.fullmatch(r"\.?(\w+)\((.*)\)", statement, re.DOTALL).groups()
+        resolved = []
+        for index, argument in enumerate(self.split(arguments, ",")):
+            label = re.match(r"(\w+):", argument)
+            takes_a_name = f"{modifier}.{label[1] if label else index}" in self.references
+            resolved.append(argument if takes_a_name else self.substitute(argument, element, variables))
+        return f"{modifier}({', '.join(resolved)})"
+
+    def styles(self, element: ElementTree.Element) -> list[str]:
+        statements = [s for selector, body in self.rules if self.matches(element, selector) for s in self.split(body, ";")]
+        variables = {
+            name.strip(): value.strip() for name, value in (s.split(":", 1) for s in statements if s.startswith("--"))
+        }
+        statements = [s for s in statements if not s.startswith("--")]
+        for chain in self.split(element.get("style", ""), ";"):
+            statements += self.split(chain, ".")
+        styles = []
+        for statement in statements:
+            try:
+                styles.append(self.resolve(statement, element, variables))
+            except StatementSkipped:
+                self.has_warnings = True
+        return styles
+
+    def applied(self, element: ElementTree.Element) -> list[str]:
+        own = self.ONLY_FOR.get(element.tag, set())
+        others = set().union(*self.ONLY_FOR.values()) - own
+        names = [(style.split("(")[0], style) for style in self.styles(element)]
+        return [s for name, s in names if name in own] + [s for name, s in names if name not in own | others]
+
+
 def read_boolean(case: dict[str, Any]) -> tuple[bool, str | None]:
     """The two kinds of boolean attributes (VML 3.4)."""
     value = case["value"]
@@ -1152,6 +1286,63 @@ class TestMarkup(unittest.TestCase):
                 self.assertEqual("error" in expected, head is None)
 
 
+class TestStyles(unittest.TestCase):
+    # Cases about :disabled, :has(), <link>, @supports and the budgets of var(), which the model does not know
+    NOT_MODELLED = {
+        "pascal_case_link_and_title_styled",
+        "boolean_attr_false_and_zero",
+        "var_cycle_and_bomb_cap",
+        "supports_modifier_probe",
+        "content_of_a_meta_element_is_hidden",
+    }
+
+    def setUp(self) -> None:
+        self.cases = {case["id"]: case for case in load_json("vss", "vss_conformance.json")["cases"]}
+
+    def test_cases_follow_the_rules(self) -> None:
+        for name in self.cases.keys() - self.NOT_MODELLED:
+            with self.subTest(name):
+                case = self.cases[name]
+                model, expected = StyleModel(case), case["expected"]
+                elements = {element.get("id"): element for element in model.root.iter() if element.get("id")}
+                resolved = expected["resolved_styles_by_id"]
+                self.assertEqual({key: model.styles(elements[key]) for key in resolved}, resolved)
+                applied = expected.get("applied_styles_by_id", {})
+                self.assertEqual({key: model.applied(elements[key]) for key in applied}, applied)
+                for key, value in expected.get("text_arguments_by_id", {}).items():
+                    self.assertEqual(resolved[key], [f"navigationTitle({value})"])
+                skips_modifiers = any(len(applied[key]) < len(resolved[key]) for key in applied)
+                self.assertEqual(expected.get("diagnostic"), "FYRE-MOD-003" if skips_modifiers else None)
+                self.assertEqual(expected.get("expects_diagnostic", False), model.has_warnings or skips_modifiers)
+
+    def test_a_stylesheet_on_the_page_changes_nothing(self) -> None:
+        without = self.cases["style_attribute_without_a_stylesheet"]
+        with_one = self.cases["style_attribute_with_a_stylesheet"]
+        self.assertIsNone(without["vss"])
+        self.assertIsNotNone(with_one["vss"])
+        self.assertEqual(without["vml"], with_one["vml"])
+        self.assertEqual(without["expected"], with_one["expected"])
+
+    def test_every_new_rule_is_covered(self) -> None:
+        self.assertLessEqual(
+            {
+                "attr_without_a_type",
+                "title_that_is_a_number",
+                "attr_types",
+                "attr_types_in_a_style_attribute",
+                "attr_value_that_does_not_fit_the_type",
+                "attr_boolean",
+                "missing_attribute",
+                "arguments_that_take_a_name",
+                "attr_in_an_address",
+                "secrets_are_hidden",
+                "context_modifiers_run_first",
+                "modifier_for_another_element",
+            },
+            set(self.cases),
+        )
+
+
 class TestAddresses(unittest.TestCase):
     USES = {"navigation_link", "deep_link", "link", "share_link", "image", "font"}
 
@@ -1320,19 +1511,6 @@ class TestSuitesAndRunner(unittest.TestCase):
                 "atomic_batch_rollback_duplicate_id",
                 "atomic_batch_rollback_cycle",
                 "unidirectional_no_local_attr_mutation",
-            },
-        )
-
-        vss = json.loads((FIXTURES_DIR / "vss" / "vss_conformance.json").read_text(encoding="utf-8"))
-        vss_ids = {c["id"] for c in vss["cases"]}
-        self.assertEqual(
-            vss_ids,
-            {
-                "pascal_case_link_and_title_styled",
-                "boolean_attr_false_and_zero",
-                "attr_one_way_read_and_fallback",
-                "var_cycle_and_bomb_cap",
-                "supports_modifier_probe",
             },
         )
 

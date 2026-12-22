@@ -19,19 +19,20 @@ Executable conformance test vectors, golden binary wire fixtures, and static-aud
 
 ---
 
-## The Nine Conformance Suites
+## The Ten Conformance Suites
 
 | # | Suite Directory | Files | Purpose |
 |---|---|---|---|
 | 1 | `fixtures/wire/` | `manifest.json`, 26 valid `.bin`+`.json` pairs, 12 invalid `.bin` files | One golden `FYRE_WIRE_V2` fixture for every record in section 4.2 of the client spec, and 12 that a decoder must refuse. See [below](#wire-fixtures). |
 | 2 | `fixtures/store/` | `sequence_and_atomicity.json` | `cases`: 7 `FyreNodeStore` vectors for sequence numbers, atomic rollback, and `edit_revision`/`acknowledged_edit_revision` reconciliation without client DOM attribute writeback. `scenarios`: 28 vectors in one common format for the repair after lost commits and for commits that are applied as a whole or not at all. |
-| 3 | `fixtures/vss/` | `vss_conformance.json` | 5 VSS 1.1 vectors: PascalCase `<Link>`/`<Title>` preservation & styling, `disabled="false"`/`"0"` vs `:disabled`, one-way `attr(accent type(<color>), #007AFF)`, `var()` cycle & billion-laughs bomb caps, and `@supports` modifier probing. |
-| 4 | `fixtures/security/` | `url_and_injection.json` | 26-vector canonical URL allow/deny matrix across 6 contexts (`navigation`, `link`, `share`, `image`, `font`, `deep_link`) plus font extension allowlist (`ttf`, `otf`, `woff2`, `ttc`). |
+| 3 | `fixtures/vss/` | `vss_conformance.json` | 20 VSS 1.1 vectors: PascalCase `<Link>`/`<Title>` preservation & styling, `disabled="false"`/`"0"` vs `:disabled`, one-way `attr(accent type(<color>), #007AFF)`, `var()` cycle & billion-laughs bomb caps, `@supports` modifier probing, what `attr()` inserts with and without a type, missing attributes, arguments that take a name, `attr()` in an address, secrets, and the order of modifiers that only fit one type of element. |
+| 4 | `fixtures/security/` | `url_and_injection.json` | 181 addresses, each with its page, its use (`navigation_link`, `deep_link`, `link`, `share_link`, `image`, `font`) and its redirects. The client resolves each one with the WHATWG URL algorithm and then allows or refuses it. Plus a font extension allowlist (`ttf`, `otf`, `woff2`, `ttc`). |
 | 5 | `fixtures/capabilities/` | `schemas.json` | Machine-checkable contracts for all 7 canonical capability IDs (`fyre.clipboard`, `fyre.filePicker`, `fyre.share`, `fyre.haptics`, `fyre.geolocation`, `fyre.motion`, `fyre.notifications`), forbidden aliases, forbidden `fyre.filePicker.list`, forbidden fake coordinates, and strict finite-float checks. |
 | 6 | `fixtures/unidirectional/` | `banned_patterns.json` | Static-audit regex rules enforcing zero forbidden two-way binding identifiers across specs, `crane-mock`, bridges, and client repositories. |
 | 7 | `fixtures/navigation/` | `own_sites.json` | Which addresses are the app's own sites, and 32 cases for what happens to an address: `via` says what leads to it, `sites` lists the own sites, `has_user_activation` is the tap, and `expected` says what must happen. |
 | 8 | `fixtures/calls/` | `page_calls.json` | Which capability calls need a tap, the five error names, and 41 calls from a page with the one answer that each must get. |
 | 9 | `fixtures/events/` | `style_event_names.json` | Event names that a modifier in a style must refuse, in other letter cases too, and names that are fine. |
+| 10 | `fixtures/vml/` | `boolean_attributes.json`, `raw_text.json` | 79 values of boolean attributes, and 14 documents with raw text in `<style>` and `<script>`, each with what the parser must return. |
 
 ### Wire Fixtures
 
@@ -69,7 +70,8 @@ fyre-tck/
 │   ├── unidirectional/banned_patterns.json
 │   ├── navigation/own_sites.json
 │   ├── calls/page_calls.json
-│   └── events/style_event_names.json
+│   ├── events/style_event_names.json
+│   └── vml/                      # boolean_attributes.json + raw_text.json
 ├── scripts/
 │   └── run-tck.py                # Conformance runner & static auditor (stdlib-only)
 └── tests/
@@ -80,7 +82,7 @@ fyre-tck/
 
 ## Running `fyre-tck`
 
-All tooling uses **Python 3 standard library only** (zero `pip` dependencies).
+All tooling uses **Python 3 standard library only** (zero `pip` dependencies). If Node.js is installed, one unit test compares the resolved addresses with its WHATWG URL parser.
 
 ### Self-Test (Determinism + Independent Decoder + Live Zig `crane-mock` Verification)
 
@@ -133,7 +135,7 @@ When `scripts/run-tck.py` invokes the hook:
 - The adapter MUST execute the client's native conformance tests against `$FYRE_TCK_DIR/fixtures/` covering:
   1. Decoding every valid golden binary fixture in `$FYRE_TCK_DIR/fixtures/wire/` and asserting exact field equality against the companion `.json`.
   2. Rejecting every invalid binary fixture in `$FYRE_TCK_DIR/fixtures/wire/` cleanly with no panic, crash, leak, or OOM.
-  3. Verifying `$FYRE_TCK_DIR/fixtures/store/sequence_and_atomicity.json`, `vss/vss_conformance.json`, `security/url_and_injection.json`, `capabilities/schemas.json`, `navigation/own_sites.json`, `calls/page_calls.json`, and `events/style_event_names.json`.
+  3. Verifying `$FYRE_TCK_DIR/fixtures/store/sequence_and_atomicity.json`, `vss/vss_conformance.json`, `security/url_and_injection.json`, `capabilities/schemas.json`, `navigation/own_sites.json`, `calls/page_calls.json`, `events/style_event_names.json`, `vml/boolean_attributes.json`, and `vml/raw_text.json`.
 - Exit code `0` signals `PASS`; any non-zero exit code signals `FAIL`.
 
 ---

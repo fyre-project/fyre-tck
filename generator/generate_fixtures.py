@@ -1908,6 +1908,309 @@ def generate_store_suite(out_dir: Path) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+def generate_attr_and_order_cases() -> list[dict[str, Any]]:
+    """What `attr()` inserts, and the order in which modifiers run (VSS 7.1, 8.3 and 11)."""
+
+    def case(
+        case_id: str,
+        description: str,
+        children: list[str],
+        vss: str | None,
+        resolved: dict[str, list[str]],
+        attribute_references: list[str] | None = None,
+        **expected: Any,
+    ) -> dict[str, Any]:
+        doc: dict[str, Any] = {"id": case_id, "description": description}
+        if attribute_references is not None:
+            doc["attribute_references"] = attribute_references
+        doc["vml"] = "<VStack>\n" + "".join(f"  {child}\n" for child in children) + "</VStack>\n"
+        doc["vss"] = vss
+        doc["expected"] = {"resolved_styles_by_id": resolved, **expected}
+        return doc
+
+    # The value of the attribute as XML, and what `attr()` inserts without a type
+    without_type = {
+        "whole": ("14", "14"),
+        "negative": ("-3", "-3"),
+        "plus": ("+2", "+2"),
+        "fraction": ("1.50", "1.50"),
+        "exponent": ("-1.5E-2", "-1.5E-2"),
+        "true": ("true", "true"),
+        "false": ("false", "false"),
+        "text": ("Orders", '"Orders"'),
+        "empty": ("", '""'),
+        "capitals": ("True", '"True"'),
+        "unit": ("12px", '"12px"'),
+        "hex": ("0x10", '"0x10"'),
+        "not_a_number": ("NaN", '"NaN"'),
+        "date": ("2026-12-24", '"2026-12-24"'),
+        "space": (" 14 ", '" 14 "'),
+        "quotes": ("Say &quot;hi&quot; \\ bye", '"Say \\"hi\\" \\\\ bye"'),
+        "code": ("bold()", '"bold()"'),
+    }
+    typed = {
+        "number": ("-2.5", "-2.5"),
+        "integer": ("3", "3"),
+        "length": ("16", "16"),
+        "string": ("14", '"14"'),
+        "color": ("#FF3B30", "#FF3B30"),
+        "ident": ("leading", "leading"),
+        "angle": ("45deg", "45deg"),
+    }
+    misfits = {
+        "number": "12px",
+        "integer": "1.5",
+        "length": "wide",
+        "color": "12",
+        "ident": "two words",
+        "angle": "wide",
+        "boolean": "yes",
+    }
+    booleans = {
+        "empty": ("", "true"),
+        "true": ("true", "true"),
+        "one": ("1", "true"),
+        "name": ("compact", "true"),
+        "false": ("false", "false"),
+        "zero": ("0", "false"),
+        "yes": ("yes", None),
+        "capitals": ("TRUE", None),
+        "other_name": ("disabled", None),
+    }
+
+    inline_elements = [
+        '<Text id="text" data-pad="8" title="Orders" style="padding(attr(data-pad)).bold(); accessibilityLabel(attr(title))">A</Text>',
+        '<Text id="missing" style="padding(attr(data-pad)); italic()">B</Text>',
+        '<Text id="sheet" show="false" style="sheet(isPresented: attr(show), content: :details)">C</Text>',
+        '<Image id="image" style="frame(width: 40).resizable()"/>',
+    ]
+    inline_expected = {
+        "attribute_references": ["sheet.isPresented"],
+        "resolved": {
+            "text": ["padding(8)", "bold()", 'accessibilityLabel("Orders")'],
+            "missing": ["italic()"],
+            "sheet": ["sheet(isPresented: attr(show), content: :details)"],
+            "image": ["frame(width: 40)", "resizable()"],
+        },
+        "applied_styles_by_id": {
+            "text": ["bold()", "padding(8)", 'accessibilityLabel("Orders")'],
+            "missing": ["italic()"],
+            "sheet": ["sheet(isPresented: attr(show), content: :details)"],
+            "image": ["resizable()", "frame(width: 40)"],
+        },
+        "expects_diagnostic": True,
+    }
+
+    return [
+        case(
+            "attr_without_a_type",
+            "Numbers, true and false are inserted as they are written, and everything else as a quoted string.",
+            [f'<Text id="{name}" data-value="{value}">A</Text>' for name, (value, _) in without_type.items()],
+            "Text { tag(attr(data-value)); }\n",
+            {name: [f"tag({inserted})"] for name, (_, inserted) in without_type.items()},
+        ),
+        case(
+            "title_that_is_a_number",
+            "The parameter of navigationTitle takes a text, so the client reads the number, true or false as the text that is written there. `text_arguments_by_id` is what the user sees.",
+            [
+                f'<VStack id="{name}" title="{title}" style="navigationTitle(attr(title))"/>'
+                for name, title in (("year", "2026"), ("version", "1.50"), ("word", "true"))
+            ],
+            None,
+            {
+                "year": ["navigationTitle(2026)"],
+                "version": ["navigationTitle(1.50)"],
+                "word": ["navigationTitle(true)"],
+            },
+            text_arguments_by_id={"year": "2026", "version": "1.50", "word": "true"},
+        ),
+        case(
+            "attr_types",
+            "A type can stand in angle brackets, as in CSS, or without them. A bare number is a length.",
+            [f'<Text id="{name}" class="{name}" data-value="{value}">A</Text>' for name, (value, _) in typed.items()]
+            + ['<Text id="any" class="any" data-value=".leading">A</Text>'],
+            "".join(
+                f".{name} {{ tag(attr(data-value type(<{name}>))); tag(attr(data-value type({name}))); }}\n"
+                for name in typed
+            )
+            + ".any { tag(attr(data-value type(*))); }\n",
+            {name: [f"tag({inserted})"] * 2 for name, (_, inserted) in typed.items()} | {"any": ["tag(.leading)"]},
+        ),
+        case(
+            "attr_types_in_a_style_attribute",
+            "XML allows no `<` in an attribute, so the type stands without angle brackets there.",
+            [
+                f'<Text id="{name}" data-value="{value}" style="tag(attr(data-value type({name})))">A</Text>'
+                for name, (value, _) in typed.items()
+            ],
+            None,
+            {name: [f"tag({inserted})"] for name, (_, inserted) in typed.items()},
+        ),
+        case(
+            "attr_value_that_does_not_fit_the_type",
+            "With a fallback the fallback is inserted. Without one only this statement is skipped.",
+            [f'<Text id="{name}" class="{name}" data-value="{value}">A</Text>' for name, value in misfits.items()],
+            "".join(
+                f".{name} {{ tag(attr(data-value type(<{name}>), 7)); tag(attr(data-value type(<{name}>))); opacity(0.5); }}\n"
+                for name in misfits
+            ),
+            {name: ["tag(7)", "opacity(0.5)"] for name in misfits},
+            expects_diagnostic=True,
+        ),
+        case(
+            "attr_boolean",
+            "The type boolean knows an empty value, true, 1, the name of the attribute, false and 0. Everything else does not fit.",
+            [f'<Button id="{name}" compact="{value}"/>' for name, (value, _) in booleans.items()]
+            + ['<Button id="absent"/>'],
+            "Button { disabled(attr(compact type(<boolean>))); hidden(attr(compact type(boolean), false)); }\n",
+            {
+                name: [f"disabled({result})", f"hidden({result})"] if result else ["hidden(false)"]
+                for name, (_, result) in booleans.items()
+            }
+            | {"absent": ["hidden(false)"]},
+            expects_diagnostic=True,
+        ),
+        case(
+            "missing_attribute",
+            "The fallback may hold var() and attr() again. Without a fallback only this statement is skipped. The attribute of an ancestor and a name in other letter cases do not count.",
+            ['<VStack id="outer" data-pad="9"><Text id="inner" Data-Pad="8" data-other="5">A</Text></VStack>'],
+            "Text {\n"
+            "  --gap: 6;\n"
+            "  padding(attr(data-pad));\n"
+            "  padding(attr(data-pad, 14));\n"
+            "  padding(attr(data-pad type(<number>), 15));\n"
+            "  padding(attr(data-pad, var(--gap)));\n"
+            "  padding(attr(data-pad, attr(data-other)));\n"
+            "  padding(attr(data-pad, attr(data-missing, 16)));\n"
+            "  opacity(0.5);\n"
+            "}\n",
+            {
+                "outer": [],
+                "inner": ["padding(14)", "padding(15)", "padding(6)", "padding(5)", "padding(16)", "opacity(0.5)"],
+            },
+            expects_diagnostic=True,
+        ),
+        case(
+            "arguments_that_take_a_name",
+            "`attribute_references` is the list in the manifest. Its arguments keep attr() as it is written, even if the attribute is missing. All other arguments get the value.",
+            [
+                '<VStack id="plain" show="false" style="sheet(isPresented: attr(show), content: :details)"/>',
+                '<VStack id="typed" show="false" style="sheet(isPresented: attr(show type(boolean), false), content: :details)"/>',
+                '<VStack id="missing" style="sheet(isPresented: attr(show), content: :details)"/>',
+                '<VStack id="mixed" query="tea" hint="Find" style="searchable(text: attr(query), prompt: attr(hint))"/>',
+                '<VStack id="index" amount="3" style="digitalCrownRotation(attr(amount)).padding(attr(amount))"/>',
+            ],
+            None,
+            {
+                "plain": ["sheet(isPresented: attr(show), content: :details)"],
+                "typed": ["sheet(isPresented: attr(show type(boolean), false), content: :details)"],
+                "missing": ["sheet(isPresented: attr(show), content: :details)"],
+                "mixed": ['searchable(text: attr(query), prompt: "Find")'],
+                "index": ["digitalCrownRotation(attr(amount))", "padding(3)"],
+            },
+            attribute_references=["sheet.isPresented", "searchable.text", "digitalCrownRotation.0"],
+        ),
+        case(
+            "attr_in_an_address",
+            "A value from attr() is never part of an address, not even by way of a custom property or with a type.",
+            ['<Text id="text" data-image="https://evil.example/?q=1">A</Text>'],
+            "Text {\n"
+            "  --image: attr(data-image);\n"
+            "  background(url(attr(data-image)));\n"
+            "  background(url(attr(data-image type(<string>), \"/a.png\")));\n"
+            "  background(url(var(--image)));\n"
+            '  background(url("/a.png"));\n'
+            "}\n",
+            {"text": ['background(url("/a.png"))']},
+            expects_diagnostic=True,
+        ),
+        case(
+            "secrets_are_hidden",
+            "To attr() and to selectors, the value of a <SecureField> and a nonce do not exist.",
+            [
+                '<SecureField id="secret" value="swordfish"/>',
+                '<TextField id="public" value="swordfish"/>',
+                '<Text id="nonce" nonce="r4nd0m">A</Text>',
+            ],
+            'SecureField { tag(attr(value, "none")); tag(attr(value)); }\n'
+            'SecureField[value^="s"] { opacity(0.1); }\n'
+            "SecureField[value] { opacity(0.2); }\n"
+            "SecureField:not([value]) { opacity(0.3); }\n"
+            'TextField { tag(attr(value, "none")); }\n'
+            'TextField[value^="s"] { opacity(0.1); }\n'
+            'Text { tag(attr(nonce, "none")); }\n'
+            "Text[nonce] { opacity(0.2); }\n",
+            {
+                "secret": ['tag("none")', "opacity(0.3)"],
+                "public": ['tag("swordfish")', "opacity(0.1)"],
+                "nonce": ['tag("none")'],
+            },
+            expects_diagnostic=True,
+        ),
+        {
+            "id": "content_of_a_meta_element_is_hidden",
+            "description": "A selector cannot find out what a <meta> element holds.",
+            "vml": '<vml><head><meta name="csrf-token" content="s3cret"/></head><body><Text id="text">A</Text></body></vml>',
+            "vss": ':root:has(meta[content^="s"]) Text { opacity(0.1); }\n'
+            ':root:has(meta[name="csrf-token"]) Text { padding(4); }\n',
+            "expected": {"resolved_styles_by_id": {"text": ["padding(4)"]}},
+        },
+        case(
+            "style_attribute_without_a_stylesheet",
+            "The page has no stylesheet, and its `style` attributes are still read by the engine. A chain gives one statement for each modifier.",
+            inline_elements,
+            None,
+            **inline_expected,
+        ),
+        case(
+            "style_attribute_with_a_stylesheet",
+            "The same page with a stylesheet that matches nothing on it. The result is the same.",
+            inline_elements,
+            "Divider { opacity(0.5); }\n",
+            **inline_expected,
+        ),
+        case(
+            "context_modifiers_run_first",
+            "Modifiers that only exist for the type of the element run first, wherever they are written. Each group keeps its order. `applied_styles_by_id` is the order in a SwiftUI client.",
+            [
+                '<Text id="chain" style="padding(8).bold().background(.red).italic()">A</Text>',
+                '<Text id="rules" class="padded title">B</Text>',
+                '<Text id="rule_and_attribute" class="padded" style="bold()">C</Text>',
+                '<Image id="image" style="frame(width: 40).resizable()"/>',
+                '<Circle id="shape" style="frame(width: 40); trim(from: 0, to: 0.5); shadow(radius: 2); stroke(.red)"/>',
+            ],
+            ".padded { padding(8); }\n.title { bold(); }\n",
+            {
+                "chain": ["padding(8)", "bold()", "background(.red)", "italic()"],
+                "rules": ["padding(8)", "bold()"],
+                "rule_and_attribute": ["padding(8)", "bold()"],
+                "image": ["frame(width: 40)", "resizable()"],
+                "shape": ["frame(width: 40)", "trim(from: 0, to: 0.5)", "shadow(radius: 2)", "stroke(.red)"],
+            },
+            applied_styles_by_id={
+                "chain": ["bold()", "italic()", "padding(8)", "background(.red)"],
+                "rules": ["bold()", "padding(8)"],
+                "rule_and_attribute": ["bold()", "padding(8)"],
+                "image": ["resizable()", "frame(width: 40)"],
+                "shape": ["trim(from: 0, to: 0.5)", "stroke(.red)", "frame(width: 40)", "shadow(radius: 2)"],
+            },
+        ),
+        case(
+            "modifier_for_another_element",
+            "A modifier that does not exist for the element is skipped by the client. All others are applied.",
+            [
+                '<VStack id="stack" style="resizable().padding(8)"/>',
+                '<Text id="text" style="padding(8).fill(.red).bold()">A</Text>',
+            ],
+            None,
+            {"stack": ["resizable()", "padding(8)"], "text": ["padding(8)", "fill(.red)", "bold()"]},
+            applied_styles_by_id={"stack": ["padding(8)"], "text": ["bold()", "padding(8)"]},
+            expects_diagnostic=True,
+            diagnostic="FYRE-MOD-003",
+        ),
+    ]
+
+
 def generate_vss_suite(out_dir: Path) -> dict[str, Any]:
     bomb_lines = ['  --v0: "aaaaaaaaaa";']
     for i in range(1, 21):
@@ -1918,7 +2221,7 @@ def generate_vss_suite(out_dir: Path) -> dict[str, Any]:
         "schema_version": 1,
         "vss_spec_version": "1.1.0",
         "crane_mock_version": CRANE_MOCK_VERSION,
-        "description": "VSS selector case sensitivity, boolean attribute semantics, one-way attr(), var() cycle/bomb caps, and @supports probe vectors.",
+        "description": "VSS selector case sensitivity, boolean attribute semantics, one-way attr(), var() cycle/bomb caps, @supports probe vectors, and the order of modifiers. `vss` is null if the page has no stylesheet.",
         "cases": [
             {
                 "id": "pascal_case_link_and_title_styled",
@@ -2061,6 +2364,7 @@ def generate_vss_suite(out_dir: Path) -> dict[str, Any]:
                     }
                 },
             },
+            *generate_attr_and_order_cases(),
         ],
     }
     write_json(out_dir / "vss" / "vss_conformance.json", doc)

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "vss_spec_version": "1.1.0",
+  "vss_spec_version": "1.2.0",
   "crane_mock_version": "0.4.0",
   "description": "VSS selector case sensitivity, boolean attribute semantics, one-way attr(), var() cycle/bomb caps, @supports probe vectors, and the order of modifiers. `vss` is null if the page has no stylesheet.",
   "cases": [
@@ -456,14 +456,14 @@
     },
     {
       "id": "arguments_that_take_a_name",
-      "description": "`attribute_references` is the list in the manifest. Its arguments keep attr() as it is written, even if the attribute is missing. All other arguments get the value.",
+      "description": "`attribute_references` is the list in the manifest. Its arguments keep attr() as it is written, even if the attribute is missing. Only a var() in it is replaced. All other arguments get the value, also those of a call inside an argument.",
       "attribute_references": [
         "sheet.isPresented",
         "searchable.text",
         "digitalCrownRotation.0"
       ],
-      "vml": "<VStack>\n  <VStack id=\"plain\" show=\"false\" style=\"sheet(isPresented: attr(show), content: :details)\"/>\n  <VStack id=\"typed\" show=\"false\" style=\"sheet(isPresented: attr(show type(boolean), false), content: :details)\"/>\n  <VStack id=\"missing\" style=\"sheet(isPresented: attr(show), content: :details)\"/>\n  <VStack id=\"mixed\" query=\"tea\" hint=\"Find\" style=\"searchable(text: attr(query), prompt: attr(hint))\"/>\n  <VStack id=\"index\" amount=\"3\" style=\"digitalCrownRotation(attr(amount)).padding(attr(amount))\"/>\n</VStack>\n",
-      "vss": null,
+      "vml": "<VStack>\n  <VStack id=\"plain\" show=\"false\" style=\"sheet(isPresented: attr(show), content: :details)\"/>\n  <VStack id=\"typed\" show=\"false\" style=\"sheet(isPresented: attr(show type(boolean), false), content: :details)\"/>\n  <VStack id=\"missing\" style=\"sheet(isPresented: attr(show), content: :details)\"/>\n  <VStack id=\"mixed\" query=\"tea\" hint=\"Find\" style=\"searchable(text: attr(query), prompt: attr(hint))\"/>\n  <VStack id=\"index\" amount=\"3\" style=\"digitalCrownRotation(attr(amount)).padding(attr(amount))\"/>\n  <VStack id=\"variable\" show=\"false\" style=\"sheet(isPresented: attr(show, var(--open)))\"/>\n  <VStack id=\"nested\" amount=\"3\" style=\"overlay(content: digitalCrownRotation(attr(amount)))\"/>\n</VStack>\n",
+      "vss": "VStack { --open: true; }\n",
       "expected": {
         "resolved_styles_by_id": {
           "plain": [
@@ -481,6 +481,12 @@
           "index": [
             "digitalCrownRotation(attr(amount))",
             "padding(3)"
+          ],
+          "variable": [
+            "sheet(isPresented: attr(show, true))"
+          ],
+          "nested": [
+            "overlay(content: digitalCrownRotation(3))"
           ]
         }
       }

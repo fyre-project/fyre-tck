@@ -254,6 +254,24 @@
       }
     },
     {
+      "id": "script_to_about_blank",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "about:blank",
+      "via": "script",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": null,
+        "result": "navigate_tab",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
       "id": "script_to_an_own_site_without_a_tap",
       "sites": [
         "https://app.example",

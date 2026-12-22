@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "vml_spec_version": "2.1.0",
+  "vml_spec_version": "2.2.0",
   "description": "The content of <style> and <script> is raw text (VML SPEC.md Section 2.2). `head` lists the children of <head> with their text. The <body> always holds <Text>After</Text>, to show that the parser goes on correctly.",
   "cases": [
     {

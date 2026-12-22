@@ -856,8 +856,10 @@ class StyleModel:
             return None
         return value.removesuffix("px") if kind == "length" else value
 
-    def substitute(self, source: str, element: ElementTree.Element, variables: dict[str, str]) -> str:
-        while call := re.search(r"\b(attr|var)\(", source):
+    def substitute(
+        self, source: str, element: ElementTree.Element, variables: dict[str, str], functions: str = "attr|var"
+    ) -> str:
+        while call := re.search(rf"\b({functions})\(", source):
             depth, end = 1, call.end()
             while depth:
                 depth += {"(": 1, ")": -1}.get(source[end], 0)
@@ -884,7 +886,8 @@ class StyleModel:
         for index, argument in enumerate(self.split(arguments, ",")):
             label = re.match(r"(\w+):", argument)
             takes_a_name = f"{modifier}.{label[1] if label else index}" in self.references
-            resolved.append(argument if takes_a_name else self.substitute(argument, element, variables))
+            functions = "var" if takes_a_name else "attr|var"
+            resolved.append(self.substitute(argument, element, variables, functions))
         return f"{modifier}({', '.join(resolved)})"
 
     def styles(self, element: ElementTree.Element) -> list[str]:
@@ -908,6 +911,84 @@ class StyleModel:
         others = set().union(*self.ONLY_FOR.values()) - own
         names = [(style.split("(")[0], style) for style in self.styles(element)]
         return [s for name, s in names if name in own] + [s for name, s in names if name not in own | others]
+
+
+class MediaModel:
+    """Media queries over the client profile (VSS 9.2 and 14, VML 4.2)."""
+
+    GAMUTS = ["srgb", "p3", "rec2020"]
+
+    def __init__(self, device: dict[str, Any]) -> None:
+        self.profile = device["profile"]
+        self.window = device["window"]
+
+    def value(self, feature: str) -> str | None:
+        profile = self.profile
+        if feature in ("width", "height"):
+            return str(self.window[feature]) if self.window else None
+        if feature == "orientation" and self.window:
+            return "portrait" if self.window["height"] >= self.window["width"] else "landscape"
+        if feature == "prefers-color-scheme":
+            return profile.get("color-scheme")
+        if feature in ("prefers-reduced-motion", "prefers-reduced-transparency"):
+            return {"true": "reduce", "false": "no-preference"}.get(profile.get(feature.removeprefix("prefers-")))
+        if feature == "prefers-contrast":
+            return {"increased": "more", "standard": "no-preference"}.get(profile.get("contrast"))
+        if feature in ("hover", "pointer"):
+            answers = {"touch": ("none", "coarse"), "pointer": ("hover", "fine")}
+            return answers[profile["input"]][feature == "pointer"]
+        if feature == "spatial":
+            return profile.get("spatial", "none")
+        return profile.get(feature)
+
+    def matches(self, query: str) -> bool:
+        return any(self.condition(part) for part in StyleModel.split(query, ","))
+
+    def condition(self, query: str) -> bool:
+        if query.startswith("not "):
+            return not self.condition(query.removeprefix("not ").strip())
+        for word, combine in (("and", all), ("or", any)):
+            parts = re.split(rf"(?<=\))\s+{word}\s+(?=\()", query)
+            if len(parts) > 1 and all(part.count("(") == part.count(")") for part in parts):
+                return combine(self.condition(part) for part in parts)
+        inner = query[1:-1].strip()
+        return self.condition(inner) if inner.startswith(("(", "not ")) else self.feature(inner)
+
+    def feature(self, source: str) -> bool:
+        parts = re.split(r"\s*(<=|>=|<|>|=|:)\s*", source)
+        if len(parts) == 5:
+            low, first, name, second, high = parts
+            mirrored = {"<=": ">=", "<": ">", ">=": "<=", ">": "<"}[first]
+            return self.compare(name, mirrored, low) and self.compare(name, second, high)
+        name, operator, value = parts
+        for prefix, comparison in (("min-", ">="), ("max-", "<=")):
+            if name.startswith(prefix):
+                return self.compare(name.removeprefix(prefix), comparison, value)
+        if name == "color-gamut":
+            gamut = self.profile.get("gamut")
+            return value in self.GAMUTS and gamut is not None and self.GAMUTS.index(value) <= self.GAMUTS.index(gamut)
+        return self.compare(name, operator, value)
+
+    def compare(self, name: str, operator: str, value: str) -> bool:
+        actual = self.value(name)
+        if actual is None:
+            return False
+        if operator == ":" and not re.fullmatch(r"[\d.]+(px)?", value):
+            return actual == value
+        value = value.removesuffix("px")
+        left, right = (
+            [[int(number) for number in version.split(".")] for version in (actual, value)]
+            if name == "os"
+            else (float(actual), float(value))
+        )
+        return {
+            "<=": left <= right,
+            ">=": left >= right,
+            "<": left < right,
+            ">": left > right,
+            "=": left == right,
+            ":": left == right,
+        }[operator]
 
 
 def read_boolean(case: dict[str, Any]) -> tuple[bool, str | None]:
@@ -998,7 +1079,7 @@ def follow_address(case: dict[str, Any]) -> dict[str, Any]:
     result = {"engine_sends": None, "result": outside, "diagnostic": None, "error_screen": False}
     if via == "link" or (via == "navigation_link" and not is_own):
         return result
-    if is_own and via != "window_open":
+    if (is_own and via != "window_open") or case["address"] == "about:blank":
         return {**result, "result": "navigate_tab"}
     target = 1 if is_own else 0
     result["engine_sends"] = {
@@ -1475,6 +1556,33 @@ class TestStyles(unittest.TestCase):
             },
             set(self.cases),
         )
+
+
+class TestMediaFeatures(unittest.TestCase):
+    PARAMETERS = """target os input spatial orientation h-size v-size scale gamut color-scheme contrast
+        reduced-motion reduced-transparency bold-text dynamic-type locale dir tz calendar measure hour-cycle
+        compositor theme tiling cols rows color-depth unicode mouse""".split()
+
+    def setUp(self) -> None:
+        self.doc = load_json("vss", "media_features.json")
+
+    def test_cases_follow_the_rules(self) -> None:
+        for case in self.doc["cases"]:
+            with self.subTest(f"{case['device']}: {case['query']}"):
+                self.assertEqual(MediaModel(self.doc["devices"][case["device"]]).matches(case["query"]), case["matches"])
+
+    def test_every_parameter_is_a_feature(self) -> None:
+        sent = {name for device in self.doc["devices"].values() for name in device["profile"]}
+        self.assertEqual(sent, set(self.PARAMETERS))
+        queries = " ".join(case["query"] for case in self.doc["cases"] if case["matches"])
+        for name in set(self.PARAMETERS) - {"tz"}:  # The grammar has no way to write America/New_York
+            self.assertRegex(queries, rf"\((min-|max-)?{name}(:| [<>=])")
+
+    def test_the_wire_fixture_has_known_parameters(self) -> None:
+        params = {kv["key"]: kv["value"] for kv in load_json("wire", "client_profile.json")["params"]}
+        self.assertLessEqual(set(params), set(self.PARAMETERS))
+        self.assertEqual(params["color-scheme"], "dark")
+        self.assertNotIn("theme", params)  # The theme of a desktop, which iOS does not have
 
 
 class TestAddresses(unittest.TestCase):

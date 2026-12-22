@@ -178,8 +178,8 @@
       "bin": "client_profile.bin",
       "json": "client_profile.json",
       "record_kind": "ClientProfile",
-      "byte_length": 96,
-      "sha256": "6dc59434efbd70ca5cfc9f959f142313bcf522bb6051b76b1b4074ede2a28144"
+      "byte_length": 143,
+      "sha256": "d5e80e4da9c3053e7658c5afc7c77a5fe4956eb0c9704d0a1b7e48cd2b9bd1dc"
     },
     {
       "name": "dialect_capabilities",
@@ -226,8 +226,8 @@
       "bin": "dialect_manifest_basic.bin",
       "json": "dialect_manifest_basic.json",
       "record_kind": "DialectManifest",
-      "byte_length": 679,
-      "sha256": "71b9b0d66a805d8c4c87d74edf556216e06bc7e3a823117cc364242db77ac59d"
+      "byte_length": 676,
+      "sha256": "c2abb634460088fedc477779815747940ef3a73ea22cd03b26d4140cfad6ffaf"
     }
   ],
   "invalid": [

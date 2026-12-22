@@ -10,14 +10,22 @@
       "value": "ios"
     },
     {
-      "key": "theme",
+      "key": "os",
+      "value": "26.0"
+    },
+    {
+      "key": "color-scheme",
       "value": "dark"
     },
     {
       "key": "reduced-motion",
       "value": "false"
+    },
+    {
+      "key": "tz",
+      "value": "America/New_York"
     }
   ],
-  "byte_length": 96,
-  "sha256": "6dc59434efbd70ca5cfc9f959f142313bcf522bb6051b76b1b4074ede2a28144"
+  "byte_length": 143,
+  "sha256": "d5e80e4da9c3053e7658c5afc7c77a5fe4956eb0c9704d0a1b7e48cd2b9bd1dc"
 }

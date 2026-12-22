@@ -2,7 +2,7 @@
 
 Executable conformance test vectors, golden binary wire fixtures, and static-audit tooling for all **Fyre** native UI clients, Layer-1 bridges (`fyre-bridge-rs`, `fyre-bridge-cpp`, Swift, Kotlin/JNI, Go/cgo), and `crane-mock` engines.
 
-**Protocol Alignment:** `FYRE_WIRE_V2` (`0x46595202`, little-endian on-wire bytes `02 52 59 46`) · `crane-mock v0.4.0` · `client-spec v2.0.0` · `VML 2.1.0` · `VSS 1.1.0`
+**Protocol Alignment:** `FYRE_WIRE_V2` (`0x46595202`, little-endian on-wire bytes `02 52 59 46`) · `crane-mock v0.4.0` · `client-spec v2.0.0` · `VML 2.2.0` · `VSS 1.2.0`
 
 ---
 
@@ -24,13 +24,13 @@ Executable conformance test vectors, golden binary wire fixtures, and static-aud
 | # | Suite Directory | Files | Purpose |
 |---|---|---|---|
 | 1 | `fixtures/wire/` | `manifest.json`, 26 valid `.bin`+`.json` pairs, 13 invalid `.bin` files | One golden `FYRE_WIRE_V2` fixture for every record in section 4.2 of the client spec, and 13 that a decoder must refuse. See [below](#wire-fixtures). |
-| 2 | `fixtures/store/` | `sequence_and_atomicity.json` | `cases`: 7 `FyreNodeStore` vectors for sequence numbers, atomic rollback, and `edit_revision`/`acknowledged_edit_revision` reconciliation without client DOM attribute writeback. `scenarios`: 29 vectors in one common format for the repair after lost commits and for commits that are applied as a whole or not at all. |
-| 3 | `fixtures/vss/` | `vss_conformance.json` | 22 VSS 1.1 vectors: PascalCase `<Link>`/`<Title>` preservation & styling, `disabled="false"`/`"0"` vs `:disabled`, one-way `attr(accent type(<color>), #007AFF)`, `var()` cycle & billion-laughs bomb caps, `@supports` modifier probing, what `attr()` inserts with and without a type, missing attributes, arguments that take a name, `attr()` in an address, secrets, and the order of modifiers that only fit one type of element. |
+| 2 | `fixtures/store/` | `sequence_and_atomicity.json` | `cases`: 7 `FyreNodeStore` vectors for sequence numbers, atomic rollback, and `edit_revision`/`acknowledged_edit_revision` reconciliation without client DOM attribute writeback. `scenarios`: 29 vectors in one common format for the repair after lost commits and for commits that are applied as a whole or not at all. `typing_scenarios`: 10 vectors for what a text field shows when answers of the page are late. |
+| 3 | `fixtures/vss/` | `vss_conformance.json`, `media_features.json` | 22 VSS vectors: PascalCase `<Link>`/`<Title>` preservation & styling, `disabled="false"`/`"0"` vs `:disabled`, one-way `attr(accent type(<color>), #007AFF)`, `var()` cycle & billion-laughs bomb caps, `@supports` modifier probing, what `attr()` inserts with and without a type, missing attributes, arguments that take a name, `attr()` in an address, secrets, and the order of modifiers that only fit one type of element. And 91 media queries on four devices, with every parameter of the client profile. |
 | 4 | `fixtures/security/` | `url_and_injection.json` | 185 addresses, each with its page, its use (`navigation_link`, `deep_link`, `link`, `share_link`, `image`, `font`) and its redirects. The client resolves each one with the WHATWG URL algorithm and then allows or refuses it. Plus a font extension allowlist (`ttf`, `otf`, `woff2`, `ttc`). |
-| 5 | `fixtures/capabilities/` | `schemas.json` | Machine-checkable contracts for all 7 canonical capability IDs (`fyre.clipboard`, `fyre.filePicker`, `fyre.share`, `fyre.haptics`, `fyre.geolocation`, `fyre.motion`, `fyre.notifications`), forbidden aliases, forbidden `fyre.filePicker.list`, forbidden fake coordinates, and strict finite-float checks. |
+| 5 | `fixtures/capabilities/` | `schemas.json` | Machine-checkable contracts for all 8 canonical capability IDs (`fyre.clipboard`, `fyre.filePicker`, `fyre.files`, `fyre.share`, `fyre.haptics`, `fyre.geolocation`, `fyre.motion`, `fyre.notifications`), forbidden aliases, forbidden `fyre.filePicker.list`, forbidden fake coordinates, strict finite-float checks, and 17 answers with files, because a page gets a file record and never a path. |
 | 6 | `fixtures/unidirectional/` | `banned_patterns.json` | Static-audit regex rules enforcing zero forbidden two-way binding identifiers across specs, `crane-mock`, bridges, and client repositories. |
-| 7 | `fixtures/navigation/` | `own_sites.json` | Which addresses are the app's own sites, and 34 cases for what happens to an address: `via` says what leads to it, `sites` lists the own sites, `has_user_activation` is the tap, and `expected` says what must happen. |
-| 8 | `fixtures/calls/` | `page_calls.json` | Which capability calls need a tap, the five error names, and 41 calls from a page with the one answer that each must get. |
+| 7 | `fixtures/navigation/` | `own_sites.json` | Which addresses are the app's own sites, and 35 cases for what happens to an address: `via` says what leads to it, `sites` lists the own sites, `has_user_activation` is the tap, and `expected` says what must happen. |
+| 8 | `fixtures/calls/` | `page_calls.json` | Which capability calls need a tap, the five error names, and 52 calls from a page with the one answer that each must get. `file_reads` says how many bytes `fyre.files` returns. |
 | 9 | `fixtures/events/` | `style_event_names.json` | Event names that a modifier in a style must refuse, in other letter cases too, and names that are fine. |
 | 10 | `fixtures/vml/` | `boolean_attributes.json`, `raw_text.json` | 85 values of boolean attributes, and 15 documents with raw text in `<style>` and `<script>`, each with what the parser must return. |
 
@@ -64,7 +64,7 @@ fyre-tck/
 ├── fixtures/
 │   ├── wire/                     # manifest.json + 26 valid (.bin/.json) + 13 invalid (.bin)
 │   ├── store/sequence_and_atomicity.json
-│   ├── vss/vss_conformance.json
+│   ├── vss/                      # vss_conformance.json + media_features.json
 │   ├── security/url_and_injection.json
 │   ├── capabilities/schemas.json
 │   ├── unidirectional/banned_patterns.json
@@ -135,7 +135,7 @@ When `scripts/run-tck.py` invokes the hook:
 - The adapter MUST execute the client's native conformance tests against `$FYRE_TCK_DIR/fixtures/` covering:
   1. Decoding every valid golden binary fixture in `$FYRE_TCK_DIR/fixtures/wire/` and asserting exact field equality against the companion `.json`.
   2. Rejecting every invalid binary fixture in `$FYRE_TCK_DIR/fixtures/wire/` cleanly with no panic, crash, leak, or OOM.
-  3. Verifying `$FYRE_TCK_DIR/fixtures/store/sequence_and_atomicity.json`, `vss/vss_conformance.json`, `security/url_and_injection.json`, `capabilities/schemas.json`, `navigation/own_sites.json`, `calls/page_calls.json`, `events/style_event_names.json`, `vml/boolean_attributes.json`, and `vml/raw_text.json`.
+  3. Verifying `$FYRE_TCK_DIR/fixtures/store/sequence_and_atomicity.json`, `vss/vss_conformance.json`, `vss/media_features.json`, `security/url_and_injection.json`, `capabilities/schemas.json`, `navigation/own_sites.json`, `calls/page_calls.json`, `events/style_event_names.json`, `vml/boolean_attributes.json`, and `vml/raw_text.json`.
 - Exit code `0` signals `PASS`; any non-zero exit code signals `FAIL`.
 
 ---

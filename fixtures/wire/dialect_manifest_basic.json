@@ -40,7 +40,7 @@
       ],
       "js_methods": [],
       "dispatched_events": [
-        "activate"
+        "click"
       ]
     },
     {
@@ -107,6 +107,6 @@
     "fyre.share",
     "fyre.haptics"
   ],
-  "byte_length": 679,
-  "sha256": "71b9b0d66a805d8c4c87d74edf556216e06bc7e3a823117cc364242db77ac59d"
+  "byte_length": 676,
+  "sha256": "c2abb634460088fedc477779815747940ef3a73ea22cd03b26d4140cfad6ffaf"
 }

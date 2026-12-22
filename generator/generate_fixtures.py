@@ -4,7 +4,7 @@
 Produces bit-for-bit reproducible binary (.bin) and declarative (.json) fixtures matching:
   - crane-mock v0.4.0 (FYRE_WIRE_V2, magic 0x46595202 / LE bytes 02 52 59 46)
   - Fyre Client Specification v2.0.0
-  - VML 2.1.0 & VSS 1.1.0
+  - VML 2.2.0 & VSS 1.2.0
 
 Zero external dependencies (Python 3 standard library only).
 """
@@ -20,7 +20,8 @@ from typing import Any, Callable
 
 CLIENT_SPEC_VERSION = "2.0.0"
 CRANE_MOCK_VERSION = "0.4.0"
-VML_SPEC_VERSION = "2.1.0"
+VML_SPEC_VERSION = "2.2.0"
+VSS_SPEC_VERSION = "1.2.0"
 WIRE_VERSION = 2
 WIRE_MAGIC = 0x46595202
 WIRE_MAGIC_HEX = "02525946"  # Little-endian
@@ -1036,8 +1037,10 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         "media_type": "text/swiftui+vml",
         "params": [
             {"key": "target", "value": "ios"},
-            {"key": "theme", "value": "dark"},
+            {"key": "os", "value": "26.0"},
+            {"key": "color-scheme", "value": "dark"},
             {"key": "reduced-motion", "value": "false"},
+            {"key": "tz", "value": "America/New_York"},
         ],
     }
     add_valid("client_profile", "ClientProfile", encode(WireEncoder.write_client_profile, profile), profile)
@@ -1124,7 +1127,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 default_aria_role="link",
                 template_slots=["label"],
                 js_properties=["destination"],
-                dispatched_events=["activate"],
+                dispatched_events=["click"],
             ),
             definition(
                 "Title",
@@ -2067,7 +2070,7 @@ def generate_store_suite(out_dir: Path) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# Suite 3: VSS 1.0 / 1.1 Conformance (fixtures/vss/)
+# Suite 3: VSS Conformance (fixtures/vss/)
 # ---------------------------------------------------------------------------
 
 
@@ -2290,21 +2293,25 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
         ),
         case(
             "arguments_that_take_a_name",
-            "`attribute_references` is the list in the manifest. Its arguments keep attr() as it is written, even if the attribute is missing. All other arguments get the value.",
+            "`attribute_references` is the list in the manifest. Its arguments keep attr() as it is written, even if the attribute is missing. Only a var() in it is replaced. All other arguments get the value, also those of a call inside an argument.",
             [
                 '<VStack id="plain" show="false" style="sheet(isPresented: attr(show), content: :details)"/>',
                 '<VStack id="typed" show="false" style="sheet(isPresented: attr(show type(boolean), false), content: :details)"/>',
                 '<VStack id="missing" style="sheet(isPresented: attr(show), content: :details)"/>',
                 '<VStack id="mixed" query="tea" hint="Find" style="searchable(text: attr(query), prompt: attr(hint))"/>',
                 '<VStack id="index" amount="3" style="digitalCrownRotation(attr(amount)).padding(attr(amount))"/>',
+                '<VStack id="variable" show="false" style="sheet(isPresented: attr(show, var(--open)))"/>',
+                '<VStack id="nested" amount="3" style="overlay(content: digitalCrownRotation(attr(amount)))"/>',
             ],
-            None,
+            "VStack { --open: true; }\n",
             {
                 "plain": ["sheet(isPresented: attr(show), content: :details)"],
                 "typed": ["sheet(isPresented: attr(show type(boolean), false), content: :details)"],
                 "missing": ["sheet(isPresented: attr(show), content: :details)"],
                 "mixed": ['searchable(text: attr(query), prompt: "Find")'],
                 "index": ["digitalCrownRotation(attr(amount))", "padding(3)"],
+                "variable": ["sheet(isPresented: attr(show, true))"],
+                "nested": ["overlay(content: digitalCrownRotation(3))"],
             },
             attribute_references=["sheet.isPresented", "searchable.text", "digitalCrownRotation.0"],
         ),
@@ -2409,6 +2416,195 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
     ]
 
 
+def generate_media_features(out_dir: Path) -> dict[str, Any]:
+    """Every parameter of the client profile is a media feature (VSS 9.2)."""
+    devices = {
+        "phone": {
+            "profile": {
+                "target": "ios",
+                "os": "26.10",
+                "input": "touch",
+                "orientation": "portrait",
+                "h-size": "compact",
+                "v-size": "regular",
+                "scale": "3",
+                "gamut": "p3",
+                "color-scheme": "dark",
+                "contrast": "increased",
+                "reduced-motion": "true",
+                "reduced-transparency": "false",
+                "bold-text": "true",
+                "dynamic-type": "accessibility3",
+                "locale": "en-US",
+                "dir": "ltr",
+                "tz": "America/New_York",
+                "calendar": "gregorian",
+                "measure": "us",
+                "hour-cycle": "h12",
+            },
+            "window": {"width": 402, "height": 874},
+        },
+        "desktop": {
+            "profile": {
+                "target": "omarchy",
+                "os": "6.12",
+                "input": "pointer",
+                "orientation": "landscape",
+                "h-size": "regular",
+                "v-size": "regular",
+                "scale": "1.5",
+                "gamut": "srgb",
+                "color-scheme": "light",
+                "contrast": "standard",
+                "reduced-motion": "false",
+                "reduced-transparency": "true",
+                "locale": "ar-SA",
+                "dir": "rtl",
+                "compositor": "hyprland",
+                "theme": "tokyo-night",
+                "tiling": "true",
+            },
+            "window": {"width": 1280, "height": 800},
+        },
+        "headset": {
+            "profile": {"target": "visionos", "os": "26.0", "input": "gaze", "spatial": "volume", "gamut": "rec2020"},
+            "window": {"width": 1280, "height": 720},
+        },
+        "terminal": {
+            "profile": {
+                "target": "terminal",
+                "os": "6.12",
+                "input": "keyboard",
+                "color-scheme": "dark",
+                "cols": "120",
+                "rows": "30",
+                "color-depth": "256",
+                "unicode": "true",
+                "mouse": "false",
+            },
+            "window": None,
+        },
+    }
+    queries: dict[str, list[tuple[str, bool]]] = {
+        "phone": [
+            ("(target: ios)", True),
+            ("(target: ipados)", False),
+            ("(input: touch)", True),
+            ("(orientation: portrait)", True),
+            ("(orientation: landscape)", False),
+            ("(h-size: compact)", True),
+            ("(v-size: compact)", False),
+            ("(v-size: regular)", True),
+            ("(scale: 3)", True),
+            ("(scale >= 2)", True),
+            ("(gamut: p3)", True),
+            ("(color-scheme: dark)", True),
+            ("(contrast: increased)", True),
+            ("(reduced-motion: true)", True),
+            ("(reduced-transparency: true)", False),
+            ("(bold-text: true)", True),
+            ("(dynamic-type: accessibility3)", True),
+            ("(dynamic-type: large)", False),
+            ("(locale: en-US)", True),
+            ("(dir: rtl)", False),
+            ("(calendar: gregorian)", True),
+            ("(measure: us)", True),
+            ("(hour-cycle: h12)", True),
+            ("(hour-cycle: h23)", False),
+            # os is compared as a version, so 26.10 is newer than 26.9
+            ("(os >= 26.9)", True),
+            ("(os < 26.2)", False),
+            ("(os >= 27.0)", False),
+            # The features of CSS
+            ("(prefers-color-scheme: dark)", True),
+            ("(prefers-color-scheme: light)", False),
+            ("(prefers-reduced-motion: reduce)", True),
+            ("(prefers-reduced-motion: no-preference)", False),
+            ("(prefers-reduced-transparency: no-preference)", True),
+            ("(prefers-contrast: more)", True),
+            ("(prefers-contrast: no-preference)", False),
+            ("(prefers-contrast: less)", False),
+            ("(color-gamut: srgb)", True),
+            ("(color-gamut: p3)", True),
+            ("(color-gamut: rec2020)", False),
+            ("(hover: none)", True),
+            ("(hover: hover)", False),
+            ("(pointer: coarse)", True),
+            # What the client does not send matches nothing, but every device that is not spatial is `none`
+            ("(theme: nord)", False),
+            ("(cols >= 1)", False),
+            ("(spatial: window)", False),
+            ("(spatial: none)", True),
+        ],
+        "desktop": [
+            ("(target: omarchy)", True),
+            ("(os >= 6.9)", True),
+            ("(theme: tokyo-night)", True),
+            ("(theme: nord)", False),
+            ("(compositor: hyprland)", True),
+            ("(tiling: true)", True),
+            ("(scale: 1.5)", True),
+            ("(dir: rtl)", True),
+            ("(prefers-contrast: no-preference)", True),
+            ("(prefers-contrast: less)", False),
+            ("(reduced-transparency: true)", True),
+            ("(prefers-reduced-transparency: reduce)", True),
+            ("(color-gamut: srgb)", True),
+            ("(color-gamut: p3)", False),
+            ("(hover: hover)", True),
+            ("(pointer: fine)", True),
+            ("(min-width: 768px)", True),
+            ("(min-width: 1280px)", True),
+            ("(max-width: 1279px)", False),
+            ("(width >= 768px)", True),
+            ("(600px <= width <= 1024px)", False),
+            ("(1000px < width < 1400px)", True),
+            ("(height = 800px)", True),
+            ("(orientation: landscape) and (min-width: 768px)", True),
+            ("(orientation: portrait) or (min-width: 768px)", True),
+            ("(orientation: portrait) and (min-width: 768px)", False),
+            ("not (orientation: portrait)", True),
+            ("(not (tiling: true)) or (input: pointer)", True),
+            ("(target: ios), (target: omarchy)", True),
+            ("(target: ios), (target: ipados)", False),
+        ],
+        "headset": [
+            ("(spatial: volume)", True),
+            ("(spatial: none)", False),
+            ("(input: gaze)", True),
+            ("(color-gamut: rec2020)", True),
+            ("(color-gamut: srgb)", True),
+        ],
+        "terminal": [
+            ("(cols >= 90)", True),
+            ("(max-cols: 89)", False),
+            ("(cols: 120)", True),
+            ("(min-rows: 30)", True),
+            ("(rows > 30)", False),
+            ("(color-depth: 256)", True),
+            ("(color-depth: truecolor)", False),
+            ("(unicode: true)", True),
+            ("(mouse: true)", False),
+            ("(mouse: false)", True),
+            ("(spatial: none)", True),
+        ],
+    }
+    doc = {
+        "schema_version": 1,
+        "vss_spec_version": VSS_SPEC_VERSION,
+        "vml_spec_version": VML_SPEC_VERSION,
+        "description": "Which media queries match on four devices (VSS SPEC.md Section 9.2). `profile` has the parameters of VML SPEC.md Section 4.2, and `window` is the size of the window in points, or null in a terminal.",
+        "devices": devices,
+        "cases": [
+            {"device": device, "query": query, "matches": matches}
+            for device, entries in queries.items()
+            for query, matches in entries
+        ],
+    }
+    write_json(out_dir / "vss" / "media_features.json", doc)
+    return doc
+
+
 def generate_vss_suite(out_dir: Path) -> dict[str, Any]:
     bomb_lines = ['  --v0: "aaaaaaaaaa";']
     for i in range(1, 21):
@@ -2417,7 +2613,7 @@ def generate_vss_suite(out_dir: Path) -> dict[str, Any]:
 
     doc = {
         "schema_version": 1,
-        "vss_spec_version": "1.1.0",
+        "vss_spec_version": VSS_SPEC_VERSION,
         "crane_mock_version": CRANE_MOCK_VERSION,
         "description": "VSS selector case sensitivity, boolean attribute semantics, one-way attr(), var() cycle/bomb caps, @supports probe vectors, and the order of modifiers. `vss` is null if the page has no stylesheet.",
         "cases": [
@@ -3190,6 +3386,7 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
         case("navigation_link_to_another_site", "navigation_link", elsewhere, "open_outside"),
         case("navigation_link_without_a_browser", "navigation_link", elsewhere, "show_address", system_has_browser=False),
         case("script_to_an_own_site", "script", f"{app}/orders", "navigate_tab"),
+        case("script_to_about_blank", "script", "about:blank", "navigate_tab"),
         case("script_to_an_own_site_without_a_tap", "script", f"{app}/orders", "navigate_tab", tap=False),
         case("script_to_another_site", "script", elsewhere, "open_outside", target=0),
         case("script_to_another_site_without_a_tap", "script", elsewhere, "nothing", target=0, **no_tap),
@@ -3764,6 +3961,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
     wire_manifest = generate_wire_suite(out_dir)
     store_doc = generate_store_suite(out_dir)
     vss_doc = generate_vss_suite(out_dir)
+    media_doc = generate_media_features(out_dir)
     security_doc = generate_security_suite(out_dir)
     capabilities_doc = generate_capabilities_suite(out_dir)
     unidirectional_doc = generate_unidirectional_suite(out_dir)
@@ -3779,6 +3977,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "store_scenarios": len(store_doc["scenarios"]),
         "typing_scenarios": len(store_doc["typing_scenarios"]),
         "vss_cases": len(vss_doc["cases"]),
+        "media_feature_cases": len(media_doc["cases"]),
         "address_cases": len(security_doc["address_cases"]),
         "capabilities": len(capabilities_doc["canonical_ids"]),
         "unidirectional_rules": len(unidirectional_doc["rules"]),

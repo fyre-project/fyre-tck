@@ -2,30 +2,52 @@
 
 Executable conformance test vectors, golden binary wire fixtures, and static-audit tooling for all **Fyre** native UI clients, Layer-1 bridges (`fyre-bridge-rs`, `fyre-bridge-cpp`, Swift, Kotlin/JNI, Go/cgo), and `crane-mock` engines.
 
-**Protocol Alignment:** `FYRE_WIRE_V1` (`0x46595201`, little-endian on-wire bytes `01 52 59 46`) · `crane-mock v0.3.0` · `client-spec v1.2.0` · `VML 2.1.0` · `VSS 1.1.0`
+**Protocol Alignment:** `FYRE_WIRE_V2` (`0x46595202`, little-endian on-wire bytes `02 52 59 46`) · `crane-mock v0.4.0` · `client-spec v2.0.0` · `VML 2.1.0` · `VSS 1.1.0`
 
 ---
 
 ## Core Architectural Invariants Enforced
 
-- **Strict Unidirectional Data Flow (ZERO two-way bindings):** `InputEvent` permits tags `0..6` **only** (`0=activate`, `1=edit_control` with trailing `u64 edit_revision`, `2=key` with `opt_u64 node_id`, `3=ime`, `4=focus`, `5=hover`, `6=custom_event`). Legacy tag `7` (`AttributeMutation`) **MUST** be rejected with `InvalidTag`.
+- **Strict Unidirectional Data Flow (ZERO two-way bindings):** `InputEvent` permits tags `0..6` **only** (`0=activate`, `1=edit_control` with trailing `u64 edit_revision` and `bool is_final`, `2=key` with `opt_u64 node_id`, `3=ime`, `4=focus`, `5=hover`, `6=custom_event`). Legacy tag `7` (`AttributeMutation`) **MUST** be rejected with `InvalidTag`.
 - **Reconciliation Acknowledgement:** `RenderOp.SetControlState` (tag `6`) carries trailing `u64 acknowledged_edit_revision` (`0` = authoritative server override).
-- **Binary Font Payloads:** `CRANE_EVENT_FONT_FACE` (kind `7`) encodes `node_id: u64`, `family: str`, `weight: u16`, `style: u8`, `display: u8`, `src_url: opt_str`, `font_bytes: opt_bytes` (raw binary SFNT bytes — **not** UTF-8 `str`).
+- **Binary Font Payloads:** `CRANE_EVENT_FONT_FACE` (kind `7`) encodes `tab_id: u64`, `node_id: u64`, `family: str`, `weight: u16`, `style: u8`, `display: u8`, `src_url: opt_str`, `font_bytes: opt_bytes` (raw binary SFNT bytes — **not** UTF-8 `str`).
 - **Physical `CSSEnv` Order:** Encodes 5 little-endian IEEE-754 `f64` values in CSS Env Level 1 clockwise order: `safe_area_top`, `safe_area_right`, `safe_area_bottom`, `safe_area_left`, `keyboard_height`.
+- **One Way to Repair:** A client that misses a commit, or cannot decode or apply one, keeps its tree and calls `requestResync` once. It then drops everything until a full copy arrives (a commit that starts with `reset_document`), and accepts that copy with any newer number.
+- **All or Nothing:** An operation that names an unknown node, an unknown parent or an index outside of `style_table` undoes its whole commit.
+- **Own Sites Only:** Only the app's own sites are shown in the app and can call native code.
 - **Defensive Wire Decoding:** Pre-allocation bounds checking against remaining bytes and `MAX_LIST_ITEMS`, strict UTF-8 validation on `str`, iterative 2,000+-depth decoding without call-stack recursion, and exact-consumption trailing-byte rejection.
 
 ---
 
-## The Six Conformance Suites
+## The Eight Conformance Suites
 
 | # | Suite Directory | Files | Purpose |
 |---|---|---|---|
-| 1 | `fixtures/wire/` | `manifest.json`, 7 valid `.bin`+`.json` pairs, 8 invalid `.bin` files | Golden `FYRE_WIRE_V1` records (`RenderCommit`, `u64::MAX`, all 7 `InputEvent` tags, binary `FontFacePayload`, physical `CSSEnv`, 2,000-deep `SubtreeNode`, `DialectManifest`) plus 8 adversarial rejection vectors (bad magic, tag 7, invalid UTF-8, 3 OOM pre-allocation bombs, trailing byte, truncated frame). |
-| 2 | `fixtures/store/` | `sequence_and_atomicity.json` | 7 declarative `FyreNodeStore` vectors: sequence `0` rejection, duplicate idempotency, gap rejection with zero mutation, `u64::MAX -> 1` wraparound, atomic rollback on duplicate ID and cycles, and `edit_revision`/`acknowledged_edit_revision` reconciliation without client DOM attribute writeback. |
+| 1 | `fixtures/wire/` | `manifest.json`, 26 valid `.bin`+`.json` pairs, 12 invalid `.bin` files | One golden `FYRE_WIRE_V2` fixture for every record in section 4.2 of the client spec, and 12 that a decoder must refuse. See [below](#wire-fixtures). |
+| 2 | `fixtures/store/` | `sequence_and_atomicity.json` | `cases`: 7 `FyreNodeStore` vectors for sequence numbers, atomic rollback, and `edit_revision`/`acknowledged_edit_revision` reconciliation without client DOM attribute writeback. `scenarios`: 28 vectors in one common format for the repair after lost commits and for commits that are applied as a whole or not at all. |
 | 3 | `fixtures/vss/` | `vss_conformance.json` | 5 VSS 1.1 vectors: PascalCase `<Link>`/`<Title>` preservation & styling, `disabled="false"`/`"0"` vs `:disabled`, one-way `attr(accent type(<color>), #007AFF)`, `var()` cycle & billion-laughs bomb caps, and `@supports` modifier probing. |
 | 4 | `fixtures/security/` | `url_and_injection.json` | 26-vector canonical URL allow/deny matrix across 6 contexts (`navigation`, `link`, `share`, `image`, `font`, `deep_link`) plus font extension allowlist (`ttf`, `otf`, `woff2`, `ttc`). |
 | 5 | `fixtures/capabilities/` | `schemas.json` | Machine-checkable contracts for all 7 canonical capability IDs (`fyre.clipboard`, `fyre.filePicker`, `fyre.share`, `fyre.haptics`, `fyre.geolocation`, `fyre.motion`, `fyre.notifications`), forbidden aliases, forbidden `fyre.filePicker.list`, forbidden fake coordinates, and strict finite-float checks. |
 | 6 | `fixtures/unidirectional/` | `banned_patterns.json` | Static-audit regex rules enforcing zero forbidden two-way binding identifiers across specs, `crane-mock`, bridges, and client repositories. |
+| 7 | `fixtures/navigation/` | `own_sites.json` | Which addresses are the app's own sites, and 33 cases for what happens to an address: `via` says what leads to it, `sites` lists the own sites, `has_user_activation` is the tap, and `expected` says what must happen. |
+| 8 | `fixtures/calls/` | `page_calls.json` | Which capability calls need a tap, the four error names, and 35 calls from a page with the one answer that each must get. |
+
+### Wire Fixtures
+
+`manifest.json` lists every file with its `record_kind`, and its `event_kind` if it is the payload of a host event. Each `.json` has the fields of the record. Keys that the record does not have, such as `phase_name` or `sequence_str`, are only there to help.
+
+A `record_kind` that ends in `Bundle` stands for several records of one kind: `u32 count`, then for each record `u32 len` and `len` bytes. The bundle is only the format of the file. A client decodes each entry by itself and compares it with the same entry in `records`.
+
+| Record | Fixtures |
+|---|---|
+| `SubtreeNode`, `ControlState` | `subtree_node`, `control_states_all_8_tags` |
+| `RenderCommit` (host event 1) | `render_commit_basic`, `render_commit_animation`, `render_commit_all_13_ops`, `render_commit_lifecycle_templates`, `render_commit_u64_max`, `deep_tree_2000` |
+| `InputEvent` | `input_events_all_7_tags`, `input_events_text_editing` |
+| Host events 2 to 6 | `host_event_navigation`, `host_event_dialog_request`, `host_event_console`, `host_event_navigation_failure`, `host_event_connection_state` |
+| Host event 7 | `font_face_binary` |
+| Host events 8 to 10 | `host_event_open_url`, `host_event_call`, `host_event_measure` |
+| What else a client sends | `client_profile`, `dialect_capabilities`, `css_env_physical`, `reachability_state`, `dialog_response`, `call_responses_all_3_tags`, `dialect_manifest_basic` |
+| Must be refused | `invalid_magic`, `invalid_magic_v1`, `invalid_input_tag_7_attribute_mutation`, `invalid_open_url_target`, `invalid_call_response_tag_3`, `invalid_utf8_in_string`, `oom_prealloc_bomb_str_list`, `oom_prealloc_bomb_ops`, `oom_prealloc_bomb_children`, `trailing_bytes`, `truncated_frame`, `truncated_call` |
 
 ---
 
@@ -38,12 +60,14 @@ fyre-tck/
 ├── generator/
 │   └── generate_fixtures.py      # Deterministic stdlib-only Python 3 generator
 ├── fixtures/
-│   ├── wire/                     # manifest.json + 7 valid (.bin/.json) + 8 invalid (.bin)
+│   ├── wire/                     # manifest.json + 26 valid (.bin/.json) + 12 invalid (.bin)
 │   ├── store/sequence_and_atomicity.json
 │   ├── vss/vss_conformance.json
 │   ├── security/url_and_injection.json
 │   ├── capabilities/schemas.json
-│   └── unidirectional/banned_patterns.json
+│   ├── unidirectional/banned_patterns.json
+│   ├── navigation/own_sites.json
+│   └── calls/page_calls.json
 ├── scripts/
 │   └── run-tck.py                # Conformance runner & static auditor (stdlib-only)
 └── tests/
@@ -65,6 +89,9 @@ python3 generator/generate_fixtures.py
 # Run full TCK self-test (validates JSON suites, byte-identical regeneration,
 # independent Python wire decoder, and live Zig crane-mock/src/wire.zig cross-check)
 ./scripts/run-tck.py --self-test
+
+# The same with a crane-mock that lies right next to fyre-tck
+./scripts/run-tck.py --self-test --projects-root ..
 
 # Machine-readable JSON summary
 ./scripts/run-tck.py --self-test --json
@@ -100,11 +127,11 @@ Every conformant Fyre client repository MUST provide an executable hook at:
 
 When `scripts/run-tck.py` invokes the hook:
 - Working directory is the client repository root.
-- Environment variable `FYRE_TCK_DIR` is set to the absolute path of `fyre-tck` (e.g., `/Users/bcardarella/projects/fyre/fyre-tck`).
+- Environment variable `FYRE_TCK_DIR` is set to the absolute path of `fyre-tck` (e.g., `/path/to/fyre-tck`).
 - The adapter MUST execute the client's native conformance tests against `$FYRE_TCK_DIR/fixtures/` covering:
   1. Decoding every valid golden binary fixture in `$FYRE_TCK_DIR/fixtures/wire/` and asserting exact field equality against the companion `.json`.
   2. Rejecting every invalid binary fixture in `$FYRE_TCK_DIR/fixtures/wire/` cleanly with no panic, crash, leak, or OOM.
-  3. Verifying `$FYRE_TCK_DIR/fixtures/store/sequence_and_atomicity.json`, `vss/vss_conformance.json`, `security/url_and_injection.json`, and `capabilities/schemas.json`.
+  3. Verifying `$FYRE_TCK_DIR/fixtures/store/sequence_and_atomicity.json`, `vss/vss_conformance.json`, `security/url_and_injection.json`, `capabilities/schemas.json`, `navigation/own_sites.json`, and `calls/page_calls.json`.
 - Exit code `0` signals `PASS`; any non-zero exit code signals `FAIL`.
 
 ---

@@ -19,7 +19,7 @@ Executable conformance test vectors, golden binary wire fixtures, and static-aud
 
 ---
 
-## The Eight Conformance Suites
+## The Nine Conformance Suites
 
 | # | Suite Directory | Files | Purpose |
 |---|---|---|---|
@@ -31,6 +31,7 @@ Executable conformance test vectors, golden binary wire fixtures, and static-aud
 | 6 | `fixtures/unidirectional/` | `banned_patterns.json` | Static-audit regex rules enforcing zero forbidden two-way binding identifiers across specs, `crane-mock`, bridges, and client repositories. |
 | 7 | `fixtures/navigation/` | `own_sites.json` | Which addresses are the app's own sites, and 33 cases for what happens to an address: `via` says what leads to it, `sites` lists the own sites, `has_user_activation` is the tap, and `expected` says what must happen. |
 | 8 | `fixtures/calls/` | `page_calls.json` | Which capability calls need a tap, the four error names, and 35 calls from a page with the one answer that each must get. |
+| 9 | `fixtures/events/` | `style_event_names.json` | Event names that a modifier in a style must refuse, in other letter cases too, and names that are fine. |
 
 ### Wire Fixtures
 
@@ -67,7 +68,8 @@ fyre-tck/
 │   ├── capabilities/schemas.json
 │   ├── unidirectional/banned_patterns.json
 │   ├── navigation/own_sites.json
-│   └── calls/page_calls.json
+│   ├── calls/page_calls.json
+│   └── events/style_event_names.json
 ├── scripts/
 │   └── run-tck.py                # Conformance runner & static auditor (stdlib-only)
 └── tests/
@@ -131,7 +133,7 @@ When `scripts/run-tck.py` invokes the hook:
 - The adapter MUST execute the client's native conformance tests against `$FYRE_TCK_DIR/fixtures/` covering:
   1. Decoding every valid golden binary fixture in `$FYRE_TCK_DIR/fixtures/wire/` and asserting exact field equality against the companion `.json`.
   2. Rejecting every invalid binary fixture in `$FYRE_TCK_DIR/fixtures/wire/` cleanly with no panic, crash, leak, or OOM.
-  3. Verifying `$FYRE_TCK_DIR/fixtures/store/sequence_and_atomicity.json`, `vss/vss_conformance.json`, `security/url_and_injection.json`, `capabilities/schemas.json`, `navigation/own_sites.json`, and `calls/page_calls.json`.
+  3. Verifying `$FYRE_TCK_DIR/fixtures/store/sequence_and_atomicity.json`, `vss/vss_conformance.json`, `security/url_and_injection.json`, `capabilities/schemas.json`, `navigation/own_sites.json`, `calls/page_calls.json`, and `events/style_event_names.json`.
 - Exit code `0` signals `PASS`; any non-zero exit code signals `FAIL`.
 
 ---

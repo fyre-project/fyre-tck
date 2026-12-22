@@ -3,7 +3,7 @@
   "wire_version": 2,
   "record_kind": "InputEventBundle",
   "framing": "u32_count_plus_u32_len_prefixed_frames",
-  "count": 11,
+  "count": 12,
   "records": [
     {
       "tag": 2,
@@ -22,6 +22,16 @@
       "node_id": 4,
       "byte_length": 10,
       "hex": "04010400000000000000"
+    },
+    {
+      "tag": 6,
+      "kind": "custom_event",
+      "node_id": 5,
+      "name": "hintShown",
+      "detail_json": null,
+      "is_from_user": false,
+      "byte_length": 24,
+      "hex": "0605000000000000000900000068696e7453686f776e0000"
     },
     {
       "tag": 1,
@@ -124,10 +134,11 @@
       "node_id": 4,
       "name": "submit",
       "detail_json": null,
-      "byte_length": 20,
-      "hex": "060400000000000000060000007375626d697400"
+      "is_from_user": true,
+      "byte_length": 21,
+      "hex": "060400000000000000060000007375626d69740001"
     }
   ],
-  "byte_length": 283,
-  "sha256": "379388ca6bb27851bbfe461ab437e725181ae8512be20c791ad7dfc1d2966b43"
+  "byte_length": 312,
+  "sha256": "4d5e5f0675a319c46c91a5cdfb3b4d5834ac56241334578bbf3f253b87df0d6a"
 }

@@ -233,6 +233,7 @@ class IndependentWireDecoder:
                 "tag": 0,
                 "url": self.utf8_str(),
                 "title": self.opt_str(),
+                "clears_saved_templates": self.flag(),
                 "templates": self.lifecycle_templates(),
                 "root": self.subtree_node(),
             }
@@ -364,6 +365,7 @@ class IndependentWireDecoder:
                 "node_id": self.u64(),
                 "name": self.utf8_str(),
                 "detail_json": self.opt_str(),
+                "is_from_user": self.flag(),
             }
         raise IndependentWireError("InvalidTag", f"InputEvent tag={tag}")
 
@@ -517,6 +519,7 @@ class IndependentWireDecoder:
                 "dispatched_events": self.str_list(),
             })
         modifiers = self.str_list()
+        attribute_references = self.str_list()
         native_functions = self.str_list()
         capability_ids = self.str_list()
         return {
@@ -525,6 +528,7 @@ class IndependentWireDecoder:
             "vss_media_type": vss_media_type,
             "elements": elements,
             "modifiers": modifiers,
+            "attribute_references": attribute_references,
             "native_functions": native_functions,
             "capability_ids": capability_ids,
         }
@@ -853,6 +857,7 @@ class TestWireGoldenFixtures(unittest.TestCase):
         reset = decode_record("RenderCommit", raw)["ops"][0]
         self.assertEqual(reset["url"], "https://app.example/orders")
         self.assertEqual(reset["title"], "Orders")
+        self.assertTrue(reset["clears_saved_templates"])
         self.assertEqual([t["kind"] for t in reset["templates"]], [0, 1, 2, 3])
         self.assertEqual({t["presentation"] for t in reset["templates"]}, {0, 1, 2})
         for template in reset["templates"]:
@@ -881,6 +886,8 @@ class TestWireGoldenFixtures(unittest.TestCase):
         revisions = [ev["edit_revision"] for ev in edits]
         self.assertEqual(revisions, sorted(set(revisions)))
         self.assertEqual({ev["phase"] for ev in events if ev["kind"] == "ime"}, {0, 1, 2, 3})
+        custom_events = [ev for ev in events if ev["kind"] == "custom_event"]
+        self.assertEqual({ev["is_from_user"] for ev in custom_events}, {False, True})
 
     def test_font_face_binary_non_utf8(self) -> None:
         raw, _ = self.load("font_face_binary")
@@ -1021,6 +1028,34 @@ class TestStoreScenarios(unittest.TestCase):
             },
             set(self.scenarios),
         )
+
+
+class TestStyleEventNames(unittest.TestCase):
+    NAMES = """click dblclick contextmenu input beforeinput change submit reset focus blur focusin focusout
+        dismiss close cancel toggle refresh load error scroll wheel select copy cut paste drop""".split()
+    PREFIXES = "key mouse pointer touch drag composition".split()
+
+    def setUp(self) -> None:
+        self.doc = load_json("events", "style_event_names.json")
+
+    def test_lists_match_the_spec(self) -> None:
+        self.assertEqual(self.doc["refused_names"], self.NAMES)
+        self.assertEqual(self.doc["refused_prefixes"], self.PREFIXES)
+
+    def test_cases_follow_the_rule(self) -> None:
+        for case in self.doc["cases"]:
+            with self.subTest(case["name"]):
+                name = case["name"].encode().lower()  # bytes.lower() only changes ASCII letters
+                refused = name.decode() in self.NAMES or name.startswith(tuple(p.encode() for p in self.PREFIXES))
+                self.assertEqual(refused, case["refused"])
+
+    def test_every_name_is_covered(self) -> None:
+        refused = [case["name"] for case in self.doc["cases"] if case["refused"]]
+        self.assertLessEqual(set(self.NAMES), set(refused))
+        for prefix in self.PREFIXES:
+            self.assertTrue(any(name.startswith(prefix) for name in refused), prefix)
+            self.assertTrue(any(name.startswith(prefix.upper()) for name in refused), prefix)
+        self.assertTrue(any(not case["refused"] for case in self.doc["cases"]))
 
 
 class TestOwnSites(unittest.TestCase):

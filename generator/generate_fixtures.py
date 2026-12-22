@@ -186,6 +186,7 @@ class WireEncoder:
             self.write_u8(0)
             self.write_str(op["url"])
             self.write_opt_str(op["title"])
+            self.write_bool(op["clears_saved_templates"])
             self.write_u32(len(op["templates"]))
             for template in op["templates"]:
                 self.write_u8(template["kind"])
@@ -290,7 +291,8 @@ class WireEncoder:
         elif tag == 6:  # custom_event
             self.write_u64(ev["node_id"])
             self.write_str(ev["name"])
-            self.write_opt_str(ev.get("detail_json"))
+            self.write_opt_str(ev["detail_json"])
+            self.write_bool(ev["is_from_user"])
         else:
             raise ValueError(f"Unsupported InputEvent tag (only 0..6 allowed): {tag}")
 
@@ -421,6 +423,7 @@ class WireEncoder:
         for el in elements:
             self.write_element_definition_spec(el)
         self.write_str_list(manifest["modifiers"])
+        self.write_str_list(manifest["attribute_references"])
         self.write_str_list(manifest["native_functions"])
         self.write_str_list(manifest["capability_ids"])
 
@@ -580,6 +583,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 "tag": 0,
                 "url": "https://app.example/",
                 "title": None,
+                "clears_saved_templates": False,
                 "templates": [],
                 "root": element(1, "VStack", attributes=[{"key": "spacing", "value": "12"}], children=[
                     element(2, "Text", [text(3, "Hello Fyre")], resolved_style_statements=["font(.headline)"]),
@@ -647,6 +651,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 "tag": 0,
                 "url": "https://app.example/ops",
                 "title": "All operations",
+                "clears_saved_templates": False,
                 "templates": [],
                 "root": element(1, "VStack", attributes=[{"key": "spacing", "value": "12"}], children=[
                     element(2, "Text", [text(3, "Before")]),
@@ -708,6 +713,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 "tag": 0,
                 "url": "https://app.example/orders",
                 "title": "Orders",
+                "clears_saved_templates": True,
                 "templates": [
                     {"kind": 0, "kind_name": "launch", "presentation": 0, "root": screen(100, "Welcome")},
                     {"kind": 1, "kind_name": "connecting", "presentation": 1, "root": screen(110, "Connecting")},
@@ -734,6 +740,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 "tag": 0,
                 "url": "https://app.example/",
                 "title": None,
+                "clears_saved_templates": False,
                 "templates": [],
                 "root": element(U64_MAX, "VStack", id_str=str(U64_MAX)),
             },
@@ -761,7 +768,16 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         "timestamp_ns": 0,
         "animation": None,
         "style_table": [],
-        "ops": [{"op": "reset_document", "url": deep_url, "title": None, "templates": [], "root": chain}],
+        "ops": [
+            {
+                "op": "reset_document",
+                "url": deep_url,
+                "title": None,
+                "clears_saved_templates": False,
+                "templates": [],
+                "root": chain,
+            },
+        ],
     }
     add_valid(
         "deep_tree_2000",
@@ -824,6 +840,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 "node_id": 99,
                 "name": "dismiss",
                 "detail_json": '{"reason":"escape"}',
+                "is_from_user": True,
             },
         ],
         allowed_tags=[0, 1, 2, 3, 4, 5, 6],
@@ -843,10 +860,21 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
     def ime(phase: int, phase_name: str, value: str) -> dict[str, Any]:
         return {"tag": 3, "kind": "ime", "node_id": 4, "phase": phase, "phase_name": phase_name, "text": value}
 
-    # A user focuses a text field, types, composes twice and presses Return
+    def custom_event(node_id: int, name: str, is_from_user: bool) -> dict[str, Any]:
+        return {
+            "tag": 6,
+            "kind": "custom_event",
+            "node_id": node_id,
+            "name": name,
+            "detail_json": None,
+            "is_from_user": is_from_user,
+        }
+
+    # A user focuses a text field, sees a hint appear, types, composes twice and presses Return
     add_bundle("input_events_text_editing", "InputEvent", WireEncoder.write_input_event, [
         {"tag": 2, "kind": "key", "node_id": None, "key": "Tab", "code": "Tab", "is_down": False, "modifiers": 0},
         {"tag": 4, "kind": "focus", "node_id": 4},
+        custom_event(5, "hintShown", False),
         edit("H", 1, False),
         ime(0, "start", ""),
         ime(1, "update", "に"),
@@ -855,7 +883,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         ime(2, "end", "日"),
         edit("H日", 2, False),
         edit("H日", 3, True),
-        {"tag": 6, "kind": "custom_event", "node_id": 4, "name": "submit", "detail_json": None},
+        custom_event(4, "submit", True),
     ])
 
     # -----------------------------------------------------------------------
@@ -1109,7 +1137,8 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 dispatched_events=["input", "change", "submit"],
             ),
         ],
-        "modifiers": ["padding", "foregroundStyle", "cornerRadius", "font"],
+        "modifiers": ["padding", "foregroundStyle", "cornerRadius", "font", "sheet", "digitalCrownRotation"],
+        "attribute_references": ["sheet.isPresented", "digitalCrownRotation.0"],
         "native_functions": ["hapticFeedback"],
         "capability_ids": ["fyre.clipboard", "fyre.filePicker", "fyre.share", "fyre.haptics"],
     }
@@ -1142,6 +1171,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         enc.write_u8(0)  # reset_document
         enc.write_str("https://app.example/")
         enc.write_opt_str(None)  # title
+        enc.write_bool(False)  # clears_saved_templates
         enc.write_u32(0)  # template_count
         return enc
 
@@ -1299,7 +1329,14 @@ def generate_store_scenarios() -> list[dict[str, Any]]:
         root = element(1, "VStack", attributes=[{"key": "state", "value": state}], children=[
             element(2, "Text", [text(3, "Hello")]),
         ])
-        return {"op": "reset_document", "url": "https://app.example/", "title": None, "templates": [], "root": root}
+        return {
+            "op": "reset_document",
+            "url": "https://app.example/",
+            "title": None,
+            "clears_saved_templates": False,
+            "templates": [],
+            "root": root,
+        }
 
     def set_state(state: str) -> dict[str, Any]:
         return {"op": "set_attribute", "node_id": 1, "name": "state", "value": state}
@@ -2679,6 +2716,50 @@ def generate_page_calls_suite(out_dir: Path) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
+# Suite 9: Events From Styles (fixtures/events/)
+# ---------------------------------------------------------------------------
+
+
+def generate_style_event_names_suite(out_dir: Path) -> dict[str, Any]:
+    refused_names = [
+        "click", "dblclick", "contextmenu", "input", "beforeinput", "change", "submit", "reset",
+        "focus", "blur", "focusin", "focusout", "dismiss", "close", "cancel", "toggle", "refresh",
+        "load", "error", "scroll", "wheel", "select", "copy", "cut", "paste", "drop",
+    ]
+    refused_prefixes = ["key", "mouse", "pointer", "touch", "drag", "composition"]
+
+    refused = refused_names + refused_prefixes
+    refused += ["CLICK", "Submit", "dblClick", "focusIn"]
+    refused += ["keydown", "keyboardShown", "mouseenter", "pointerup", "touchstart", "dragover", "compositionend"]
+    refused += [f"{prefix.upper()}Moved" for prefix in refused_prefixes]
+    allowed = [
+        "appeared",
+        "orderDeleted",
+        "clicked",
+        "onclick",
+        "double-click",
+        "loaded",
+        "dropped",
+        "monkey",
+        "swipe",
+        "größeChanged",
+        "clic\u212a",  # The Kelvin sign, which Unicode turns into a "k" in lower case
+    ]
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "Event names that a modifier must refuse with FYRE-MOD-002, and names that it accepts (SPEC.md Section 4.2, Events From Styles). The comparison ignores the case of ASCII letters only, so the last case is fine: it ends in a Kelvin sign (U+212A), not in a K.",
+        "diagnostic": "FYRE-MOD-002",
+        "refused_names": refused_names,
+        "refused_prefixes": refused_prefixes,
+        "cases": [{"name": name, "refused": True} for name in refused]
+        + [{"name": name, "refused": False} for name in allowed],
+    }
+    write_json(out_dir / "events" / "style_event_names.json", doc)
+    return doc
+
+
+# ---------------------------------------------------------------------------
 # Entrypoint
 # ---------------------------------------------------------------------------
 
@@ -2693,6 +2774,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
     unidirectional_doc = generate_unidirectional_suite(out_dir)
     own_sites_doc = generate_own_sites_suite(out_dir)
     page_calls_doc = generate_page_calls_suite(out_dir)
+    style_event_names_doc = generate_style_event_names_suite(out_dir)
 
     return {
         "wire_valid": len(wire_manifest["valid"]),
@@ -2705,6 +2787,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "unidirectional_rules": len(unidirectional_doc["rules"]),
         "own_site_cases": len(own_sites_doc["cases"]),
         "page_call_cases": len(page_calls_doc["cases"]),
+        "style_event_name_cases": len(style_event_names_doc["cases"]),
     }
 
 

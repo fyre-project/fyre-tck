@@ -1,0 +1,284 @@
+{
+  "schema_version": 1,
+  "spec_version": "2.0.0",
+  "description": "Event names that a modifier must refuse with FYRE-MOD-002, and names that it accepts (SPEC.md Section 4.2, Events From Styles). The comparison ignores the case of ASCII letters only, so the last case is fine: it ends in a Kelvin sign (U+212A), not in a K.",
+  "diagnostic": "FYRE-MOD-002",
+  "refused_names": [
+    "click",
+    "dblclick",
+    "contextmenu",
+    "input",
+    "beforeinput",
+    "change",
+    "submit",
+    "reset",
+    "focus",
+    "blur",
+    "focusin",
+    "focusout",
+    "dismiss",
+    "close",
+    "cancel",
+    "toggle",
+    "refresh",
+    "load",
+    "error",
+    "scroll",
+    "wheel",
+    "select",
+    "copy",
+    "cut",
+    "paste",
+    "drop"
+  ],
+  "refused_prefixes": [
+    "key",
+    "mouse",
+    "pointer",
+    "touch",
+    "drag",
+    "composition"
+  ],
+  "cases": [
+    {
+      "name": "click",
+      "refused": true
+    },
+    {
+      "name": "dblclick",
+      "refused": true
+    },
+    {
+      "name": "contextmenu",
+      "refused": true
+    },
+    {
+      "name": "input",
+      "refused": true
+    },
+    {
+      "name": "beforeinput",
+      "refused": true
+    },
+    {
+      "name": "change",
+      "refused": true
+    },
+    {
+      "name": "submit",
+      "refused": true
+    },
+    {
+      "name": "reset",
+      "refused": true
+    },
+    {
+      "name": "focus",
+      "refused": true
+    },
+    {
+      "name": "blur",
+      "refused": true
+    },
+    {
+      "name": "focusin",
+      "refused": true
+    },
+    {
+      "name": "focusout",
+      "refused": true
+    },
+    {
+      "name": "dismiss",
+      "refused": true
+    },
+    {
+      "name": "close",
+      "refused": true
+    },
+    {
+      "name": "cancel",
+      "refused": true
+    },
+    {
+      "name": "toggle",
+      "refused": true
+    },
+    {
+      "name": "refresh",
+      "refused": true
+    },
+    {
+      "name": "load",
+      "refused": true
+    },
+    {
+      "name": "error",
+      "refused": true
+    },
+    {
+      "name": "scroll",
+      "refused": true
+    },
+    {
+      "name": "wheel",
+      "refused": true
+    },
+    {
+      "name": "select",
+      "refused": true
+    },
+    {
+      "name": "copy",
+      "refused": true
+    },
+    {
+      "name": "cut",
+      "refused": true
+    },
+    {
+      "name": "paste",
+      "refused": true
+    },
+    {
+      "name": "drop",
+      "refused": true
+    },
+    {
+      "name": "key",
+      "refused": true
+    },
+    {
+      "name": "mouse",
+      "refused": true
+    },
+    {
+      "name": "pointer",
+      "refused": true
+    },
+    {
+      "name": "touch",
+      "refused": true
+    },
+    {
+      "name": "drag",
+      "refused": true
+    },
+    {
+      "name": "composition",
+      "refused": true
+    },
+    {
+      "name": "CLICK",
+      "refused": true
+    },
+    {
+      "name": "Submit",
+      "refused": true
+    },
+    {
+      "name": "dblClick",
+      "refused": true
+    },
+    {
+      "name": "focusIn",
+      "refused": true
+    },
+    {
+      "name": "keydown",
+      "refused": true
+    },
+    {
+      "name": "keyboardShown",
+      "refused": true
+    },
+    {
+      "name": "mouseenter",
+      "refused": true
+    },
+    {
+      "name": "pointerup",
+      "refused": true
+    },
+    {
+      "name": "touchstart",
+      "refused": true
+    },
+    {
+      "name": "dragover",
+      "refused": true
+    },
+    {
+      "name": "compositionend",
+      "refused": true
+    },
+    {
+      "name": "KEYMoved",
+      "refused": true
+    },
+    {
+      "name": "MOUSEMoved",
+      "refused": true
+    },
+    {
+      "name": "POINTERMoved",
+      "refused": true
+    },
+    {
+      "name": "TOUCHMoved",
+      "refused": true
+    },
+    {
+      "name": "DRAGMoved",
+      "refused": true
+    },
+    {
+      "name": "COMPOSITIONMoved",
+      "refused": true
+    },
+    {
+      "name": "appeared",
+      "refused": false
+    },
+    {
+      "name": "orderDeleted",
+      "refused": false
+    },
+    {
+      "name": "clicked",
+      "refused": false
+    },
+    {
+      "name": "onclick",
+      "refused": false
+    },
+    {
+      "name": "double-click",
+      "refused": false
+    },
+    {
+      "name": "loaded",
+      "refused": false
+    },
+    {
+      "name": "dropped",
+      "refused": false
+    },
+    {
+      "name": "monkey",
+      "refused": false
+    },
+    {
+      "name": "swipe",
+      "refused": false
+    },
+    {
+      "name": "größeChanged",
+      "refused": false
+    },
+    {
+      "name": "clicK",
+      "refused": false
+    }
+  ]
+}

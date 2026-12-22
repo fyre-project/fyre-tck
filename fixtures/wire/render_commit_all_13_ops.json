@@ -18,6 +18,7 @@
       "tag": 0,
       "url": "https://app.example/ops",
       "title": "All operations",
+      "clears_saved_templates": false,
       "templates": [],
       "root": {
         "id": 1,
@@ -242,6 +243,6 @@
       ]
     }
   ],
-  "byte_length": 736,
-  "sha256": "ff4361d64a1ce7ebc5bd207456c0e87b9f8f2ff9eb0116ba2da102fcf8ea6c4e"
+  "byte_length": 737,
+  "sha256": "285888b37faa39eed87b09463a1a17494c68a11e29b8fe220c78bc0b801ed36a"
 }

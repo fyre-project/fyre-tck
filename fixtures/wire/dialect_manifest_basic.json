@@ -89,7 +89,13 @@
     "padding",
     "foregroundStyle",
     "cornerRadius",
-    "font"
+    "font",
+    "sheet",
+    "digitalCrownRotation"
+  ],
+  "attribute_references": [
+    "sheet.isPresented",
+    "digitalCrownRotation.0"
   ],
   "native_functions": [
     "hapticFeedback"
@@ -100,6 +106,6 @@
     "fyre.share",
     "fyre.haptics"
   ],
-  "byte_length": 581,
-  "sha256": "c7f4237de8a89a32676c04010e784a741ef7ea3e50242940e74e1c0a8081a25a"
+  "byte_length": 665,
+  "sha256": "a336af1e9ba0d479d3a5f0b278365fea300dd7bf4c19286e40dad6588f60cdd6"
 }

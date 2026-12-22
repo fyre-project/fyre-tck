@@ -287,6 +287,7 @@ class StrictWireDecoder:
                 "tag": 0,
                 "url": self.read_str(),
                 "title": self.read_opt_str(),
+                "clears_saved_templates": self.read_bool(),
                 "templates": self.read_lifecycle_templates(),
                 "root": self.read_subtree_node(),
             }
@@ -440,6 +441,7 @@ class StrictWireDecoder:
                 "node_id": self.read_u64(),
                 "name": self.read_str(),
                 "detail_json": self.read_opt_str(),
+                "is_from_user": self.read_bool(),
             }
         else:
             raise WireDecodeError("InvalidTag", f"Forbidden or unknown InputEvent tag {tag}")
@@ -607,6 +609,7 @@ class StrictWireDecoder:
         self.check_list_prealloc(elem_count, MAX_LIST_ITEMS, 31)
         elements = [self.read_element_definition_spec() for _ in range(elem_count)]
         modifiers = self.read_str_list()
+        attribute_references = self.read_str_list()
         native_functions = self.read_str_list()
         capability_ids = self.read_str_list()
         return {
@@ -615,6 +618,7 @@ class StrictWireDecoder:
             "vss_media_type": vss_media_type,
             "elements": elements,
             "modifiers": modifiers,
+            "attribute_references": attribute_references,
             "native_functions": native_functions,
             "capability_ids": capability_ids,
         }
@@ -935,6 +939,7 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
         "store/sequence_and_atomicity.json",
         "navigation/own_sites.json",
         "calls/page_calls.json",
+        "events/style_event_names.json",
         "vss/vss_conformance.json",
         "security/url_and_injection.json",
         "capabilities/schemas.json",

@@ -19,6 +19,7 @@
       "tag": 0,
       "url": "https://app.example/",
       "title": null,
+      "clears_saved_templates": false,
       "templates": [],
       "root": {
         "id": 1,
@@ -148,6 +149,6 @@
       ]
     }
   ],
-  "byte_length": 528,
-  "sha256": "271436a3a68ad30d47c6e46ab39d3f83e6c7dd5e03687c904b4b0c3d61662f4f"
+  "byte_length": 529,
+  "sha256": "ae1f41a207278b6ffa4f27c58071c40d7407bc3691c0e57145cef0f52237abbf"
 }

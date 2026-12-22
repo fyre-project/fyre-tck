@@ -453,6 +453,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -621,6 +622,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -720,6 +722,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -813,6 +816,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -959,6 +963,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -1052,6 +1057,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -1145,6 +1151,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -1291,6 +1298,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -1578,6 +1586,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -1812,6 +1821,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -2005,6 +2015,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -2145,6 +2156,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -2291,6 +2303,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -2390,6 +2403,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -2489,6 +2503,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -2744,6 +2759,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -2877,6 +2893,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -3052,6 +3069,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -3151,6 +3169,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -3291,6 +3310,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -3390,6 +3410,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -3566,6 +3587,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -3765,6 +3787,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -3864,6 +3887,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -4065,6 +4089,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -4164,6 +4189,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -4364,6 +4390,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -4463,6 +4490,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -4663,6 +4691,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -4762,6 +4791,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -4966,6 +4996,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -5065,6 +5096,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -5264,6 +5296,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -5363,6 +5396,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -5563,6 +5597,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -5662,6 +5697,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -5864,6 +5900,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -5963,6 +6000,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -6164,6 +6202,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -6263,6 +6302,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -6465,6 +6505,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -6564,6 +6605,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -6766,6 +6808,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -6865,6 +6908,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -7078,6 +7122,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -7177,6 +7222,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -7390,6 +7436,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -7489,6 +7536,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -7702,6 +7750,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -7801,6 +7850,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -8004,6 +8054,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -8103,6 +8154,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
@@ -8307,6 +8359,7 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,

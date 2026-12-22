@@ -81,10 +81,11 @@
       "node_id": 99,
       "name": "dismiss",
       "detail_json": "{\"reason\":\"escape\"}",
-      "byte_length": 44,
-      "hex": "066300000000000000070000006469736d69737301130000007b22726561736f6e223a22657363617065227d"
+      "is_from_user": true,
+      "byte_length": 45,
+      "hex": "066300000000000000070000006469736d69737301130000007b22726561736f6e223a22657363617065227d01"
     }
   ],
-  "byte_length": 191,
-  "sha256": "dc162f884dfaf884b31ed1f7c6ab70e0b04f81def320015177ec91ba546fe1e9"
+  "byte_length": 192,
+  "sha256": "436d1b36fff5036d5c6742c3945471f1a602a96983ce82fbf519cdbb68558844"
 }

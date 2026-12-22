@@ -73,9 +73,10 @@
     "NotFoundError": "Nothing is registered under this name, or the capability has no such method",
     "NotAllowedError": "The page may not make this call, or the user or the system has refused",
     "DataError": "The argument is not what the call expects",
+    "NotReadableError": "The device has no such hardware, or it gives no value right now",
     "OperationError": "The native code failed"
   },
-  "native_code_description": "What the test double of the native code does, if it runs: `returns` a JSON value, `returns_bytes` (hex), `refuses`, or `fails`.",
+  "native_code_description": "What the test double of the native code does, if it runs: `returns` a JSON value, `returns_bytes` (hex), `refuses` (as the user or the system does), `has_no_value` (as a missing sensor does), or `fails`.",
   "expected_description": "response: the CallResponse, with `value` as JSON instead of text. The message of an error is free.",
   "cases": [
     {
@@ -87,7 +88,7 @@
         "has_user_activation": true,
         "target": "fyre.clipboard",
         "method": "read",
-        "argument_json": "{}"
+        "argument_json": "null"
       },
       "native_code": {
         "returns": {
@@ -114,7 +115,7 @@
         "has_user_activation": false,
         "target": "fyre.clipboard",
         "method": "read",
-        "argument_json": "{}"
+        "argument_json": "null"
       },
       "native_code": {
         "returns": {
@@ -313,7 +314,7 @@
         "has_user_activation": true,
         "target": "fyre.notifications",
         "method": "requestPermission",
-        "argument_json": "{}"
+        "argument_json": "null"
       },
       "native_code": {
         "returns": {
@@ -340,7 +341,7 @@
         "has_user_activation": false,
         "target": "fyre.notifications",
         "method": "requestPermission",
-        "argument_json": "{}"
+        "argument_json": "null"
       },
       "native_code": {
         "returns": {
@@ -485,7 +486,7 @@
         "has_user_activation": true,
         "target": "fyre.motion",
         "method": "requestCurrentMotion",
-        "argument_json": "{}"
+        "argument_json": "null"
       },
       "native_code": {
         "returns": {
@@ -532,7 +533,7 @@
         "has_user_activation": false,
         "target": "fyre.motion",
         "method": "requestCurrentMotion",
-        "argument_json": "{}"
+        "argument_json": "null"
       },
       "native_code": {
         "returns": {
@@ -884,6 +885,33 @@
       }
     },
     {
+      "id": "empty_object_instead_of_nothing",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": true,
+        "target": "fyre.clipboard",
+        "method": "read",
+        "argument_json": "{}"
+      },
+      "native_code": {
+        "returns": {
+          "text": null
+        }
+      },
+      "expected": {
+        "native_code_runs": true,
+        "response": {
+          "tag": 0,
+          "value": {
+            "text": null
+          }
+        },
+        "diagnostic": null
+      }
+    },
+    {
       "id": "missing_field",
       "call": {
         "node_id": 0,
@@ -893,6 +921,27 @@
         "target": "fyre.clipboard",
         "method": "write",
         "argument_json": "{}"
+      },
+      "native_code": null,
+      "expected": {
+        "native_code_runs": false,
+        "response": {
+          "tag": 1,
+          "name": "DataError"
+        },
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "missing_argument",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": true,
+        "target": "fyre.clipboard",
+        "method": "write",
+        "argument_json": "null"
       },
       "native_code": null,
       "expected": {
@@ -965,6 +1014,98 @@
           "name": "DataError"
         },
         "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "location_refuses",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": true,
+        "target": "fyre.geolocation",
+        "method": "getCurrentPosition",
+        "argument_json": "null"
+      },
+      "native_code": {
+        "refuses": true
+      },
+      "expected": {
+        "native_code_runs": true,
+        "response": {
+          "tag": 1,
+          "name": "NotAllowedError"
+        },
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "location_has_no_value",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": true,
+        "target": "fyre.geolocation",
+        "method": "getCurrentPosition",
+        "argument_json": "null"
+      },
+      "native_code": {
+        "has_no_value": true
+      },
+      "expected": {
+        "native_code_runs": true,
+        "response": {
+          "tag": 1,
+          "name": "NotReadableError"
+        },
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "motion_refuses",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": true,
+        "target": "fyre.motion",
+        "method": "requestCurrentMotion",
+        "argument_json": "null"
+      },
+      "native_code": {
+        "refuses": true
+      },
+      "expected": {
+        "native_code_runs": true,
+        "response": {
+          "tag": 1,
+          "name": "NotAllowedError"
+        },
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "motion_has_no_value",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": true,
+        "target": "fyre.motion",
+        "method": "requestCurrentMotion",
+        "argument_json": "null"
+      },
+      "native_code": {
+        "has_no_value": true
+      },
+      "expected": {
+        "native_code_runs": true,
+        "response": {
+          "tag": 1,
+          "name": "NotReadableError"
+        },
+        "diagnostic": null
       }
     },
     {

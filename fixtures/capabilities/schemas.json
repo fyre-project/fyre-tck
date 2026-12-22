@@ -180,9 +180,9 @@
             "accuracy",
             "timestamp"
           ],
-          "response_error_allowed": [
-            "permission_denied",
-            "unavailable"
+          "rejection_names": [
+            "NotAllowedError",
+            "NotReadableError"
           ],
           "require_finite_floats": true,
           "bounds": {
@@ -220,7 +220,7 @@
         }
       ],
       "security_rules": [
-        "MUST return {\"error\":\"unavailable\"} or {\"error\":\"permission_denied\"} when sensors or permission are absent; NEVER fake static coordinates."
+        "MUST reject with NotAllowedError without the permission, and with NotReadableError if there is no position; NEVER fake static coordinates."
       ]
     },
     "fyre.motion": {
@@ -244,16 +244,16 @@
             "beta",
             "gamma"
           ],
-          "response_error_allowed": [
-            "unavailable",
-            "permission_denied"
+          "rejection_names": [
+            "NotAllowedError",
+            "NotReadableError"
           ],
           "require_finite_floats": true
         }
       },
       "forbidden_methods": [],
       "security_rules": [
-        "Every numeric reading MUST be finite (reject NaN/+Inf/-Inf); MUST return {\"error\":\"unavailable\"} when no IMU hardware is present."
+        "Every numeric reading MUST be finite (reject NaN/+Inf/-Inf); MUST reject with NotReadableError when no IMU hardware is present."
       ]
     },
     "fyre.notifications": {

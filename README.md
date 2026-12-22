@@ -30,7 +30,7 @@ Executable conformance test vectors, golden binary wire fixtures, and static-aud
 | 5 | `fixtures/capabilities/` | `schemas.json` | Machine-checkable contracts for all 7 canonical capability IDs (`fyre.clipboard`, `fyre.filePicker`, `fyre.share`, `fyre.haptics`, `fyre.geolocation`, `fyre.motion`, `fyre.notifications`), forbidden aliases, forbidden `fyre.filePicker.list`, forbidden fake coordinates, and strict finite-float checks. |
 | 6 | `fixtures/unidirectional/` | `banned_patterns.json` | Static-audit regex rules enforcing zero forbidden two-way binding identifiers across specs, `crane-mock`, bridges, and client repositories. |
 | 7 | `fixtures/navigation/` | `own_sites.json` | Which addresses are the app's own sites, and 33 cases for what happens to an address: `via` says what leads to it, `sites` lists the own sites, `has_user_activation` is the tap, and `expected` says what must happen. |
-| 8 | `fixtures/calls/` | `page_calls.json` | Which capability calls need a tap, the four error names, and 35 calls from a page with the one answer that each must get. |
+| 8 | `fixtures/calls/` | `page_calls.json` | Which capability calls need a tap, the five error names, and 41 calls from a page with the one answer that each must get. |
 | 9 | `fixtures/events/` | `style_event_names.json` | Event names that a modifier in a style must refuse, in other letter cases too, and names that are fine. |
 
 ### Wire Fixtures

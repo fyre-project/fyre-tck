@@ -756,7 +756,7 @@ def answer_call(app: dict[str, Any], needs_tap: set[tuple[str, str]], case: dict
         schemas = load_json("capabilities", "schemas.json")["capabilities"]
         if target not in app["capability_ids"] or method not in schemas[target]["methods"]:
             return error("NotFoundError")
-        schema, argument = schemas[target]["methods"][method], json.loads(call["argument_json"])
+        schema, argument = schemas[target]["methods"][method], json.loads(call["argument_json"]) or {}
         for field in schema.get("request_required", []):
             if not isinstance(argument.get(field), str):
                 return error("DataError")
@@ -768,6 +768,8 @@ def answer_call(app: dict[str, Any], needs_tap: set[tuple[str, str]], case: dict
     outcome, value = next(iter(case["native_code"].items()))
     if outcome == "refuses":
         return error("NotAllowedError", runs=True)
+    if outcome == "has_no_value":
+        return error("NotReadableError", runs=True)
     if outcome == "fails":
         return error("OperationError", runs=True)
     response = {"tag": 0, "value": value} if outcome == "returns" else {"tag": 2, "data_hex": value}
@@ -1122,8 +1124,28 @@ class TestPageCalls(unittest.TestCase):
         }
         self.assertLessEqual({(c["target"], c["method"]) for c in self.doc["capability_calls"]}, without_tap)
         names = {case["expected"]["response"].get("name") for case in self.doc["cases"]} - {None}
-        self.assertEqual(names, {"NotFoundError", "NotAllowedError", "DataError", "OperationError"})
+        self.assertEqual(
+            names, {"NotFoundError", "NotAllowedError", "DataError", "NotReadableError", "OperationError"}
+        )
         self.assertEqual(names, set(self.doc["error_names"]))
+
+    def test_a_page_may_pass_nothing(self) -> None:
+        calls = [case["call"] for case in self.doc["cases"] if case["call"]["argument_json"] == "null"]
+        self.assertTrue(any(call["method"] for call in calls), "a capability")
+        self.assertTrue(any(not call["method"] for call in calls), "a native function")
+
+    def test_sensors_never_answer_with_an_error_object(self) -> None:
+        schemas = load_json("capabilities", "schemas.json")["capabilities"]
+        for target in ("fyre.geolocation", "fyre.motion"):
+            (method,) = schemas[target]["methods"].values()
+            self.assertEqual(method["rejection_names"], ["NotAllowedError", "NotReadableError"])
+            self.assertNotIn("response_error_allowed", method)
+            names = {
+                case["expected"]["response"].get("name")
+                for case in self.doc["cases"]
+                if case["call"]["target"] == target
+            }
+            self.assertLessEqual(set(method["rejection_names"]), names)
 
 
 class TestSuitesAndRunner(unittest.TestCase):

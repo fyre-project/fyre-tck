@@ -2264,7 +2264,7 @@ def generate_capabilities_suite(out_dir: Path) -> dict[str, Any]:
                             "timeoutMs": "number",
                         },
                         "response_success_required": ["latitude", "longitude", "accuracy", "timestamp"],
-                        "response_error_allowed": ["permission_denied", "unavailable"],
+                        "rejection_names": ["NotAllowedError", "NotReadableError"],
                         "require_finite_floats": True,
                         "bounds": {
                             "latitude": [-90.0, 90.0],
@@ -2280,7 +2280,7 @@ def generate_capabilities_suite(out_dir: Path) -> dict[str, Any]:
                     {"label": "Apple Park hardcoded stub", "latitude": 37.3346, "longitude": -122.0090, "epsilon": 0.001},
                 ],
                 "security_rules": [
-                    "MUST return {\"error\":\"unavailable\"} or {\"error\":\"permission_denied\"} when sensors or permission are absent; NEVER fake static coordinates."
+                    "MUST reject with NotAllowedError without the permission, and with NotReadableError if there is no position; NEVER fake static coordinates."
                 ],
             },
             "fyre.motion": {
@@ -2292,13 +2292,13 @@ def generate_capabilities_suite(out_dir: Path) -> dict[str, Any]:
                         "response_success_required": ["acceleration", "rotationRate", "timestamp"],
                         "acceleration_fields": ["x", "y", "z"],
                         "rotation_rate_fields": ["alpha", "beta", "gamma"],
-                        "response_error_allowed": ["unavailable", "permission_denied"],
+                        "rejection_names": ["NotAllowedError", "NotReadableError"],
                         "require_finite_floats": True,
                     }
                 },
                 "forbidden_methods": [],
                 "security_rules": [
-                    "Every numeric reading MUST be finite (reject NaN/+Inf/-Inf); MUST return {\"error\":\"unavailable\"} when no IMU hardware is present."
+                    "Every numeric reading MUST be finite (reject NaN/+Inf/-Inf); MUST reject with NotReadableError when no IMU hardware is present."
                 ],
             },
             "fyre.notifications": {
@@ -2601,9 +2601,9 @@ def generate_page_calls_suite(out_dir: Path) -> dict[str, Any]:
 
     refused = error("NotAllowedError", "FYRE-CALL-001")
 
-    # target, method, needs a tap, a valid argument, a valid result
-    capability_calls: list[tuple[str, str, bool, dict[str, Any], dict[str, Any]]] = [
-        ("fyre.clipboard", "read", True, {}, {"text": "Order 5"}),
+    # target, method, needs a tap, a valid argument or None if the page passes nothing, a valid result
+    capability_calls: list[tuple[str, str, bool, dict[str, Any] | None, dict[str, Any]]] = [
+        ("fyre.clipboard", "read", True, None, {"text": "Order 5"}),
         ("fyre.clipboard", "write", True, {"text": "Order 5"}, {"ok": True}),
         (
             "fyre.filePicker",
@@ -2613,7 +2613,7 @@ def generate_page_calls_suite(out_dir: Path) -> dict[str, Any]:
             {"files": [{"name": "a.png", "uri": "content://a.png"}], "cancelled": False},
         ),
         ("fyre.share", "share", True, {"url": f"{app}/orders/5"}, {"shared": True}),
-        ("fyre.notifications", "requestPermission", True, {}, {"status": "granted"}),
+        ("fyre.notifications", "requestPermission", True, None, {"status": "granted"}),
         ("fyre.haptics", "trigger", False, {"style": "light"}, {"ok": True}),
         (
             "fyre.geolocation",
@@ -2626,7 +2626,7 @@ def generate_page_calls_suite(out_dir: Path) -> dict[str, Any]:
             "fyre.motion",
             "requestCurrentMotion",
             False,
-            {},
+            None,
             {
                 "acceleration": {"x": 0.1, "y": -0.2, "z": 9.8},
                 "rotationRate": {"alpha": 0.0, "beta": 1.5, "gamma": -1.5},
@@ -2673,7 +2673,16 @@ def generate_page_calls_suite(out_dir: Path) -> dict[str, Any]:
         case("sandboxed_page", "deleteDraft", "", {"id": 5}, deleted, refused, origin="null"),
         # Another site does not learn what the app has registered
         case("another_site_calls_something_unknown", "dropTables", "", {}, None, refused, origin="https://evil.example"),
+        case(
+            "empty_object_instead_of_nothing",
+            "fyre.clipboard",
+            "read",
+            {},
+            {"returns": {"text": None}},
+            value({"text": None}),
+        ),
         case("missing_field", "fyre.clipboard", "write", {}, None, error("DataError")),
+        case("missing_argument", "fyre.clipboard", "write", None, None, error("DataError")),
         case("field_of_the_wrong_type", "fyre.clipboard", "write", {"text": 5}, None, error("DataError")),
         case("unknown_haptic_style", "fyre.haptics", "trigger", {"style": "loud"}, None, error("DataError")),
         case(
@@ -2684,6 +2693,14 @@ def generate_page_calls_suite(out_dir: Path) -> dict[str, Any]:
             None,
             error("DataError", "FYRE-ATTR-001"),
         ),
+        *[
+            case(f"{name}_{outcome}", target, method, None, {outcome: True}, error(error_name, runs=True))
+            for name, target, method in (
+                ("location", "fyre.geolocation", "getCurrentPosition"),
+                ("motion", "fyre.motion", "requestCurrentMotion"),
+            )
+            for outcome, error_name in (("refuses", "NotAllowedError"), ("has_no_value", "NotReadableError"))
+        ],
         case("native_function_refuses", "deleteDraft", "", {"id": 5}, {"refuses": True}, error("NotAllowedError", runs=True)),
         case("native_function_fails", "deleteDraft", "", {"id": 5}, {"fails": True}, error("OperationError", runs=True)),
     ]
@@ -2705,9 +2722,10 @@ def generate_page_calls_suite(out_dir: Path) -> dict[str, Any]:
             "NotFoundError": "Nothing is registered under this name, or the capability has no such method",
             "NotAllowedError": "The page may not make this call, or the user or the system has refused",
             "DataError": "The argument is not what the call expects",
+            "NotReadableError": "The device has no such hardware, or it gives no value right now",
             "OperationError": "The native code failed",
         },
-        "native_code_description": "What the test double of the native code does, if it runs: `returns` a JSON value, `returns_bytes` (hex), `refuses`, or `fails`.",
+        "native_code_description": "What the test double of the native code does, if it runs: `returns` a JSON value, `returns_bytes` (hex), `refuses` (as the user or the system does), `has_no_value` (as a missing sensor does), or `fails`.",
         "expected_description": "response: the CallResponse, with `value` as JSON instead of text. The message of an error is free.",
         "cases": cases,
     }

@@ -316,6 +316,7 @@ class WireEncoder:
         self.write_str(request["default_text"])
 
     def write_console_message(self, console: dict[str, Any]) -> None:
+        self.write_u64(console["tab_id"])
         self.write_u8(console["level"])
         self.write_str(console["message"])
 
@@ -933,7 +934,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         event_kind=3,
     )
 
-    console = {"level": 3, "level_name": "warning", "message": "Unknown option: größe"}
+    console = {"tab_id": 2, "level": 3, "level_name": "warning", "message": "Unknown option: größe"}
     add_valid(
         "host_event_console",
         "ConsoleMessage",

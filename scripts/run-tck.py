@@ -469,7 +469,7 @@ class StrictWireDecoder:
         }
 
     def read_console_message(self) -> dict[str, Any]:
-        return {"level": self.read_enum("ConsoleLevel", 4), "message": self.read_str()}
+        return {"tab_id": self.read_u64(), "level": self.read_enum("ConsoleLevel", 4), "message": self.read_str()}
 
     def read_navigation_failure(self) -> dict[str, Any]:
         return {

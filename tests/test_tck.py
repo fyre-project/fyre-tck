@@ -397,7 +397,7 @@ class IndependentWireDecoder:
         }
 
     def console_message(self) -> dict[str, Any]:
-        return {"level": self.choice("ConsoleLevel", 4), "message": self.utf8_str()}
+        return {"tab_id": self.u64(), "level": self.choice("ConsoleLevel", 4), "message": self.utf8_str()}
 
     def navigation_failure(self) -> dict[str, Any]:
         return {

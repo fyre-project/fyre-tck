@@ -115,8 +115,8 @@
       "json": "host_event_console.json",
       "record_kind": "ConsoleMessage",
       "event_kind": 4,
-      "byte_length": 28,
-      "sha256": "04f5bd9656dd0d05d0554d0d938c94985d3d4262b9ee62e90b0957f6321466e1"
+      "byte_length": 36,
+      "sha256": "02fd0192c84d65c4d32c1d5014754d5990e7146ccbe5b4b941962733965beaa9"
     },
     {
       "name": "host_event_navigation_failure",

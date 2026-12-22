@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "ConsoleMessage",
+  "event_kind": 4,
+  "level": 3,
+  "level_name": "warning",
+  "message": "Unknown option: größe",
+  "byte_length": 28,
+  "sha256": "04f5bd9656dd0d05d0554d0d938c94985d3d4262b9ee62e90b0957f6321466e1"
+}

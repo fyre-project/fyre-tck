@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "ClientProfile",
+  "dialect": "swiftui",
+  "media_type": "text/swiftui+vml",
+  "params": [
+    {
+      "key": "target",
+      "value": "ios"
+    },
+    {
+      "key": "theme",
+      "value": "dark"
+    },
+    {
+      "key": "reduced-motion",
+      "value": "false"
+    }
+  ],
+  "byte_length": 96,
+  "sha256": "6dc59434efbd70ca5cfc9f959f142313bcf522bb6051b76b1b4074ede2a28144"
+}

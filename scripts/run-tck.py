@@ -25,17 +25,18 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-WIRE_MAGIC = 0x46595201  # LE bytes: 01 52 59 46
+WIRE_MAGIC = 0x46595202  # LE bytes: 02 52 59 46
 MAX_TREE_NODES = 500_000
 MAX_COMMIT_OPS = 100_000
 MAX_LIST_ITEMS = 500_000
 MAX_STRING_BYTES = 32 * 1024 * 1024
 MAX_FRAME_BYTES = 64 * 1024 * 1024
 MIN_SUBTREE_NODE_WIRE_BYTES = 31
+MIN_LIFECYCLE_TEMPLATE_WIRE_BYTES = 33
 
 
 # ---------------------------------------------------------------------------
-# Independent Strict FYRE_WIRE_V1 Decoder (matches crane-mock/src/wire.zig)
+# Independent Strict FYRE_WIRE_V2 Decoder (matches crane-mock/src/wire.zig)
 # ---------------------------------------------------------------------------
 
 
@@ -47,7 +48,7 @@ class WireDecodeError(Exception):
 
 
 class StrictWireDecoder:
-    """Strict, iterative FYRE_WIRE_V1 decoder enforcing pre-alloc bounds & UTF-8."""
+    """Strict, iterative FYRE_WIRE_V2 decoder enforcing pre-alloc bounds & UTF-8."""
 
     def __init__(self, data: bytes) -> None:
         self.data = data
@@ -125,6 +126,12 @@ class StrictWireDecoder:
         out = self.data[self.pos : self.pos + length]
         self.pos += length
         return out
+
+    def read_enum(self, name: str, highest: int) -> int:
+        value = self.read_u8()
+        if value > highest:
+            raise WireDecodeError("InvalidTag", f"Invalid {name} {value}")
+        return value
 
     def read_opt_bytes(self) -> bytes | None:
         present = self.read_u8()
@@ -260,10 +267,29 @@ class StrictWireDecoder:
             else:
                 return completed
 
+    def read_lifecycle_templates(self) -> list[dict[str, Any]]:
+        count = self.read_u32()
+        self.check_list_prealloc(count, MAX_LIST_ITEMS, MIN_LIFECYCLE_TEMPLATE_WIRE_BYTES)
+        return [
+            {
+                "kind": self.read_enum("LifecycleKind", 3),
+                "presentation": self.read_enum("LifecyclePresentation", 2),
+                "root": self.read_subtree_node(),
+            }
+            for _ in range(count)
+        ]
+
     def read_render_op(self) -> dict[str, Any]:
         tag = self.read_u8()
         if tag == 0:
-            return {"op": "reset_document", "tag": 0, "root": self.read_subtree_node()}
+            return {
+                "op": "reset_document",
+                "tag": 0,
+                "url": self.read_str(),
+                "title": self.read_opt_str(),
+                "templates": self.read_lifecycle_templates(),
+                "root": self.read_subtree_node(),
+            }
         if tag == 1:
             return {
                 "op": "insert_subtree",
@@ -324,9 +350,7 @@ class StrictWireDecoder:
             }
         if tag == 10:
             node_id = self.read_u64()
-            anchor = self.read_u8()
-            if anchor > 5:
-                raise WireDecodeError("InvalidTag", f"Invalid ScrollAnchor {anchor}")
+            anchor = self.read_enum("ScrollAnchor", 5)
             return {
                 "op": "scroll_into_view",
                 "tag": 10,
@@ -357,6 +381,7 @@ class StrictWireDecoder:
         tab_id = self.read_u64()
         sequence = self.read_u64()
         timestamp_ns = self.read_u64()
+        animation = self.read_opt_str()
         style_table = self.read_str_list()
         op_count = self.read_u32()
         if op_count > MAX_COMMIT_OPS or self.ops_used > MAX_COMMIT_OPS - op_count:
@@ -364,12 +389,11 @@ class StrictWireDecoder:
         self.ops_used += op_count
         self.check_list_prealloc(op_count, MAX_COMMIT_OPS, 2)
         ops = [self.read_render_op() for _ in range(op_count)]
-        if self.pos != len(self.data):
-            raise WireDecodeError("TrailingBytes", f"{self.remaining()} trailing bytes after RenderCommit")
         return {
             "tab_id": tab_id,
             "sequence": sequence,
             "timestamp_ns": timestamp_ns,
+            "animation": animation,
             "style_table": style_table,
             "ops": ops,
         }
@@ -382,12 +406,14 @@ class StrictWireDecoder:
             node_id = self.read_u64()
             state = self.read_control_state()
             edit_rev = self.read_u64()
+            is_final = self.read_bool()
             ev = {
                 "tag": 1,
                 "kind": "edit_control",
                 "node_id": node_id,
                 "state": state,
                 "edit_revision": edit_rev,
+                "is_final": is_final,
             }
         elif tag == 2:
             ev = {
@@ -401,9 +427,7 @@ class StrictWireDecoder:
             }
         elif tag == 3:
             node_id = self.read_u64()
-            phase = self.read_u8()
-            if phase > 2:
-                raise WireDecodeError("InvalidTag", f"Invalid IMEPhase {phase}")
+            phase = self.read_enum("IMEPhase", 3)
             ev = {"tag": 3, "kind": "ime", "node_id": node_id, "phase": phase, "text": self.read_str()}
         elif tag == 4:
             ev = {"tag": 4, "kind": "focus", "node_id": self.read_opt_u64()}
@@ -419,45 +443,131 @@ class StrictWireDecoder:
             }
         else:
             raise WireDecodeError("InvalidTag", f"Forbidden or unknown InputEvent tag {tag}")
-        if self.pos != len(self.data):
-            raise WireDecodeError("TrailingBytes", f"{self.remaining()} trailing bytes after InputEvent")
         return ev
 
+    def read_navigation_event(self) -> dict[str, Any]:
+        return {
+            "tab_id": self.read_u64(),
+            "kind": self.read_enum("NavigationKind", 3),
+            "url": self.read_str(),
+            "title": self.read_opt_str(),
+            "entry_index": self.read_i32(),
+            "entry_key": self.read_str(),
+            "presentation_hint": self.read_enum("PresentationHint", 5),
+        }
+
+    def read_dialog_request(self) -> dict[str, Any]:
+        return {
+            "id": self.read_u64(),
+            "tab_id": self.read_u64(),
+            "kind": self.read_enum("DialogKind", 2),
+            "origin": self.read_str(),
+            "message": self.read_str(),
+            "default_text": self.read_str(),
+        }
+
+    def read_console_message(self) -> dict[str, Any]:
+        return {"level": self.read_enum("ConsoleLevel", 4), "message": self.read_str()}
+
+    def read_navigation_failure(self) -> dict[str, Any]:
+        return {
+            "tab_id": self.read_u64(),
+            "url": self.read_str(),
+            "message": self.read_str(),
+            "status_code": self.read_opt_i32(),
+            "is_offline": self.read_bool(),
+        }
+
+    def read_connection_state(self) -> dict[str, Any]:
+        tag = self.read_enum("ConnectionState", 4)
+        if tag == 3:
+            return {"tag": tag, "kind": "disconnected", "reason": self.read_opt_str()}
+        if tag == 4:
+            return {"tag": tag, "kind": "error", "failure": self.read_navigation_failure()}
+        return {"tag": tag, "kind": ("launch", "connecting", "connected")[tag]}
+
     def read_font_face_payload(self) -> dict[str, Any]:
+        tab_id = self.read_u64()
         node_id = self.read_u64()
         family = self.read_str()
         weight = self.read_u16()
-        style = self.read_u8()
-        if style > 2:
-            raise WireDecodeError("InvalidTag", f"Invalid FontStyle {style}")
-        display = self.read_u8()
-        if display > 4:
-            raise WireDecodeError("InvalidTag", f"Invalid FontDisplay {display}")
+        style = self.read_enum("FontStyle", 2)
+        display = self.read_enum("FontDisplay", 4)
         src_url = self.read_opt_str()
         font_bytes = self.read_opt_bytes()
-        if self.pos != len(self.data):
-            raise WireDecodeError("TrailingBytes", f"{self.remaining()} trailing bytes after FontFacePayload")
         return {
+            "tab_id": tab_id,
             "node_id": node_id,
             "family": family,
             "weight": weight,
             "style": style,
             "display": display,
             "src_url": src_url,
-            "font_bytes": font_bytes,
+            "font_bytes_hex": None if font_bytes is None else font_bytes.hex(),
+        }
+
+    def read_open_url(self) -> dict[str, Any]:
+        return {
+            "tab_id": self.read_u64(),
+            "url": self.read_str(),
+            "target": self.read_enum("OpenURLTarget", 1),
+            "has_user_activation": self.read_bool(),
+        }
+
+    def read_call(self) -> dict[str, Any]:
+        return {
+            "id": self.read_u64(),
+            "tab_id": self.read_u64(),
+            "node_id": self.read_u64(),
+            "origin": self.read_str(),
+            "url": self.read_str(),
+            "has_user_activation": self.read_bool(),
+            "target": self.read_str(),
+            "method": self.read_str(),
+            "argument_json": self.read_str(),
+        }
+
+    def read_measure(self) -> dict[str, Any]:
+        return {"tab_id": self.read_u64(), "mode": self.read_enum("MeasureMode", 2)}
+
+    def read_client_profile(self) -> dict[str, Any]:
+        return {"dialect": self.read_str(), "media_type": self.read_str(), "params": self.read_kv_list()}
+
+    def read_dialect_capabilities(self) -> dict[str, Any]:
+        return {
+            "dialect": self.read_str(),
+            "elements": self.read_str_list(),
+            "modifiers": self.read_str_list(),
+            "has_signature_probe": self.read_bool(),
         }
 
     def read_css_env(self) -> dict[str, float]:
-        env = {
+        return {
             "safe_area_top": self.read_f64(),
             "safe_area_right": self.read_f64(),
             "safe_area_bottom": self.read_f64(),
             "safe_area_left": self.read_f64(),
             "keyboard_height": self.read_f64(),
         }
-        if self.pos != len(self.data):
-            raise WireDecodeError("TrailingBytes", f"{self.remaining()} trailing bytes after CSSEnv")
-        return env
+
+    def read_reachability_state(self) -> dict[str, Any]:
+        return {
+            "is_connected": self.read_bool(),
+            "is_expensive": self.read_bool(),
+            "is_constrained": self.read_bool(),
+            "interface_kind": self.read_str(),
+        }
+
+    def read_dialog_response(self) -> dict[str, Any]:
+        return {"accepted": self.read_bool(), "text": self.read_opt_str()}
+
+    def read_call_response(self) -> dict[str, Any]:
+        tag = self.read_enum("CallResponse", 2)
+        if tag == 0:
+            return {"tag": tag, "kind": "value", "json": self.read_str()}
+        if tag == 1:
+            return {"tag": tag, "kind": "error", "name": self.read_str(), "message": self.read_str()}
+        return {"tag": tag, "kind": "bytes", "data_hex": self.read_bytes().hex()}
 
     def read_element_definition_spec(self) -> dict[str, Any]:
         tag_name = self.read_str()
@@ -499,8 +609,6 @@ class StrictWireDecoder:
         modifiers = self.read_str_list()
         native_functions = self.read_str_list()
         capability_ids = self.read_str_list()
-        if self.pos != len(self.data):
-            raise WireDecodeError("TrailingBytes", f"{self.remaining()} trailing bytes after DialectManifest")
         return {
             "dialect": dialect,
             "content_type": content_type,
@@ -510,6 +618,46 @@ class StrictWireDecoder:
             "native_functions": native_functions,
             "capability_ids": capability_ids,
         }
+
+
+RECORD_READERS = {
+    "SubtreeNode": StrictWireDecoder.read_subtree_node,
+    "ControlState": StrictWireDecoder.read_control_state,
+    "RenderCommit": StrictWireDecoder.read_render_commit,
+    "InputEvent": StrictWireDecoder.read_input_event,
+    "NavigationEvent": StrictWireDecoder.read_navigation_event,
+    "DialogRequest": StrictWireDecoder.read_dialog_request,
+    "ConsoleMessage": StrictWireDecoder.read_console_message,
+    "NavigationFailure": StrictWireDecoder.read_navigation_failure,
+    "ConnectionState": StrictWireDecoder.read_connection_state,
+    "FontFacePayload": StrictWireDecoder.read_font_face_payload,
+    "OpenURL": StrictWireDecoder.read_open_url,
+    "Call": StrictWireDecoder.read_call,
+    "Measure": StrictWireDecoder.read_measure,
+    "ClientProfile": StrictWireDecoder.read_client_profile,
+    "DialectCapabilities": StrictWireDecoder.read_dialect_capabilities,
+    "CSSEnv": StrictWireDecoder.read_css_env,
+    "ReachabilityState": StrictWireDecoder.read_reachability_state,
+    "DialogResponse": StrictWireDecoder.read_dialog_response,
+    "CallResponse": StrictWireDecoder.read_call_response,
+    "DialectManifest": StrictWireDecoder.read_dialect_manifest,
+}
+
+
+def decode_record(kind: str, raw: bytes) -> dict[str, Any]:
+    decoder = StrictWireDecoder(raw)
+    record = RECORD_READERS[kind](decoder)
+    if decoder.remaining() != 0:
+        raise WireDecodeError("TrailingBytes", f"{decoder.remaining()} trailing bytes after {kind}")
+    return record
+
+
+def split_bundle(raw: bytes) -> list[bytes]:
+    decoder = StrictWireDecoder(raw)
+    frames = [decoder.read_bytes() for _ in range(decoder.read_u32())]
+    if decoder.remaining() != 0:
+        raise WireDecodeError("TrailingBytes", f"{decoder.remaining()} trailing bytes after the bundle")
+    return frames
 
 
 # ---------------------------------------------------------------------------
@@ -526,87 +674,57 @@ def collect_tree_hashes(root: Path) -> dict[str, str]:
     return hashes
 
 
+def find_differences(decoded: Any, expected: Any, where: str) -> list[str]:
+    """Compare every decoded field with the JSON file, which may hold extra notes."""
+    if isinstance(decoded, dict):
+        return [
+            difference
+            for key, value in decoded.items()
+            for difference in find_differences(value, expected.get(key, "(missing)"), f"{where}.{key}")
+        ]
+    if isinstance(decoded, list) and isinstance(expected, list) and len(decoded) == len(expected):
+        return [
+            difference
+            for index, value in enumerate(decoded)
+            for difference in find_differences(value, expected[index], f"{where}[{index}]")
+        ]
+    return [] if decoded == expected else [f"{where}: decoded {decoded!r}, expected {expected!r}"]
+
+
 def verify_wire_fixtures_python(fixtures_dir: Path) -> tuple[bool, list[str]]:
     errors: list[str] = []
     wire_dir = fixtures_dir / "wire"
     manifest = json.loads((wire_dir / "manifest.json").read_text(encoding="utf-8"))
 
     for entry in manifest["valid"]:
-        bin_path = wire_dir / entry["bin"]
-        json_path = wire_dir / entry["json"]
-        raw = bin_path.read_bytes()
+        name, kind = entry["name"], entry["record_kind"]
+        raw = (wire_dir / entry["bin"]).read_bytes()
         if hashlib.sha256(raw).hexdigest() != entry["sha256"]:
             errors.append(f"{entry['bin']}: sha256 mismatch")
             continue
-        expected = json.loads(json_path.read_text(encoding="utf-8"))
-        kind = entry["record_kind"]
+        expected = json.loads((wire_dir / entry["json"]).read_text(encoding="utf-8"))
         try:
-            if kind == "RenderCommit":
-                decoded = StrictWireDecoder(raw).read_render_commit()
-                if decoded["tab_id"] != expected["tab_id"]:
-                    errors.append(f"{entry['name']}: tab_id mismatch")
-                if decoded["sequence"] != expected["sequence"]:
-                    errors.append(f"{entry['name']}: sequence mismatch")
-                if entry["name"] == "deep_tree_2000":
-                    node = decoded["ops"][0]["root"]
-                    steps = 0
-                    while node["children"]:
-                        node = node["children"][0]
-                        steps += 1
-                    if steps != expected["depth"] or node["id"] != expected["leaf_id"] or node["text_value"] != expected["leaf_text"]:
-                        errors.append(f"deep_tree_2000: depth/leaf mismatch (steps={steps}, leaf_id={node['id']})")
-                else:
-                    if decoded["style_table"] != expected["style_table"]:
-                        errors.append(f"{entry['name']}: style_table mismatch")
-                    if len(decoded["ops"]) != len(expected["ops"]):
-                        errors.append(f"{entry['name']}: ops len mismatch")
-            elif kind == "InputEventBundle":
-                dec = StrictWireDecoder(raw)
-                count = dec.read_u32()
-                if count != expected["count"]:
-                    errors.append(f"{entry['name']}: event count mismatch")
-                for i in range(count):
-                    frame_len = dec.read_u32()
-                    frame_bytes = dec.data[dec.pos : dec.pos + frame_len]
-                    dec.pos += frame_len
-                    ev = StrictWireDecoder(frame_bytes).read_input_event()
-                    exp_ev = expected["events"][i]
-                    if ev["tag"] != exp_ev["tag"] or ev["kind"] != exp_ev["kind"]:
-                        errors.append(f"{entry['name']}[{i}]: tag/kind mismatch")
-                if dec.pos != len(raw):
-                    errors.append(f"{entry['name']}: trailing bytes in bundle")
-            elif kind == "FontFacePayload":
-                decoded = StrictWireDecoder(raw).read_font_face_payload()
-                if decoded["node_id"] != expected["node_id"] or decoded["family"] != expected["family"]:
-                    errors.append(f"{entry['name']}: node_id/family mismatch")
-                if decoded["font_bytes"] != bytes.fromhex(expected["font_bytes_hex"]):
-                    errors.append(f"{entry['name']}: font_bytes mismatch")
-            elif kind == "CSSEnv":
-                decoded = StrictWireDecoder(raw).read_css_env()
-                for field in expected["field_order"]:
-                    if decoded[field] != expected[field]:
-                        errors.append(f"{entry['name']}: {field} mismatch")
-            elif kind == "DialectManifest":
-                decoded = StrictWireDecoder(raw).read_dialect_manifest()
-                if decoded["dialect"] != expected["dialect"] or len(decoded["elements"]) != len(expected["elements"]):
-                    errors.append(f"{entry['name']}: dialect/elements mismatch")
+            if kind.endswith("Bundle"):
+                records = [decode_record(kind.removesuffix("Bundle"), frame) for frame in split_bundle(raw)]
+                errors += find_differences(records, expected["records"], name)
+            elif name == "deep_tree_2000":
+                node = decode_record(kind, raw)["ops"][0]["root"]
+                steps = 0
+                while node["children"]:
+                    node = node["children"][0]
+                    steps += 1
+                if steps != expected["depth"] or node["id"] != expected["leaf_id"] or node["text_value"] != expected["leaf_text"]:
+                    errors.append(f"deep_tree_2000: depth/leaf mismatch (steps={steps}, leaf_id={node['id']})")
             else:
-                errors.append(f"Unknown record_kind: {kind}")
+                errors += find_differences(decode_record(kind, raw), expected, name)
         except WireDecodeError as exc:
-            errors.append(f"{entry['name']}: unexpected decode error {exc}")
+            errors.append(f"{name}: unexpected decode error {exc}")
 
     for entry in manifest["invalid"]:
         raw = (wire_dir / entry["bin"]).read_bytes()
-        kind = entry["record_kind"]
         expected_errs = set(entry["expected_errors"])
         try:
-            if kind == "RenderCommit":
-                StrictWireDecoder(raw).read_render_commit()
-            elif kind == "InputEvent":
-                StrictWireDecoder(raw).read_input_event()
-            else:
-                errors.append(f"{entry['name']}: unknown invalid record_kind {kind}")
-                continue
+            decode_record(entry["record_kind"], raw)
             errors.append(f"{entry['name']}: expected rejection {sorted(expected_errs)}, but decoded successfully!")
         except WireDecodeError as exc:
             if exc.code not in expected_errs:
@@ -826,6 +944,8 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
     required_files = [
         "wire/manifest.json",
         "store/sequence_and_atomicity.json",
+        "navigation/own_sites.json",
+        "calls/page_calls.json",
         "vss/vss_conformance.json",
         "security/url_and_injection.json",
         "capabilities/schemas.json",

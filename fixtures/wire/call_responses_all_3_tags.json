@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "CallResponseBundle",
+  "framing": "u32_count_plus_u32_len_prefixed_frames",
+  "count": 3,
+  "records": [
+    {
+      "tag": 0,
+      "kind": "value",
+      "json": "{\"text\":\"Grüße 🚀\"}",
+      "byte_length": 28,
+      "hex": "00170000007b2274657874223a224772c3bcc39f6520f09f9a80227d"
+    },
+    {
+      "tag": 1,
+      "kind": "error",
+      "name": "NotAllowedError",
+      "message": "This call needs a tap",
+      "byte_length": 45,
+      "hex": "010f0000004e6f74416c6c6f7765644572726f7215000000546869732063616c6c206e65656473206120746170"
+    },
+    {
+      "tag": 2,
+      "kind": "bytes",
+      "data_hex": "00fffe80c0",
+      "byte_length": 10,
+      "hex": "020500000000fffe80c0"
+    }
+  ],
+  "byte_length": 99,
+  "sha256": "6806b5517714194dbbd0726d959e49aa28a5928472845ba1829387a02992bbf0"
+}

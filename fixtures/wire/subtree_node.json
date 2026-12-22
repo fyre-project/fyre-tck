@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "SubtreeNode",
+  "id": 1,
+  "kind": 0,
+  "tag_name": "",
+  "text_value": "",
+  "attributes": [],
+  "control_state": {
+    "kind": "none"
+  },
+  "interaction_states": 0,
+  "resolved_style_statements": null,
+  "children": [
+    {
+      "id": 2,
+      "kind": 4,
+      "tag_name": "swiftui+vml",
+      "text_value": "",
+      "attributes": [],
+      "control_state": {
+        "kind": "none"
+      },
+      "interaction_states": 0,
+      "resolved_style_statements": null,
+      "children": []
+    },
+    {
+      "id": 3,
+      "kind": 3,
+      "tag_name": "",
+      "text_value": " A comment ",
+      "attributes": [],
+      "control_state": {
+        "kind": "none"
+      },
+      "interaction_states": 0,
+      "resolved_style_statements": null,
+      "children": []
+    },
+    {
+      "id": 4,
+      "kind": 1,
+      "tag_name": "Button",
+      "text_value": "",
+      "attributes": [
+        {
+          "key": "showSheet",
+          "value": ""
+        },
+        {
+          "key": "aria-label",
+          "value": "Größer 🚀"
+        }
+      ],
+      "control_state": {
+        "kind": "none"
+      },
+      "interaction_states": 63,
+      "resolved_style_statements": [
+        "padding(16)",
+        "font(.headline)"
+      ],
+      "children": [
+        {
+          "id": 5,
+          "kind": 2,
+          "tag_name": "",
+          "text_value": "Bigger",
+          "attributes": [],
+          "control_state": {
+            "kind": "none"
+          },
+          "interaction_states": 0,
+          "resolved_style_statements": null,
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "kind": 6,
+      "tag_name": "template",
+      "text_value": "",
+      "attributes": [],
+      "control_state": {
+        "kind": "none"
+      },
+      "interaction_states": 0,
+      "resolved_style_statements": null,
+      "children": [
+        {
+          "id": 7,
+          "kind": 5,
+          "tag_name": "",
+          "text_value": "",
+          "attributes": [],
+          "control_state": {
+            "kind": "none"
+          },
+          "interaction_states": 0,
+          "resolved_style_statements": null,
+          "children": [
+            {
+              "id": 8,
+              "kind": 1,
+              "tag_name": "Divider",
+              "text_value": "",
+              "attributes": [],
+              "control_state": {
+                "kind": "none"
+              },
+              "interaction_states": 0,
+              "resolved_style_statements": [],
+              "children": []
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "byte_length": 387,
+  "sha256": "18a7f6f6b050cd582a7421eb248d44404fc3aad5a9296a54e217fce97af43810"
+}

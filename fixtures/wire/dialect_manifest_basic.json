@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "wire_version": 1,
+  "wire_version": 2,
   "record_kind": "DialectManifest",
-  "magic_hex": "01525946",
+  "magic_hex": "02525946",
   "dialect": "swiftui",
   "content_type": "text/swiftui+vml",
   "vss_media_type": "text/swiftui+vss",
@@ -101,5 +101,5 @@
     "fyre.haptics"
   ],
   "byte_length": 581,
-  "sha256": "26a31079f4fd691abe3db6781989129491f936a92cbfcf4bc72ec12cc53241c3"
+  "sha256": "c7f4237de8a89a32676c04010e784a741ef7ea3e50242940e74e1c0a8081a25a"
 }

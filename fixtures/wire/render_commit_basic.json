@@ -1,11 +1,13 @@
 {
   "schema_version": 1,
-  "wire_version": 1,
+  "wire_version": 2,
   "record_kind": "RenderCommit",
-  "magic_hex": "01525946",
+  "event_kind": 1,
+  "magic_hex": "02525946",
   "tab_id": 1,
   "sequence": 1,
   "timestamp_ns": 1734192000000000000,
+  "animation": null,
   "style_table": [
     "padding(16)",
     "foregroundStyle(#007AFF)",
@@ -15,6 +17,9 @@
     {
       "op": "reset_document",
       "tag": 0,
+      "url": "https://app.example/",
+      "title": null,
+      "templates": [],
       "root": {
         "id": 1,
         "kind": 1,
@@ -143,6 +148,6 @@
       ]
     }
   ],
-  "byte_length": 498,
-  "sha256": "1e7c9ff53caec2419379d8d647fc63394c8db90fa8e7efd511333570c301b217"
+  "byte_length": 528,
+  "sha256": "271436a3a68ad30d47c6e46ab39d3f83e6c7dd5e03687c904b4b0c3d61662f4f"
 }

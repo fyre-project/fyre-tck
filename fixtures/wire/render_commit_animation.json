@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "RenderCommit",
+  "event_kind": 1,
+  "magic_hex": "02525946",
+  "tab_id": 1,
+  "sequence": 2,
+  "timestamp_ns": 1734192000016000000,
+  "animation": ".bouncy",
+  "style_table": [],
+  "ops": [
+    {
+      "op": "insert_subtree",
+      "tag": 1,
+      "parent_id": 1,
+      "previous_sibling_id": 2,
+      "node": {
+        "id": 9,
+        "kind": 1,
+        "tag_name": "Text",
+        "text_value": "",
+        "attributes": [],
+        "control_state": {
+          "kind": "none"
+        },
+        "interaction_states": 0,
+        "resolved_style_statements": [
+          "transition(.slide)"
+        ],
+        "children": [
+          {
+            "id": 10,
+            "kind": 2,
+            "tag_name": "",
+            "text_value": "New",
+            "attributes": [],
+            "control_state": {
+              "kind": "none"
+            },
+            "interaction_states": 0,
+            "resolved_style_statements": null,
+            "children": []
+          }
+        ]
+      }
+    }
+  ],
+  "byte_length": 161,
+  "sha256": "936fa38d6443087a8dbb898e5d5f16aeef33f1529a94569b4f83cf8692cc8864"
+}

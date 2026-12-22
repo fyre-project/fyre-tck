@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "ReachabilityState",
+  "is_connected": true,
+  "is_expensive": true,
+  "is_constrained": false,
+  "interface_kind": "cellular",
+  "byte_length": 15,
+  "sha256": "2c0d445434a6d7990011f947bab12e25187dccd5a148956f16230fa2951ec834"
+}

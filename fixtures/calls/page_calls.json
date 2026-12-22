@@ -1,0 +1,1017 @@
+{
+  "schema_version": 1,
+  "spec_version": "2.0.0",
+  "description": "Calls from a page to the app: who may call, which calls need a tap, and the error that the page gets (SPEC.md Sections 7.4 and 8.2). The client answers every call exactly once.",
+  "app": {
+    "sites": [
+      "https://app.example",
+      "https://shop.example:8443"
+    ],
+    "native_functions": [
+      "deleteDraft",
+      "pause",
+      "thumbnail"
+    ],
+    "capability_ids": [
+      "fyre.clipboard",
+      "fyre.filePicker",
+      "fyre.geolocation",
+      "fyre.haptics",
+      "fyre.motion",
+      "fyre.notifications",
+      "fyre.share"
+    ]
+  },
+  "capability_calls": [
+    {
+      "target": "fyre.clipboard",
+      "method": "read",
+      "needs_tap": true
+    },
+    {
+      "target": "fyre.clipboard",
+      "method": "write",
+      "needs_tap": true
+    },
+    {
+      "target": "fyre.filePicker",
+      "method": "pick",
+      "needs_tap": true
+    },
+    {
+      "target": "fyre.share",
+      "method": "share",
+      "needs_tap": true
+    },
+    {
+      "target": "fyre.notifications",
+      "method": "requestPermission",
+      "needs_tap": true
+    },
+    {
+      "target": "fyre.haptics",
+      "method": "trigger",
+      "needs_tap": false
+    },
+    {
+      "target": "fyre.geolocation",
+      "method": "getCurrentPosition",
+      "needs_tap": false
+    },
+    {
+      "target": "fyre.motion",
+      "method": "requestCurrentMotion",
+      "needs_tap": false
+    },
+    {
+      "target": "fyre.notifications",
+      "method": "post",
+      "needs_tap": false
+    }
+  ],
+  "error_names": {
+    "NotFoundError": "Nothing is registered under this name, or the capability has no such method",
+    "NotAllowedError": "The page may not make this call, or the user or the system has refused",
+    "DataError": "The argument is not what the call expects",
+    "OperationError": "The native code failed"
+  },
+  "native_code_description": "What the test double of the native code does, if it runs: `returns` a JSON value, `returns_bytes` (hex), `refuses`, or `fails`.",
+  "expected_description": "response: the CallResponse, with `value` as JSON instead of text. The message of an error is free.",
+  "cases": [
+    {
+      "id": "clipboard_read_with_a_tap",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": true,
+        "target": "fyre.clipboard",
+        "method": "read",
+        "argument_json": "{}"
+      },
+      "native_code": {
+        "returns": {
+          "text": "Order 5"
+        }
+      },
+      "expected": {
+        "native_code_runs": true,
+        "response": {
+          "tag": 0,
+          "value": {
+            "text": "Order 5"
+          }
+        },
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "clipboard_read_without_a_tap",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": false,
+        "target": "fyre.clipboard",
+        "method": "read",
+        "argument_json": "{}"
+      },
+      "native_code": {
+        "returns": {
+          "text": "Order 5"
+        }
+      },
+      "expected": {
+        "native_code_runs": false,
+        "response": {
+          "tag": 1,
+          "name": "NotAllowedError"
+        },
+        "diagnostic": "FYRE-CALL-001"
+      }
+    },
+    {
+      "id": "clipboard_write_with_a_tap",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": true,
+        "target": "fyre.clipboard",
+        "method": "write",
+        "argument_json": "{\"text\": \"Order 5\"}"
+      },
+      "native_code": {
+        "returns": {
+          "ok": true
+        }
+      },
+      "expected": {
+        "native_code_runs": true,
+        "response": {
+          "tag": 0,
+          "value": {
+            "ok": true
+          }
+        },
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "clipboard_write_without_a_tap",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": false,
+        "target": "fyre.clipboard",
+        "method": "write",
+        "argument_json": "{\"text\": \"Order 5\"}"
+      },
+      "native_code": {
+        "returns": {
+          "ok": true
+        }
+      },
+      "expected": {
+        "native_code_runs": false,
+        "response": {
+          "tag": 1,
+          "name": "NotAllowedError"
+        },
+        "diagnostic": "FYRE-CALL-001"
+      }
+    },
+    {
+      "id": "filePicker_pick_with_a_tap",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": true,
+        "target": "fyre.filePicker",
+        "method": "pick",
+        "argument_json": "{\"accept\": [\"image/png\"], \"multiple\": false}"
+      },
+      "native_code": {
+        "returns": {
+          "files": [
+            {
+              "name": "a.png",
+              "uri": "content://a.png"
+            }
+          ],
+          "cancelled": false
+        }
+      },
+      "expected": {
+        "native_code_runs": true,
+        "response": {
+          "tag": 0,
+          "value": {
+            "files": [
+              {
+                "name": "a.png",
+                "uri": "content://a.png"
+              }
+            ],
+            "cancelled": false
+          }
+        },
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "filePicker_pick_without_a_tap",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": false,
+        "target": "fyre.filePicker",
+        "method": "pick",
+        "argument_json": "{\"accept\": [\"image/png\"], \"multiple\": false}"
+      },
+      "native_code": {
+        "returns": {
+          "files": [
+            {
+              "name": "a.png",
+              "uri": "content://a.png"
+            }
+          ],
+          "cancelled": false
+        }
+      },
+      "expected": {
+        "native_code_runs": false,
+        "response": {
+          "tag": 1,
+          "name": "NotAllowedError"
+        },
+        "diagnostic": "FYRE-CALL-001"
+      }
+    },
+    {
+      "id": "share_share_with_a_tap",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": true,
+        "target": "fyre.share",
+        "method": "share",
+        "argument_json": "{\"url\": \"https://app.example/orders/5\"}"
+      },
+      "native_code": {
+        "returns": {
+          "shared": true
+        }
+      },
+      "expected": {
+        "native_code_runs": true,
+        "response": {
+          "tag": 0,
+          "value": {
+            "shared": true
+          }
+        },
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "share_share_without_a_tap",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": false,
+        "target": "fyre.share",
+        "method": "share",
+        "argument_json": "{\"url\": \"https://app.example/orders/5\"}"
+      },
+      "native_code": {
+        "returns": {
+          "shared": true
+        }
+      },
+      "expected": {
+        "native_code_runs": false,
+        "response": {
+          "tag": 1,
+          "name": "NotAllowedError"
+        },
+        "diagnostic": "FYRE-CALL-001"
+      }
+    },
+    {
+      "id": "notifications_requestPermission_with_a_tap",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": true,
+        "target": "fyre.notifications",
+        "method": "requestPermission",
+        "argument_json": "{}"
+      },
+      "native_code": {
+        "returns": {
+          "status": "granted"
+        }
+      },
+      "expected": {
+        "native_code_runs": true,
+        "response": {
+          "tag": 0,
+          "value": {
+            "status": "granted"
+          }
+        },
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "notifications_requestPermission_without_a_tap",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": false,
+        "target": "fyre.notifications",
+        "method": "requestPermission",
+        "argument_json": "{}"
+      },
+      "native_code": {
+        "returns": {
+          "status": "granted"
+        }
+      },
+      "expected": {
+        "native_code_runs": false,
+        "response": {
+          "tag": 1,
+          "name": "NotAllowedError"
+        },
+        "diagnostic": "FYRE-CALL-001"
+      }
+    },
+    {
+      "id": "haptics_trigger_with_a_tap",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": true,
+        "target": "fyre.haptics",
+        "method": "trigger",
+        "argument_json": "{\"style\": \"light\"}"
+      },
+      "native_code": {
+        "returns": {
+          "ok": true
+        }
+      },
+      "expected": {
+        "native_code_runs": true,
+        "response": {
+          "tag": 0,
+          "value": {
+            "ok": true
+          }
+        },
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "haptics_trigger_without_a_tap",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": false,
+        "target": "fyre.haptics",
+        "method": "trigger",
+        "argument_json": "{\"style\": \"light\"}"
+      },
+      "native_code": {
+        "returns": {
+          "ok": true
+        }
+      },
+      "expected": {
+        "native_code_runs": true,
+        "response": {
+          "tag": 0,
+          "value": {
+            "ok": true
+          }
+        },
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "geolocation_getCurrentPosition_with_a_tap",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": true,
+        "target": "fyre.geolocation",
+        "method": "getCurrentPosition",
+        "argument_json": "{\"enableHighAccuracy\": true}"
+      },
+      "native_code": {
+        "returns": {
+          "latitude": 52.52,
+          "longitude": 13.405,
+          "accuracy": 12.5,
+          "timestamp": 1734192000000
+        }
+      },
+      "expected": {
+        "native_code_runs": true,
+        "response": {
+          "tag": 0,
+          "value": {
+            "latitude": 52.52,
+            "longitude": 13.405,
+            "accuracy": 12.5,
+            "timestamp": 1734192000000
+          }
+        },
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "geolocation_getCurrentPosition_without_a_tap",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": false,
+        "target": "fyre.geolocation",
+        "method": "getCurrentPosition",
+        "argument_json": "{\"enableHighAccuracy\": true}"
+      },
+      "native_code": {
+        "returns": {
+          "latitude": 52.52,
+          "longitude": 13.405,
+          "accuracy": 12.5,
+          "timestamp": 1734192000000
+        }
+      },
+      "expected": {
+        "native_code_runs": true,
+        "response": {
+          "tag": 0,
+          "value": {
+            "latitude": 52.52,
+            "longitude": 13.405,
+            "accuracy": 12.5,
+            "timestamp": 1734192000000
+          }
+        },
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "motion_requestCurrentMotion_with_a_tap",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": true,
+        "target": "fyre.motion",
+        "method": "requestCurrentMotion",
+        "argument_json": "{}"
+      },
+      "native_code": {
+        "returns": {
+          "acceleration": {
+            "x": 0.1,
+            "y": -0.2,
+            "z": 9.8
+          },
+          "rotationRate": {
+            "alpha": 0.0,
+            "beta": 1.5,
+            "gamma": -1.5
+          },
+          "timestamp": 1734192000000
+        }
+      },
+      "expected": {
+        "native_code_runs": true,
+        "response": {
+          "tag": 0,
+          "value": {
+            "acceleration": {
+              "x": 0.1,
+              "y": -0.2,
+              "z": 9.8
+            },
+            "rotationRate": {
+              "alpha": 0.0,
+              "beta": 1.5,
+              "gamma": -1.5
+            },
+            "timestamp": 1734192000000
+          }
+        },
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "motion_requestCurrentMotion_without_a_tap",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": false,
+        "target": "fyre.motion",
+        "method": "requestCurrentMotion",
+        "argument_json": "{}"
+      },
+      "native_code": {
+        "returns": {
+          "acceleration": {
+            "x": 0.1,
+            "y": -0.2,
+            "z": 9.8
+          },
+          "rotationRate": {
+            "alpha": 0.0,
+            "beta": 1.5,
+            "gamma": -1.5
+          },
+          "timestamp": 1734192000000
+        }
+      },
+      "expected": {
+        "native_code_runs": true,
+        "response": {
+          "tag": 0,
+          "value": {
+            "acceleration": {
+              "x": 0.1,
+              "y": -0.2,
+              "z": 9.8
+            },
+            "rotationRate": {
+              "alpha": 0.0,
+              "beta": 1.5,
+              "gamma": -1.5
+            },
+            "timestamp": 1734192000000
+          }
+        },
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "notifications_post_with_a_tap",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": true,
+        "target": "fyre.notifications",
+        "method": "post",
+        "argument_json": "{\"title\": \"Order 5\"}"
+      },
+      "native_code": {
+        "returns": {
+          "delivered": true
+        }
+      },
+      "expected": {
+        "native_code_runs": true,
+        "response": {
+          "tag": 0,
+          "value": {
+            "delivered": true
+          }
+        },
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "notifications_post_without_a_tap",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": false,
+        "target": "fyre.notifications",
+        "method": "post",
+        "argument_json": "{\"title\": \"Order 5\"}"
+      },
+      "native_code": {
+        "returns": {
+          "delivered": true
+        }
+      },
+      "expected": {
+        "native_code_runs": true,
+        "response": {
+          "tag": 0,
+          "value": {
+            "delivered": true
+          }
+        },
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "native_function",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": false,
+        "target": "deleteDraft",
+        "method": "",
+        "argument_json": "{\"id\": 5}"
+      },
+      "native_code": {
+        "returns": {
+          "deleted": true
+        }
+      },
+      "expected": {
+        "native_code_runs": true,
+        "response": {
+          "tag": 0,
+          "value": {
+            "deleted": true
+          }
+        },
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "native_function_from_the_second_own_site",
+      "call": {
+        "node_id": 0,
+        "origin": "https://shop.example:8443",
+        "url": "https://shop.example:8443/orders/5",
+        "has_user_activation": true,
+        "target": "deleteDraft",
+        "method": "",
+        "argument_json": "{\"id\": 5}"
+      },
+      "native_code": {
+        "returns": {
+          "deleted": true
+        }
+      },
+      "expected": {
+        "native_code_runs": true,
+        "response": {
+          "tag": 0,
+          "value": {
+            "deleted": true
+          }
+        },
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "method_of_an_element",
+      "call": {
+        "node_id": 12,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": true,
+        "target": "pause",
+        "method": "",
+        "argument_json": "null"
+      },
+      "native_code": {
+        "returns": null
+      },
+      "expected": {
+        "native_code_runs": true,
+        "response": {
+          "tag": 0,
+          "value": null
+        },
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "native_function_with_bytes",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": true,
+        "target": "thumbnail",
+        "method": "",
+        "argument_json": "{\"id\": 5}"
+      },
+      "native_code": {
+        "returns_bytes": "00fffe80c0"
+      },
+      "expected": {
+        "native_code_runs": true,
+        "response": {
+          "tag": 2,
+          "data_hex": "00fffe80c0"
+        },
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "unknown_native_function",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": true,
+        "target": "dropTables",
+        "method": "",
+        "argument_json": "{}"
+      },
+      "native_code": null,
+      "expected": {
+        "native_code_runs": false,
+        "response": {
+          "tag": 1,
+          "name": "NotFoundError"
+        },
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "unknown_capability",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": true,
+        "target": "com.example.printer",
+        "method": "print",
+        "argument_json": "{}"
+      },
+      "native_code": null,
+      "expected": {
+        "native_code_runs": false,
+        "response": {
+          "tag": 1,
+          "name": "NotFoundError"
+        },
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "unknown_method",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": true,
+        "target": "fyre.filePicker",
+        "method": "list",
+        "argument_json": "{\"path\": \"/\"}"
+      },
+      "native_code": null,
+      "expected": {
+        "native_code_runs": false,
+        "response": {
+          "tag": 1,
+          "name": "NotFoundError"
+        },
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "another_site",
+      "call": {
+        "node_id": 0,
+        "origin": "https://evil.example",
+        "url": "https://evil.example/orders/5",
+        "has_user_activation": true,
+        "target": "deleteDraft",
+        "method": "",
+        "argument_json": "{\"id\": 5}"
+      },
+      "native_code": {
+        "returns": {
+          "deleted": true
+        }
+      },
+      "expected": {
+        "native_code_runs": false,
+        "response": {
+          "tag": 1,
+          "name": "NotAllowedError"
+        },
+        "diagnostic": "FYRE-CALL-001"
+      }
+    },
+    {
+      "id": "own_site_over_http",
+      "call": {
+        "node_id": 0,
+        "origin": "http://app.example",
+        "url": "http://app.example/orders/5",
+        "has_user_activation": true,
+        "target": "deleteDraft",
+        "method": "",
+        "argument_json": "{\"id\": 5}"
+      },
+      "native_code": {
+        "returns": {
+          "deleted": true
+        }
+      },
+      "expected": {
+        "native_code_runs": false,
+        "response": {
+          "tag": 1,
+          "name": "NotAllowedError"
+        },
+        "diagnostic": "FYRE-CALL-001"
+      }
+    },
+    {
+      "id": "sandboxed_page",
+      "call": {
+        "node_id": 0,
+        "origin": "null",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": true,
+        "target": "deleteDraft",
+        "method": "",
+        "argument_json": "{\"id\": 5}"
+      },
+      "native_code": {
+        "returns": {
+          "deleted": true
+        }
+      },
+      "expected": {
+        "native_code_runs": false,
+        "response": {
+          "tag": 1,
+          "name": "NotAllowedError"
+        },
+        "diagnostic": "FYRE-CALL-001"
+      }
+    },
+    {
+      "id": "another_site_calls_something_unknown",
+      "call": {
+        "node_id": 0,
+        "origin": "https://evil.example",
+        "url": "https://evil.example/orders/5",
+        "has_user_activation": true,
+        "target": "dropTables",
+        "method": "",
+        "argument_json": "{}"
+      },
+      "native_code": null,
+      "expected": {
+        "native_code_runs": false,
+        "response": {
+          "tag": 1,
+          "name": "NotAllowedError"
+        },
+        "diagnostic": "FYRE-CALL-001"
+      }
+    },
+    {
+      "id": "missing_field",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": true,
+        "target": "fyre.clipboard",
+        "method": "write",
+        "argument_json": "{}"
+      },
+      "native_code": null,
+      "expected": {
+        "native_code_runs": false,
+        "response": {
+          "tag": 1,
+          "name": "DataError"
+        },
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "field_of_the_wrong_type",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": true,
+        "target": "fyre.clipboard",
+        "method": "write",
+        "argument_json": "{\"text\": 5}"
+      },
+      "native_code": null,
+      "expected": {
+        "native_code_runs": false,
+        "response": {
+          "tag": 1,
+          "name": "DataError"
+        },
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "unknown_haptic_style",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": true,
+        "target": "fyre.haptics",
+        "method": "trigger",
+        "argument_json": "{\"style\": \"loud\"}"
+      },
+      "native_code": null,
+      "expected": {
+        "native_code_runs": false,
+        "response": {
+          "tag": 1,
+          "name": "DataError"
+        },
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "share_of_a_local_file",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": true,
+        "target": "fyre.share",
+        "method": "share",
+        "argument_json": "{\"url\": \"file:///etc/passwd\"}"
+      },
+      "native_code": null,
+      "expected": {
+        "native_code_runs": false,
+        "response": {
+          "tag": 1,
+          "name": "DataError"
+        },
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "native_function_refuses",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": true,
+        "target": "deleteDraft",
+        "method": "",
+        "argument_json": "{\"id\": 5}"
+      },
+      "native_code": {
+        "refuses": true
+      },
+      "expected": {
+        "native_code_runs": true,
+        "response": {
+          "tag": 1,
+          "name": "NotAllowedError"
+        },
+        "diagnostic": null
+      }
+    },
+    {
+      "id": "native_function_fails",
+      "call": {
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": true,
+        "target": "deleteDraft",
+        "method": "",
+        "argument_json": "{\"id\": 5}"
+      },
+      "native_code": {
+        "fails": true
+      },
+      "expected": {
+        "native_code_runs": true,
+        "response": {
+          "tag": 1,
+          "name": "OperationError"
+        },
+        "diagnostic": null
+      }
+    }
+  ]
+}

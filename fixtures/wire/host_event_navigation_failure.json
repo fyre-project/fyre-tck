@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "NavigationFailure",
+  "event_kind": 5,
+  "tab_id": 1,
+  "url": "https://app.example/orders",
+  "message": "Service Unavailable",
+  "status_code": 503,
+  "is_offline": false,
+  "byte_length": 67,
+  "sha256": "61a664dc323a22d86fbbcc4146379948d5d53fbe17386f40db1eb70973c97140"
+}

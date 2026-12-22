@@ -1,0 +1,247 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "RenderCommit",
+  "event_kind": 1,
+  "magic_hex": "02525946",
+  "tab_id": 3,
+  "sequence": 1,
+  "timestamp_ns": 1,
+  "animation": null,
+  "style_table": [
+    "padding(8)",
+    "bold()"
+  ],
+  "ops": [
+    {
+      "op": "reset_document",
+      "tag": 0,
+      "url": "https://app.example/ops",
+      "title": "All operations",
+      "templates": [],
+      "root": {
+        "id": 1,
+        "kind": 1,
+        "tag_name": "VStack",
+        "text_value": "",
+        "attributes": [
+          {
+            "key": "spacing",
+            "value": "12"
+          }
+        ],
+        "control_state": {
+          "kind": "none"
+        },
+        "interaction_states": 0,
+        "resolved_style_statements": null,
+        "children": [
+          {
+            "id": 2,
+            "kind": 1,
+            "tag_name": "Text",
+            "text_value": "",
+            "attributes": [],
+            "control_state": {
+              "kind": "none"
+            },
+            "interaction_states": 0,
+            "resolved_style_statements": null,
+            "children": [
+              {
+                "id": 3,
+                "kind": 2,
+                "tag_name": "",
+                "text_value": "Before",
+                "attributes": [],
+                "control_state": {
+                  "kind": "none"
+                },
+                "interaction_states": 0,
+                "resolved_style_statements": null,
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": 4,
+            "kind": 1,
+            "tag_name": "Slider",
+            "text_value": "",
+            "attributes": [],
+            "control_state": {
+              "kind": "numeric",
+              "value": 1.0,
+              "min": 0.0,
+              "max": 5.0,
+              "step": 0.5
+            },
+            "interaction_states": 0,
+            "resolved_style_statements": null,
+            "children": []
+          },
+          {
+            "id": 5,
+            "kind": 1,
+            "tag_name": "ScrollView",
+            "text_value": "",
+            "attributes": [],
+            "control_state": {
+              "kind": "none"
+            },
+            "interaction_states": 0,
+            "resolved_style_statements": null,
+            "children": [
+              {
+                "id": 6,
+                "kind": 1,
+                "tag_name": "Text",
+                "text_value": "",
+                "attributes": [],
+                "control_state": {
+                  "kind": "none"
+                },
+                "interaction_states": 0,
+                "resolved_style_statements": null,
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "op": "insert_subtree",
+      "tag": 1,
+      "parent_id": 1,
+      "previous_sibling_id": 2,
+      "node": {
+        "id": 7,
+        "kind": 1,
+        "tag_name": "Label",
+        "text_value": "",
+        "attributes": [],
+        "control_state": {
+          "kind": "none"
+        },
+        "interaction_states": 0,
+        "resolved_style_statements": [
+          "italic()"
+        ],
+        "children": []
+      }
+    },
+    {
+      "op": "insert_subtree",
+      "tag": 1,
+      "parent_id": 1,
+      "previous_sibling_id": null,
+      "node": {
+        "id": 8,
+        "kind": 1,
+        "tag_name": "Divider",
+        "text_value": "",
+        "attributes": [],
+        "control_state": {
+          "kind": "none"
+        },
+        "interaction_states": 0,
+        "resolved_style_statements": null,
+        "children": []
+      }
+    },
+    {
+      "op": "remove_node",
+      "tag": 2,
+      "node_id": 8
+    },
+    {
+      "op": "set_attribute",
+      "tag": 3,
+      "node_id": 1,
+      "name": "alignment",
+      "value": "leading"
+    },
+    {
+      "op": "remove_attribute",
+      "tag": 4,
+      "node_id": 1,
+      "name": "spacing"
+    },
+    {
+      "op": "set_text",
+      "tag": 5,
+      "node_id": 3,
+      "text": "After"
+    },
+    {
+      "op": "set_control_state",
+      "tag": 6,
+      "node_id": 4,
+      "state": {
+        "kind": "numeric",
+        "value": 2.5,
+        "min": null,
+        "max": null,
+        "step": null
+      },
+      "acknowledged_edit_revision": 3
+    },
+    {
+      "op": "set_focus",
+      "tag": 7,
+      "node_id": 4
+    },
+    {
+      "op": "set_focus",
+      "tag": 7,
+      "node_id": null
+    },
+    {
+      "op": "set_interaction_states",
+      "tag": 8,
+      "node_id": 4,
+      "states": 17
+    },
+    {
+      "op": "scroll_to",
+      "tag": 9,
+      "node_id": 5,
+      "x": 0.0,
+      "y": 120.5,
+      "animated": true
+    },
+    {
+      "op": "scroll_into_view",
+      "tag": 10,
+      "node_id": 6,
+      "anchor": 5,
+      "animated": false
+    },
+    {
+      "op": "set_resolved_styles",
+      "tag": 11,
+      "node_id": 2,
+      "statements": [
+        "font(.title)"
+      ]
+    },
+    {
+      "op": "set_resolved_styles",
+      "tag": 11,
+      "node_id": 7,
+      "statements": null
+    },
+    {
+      "op": "set_interned_styles",
+      "tag": 12,
+      "node_id": 1,
+      "indices": [
+        1,
+        0
+      ]
+    }
+  ],
+  "byte_length": 736,
+  "sha256": "ff4361d64a1ce7ebc5bd207456c0e87b9f8f2ff9eb0116ba2da102fcf8ea6c4e"
+}

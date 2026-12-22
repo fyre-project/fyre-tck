@@ -2,8 +2,8 @@
 """Deterministic golden fixture generator for the Fyre Technology Compatibility Kit (fyre-tck).
 
 Produces bit-for-bit reproducible binary (.bin) and declarative (.json) fixtures matching:
-  - crane-mock v0.3.0 (FYRE_WIRE_V1, magic 0x46595201 / LE bytes 01 52 59 46)
-  - Fyre Client Specification v1.2.0
+  - crane-mock v0.4.0 (FYRE_WIRE_V2, magic 0x46595202 / LE bytes 02 52 59 46)
+  - Fyre Client Specification v2.0.0
   - VML 2.1.0 & VSS 1.1.0
 
 Zero external dependencies (Python 3 standard library only).
@@ -16,19 +16,23 @@ import hashlib
 import json
 import struct
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
-WIRE_MAGIC = 0x46595201  # Little-endian bytes: 01 52 59 46 ("FYR\x01")
+CLIENT_SPEC_VERSION = "2.0.0"
+CRANE_MOCK_VERSION = "0.4.0"
+WIRE_VERSION = 2
+WIRE_MAGIC = 0x46595202
+WIRE_MAGIC_HEX = "02525946"  # Little-endian
 U64_MAX = (1 << 64) - 1  # 18446744073709551615
 
 
 # ---------------------------------------------------------------------------
-# FYRE_WIRE_V1 Encoder (matches crane-mock/src/wire.zig bit-for-bit)
+# FYRE_WIRE_V2 Encoder (matches crane-mock/src/wire.zig bit-for-bit)
 # ---------------------------------------------------------------------------
 
 
 class WireEncoder:
-    """Strict little-endian FYRE_WIRE_V1 binary encoder."""
+    """Strict little-endian FYRE_WIRE_V2 binary encoder."""
 
     def __init__(self) -> None:
         self._buf = bytearray()
@@ -180,6 +184,13 @@ class WireEncoder:
         op_type = op["op"]
         if op_type == "reset_document":
             self.write_u8(0)
+            self.write_str(op["url"])
+            self.write_opt_str(op["title"])
+            self.write_u32(len(op["templates"]))
+            for template in op["templates"]:
+                self.write_u8(template["kind"])
+                self.write_u8(template["presentation"])
+                self.write_subtree_node(template["root"])
             self.write_subtree_node(op["root"])
         elif op_type == "insert_subtree":
             self.write_u8(1)
@@ -244,6 +255,7 @@ class WireEncoder:
         self.write_u64(commit["tab_id"])
         self.write_u64(commit["sequence"])
         self.write_u64(commit["timestamp_ns"])
+        self.write_opt_str(commit["animation"])
         self.write_str_list(commit["style_table"])
         ops = commit["ops"]
         self.write_u32(len(ops))
@@ -259,6 +271,7 @@ class WireEncoder:
             self.write_u64(ev["node_id"])
             self.write_control_state(ev["state"])
             self.write_u64(ev["edit_revision"])
+            self.write_bool(ev["is_final"])
         elif tag == 2:  # key
             self.write_opt_u64(ev["node_id"])
             self.write_str(ev["key"])
@@ -281,7 +294,95 @@ class WireEncoder:
         else:
             raise ValueError(f"Unsupported InputEvent tag (only 0..6 allowed): {tag}")
 
+    def write_navigation_event(self, ev: dict[str, Any]) -> None:
+        self.write_u64(ev["tab_id"])
+        self.write_u8(ev["kind"])
+        self.write_str(ev["url"])
+        self.write_opt_str(ev["title"])
+        self.write_i32(ev["entry_index"])
+        self.write_str(ev["entry_key"])
+        self.write_u8(ev["presentation_hint"])
+
+    def write_dialog_request(self, request: dict[str, Any]) -> None:
+        self.write_u64(request["id"])
+        self.write_u64(request["tab_id"])
+        self.write_u8(request["kind"])
+        self.write_str(request["origin"])
+        self.write_str(request["message"])
+        self.write_str(request["default_text"])
+
+    def write_console_message(self, console: dict[str, Any]) -> None:
+        self.write_u8(console["level"])
+        self.write_str(console["message"])
+
+    def write_navigation_failure(self, failure: dict[str, Any]) -> None:
+        self.write_u64(failure["tab_id"])
+        self.write_str(failure["url"])
+        self.write_str(failure["message"])
+        self.write_opt_i32(failure["status_code"])
+        self.write_bool(failure["is_offline"])
+
+    def write_connection_state(self, state: dict[str, Any]) -> None:
+        self.write_u8(state["tag"])
+        if state["kind"] == "disconnected":
+            self.write_opt_str(state["reason"])
+        elif state["kind"] == "error":
+            self.write_navigation_failure(state["failure"])
+
+    def write_open_url(self, request: dict[str, Any]) -> None:
+        self.write_u64(request["tab_id"])
+        self.write_str(request["url"])
+        self.write_u8(request["target"])
+        self.write_bool(request["has_user_activation"])
+
+    def write_call(self, call: dict[str, Any]) -> None:
+        self.write_u64(call["id"])
+        self.write_u64(call["tab_id"])
+        self.write_u64(call["node_id"])
+        self.write_str(call["origin"])
+        self.write_str(call["url"])
+        self.write_bool(call["has_user_activation"])
+        self.write_str(call["target"])
+        self.write_str(call["method"])
+        self.write_str(call["argument_json"])
+
+    def write_measure(self, measure: dict[str, Any]) -> None:
+        self.write_u64(measure["tab_id"])
+        self.write_u8(measure["mode"])
+
+    def write_client_profile(self, profile: dict[str, Any]) -> None:
+        self.write_str(profile["dialect"])
+        self.write_str(profile["media_type"])
+        self.write_kv_list(profile["params"])
+
+    def write_dialect_capabilities(self, caps: dict[str, Any]) -> None:
+        self.write_str(caps["dialect"])
+        self.write_str_list(caps["elements"])
+        self.write_str_list(caps["modifiers"])
+        self.write_bool(caps["has_signature_probe"])
+
+    def write_reachability_state(self, state: dict[str, Any]) -> None:
+        self.write_bool(state["is_connected"])
+        self.write_bool(state["is_expensive"])
+        self.write_bool(state["is_constrained"])
+        self.write_str(state["interface_kind"])
+
+    def write_dialog_response(self, response: dict[str, Any]) -> None:
+        self.write_bool(response["accepted"])
+        self.write_opt_str(response["text"])
+
+    def write_call_response(self, response: dict[str, Any]) -> None:
+        self.write_u8(response["tag"])
+        if response["kind"] == "value":
+            self.write_str(response["json"])
+        elif response["kind"] == "error":
+            self.write_str(response["name"])
+            self.write_str(response["message"])
+        else:
+            self.write_bytes(bytes.fromhex(response["data_hex"]))
+
     def write_font_face_payload(self, ff: dict[str, Any]) -> None:
+        self.write_u64(ff["tab_id"])
         self.write_u64(ff["node_id"])
         self.write_str(ff["family"])
         self.write_u16(ff["weight"])
@@ -346,6 +447,25 @@ def write_bin(path: Path, data: bytes) -> str:
 # ---------------------------------------------------------------------------
 
 
+def element(node_id: int, tag_name: str, children: list[dict[str, Any]] | None = None, **fields: Any) -> dict[str, Any]:
+    return {
+        "id": node_id,
+        "kind": 1,
+        "tag_name": tag_name,
+        "text_value": "",
+        "attributes": [],
+        "control_state": {"kind": "none"},
+        "interaction_states": 0,
+        "resolved_style_statements": None,
+        "children": children or [],
+        **fields,
+    }
+
+
+def text(node_id: int, value: str) -> dict[str, Any]:
+    return element(node_id, "", kind=2, text_value=value)
+
+
 def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
     wire_dir = out_dir / "wire"
     wire_dir.mkdir(parents=True, exist_ok=True)
@@ -353,104 +473,137 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
     valid_entries: list[dict[str, Any]] = []
     invalid_entries: list[dict[str, Any]] = []
 
-    # 1. render_commit_basic
-    commit_basic: dict[str, Any] = {
-        "schema_version": 1,
-        "wire_version": 1,
-        "record_kind": "RenderCommit",
-        "magic_hex": "01525946",
+    def encode(write: Callable[[WireEncoder, Any], None], record: Any) -> bytes:
+        enc = WireEncoder()
+        write(enc, record)
+        return enc.to_bytes()
+
+    def add_valid(name: str, kind: str, raw: bytes, fields: dict[str, Any], event_kind: int | None = None) -> None:
+        """Write one fixture. `event_kind` is the host event (crane_mock_event_kind) whose payload it is."""
+        sha = write_bin(wire_dir / f"{name}.bin", raw)
+        head = {"record_kind": kind}
+        if event_kind is not None:
+            head["event_kind"] = event_kind
+        size = {"byte_length": len(raw), "sha256": sha}
+        doc = {"schema_version": 1, "wire_version": WIRE_VERSION, **head}
+        if kind in ("RenderCommit", "DialectManifest"):
+            doc["magic_hex"] = WIRE_MAGIC_HEX
+        write_json(wire_dir / f"{name}.json", {**doc, **fields, **size})
+        valid_entries.append({"name": name, "bin": f"{name}.bin", "json": f"{name}.json", **head, **size})
+
+    def add_bundle(
+        name: str,
+        kind: str,
+        write: Callable[[WireEncoder, Any], None],
+        records: list[dict[str, Any]],
+        event_kind: int | None = None,
+        **notes: Any,
+    ) -> None:
+        """Write several records of one kind into one file, each with its length in front."""
+        frames = [encode(write, record) for record in records]
+        bundle = WireEncoder()
+        bundle.write_u32(len(frames))
+        for frame in frames:
+            bundle.write_bytes(frame)
+        fields = {
+            "framing": "u32_count_plus_u32_len_prefixed_frames",
+            **notes,
+            "count": len(frames),
+            "records": [
+                {**record, "byte_length": len(frame), "hex": frame.hex()} for record, frame in zip(records, frames)
+            ],
+        }
+        add_valid(name, f"{kind}Bundle", bundle.to_bytes(), fields, event_kind)
+
+    def add_invalid(name: str, kind: str, raw: bytes, expected_errors: list[str], reason: str) -> None:
+        sha = write_bin(wire_dir / f"{name}.bin", raw)
+        invalid_entries.append({
+            "name": name,
+            "bin": f"{name}.bin",
+            "record_kind": kind,
+            "expected_errors": expected_errors,
+            "reason": reason,
+            "byte_length": len(raw),
+            "sha256": sha,
+        })
+
+    # -----------------------------------------------------------------------
+    # SubtreeNode and ControlState
+    # -----------------------------------------------------------------------
+
+    # Every NodeKind, every InteractionStates bit, and absent, empty and filled style lists
+    subtree = element(1, "", kind=0, children=[
+        element(2, "swiftui+vml", kind=4),
+        element(3, "", kind=3, text_value=" A comment "),
+        element(
+            4,
+            "Button",
+            attributes=[{"key": "showSheet", "value": ""}, {"key": "aria-label", "value": "Größer 🚀"}],
+            interaction_states=0x3F,
+            resolved_style_statements=["padding(16)", "font(.headline)"],
+            children=[text(5, "Bigger")],
+        ),
+        element(6, "template", kind=6, children=[
+            element(7, "", kind=5, children=[element(8, "Divider", resolved_style_statements=[])]),
+        ]),
+    ])
+    add_valid("subtree_node", "SubtreeNode", encode(WireEncoder.write_subtree_node, subtree), subtree)
+
+    add_bundle("control_states_all_8_tags", "ControlState", WireEncoder.write_control_state, [
+        {"tag": 0, "kind": "none"},
+        {"tag": 1, "kind": "text", "value": "Fyre 🚀", "selection_start": 5, "selection_end": 7},
+        {"tag": 2, "kind": "checked", "value": True},
+        {"tag": 3, "kind": "selection", "values": ["inbox", "archive"]},
+        {"tag": 4, "kind": "numeric", "value": -2.5, "min": -10.0, "max": 10.0, "step": None},
+        {"tag": 5, "kind": "date", "value": "2026-12-24T18:30:00Z"},
+        {"tag": 6, "kind": "multi_date", "values": ["2026-12-24", "2026-12-31"]},
+        {"tag": 7, "kind": "color", "value": "#FF9500"},
+    ])
+
+    # -----------------------------------------------------------------------
+    # RenderCommit (host event 1)
+    # -----------------------------------------------------------------------
+
+    def add_commit(name: str, commit: dict[str, Any]) -> None:
+        raw = encode(WireEncoder.write_render_commit, commit)
+        add_valid(name, "RenderCommit", raw, commit, event_kind=1)
+
+    add_commit("render_commit_basic", {
         "tab_id": 1,
         "sequence": 1,
         "timestamp_ns": 1734192000000000000,
-        "style_table": [
-            "padding(16)",
-            "foregroundStyle(#007AFF)",
-            "cornerRadius(12)",
-        ],
+        "animation": None,
+        "style_table": ["padding(16)", "foregroundStyle(#007AFF)", "cornerRadius(12)"],
         "ops": [
             {
                 "op": "reset_document",
                 "tag": 0,
-                "root": {
-                    "id": 1,
-                    "kind": 1,
-                    "tag_name": "VStack",
-                    "text_value": "",
-                    "attributes": [{"key": "spacing", "value": "12"}],
-                    "control_state": {"kind": "none"},
-                    "interaction_states": 0,
-                    "resolved_style_statements": None,
-                    "children": [
-                        {
-                            "id": 2,
-                            "kind": 1,
-                            "tag_name": "Text",
-                            "text_value": "",
-                            "attributes": [],
-                            "control_state": {"kind": "none"},
-                            "interaction_states": 0,
-                            "resolved_style_statements": ["font(.headline)"],
-                            "children": [
-                                {
-                                    "id": 3,
-                                    "kind": 2,
-                                    "tag_name": "",
-                                    "text_value": "Hello Fyre",
-                                    "attributes": [],
-                                    "control_state": {"kind": "none"},
-                                    "interaction_states": 0,
-                                    "resolved_style_statements": None,
-                                    "children": [],
-                                }
-                            ],
-                        },
-                        {
-                            "id": 4,
-                            "kind": 1,
-                            "tag_name": "TextField",
-                            "text_value": "",
-                            "attributes": [{"key": "placeholder", "value": "Name"}],
-                            "control_state": {
-                                "kind": "text",
-                                "value": "",
-                                "selection_start": 0,
-                                "selection_end": 0,
-                            },
-                            "interaction_states": 4,
-                            "resolved_style_statements": None,
-                            "children": [],
-                        },
-                        {
-                            "id": 5,
-                            "kind": 1,
-                            "tag_name": "Toggle",
-                            "text_value": "",
-                            "attributes": [{"key": "role", "value": "switch"}],
-                            "control_state": {"kind": "checked", "value": False},
-                            "interaction_states": 0,
-                            "resolved_style_statements": None,
-                            "children": [],
-                        },
-                    ],
-                },
+                "url": "https://app.example/",
+                "title": None,
+                "templates": [],
+                "root": element(1, "VStack", attributes=[{"key": "spacing", "value": "12"}], children=[
+                    element(2, "Text", [text(3, "Hello Fyre")], resolved_style_statements=["font(.headline)"]),
+                    element(
+                        4,
+                        "TextField",
+                        attributes=[{"key": "placeholder", "value": "Name"}],
+                        control_state={"kind": "text", "value": "", "selection_start": 0, "selection_end": 0},
+                        interaction_states=4,
+                    ),
+                    element(
+                        5,
+                        "Toggle",
+                        attributes=[{"key": "role", "value": "switch"}],
+                        control_state={"kind": "checked", "value": False},
+                    ),
+                ]),
             },
-            {
-                "op": "set_attribute",
-                "tag": 3,
-                "node_id": 1,
-                "name": "data-theme",
-                "value": "dark",
-            },
+            {"op": "set_attribute", "tag": 3, "node_id": 1, "name": "data-theme", "value": "dark"},
             {
                 "op": "set_control_state",
                 "tag": 6,
                 "node_id": 4,
-                "state": {
-                    "kind": "text",
-                    "value": "Fyre 🚀",
-                    "selection_start": 7,
-                    "selection_end": 7,
-                },
+                "state": {"kind": "text", "value": "Fyre 🚀", "selection_start": 7, "selection_end": 7},
                 "acknowledged_edit_revision": 42,
             },
             {
@@ -460,187 +613,330 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 "state": {"kind": "checked", "value": True},
                 "acknowledged_edit_revision": 0,
             },
-            {
-                "op": "set_interned_styles",
-                "tag": 12,
-                "node_id": 1,
-                "indices": [0, 2],
-            },
+            {"op": "set_interned_styles", "tag": 12, "node_id": 1, "indices": [0, 2]},
         ],
-    }
-    enc = WireEncoder()
-    enc.write_render_commit(commit_basic)
-    raw = enc.to_bytes()
-    sha = write_bin(wire_dir / "render_commit_basic.bin", raw)
-    commit_basic["byte_length"] = len(raw)
-    commit_basic["sha256"] = sha
-    write_json(wire_dir / "render_commit_basic.json", commit_basic)
-    valid_entries.append({
-        "name": "render_commit_basic",
-        "bin": "render_commit_basic.bin",
-        "json": "render_commit_basic.json",
-        "record_kind": "RenderCommit",
-        "byte_length": len(raw),
-        "sha256": sha,
     })
 
-    # 2. render_commit_u64_max
-    commit_u64_max: dict[str, Any] = {
-        "schema_version": 1,
-        "wire_version": 1,
-        "record_kind": "RenderCommit",
-        "magic_hex": "01525946",
+    add_commit("render_commit_animation", {
+        "tab_id": 1,
+        "sequence": 2,
+        "timestamp_ns": 1734192000016000000,
+        "animation": ".bouncy",
+        "style_table": [],
+        "ops": [
+            {
+                "op": "insert_subtree",
+                "tag": 1,
+                "parent_id": 1,
+                "previous_sibling_id": 2,
+                "node": element(9, "Text", [text(10, "New")], resolved_style_statements=["transition(.slide)"]),
+            },
+        ],
+    })
+
+    # Every operation once, and those with an optional field also without it. A client can apply this commit.
+    add_commit("render_commit_all_13_ops", {
+        "tab_id": 3,
+        "sequence": 1,
+        "timestamp_ns": 1,
+        "animation": None,
+        "style_table": ["padding(8)", "bold()"],
+        "ops": [
+            {
+                "op": "reset_document",
+                "tag": 0,
+                "url": "https://app.example/ops",
+                "title": "All operations",
+                "templates": [],
+                "root": element(1, "VStack", attributes=[{"key": "spacing", "value": "12"}], children=[
+                    element(2, "Text", [text(3, "Before")]),
+                    element(4, "Slider", control_state={
+                        "kind": "numeric", "value": 1.0, "min": 0.0, "max": 5.0, "step": 0.5,
+                    }),
+                    element(5, "ScrollView", [element(6, "Text")]),
+                ]),
+            },
+            {
+                "op": "insert_subtree",
+                "tag": 1,
+                "parent_id": 1,
+                "previous_sibling_id": 2,
+                "node": element(7, "Label", resolved_style_statements=["italic()"]),
+            },
+            {
+                "op": "insert_subtree",
+                "tag": 1,
+                "parent_id": 1,
+                "previous_sibling_id": None,
+                "node": element(8, "Divider"),
+            },
+            {"op": "remove_node", "tag": 2, "node_id": 8},
+            {"op": "set_attribute", "tag": 3, "node_id": 1, "name": "alignment", "value": "leading"},
+            {"op": "remove_attribute", "tag": 4, "node_id": 1, "name": "spacing"},
+            {"op": "set_text", "tag": 5, "node_id": 3, "text": "After"},
+            {
+                "op": "set_control_state",
+                "tag": 6,
+                "node_id": 4,
+                "state": {"kind": "numeric", "value": 2.5, "min": None, "max": None, "step": None},
+                "acknowledged_edit_revision": 3,
+            },
+            {"op": "set_focus", "tag": 7, "node_id": 4},
+            {"op": "set_focus", "tag": 7, "node_id": None},
+            {"op": "set_interaction_states", "tag": 8, "node_id": 4, "states": 0x11},
+            {"op": "scroll_to", "tag": 9, "node_id": 5, "x": 0.0, "y": 120.5, "animated": True},
+            {"op": "scroll_into_view", "tag": 10, "node_id": 6, "anchor": 5, "animated": False},
+            {"op": "set_resolved_styles", "tag": 11, "node_id": 2, "statements": ["font(.title)"]},
+            {"op": "set_resolved_styles", "tag": 11, "node_id": 7, "statements": None},
+            {"op": "set_interned_styles", "tag": 12, "node_id": 1, "indices": [1, 0]},
+        ],
+    })
+
+    def screen(first_id: int, message: str) -> dict[str, Any]:
+        label = element(first_id + 1, "Text", [text(first_id + 2, message)], resolved_style_statements=["bold()"])
+        return element(first_id, "VStack", [label], resolved_style_statements=[])
+
+    add_commit("render_commit_lifecycle_templates", {
+        "tab_id": 1,
+        "sequence": 5,
+        "timestamp_ns": 1734192001000000000,
+        "animation": None,
+        "style_table": [],
+        "ops": [
+            {
+                "op": "reset_document",
+                "tag": 0,
+                "url": "https://app.example/orders",
+                "title": "Orders",
+                "templates": [
+                    {"kind": 0, "kind_name": "launch", "presentation": 0, "root": screen(100, "Welcome")},
+                    {"kind": 1, "kind_name": "connecting", "presentation": 1, "root": screen(110, "Connecting")},
+                    {"kind": 2, "kind_name": "disconnected", "presentation": 1, "root": screen(120, "Offline")},
+                    {"kind": 3, "kind_name": "error", "presentation": 2, "root": screen(130, "Something broke")},
+                ],
+                "root": element(1, "List"),
+            },
+        ],
+    })
+
+    add_commit("render_commit_u64_max", {
         "tab_id": U64_MAX,
         "tab_id_str": str(U64_MAX),
         "sequence": U64_MAX,
         "sequence_str": str(U64_MAX),
         "timestamp_ns": U64_MAX,
         "timestamp_ns_str": str(U64_MAX),
+        "animation": None,
         "style_table": [],
         "ops": [
             {
                 "op": "reset_document",
                 "tag": 0,
-                "root": {
-                    "id": U64_MAX,
-                    "id_str": str(U64_MAX),
-                    "kind": 1,
-                    "tag_name": "VStack",
-                    "text_value": "",
-                    "attributes": [],
-                    "control_state": {"kind": "none"},
-                    "interaction_states": 0,
-                    "resolved_style_statements": None,
-                    "children": [],
-                },
+                "url": "https://app.example/",
+                "title": None,
+                "templates": [],
+                "root": element(U64_MAX, "VStack", id_str=str(U64_MAX)),
             },
             {
                 "op": "set_control_state",
                 "tag": 6,
                 "node_id": U64_MAX,
                 "node_id_str": str(U64_MAX),
-                "state": {
-                    "kind": "numeric",
-                    "value": 99.5,
-                    "min": 0.0,
-                    "max": 100.0,
-                    "step": 0.5,
-                },
+                "state": {"kind": "numeric", "value": 99.5, "min": 0.0, "max": 100.0, "step": 0.5},
                 "acknowledged_edit_revision": U64_MAX,
                 "acknowledged_edit_revision_str": str(U64_MAX),
             },
         ],
-    }
-    enc = WireEncoder()
-    enc.write_render_commit(commit_u64_max)
-    raw = enc.to_bytes()
-    sha = write_bin(wire_dir / "render_commit_u64_max.bin", raw)
-    commit_u64_max["byte_length"] = len(raw)
-    commit_u64_max["sha256"] = sha
-    write_json(wire_dir / "render_commit_u64_max.json", commit_u64_max)
-    valid_entries.append({
-        "name": "render_commit_u64_max",
-        "bin": "render_commit_u64_max.bin",
-        "json": "render_commit_u64_max.json",
-        "record_kind": "RenderCommit",
-        "byte_length": len(raw),
-        "sha256": sha,
     })
 
-    # 3. input_events_all_7_tags (tags 0..6 ONLY; length-prefixed frame bundle)
-    input_events: list[dict[str, Any]] = [
+    # 2,000 nested elements. The JSON only describes them, because many JSON parsers refuse such a depth.
+    depth = 2000
+    chain = text(depth + 1, "deep-leaf-2000")
+    for level in range(depth, 0, -1):
+        chain = element(level, "VStack", [chain])
+    deep_url = "https://app.example/deep"
+    deep_commit = {
+        "tab_id": 1,
+        "sequence": 1,
+        "timestamp_ns": 0,
+        "animation": None,
+        "style_table": [],
+        "ops": [{"op": "reset_document", "url": deep_url, "title": None, "templates": [], "root": chain}],
+    }
+    add_valid(
+        "deep_tree_2000",
+        "RenderCommit",
+        encode(WireEncoder.write_render_commit, deep_commit),
         {
-            "tag": 0,
-            "kind": "activate",
-            "node_id": 42,
+            "tab_id": 1,
+            "sequence": 1,
+            "timestamp_ns": 0,
+            "op_count": 1,
+            "op_kind": "reset_document",
+            "url": deep_url,
+            "depth": depth,
+            "total_nodes": depth + 1,
+            "root_id": 1,
+            "root_tag": "VStack",
+            "leaf_id": depth + 1,
+            "leaf_kind": 2,
+            "leaf_text": "deep-leaf-2000",
         },
-        {
+        event_kind=1,
+    )
+
+    # -----------------------------------------------------------------------
+    # InputEvent
+    # -----------------------------------------------------------------------
+
+    def typed(value: str) -> dict[str, Any]:
+        return {"kind": "text", "value": value, "selection_start": len(value), "selection_end": len(value)}
+
+    add_bundle(
+        "input_events_all_7_tags",
+        "InputEvent",
+        WireEncoder.write_input_event,
+        [
+            {"tag": 0, "kind": "activate", "node_id": 42},
+            {
+                "tag": 1,
+                "kind": "edit_control",
+                "node_id": 4,
+                "state": typed("hello"),
+                "edit_revision": 7,
+                "is_final": True,
+            },
+            {
+                "tag": 2,
+                "kind": "key",
+                "node_id": 4,
+                "key": "Enter",
+                "code": "Enter",
+                "is_down": True,
+                "modifiers": 9,
+            },
+            {"tag": 3, "kind": "ime", "node_id": 4, "phase": 1, "phase_name": "update", "text": "にほん"},
+            {"tag": 4, "kind": "focus", "node_id": None},
+            {"tag": 5, "kind": "hover", "node_id": 42, "is_hovering": True},
+            {
+                "tag": 6,
+                "kind": "custom_event",
+                "node_id": 99,
+                "name": "dismiss",
+                "detail_json": '{"reason":"escape"}',
+            },
+        ],
+        allowed_tags=[0, 1, 2, 3, 4, 5, 6],
+        forbidden_tags=[7],
+    )
+
+    def edit(value: str, revision: int, is_final: bool) -> dict[str, Any]:
+        return {
             "tag": 1,
             "kind": "edit_control",
             "node_id": 4,
-            "state": {
-                "kind": "text",
-                "value": "hello",
-                "selection_start": 5,
-                "selection_end": 5,
-            },
-            "edit_revision": 7,
-        },
-        {
-            "tag": 2,
-            "kind": "key",
-            "node_id": 4,
-            "key": "Enter",
-            "code": "Enter",
-            "is_down": True,
-            "modifiers": 9,
-        },
-        {
-            "tag": 3,
-            "kind": "ime",
-            "node_id": 4,
-            "phase": 1,
-            "phase_name": "update",
-            "text": "にほん",
-        },
-        {
-            "tag": 4,
-            "kind": "focus",
-            "node_id": None,
-        },
-        {
-            "tag": 5,
-            "kind": "hover",
-            "node_id": 42,
-            "is_hovering": True,
-        },
-        {
-            "tag": 6,
-            "kind": "custom_event",
-            "node_id": 99,
-            "name": "dismiss",
-            "detail_json": '{"reason":"escape"}',
-        },
-    ]
-    bundle_enc = WireEncoder()
-    bundle_enc.write_u32(len(input_events))
-    events_meta: list[dict[str, Any]] = []
-    for ev in input_events:
-        ev_enc = WireEncoder()
-        ev_enc.write_input_event(ev)
-        ev_bytes = ev_enc.to_bytes()
-        bundle_enc.write_u32(len(ev_bytes))
-        bundle_enc.write_raw(ev_bytes)
-        entry = dict(ev)
-        entry["byte_length"] = len(ev_bytes)
-        entry["hex"] = ev_bytes.hex()
-        events_meta.append(entry)
-    raw = bundle_enc.to_bytes()
-    sha = write_bin(wire_dir / "input_events_all_7_tags.bin", raw)
-    input_events_json: dict[str, Any] = {
-        "schema_version": 1,
-        "wire_version": 1,
-        "record_kind": "InputEventBundle",
-        "framing": "u32_count_plus_u32_len_prefixed_frames",
-        "allowed_tags": [0, 1, 2, 3, 4, 5, 6],
-        "forbidden_tags": [7],
-        "count": len(events_meta),
-        "events": events_meta,
-        "byte_length": len(raw),
-        "sha256": sha,
-    }
-    write_json(wire_dir / "input_events_all_7_tags.json", input_events_json)
-    valid_entries.append({
-        "name": "input_events_all_7_tags",
-        "bin": "input_events_all_7_tags.bin",
-        "json": "input_events_all_7_tags.json",
-        "record_kind": "InputEventBundle",
-        "framing": "u32_count_plus_u32_len_prefixed_frames",
-        "byte_length": len(raw),
-        "sha256": sha,
-    })
+            "state": typed(value),
+            "edit_revision": revision,
+            "is_final": is_final,
+        }
 
-    # 4. font_face_binary (CRANE_EVENT_FONT_FACE kind 7, raw non-UTF-8 binary SFNT bytes + node_id)
+    def ime(phase: int, phase_name: str, value: str) -> dict[str, Any]:
+        return {"tag": 3, "kind": "ime", "node_id": 4, "phase": phase, "phase_name": phase_name, "text": value}
+
+    # A user focuses a text field, types, composes twice and presses Return
+    add_bundle("input_events_text_editing", "InputEvent", WireEncoder.write_input_event, [
+        {"tag": 2, "kind": "key", "node_id": None, "key": "Tab", "code": "Tab", "is_down": False, "modifiers": 0},
+        {"tag": 4, "kind": "focus", "node_id": 4},
+        edit("H", 1, False),
+        ime(0, "start", ""),
+        ime(1, "update", "に"),
+        ime(3, "cancel", ""),
+        ime(0, "start", ""),
+        ime(2, "end", "日"),
+        edit("H日", 2, False),
+        edit("H日", 3, True),
+        {"tag": 6, "kind": "custom_event", "node_id": 4, "name": "submit", "detail_json": None},
+    ])
+
+    # -----------------------------------------------------------------------
+    # Host events 2 to 10
+    # -----------------------------------------------------------------------
+
+    navigation = {
+        "tab_id": 1,
+        "kind": 1,
+        "kind_name": "same_document_push",
+        "url": "https://app.example/orders/5#items",
+        "title": "Order 5",
+        "entry_index": 2,
+        "entry_key": "entry-2",
+        "presentation_hint": 3,
+        "presentation_hint_name": "sheet",
+    }
+    add_valid(
+        "host_event_navigation",
+        "NavigationEvent",
+        encode(WireEncoder.write_navigation_event, navigation),
+        navigation,
+        event_kind=2,
+    )
+
+    dialog = {
+        "id": 9,
+        "tab_id": 1,
+        "kind": 2,
+        "kind_name": "prompt",
+        "origin": "https://app.example",
+        "message": "What is your name?",
+        "default_text": "Ada",
+    }
+    add_valid(
+        "host_event_dialog_request",
+        "DialogRequest",
+        encode(WireEncoder.write_dialog_request, dialog),
+        dialog,
+        event_kind=3,
+    )
+
+    console = {"level": 3, "level_name": "warning", "message": "Unknown option: größe"}
+    add_valid(
+        "host_event_console",
+        "ConsoleMessage",
+        encode(WireEncoder.write_console_message, console),
+        console,
+        event_kind=4,
+    )
+
+    failure = {
+        "tab_id": 1,
+        "url": "https://app.example/orders",
+        "message": "Service Unavailable",
+        "status_code": 503,
+        "is_offline": False,
+    }
+    add_valid(
+        "host_event_navigation_failure",
+        "NavigationFailure",
+        encode(WireEncoder.write_navigation_failure, failure),
+        failure,
+        event_kind=5,
+    )
+
+    offline = {**failure, "message": "No connection", "status_code": None, "is_offline": True}
+    add_bundle(
+        "host_event_connection_state",
+        "ConnectionState",
+        WireEncoder.write_connection_state,
+        [
+            {"tag": 0, "kind": "launch"},
+            {"tag": 1, "kind": "connecting"},
+            {"tag": 2, "kind": "connected"},
+            {"tag": 3, "kind": "disconnected", "reason": "The server went away"},
+            {"tag": 4, "kind": "error", "failure": offline},
+        ],
+        event_kind=6,
+    )
+
     raw_sfnt = bytes([
         0x00, 0x01, 0x00, 0x00,  # TrueType sfnt version 1.0
         0xFF, 0xFE, 0x80, 0xC0,  # Deliberately invalid UTF-8 bytes
@@ -648,11 +944,8 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         0x00, 0x03, 0x00, 0x40,
         0xDE, 0xAD, 0xBE, 0xEF,
     ])
-    font_face_doc: dict[str, Any] = {
-        "schema_version": 1,
-        "wire_version": 1,
-        "record_kind": "FontFacePayload",
-        "event_kind": 7,
+    font_face = {
+        "tab_id": 1,
         "node_id": 77,
         "family": "FyreSans",
         "weight": 600,
@@ -665,410 +958,320 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         "font_bytes_hex": raw_sfnt.hex(),
         "font_bytes_is_valid_utf8": False,
     }
-    enc = WireEncoder()
-    enc.write_font_face_payload(font_face_doc)
-    raw = enc.to_bytes()
-    sha = write_bin(wire_dir / "font_face_binary.bin", raw)
-    font_face_doc["byte_length"] = len(raw)
-    font_face_doc["sha256"] = sha
-    write_json(wire_dir / "font_face_binary.json", font_face_doc)
-    valid_entries.append({
-        "name": "font_face_binary",
-        "bin": "font_face_binary.bin",
-        "json": "font_face_binary.json",
-        "record_kind": "FontFacePayload",
-        "byte_length": len(raw),
-        "sha256": sha,
-    })
+    add_valid(
+        "font_face_binary",
+        "FontFacePayload",
+        encode(WireEncoder.write_font_face_payload, font_face),
+        font_face,
+        event_kind=7,
+    )
 
-    # 5. css_env_physical (5 f64 physical CSS Env 1 clockwise insets + keyboard_height)
-    css_env_doc: dict[str, Any] = {
-        "schema_version": 1,
-        "wire_version": 1,
-        "record_kind": "CSSEnv",
-        "field_order": [
-            "safe_area_top",
-            "safe_area_right",
-            "safe_area_bottom",
-            "safe_area_left",
-            "keyboard_height",
+    open_url = {
+        "tab_id": 1,
+        "url": "https://news.example/today",
+        "target": 0,
+        "target_name": "browser",
+        "has_user_activation": True,
+    }
+    add_valid("host_event_open_url", "OpenURL", encode(WireEncoder.write_open_url, open_url), open_url, event_kind=8)
+
+    call = {
+        "id": 12,
+        "tab_id": 1,
+        "node_id": 0,
+        "origin": "https://app.example",
+        "url": "https://app.example/orders/5",
+        "has_user_activation": True,
+        "target": "fyre.clipboard",
+        "method": "write",
+        "argument_json": '{"text":"Order 5"}',
+    }
+    raw_call = encode(WireEncoder.write_call, call)
+    add_valid("host_event_call", "Call", raw_call, call, event_kind=9)
+
+    measure = {"tab_id": 1, "mode": 2, "mode_name": "until stopped"}
+    add_valid("host_event_measure", "Measure", encode(WireEncoder.write_measure, measure), measure, event_kind=10)
+
+    # -----------------------------------------------------------------------
+    # Everything else that a client sends
+    # -----------------------------------------------------------------------
+
+    profile = {
+        "dialect": "swiftui",
+        "media_type": "text/swiftui+vml",
+        "params": [
+            {"key": "target", "value": "ios"},
+            {"key": "theme", "value": "dark"},
+            {"key": "reduced-motion", "value": "false"},
         ],
+    }
+    add_valid("client_profile", "ClientProfile", encode(WireEncoder.write_client_profile, profile), profile)
+
+    capabilities = {
+        "dialect": "swiftui",
+        "elements": ["VStack", "Text", "Link"],
+        "modifiers": ["padding", "font"],
+        "has_signature_probe": True,
+    }
+    add_valid(
+        "dialect_capabilities",
+        "DialectCapabilities",
+        encode(WireEncoder.write_dialect_capabilities, capabilities),
+        capabilities,
+    )
+
+    css_env = {
         "safe_area_top": 59.0,
         "safe_area_right": 0.0,
         "safe_area_bottom": 34.0,
         "safe_area_left": 12.5,
         "keyboard_height": 336.25,
     }
-    enc = WireEncoder()
-    enc.write_css_env(css_env_doc)
-    raw = enc.to_bytes()
-    sha = write_bin(wire_dir / "css_env_physical.bin", raw)
-    css_env_doc["byte_length"] = len(raw)
-    css_env_doc["sha256"] = sha
-    write_json(wire_dir / "css_env_physical.json", css_env_doc)
-    valid_entries.append({
-        "name": "css_env_physical",
-        "bin": "css_env_physical.bin",
-        "json": "css_env_physical.json",
-        "record_kind": "CSSEnv",
-        "byte_length": len(raw),
-        "sha256": sha,
-    })
+    add_valid(
+        "css_env_physical",
+        "CSSEnv",
+        encode(WireEncoder.write_css_env, css_env),
+        {"field_order": list(css_env), **css_env},
+    )
 
-    # 6. deep_tree_2000 (2,000-level deep SubtreeNode inside RenderCommit.ResetDocument)
-    depth = 2000
-    leaf: dict[str, Any] = {
-        "id": depth + 1,
-        "kind": 2,  # text
-        "tag_name": "",
-        "text_value": "deep-leaf-2000",
-        "attributes": [],
-        "control_state": {"kind": "none"},
-        "interaction_states": 0,
-        "resolved_style_statements": None,
-        "children": [],
+    reachability = {
+        "is_connected": True,
+        "is_expensive": True,
+        "is_constrained": False,
+        "interface_kind": "cellular",
     }
-    cur = leaf
-    for level in range(depth, 0, -1):
-        cur = {
-            "id": level,
-            "kind": 1,  # element
-            "tag_name": "VStack",
-            "text_value": "",
-            "attributes": [],
-            "control_state": {"kind": "none"},
-            "interaction_states": 0,
-            "resolved_style_statements": None,
-            "children": [cur],
+    add_valid(
+        "reachability_state",
+        "ReachabilityState",
+        encode(WireEncoder.write_reachability_state, reachability),
+        reachability,
+    )
+
+    dialog_response = {"accepted": True, "text": "Grace"}
+    add_valid(
+        "dialog_response",
+        "DialogResponse",
+        encode(WireEncoder.write_dialog_response, dialog_response),
+        dialog_response,
+    )
+
+    add_bundle("call_responses_all_3_tags", "CallResponse", WireEncoder.write_call_response, [
+        {"tag": 0, "kind": "value", "json": '{"text":"Grüße 🚀"}'},
+        {"tag": 1, "kind": "error", "name": "NotAllowedError", "message": "This call needs a tap"},
+        {"tag": 2, "kind": "bytes", "data_hex": "00fffe80c0"},
+    ])
+
+    def definition(tag_name: str, **fields: Any) -> dict[str, Any]:
+        return {
+            "tag_name": tag_name,
+            "observed_attributes": [],
+            "form_associated": False,
+            "control_state_schema": 0,
+            "default_aria_role": "",
+            "template_slots": [],
+            "context_specific_modifiers": False,
+            "js_properties": [],
+            "js_methods": [],
+            "dispatched_events": [],
+            **fields,
         }
-    deep_commit = {
-        "tab_id": 1,
-        "sequence": 1,
-        "timestamp_ns": 0,
-        "style_table": [],
-        "ops": [{"op": "reset_document", "root": cur}],
-    }
-    enc = WireEncoder()
-    enc.write_render_commit(deep_commit)
-    raw = enc.to_bytes()
-    sha = write_bin(wire_dir / "deep_tree_2000.bin", raw)
-    deep_tree_doc: dict[str, Any] = {
-        "schema_version": 1,
-        "wire_version": 1,
-        "record_kind": "RenderCommit",
-        "magic_hex": "01525946",
-        "tab_id": 1,
-        "sequence": 1,
-        "timestamp_ns": 0,
-        "op_count": 1,
-        "op_kind": "reset_document",
-        "depth": depth,
-        "total_nodes": depth + 1,
-        "root_id": 1,
-        "root_tag": "VStack",
-        "leaf_id": depth + 1,
-        "leaf_kind": 2,
-        "leaf_text": "deep-leaf-2000",
-        "byte_length": len(raw),
-        "sha256": sha,
-    }
-    write_json(wire_dir / "deep_tree_2000.json", deep_tree_doc)
-    valid_entries.append({
-        "name": "deep_tree_2000",
-        "bin": "deep_tree_2000.bin",
-        "json": "deep_tree_2000.json",
-        "record_kind": "RenderCommit",
-        "byte_length": len(raw),
-        "sha256": sha,
-    })
 
-    # 7. dialect_manifest_basic (bonus canonical DialectManifest verifying PascalCase Link/Title & canonical capability IDs)
-    manifest_doc: dict[str, Any] = {
-        "schema_version": 1,
-        "wire_version": 1,
-        "record_kind": "DialectManifest",
-        "magic_hex": "01525946",
+    # PascalCase <Link> and <Title> are elements of the dialect, not the reserved tags of the envelope
+    manifest_record = {
         "dialect": "swiftui",
         "content_type": "text/swiftui+vml",
         "vss_media_type": "text/swiftui+vss",
         "elements": [
-            {
-                "tag_name": "VStack",
-                "observed_attributes": ["spacing", "alignment"],
-                "form_associated": False,
-                "control_state_schema": 0,
-                "default_aria_role": "group",
-                "template_slots": [],
-                "context_specific_modifiers": False,
-                "js_properties": [],
-                "js_methods": [],
-                "dispatched_events": [],
-            },
-            {
-                "tag_name": "Link",
-                "observed_attributes": ["destination", "href"],
-                "form_associated": False,
-                "control_state_schema": 0,
-                "default_aria_role": "link",
-                "template_slots": ["label"],
-                "context_specific_modifiers": False,
-                "js_properties": ["destination"],
-                "js_methods": [],
-                "dispatched_events": ["activate"],
-            },
-            {
-                "tag_name": "Title",
-                "observed_attributes": ["aria-level"],
-                "form_associated": False,
-                "control_state_schema": 0,
-                "default_aria_role": "heading",
-                "template_slots": [],
-                "context_specific_modifiers": True,
-                "js_properties": [],
-                "js_methods": [],
-                "dispatched_events": [],
-            },
-            {
-                "tag_name": "TextField",
-                "observed_attributes": ["placeholder", "disabled"],
-                "form_associated": True,
-                "control_state_schema": 1,
-                "default_aria_role": "textbox",
-                "template_slots": ["label"],
-                "context_specific_modifiers": False,
-                "js_properties": ["value", "disabled"],
-                "js_methods": ["focus", "blur"],
-                "dispatched_events": ["input", "change", "submit"],
-            },
+            definition("VStack", observed_attributes=["spacing", "alignment"], default_aria_role="group"),
+            definition(
+                "Link",
+                observed_attributes=["destination", "href"],
+                default_aria_role="link",
+                template_slots=["label"],
+                js_properties=["destination"],
+                dispatched_events=["activate"],
+            ),
+            definition(
+                "Title",
+                observed_attributes=["aria-level"],
+                default_aria_role="heading",
+                context_specific_modifiers=True,
+            ),
+            definition(
+                "TextField",
+                observed_attributes=["placeholder", "disabled"],
+                form_associated=True,
+                control_state_schema=1,
+                default_aria_role="textbox",
+                template_slots=["label"],
+                js_properties=["value", "disabled"],
+                js_methods=["focus", "blur"],
+                dispatched_events=["input", "change", "submit"],
+            ),
         ],
         "modifiers": ["padding", "foregroundStyle", "cornerRadius", "font"],
         "native_functions": ["hapticFeedback"],
-        "capability_ids": [
-            "fyre.clipboard",
-            "fyre.filePicker",
-            "fyre.share",
-            "fyre.haptics",
-        ],
+        "capability_ids": ["fyre.clipboard", "fyre.filePicker", "fyre.share", "fyre.haptics"],
     }
-    enc = WireEncoder()
-    enc.write_dialect_manifest(manifest_doc)
-    raw = enc.to_bytes()
-    sha = write_bin(wire_dir / "dialect_manifest_basic.bin", raw)
-    manifest_doc["byte_length"] = len(raw)
-    manifest_doc["sha256"] = sha
-    write_json(wire_dir / "dialect_manifest_basic.json", manifest_doc)
-    valid_entries.append({
-        "name": "dialect_manifest_basic",
-        "bin": "dialect_manifest_basic.bin",
-        "json": "dialect_manifest_basic.json",
-        "record_kind": "DialectManifest",
-        "byte_length": len(raw),
-        "sha256": sha,
-    })
+    add_valid(
+        "dialect_manifest_basic",
+        "DialectManifest",
+        encode(WireEncoder.write_dialect_manifest, manifest_record),
+        manifest_record,
+    )
 
     # -----------------------------------------------------------------------
     # Invalid / Adversarial Wire Fixtures (ALL MUST BE REJECTED CLEANLY)
     # -----------------------------------------------------------------------
 
-    # A. invalid_magic.bin
-    enc = WireEncoder()
-    enc.write_u32(0xDEADBEEF)  # Wrong magic
-    enc.write_u64(1)
-    enc.write_u64(1)
-    enc.write_u64(0)
-    enc.write_u32(0)  # style_table count
-    enc.write_u32(0)  # op_count
-    raw = enc.to_bytes()
-    sha = write_bin(wire_dir / "invalid_magic.bin", raw)
-    invalid_entries.append({
-        "name": "invalid_magic",
-        "bin": "invalid_magic.bin",
-        "record_kind": "RenderCommit",
-        "expected_errors": ["InvalidMagic"],
-        "reason": "Magic bytes EF BE AD DE do not match FYRE_WIRE_V1 magic 01 52 59 46 (0x46595201).",
-        "byte_length": len(raw),
-        "sha256": sha,
-    })
+    def commit_head(style_count: int = 0) -> WireEncoder:
+        """A RenderCommit of tab 1 up to and including the length of its style table."""
+        enc = WireEncoder()
+        enc.write_u32(WIRE_MAGIC)
+        enc.write_u64(1)  # tab_id
+        enc.write_u64(1)  # sequence
+        enc.write_u64(0)  # timestamp_ns
+        enc.write_opt_str(None)  # animation
+        enc.write_u32(style_count)
+        return enc
 
-    # B. invalid_input_tag_7_attribute_mutation.bin
+    def reset_head() -> WireEncoder:
+        """A RenderCommit up to the root of its only operation, a reset_document."""
+        enc = commit_head()
+        enc.write_u32(1)  # op_count
+        enc.write_u8(0)  # reset_document
+        enc.write_str("https://app.example/")
+        enc.write_opt_str(None)  # title
+        enc.write_u32(0)  # template_count
+        return enc
+
+    empty_commit = commit_head()
+    empty_commit.write_u32(0)  # op_count
+    after_magic = empty_commit.to_bytes()[4:]
+    add_invalid(
+        "invalid_magic",
+        "RenderCommit",
+        struct.pack("<I", 0xDEADBEEF) + after_magic,
+        ["InvalidMagic"],
+        "Magic bytes EF BE AD DE do not match FYRE_WIRE_V2 magic 02 52 59 46 (0x46595202).",
+    )
+    add_invalid(
+        "invalid_magic_v1",
+        "RenderCommit",
+        struct.pack("<I", 0x46595201) + after_magic,
+        ["InvalidMagic"],
+        "Magic bytes 01 52 59 46 belong to FYRE_WIRE_V1. A client and an engine speak one version only.",
+    )
+
     enc = WireEncoder()
     enc.write_u8(7)  # Forbidden legacy tag 7 (AttributeMutation)
     enc.write_u64(10)
     enc.write_str("isPresented")
     enc.write_str("false")
-    raw = enc.to_bytes()
-    sha = write_bin(wire_dir / "invalid_input_tag_7_attribute_mutation.bin", raw)
-    invalid_entries.append({
-        "name": "invalid_input_tag_7_attribute_mutation",
-        "bin": "invalid_input_tag_7_attribute_mutation.bin",
-        "record_kind": "InputEvent",
-        "expected_errors": ["InvalidTag"],
-        "reason": "InputEvent tag 7 (two-way AttributeMutation) is forbidden; only tags 0..6 are valid.",
-        "byte_length": len(raw),
-        "sha256": sha,
-    })
+    add_invalid(
+        "invalid_input_tag_7_attribute_mutation",
+        "InputEvent",
+        enc.to_bytes(),
+        ["InvalidTag"],
+        "InputEvent tag 7 (two-way AttributeMutation) is forbidden; only tags 0..6 are valid.",
+    )
 
-    # C. invalid_utf8_in_string.bin
+    add_invalid(
+        "invalid_open_url_target",
+        "OpenURL",
+        encode(WireEncoder.write_open_url, {**open_url, "target": 2}),
+        ["InvalidTag"],
+        "OpenURL target 2 is unknown; only 0 (browser) and 1 (new window) are valid.",
+    )
+
     enc = WireEncoder()
-    enc.write_u32(WIRE_MAGIC)
-    enc.write_u64(1)
-    enc.write_u64(1)
-    enc.write_u64(1000)
-    enc.write_u32(1)  # 1 string in style_table
+    enc.write_u8(3)
+    enc.write_str("{}")
+    add_invalid(
+        "invalid_call_response_tag_3",
+        "CallResponse",
+        enc.to_bytes(),
+        ["InvalidTag"],
+        "CallResponse tag 3 is unknown; only 0 (value), 1 (error) and 2 (bytes) are valid.",
+    )
+
+    enc = commit_head(style_count=1)
     enc.write_bytes(b"bad\xff\xfeutf8")  # Invalid UTF-8 inside str field
-    enc.write_u32(0)  # 0 ops
-    raw = enc.to_bytes()
-    sha = write_bin(wire_dir / "invalid_utf8_in_string.bin", raw)
-    invalid_entries.append({
-        "name": "invalid_utf8_in_string",
-        "bin": "invalid_utf8_in_string.bin",
-        "record_kind": "RenderCommit",
-        "expected_errors": ["InvalidUtf8"],
-        "reason": "Contains invalid UTF-8 bytes 0xFF 0xFE inside a UTF-8 str field in style_table.",
-        "byte_length": len(raw),
-        "sha256": sha,
-    })
+    enc.write_u32(0)  # op_count
+    add_invalid(
+        "invalid_utf8_in_string",
+        "RenderCommit",
+        enc.to_bytes(),
+        ["InvalidUtf8"],
+        "Contains invalid UTF-8 bytes 0xFF 0xFE inside a UTF-8 str field in style_table.",
+    )
 
-    # D. oom_prealloc_bomb_str_list.bin (exact 32-byte frame with style_table count = 0xFFFFFFFF)
-    enc = WireEncoder()
-    enc.write_u32(WIRE_MAGIC)   # 4 bytes
-    enc.write_u64(1)            # 8 bytes
-    enc.write_u64(1)            # 8 bytes
-    enc.write_u64(0)            # 8 bytes
-    enc.write_u32(0xFFFFFFFF)   # 4 bytes -> total 32 bytes!
-    raw = enc.to_bytes()
-    assert len(raw) == 32
-    sha = write_bin(wire_dir / "oom_prealloc_bomb_str_list.bin", raw)
-    invalid_entries.append({
-        "name": "oom_prealloc_bomb_str_list",
-        "bin": "oom_prealloc_bomb_str_list.bin",
-        "record_kind": "RenderCommit",
-        "expected_errors": ["LimitExceeded", "UnexpectedEof"],
-        "reason": "32-byte frame declaring style_table count=0xFFFFFFFF (~76 GiB preallocation bomb).",
-        "byte_length": len(raw),
-        "sha256": sha,
-    })
+    too_many = ["LimitExceeded", "UnexpectedEof"]
+    raw = commit_head(style_count=0xFFFFFFFF).to_bytes()
+    add_invalid(
+        "oom_prealloc_bomb_str_list",
+        "RenderCommit",
+        raw,
+        too_many,
+        f"{len(raw)}-byte frame declaring style_table count=0xFFFFFFFF (~76 GiB preallocation bomb).",
+    )
 
-    # E. oom_prealloc_bomb_ops.bin (36-byte frame with op_count = 0xFFFFFFFF)
-    enc = WireEncoder()
-    enc.write_u32(WIRE_MAGIC)
-    enc.write_u64(1)
-    enc.write_u64(1)
-    enc.write_u64(0)
-    enc.write_u32(0)            # style_table count = 0
-    enc.write_u32(0xFFFFFFFF)   # op_count = 0xFFFFFFFF
+    enc = commit_head()
+    enc.write_u32(0xFFFFFFFF)  # op_count
     raw = enc.to_bytes()
-    sha = write_bin(wire_dir / "oom_prealloc_bomb_ops.bin", raw)
-    invalid_entries.append({
-        "name": "oom_prealloc_bomb_ops",
-        "bin": "oom_prealloc_bomb_ops.bin",
-        "record_kind": "RenderCommit",
-        "expected_errors": ["LimitExceeded", "UnexpectedEof"],
-        "reason": "Tiny 36-byte frame declaring op_count=0xFFFFFFFF.",
-        "byte_length": len(raw),
-        "sha256": sha,
-    })
+    add_invalid(
+        "oom_prealloc_bomb_ops",
+        "RenderCommit",
+        raw,
+        too_many,
+        f"Tiny {len(raw)}-byte frame declaring op_count=0xFFFFFFFF.",
+    )
 
-    # F. oom_prealloc_bomb_children.bin (tiny frame with SubtreeNode child_count = 0xFFFFFFFF)
-    enc = WireEncoder()
-    enc.write_u32(WIRE_MAGIC)
-    enc.write_u64(1)
-    enc.write_u64(1)
-    enc.write_u64(0)
-    enc.write_u32(0)            # style_table count = 0
-    enc.write_u32(1)            # op_count = 1
-    enc.write_u8(0)             # RenderOp.reset_document
-    enc.write_u64(1)            # node id = 1
-    enc.write_u8(1)             # kind = element
-    enc.write_str("VStack")     # tag_name
-    enc.write_str("")           # text_value
-    enc.write_u32(0)            # attributes count = 0
-    enc.write_u8(0)             # control_state = none
-    enc.write_u32(0)            # interaction_states = 0
-    enc.write_u8(0)             # resolved_style_statements = None
-    enc.write_u32(0xFFFFFFFF)   # child_count = 0xFFFFFFFF!
-    raw = enc.to_bytes()
-    sha = write_bin(wire_dir / "oom_prealloc_bomb_children.bin", raw)
-    invalid_entries.append({
-        "name": "oom_prealloc_bomb_children",
-        "bin": "oom_prealloc_bomb_children.bin",
-        "record_kind": "RenderCommit",
-        "expected_errors": ["LimitExceeded", "UnexpectedEof"],
-        "reason": "Tiny frame declaring SubtreeNode child_count=0xFFFFFFFF.",
-        "byte_length": len(raw),
-        "sha256": sha,
-    })
+    leaf = encode(WireEncoder.write_subtree_node, element(1, "VStack"))
+    add_invalid(
+        "oom_prealloc_bomb_children",
+        "RenderCommit",
+        reset_head().to_bytes() + leaf[:-4] + struct.pack("<I", 0xFFFFFFFF),  # child_count comes last
+        too_many,
+        "Tiny frame declaring SubtreeNode child_count=0xFFFFFFFF.",
+    )
 
-    # G. trailing_bytes.bin (valid RenderCommit + 1 extra trailing byte)
-    minimal_commit = {
-        "tab_id": 1,
-        "sequence": 1,
-        "timestamp_ns": 0,
-        "style_table": [],
-        "ops": [
-            {
-                "op": "reset_document",
-                "root": {
-                    "id": 1,
-                    "kind": 1,
-                    "tag_name": "VStack",
-                    "text_value": "",
-                    "attributes": [],
-                    "control_state": {"kind": "none"},
-                    "interaction_states": 0,
-                    "resolved_style_statements": None,
-                    "children": [],
-                },
-            }
-        ],
-    }
-    enc = WireEncoder()
-    enc.write_render_commit(minimal_commit)
-    enc.write_u8(0xFF)  # 1 illegal trailing byte
-    raw = enc.to_bytes()
-    sha = write_bin(wire_dir / "trailing_bytes.bin", raw)
-    invalid_entries.append({
-        "name": "trailing_bytes",
-        "bin": "trailing_bytes.bin",
-        "record_kind": "RenderCommit",
-        "expected_errors": ["TrailingBytes"],
-        "reason": "Valid RenderCommit followed by 1 unconsumed trailing byte (0xFF).",
-        "byte_length": len(raw),
-        "sha256": sha,
-    })
+    add_invalid(
+        "trailing_bytes",
+        "RenderCommit",
+        reset_head().to_bytes() + leaf + b"\xff",
+        ["TrailingBytes"],
+        "Valid RenderCommit followed by 1 unconsumed trailing byte (0xFF).",
+    )
 
-    # H. truncated_frame.bin (truncated mid-SubtreeNode)
-    enc = WireEncoder()
-    enc.write_u32(WIRE_MAGIC)
-    enc.write_u64(1)
-    enc.write_u64(1)
-    enc.write_u64(0)
-    enc.write_u32(0)       # style_table count = 0
-    enc.write_u32(1)       # op_count = 1
-    enc.write_u8(0)        # RenderOp.reset_document
-    enc.write_u64(1)       # node id = 1
-    enc.write_u8(1)        # kind = element
-    enc.write_u32(6)       # tag_name length = 6 ("VStack")
+    enc = reset_head()
+    enc.write_u64(1)  # node id
+    enc.write_u8(1)  # kind = element
+    enc.write_u32(6)  # tag_name length = 6 ("VStack")
     enc.write_raw(b"VSt")  # Truncated mid-string!
-    raw = enc.to_bytes()
-    sha = write_bin(wire_dir / "truncated_frame.bin", raw)
-    invalid_entries.append({
-        "name": "truncated_frame",
-        "bin": "truncated_frame.bin",
-        "record_kind": "RenderCommit",
-        "expected_errors": ["UnexpectedEof"],
-        "reason": "Truncated mid-SubtreeNode tag_name field (declared 6 bytes, only 3 remain).",
-        "byte_length": len(raw),
-        "sha256": sha,
-    })
+    add_invalid(
+        "truncated_frame",
+        "RenderCommit",
+        enc.to_bytes(),
+        ["UnexpectedEof"],
+        "Truncated mid-SubtreeNode tag_name field (declared 6 bytes, only 3 remain).",
+    )
+
+    add_invalid(
+        "truncated_call",
+        "Call",
+        raw_call[: raw_call.index(b"write")],
+        ["UnexpectedEof"],
+        "A Call that ends after the length of its method name.",
+    )
 
     manifest = {
         "schema_version": 1,
-        "wire_version": 1,
+        "wire_version": WIRE_VERSION,
         "magic_u32": WIRE_MAGIC,
-        "magic_hex_le": "01525946",
-        "crane_mock_version": "0.3.0",
-        "client_spec_version": "1.2.0",
+        "magic_hex_le": WIRE_MAGIC_HEX,
+        "crane_mock_version": CRANE_MOCK_VERSION,
+        "client_spec_version": CLIENT_SPEC_VERSION,
         "valid": valid_entries,
         "invalid": invalid_entries,
     }
@@ -1081,10 +1284,268 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+def generate_store_scenarios() -> list[dict[str, Any]]:
+    """Repair after lost commits, and commits that are applied as a whole or not at all (4.2, 4.4)."""
+
+    def page(state: str) -> dict[str, Any]:
+        """The nodes of the page below, as a client holds them, with the given `state` attribute."""
+        return {
+            "1": {"attributes": {"state": state}, "text": "", "styles": None, "children": [2]},
+            "2": {"attributes": {}, "text": "", "styles": None, "children": [3]},
+            "3": {"attributes": {}, "text": "Hello", "styles": None, "children": []},
+        }
+
+    def reset(state: str) -> dict[str, Any]:
+        root = element(1, "VStack", attributes=[{"key": "state", "value": state}], children=[
+            element(2, "Text", [text(3, "Hello")]),
+        ])
+        return {"op": "reset_document", "url": "https://app.example/", "title": None, "templates": [], "root": root}
+
+    def set_state(state: str) -> dict[str, Any]:
+        return {"op": "set_attribute", "node_id": 1, "name": "state", "value": state}
+
+    def after(result: str, sequence: int, resyncs: int, nodes: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "result": result,
+            "last_applied_sequence": sequence,
+            "last_applied_sequence_str": str(sequence),
+            "resync_requests": resyncs,
+            "nodes": nodes,
+        }
+
+    def commit(
+        sequence: int, ops: list[dict[str, Any]], expected: dict[str, Any], style_table: list[str] | None = None
+    ) -> dict[str, Any]:
+        return {
+            "commit": {
+                "sequence": sequence,
+                "sequence_str": str(sequence),
+                "style_table": style_table or [],
+                "ops": ops,
+            },
+            "expected": expected,
+        }
+
+    def wait(milliseconds: int, expected: dict[str, Any]) -> dict[str, Any]:
+        expected.pop("result")
+        return {"wait_ms": milliseconds, "expected": expected}
+
+    first_copy = commit(1, [reset("first")], after("applied", 1, 0, page("first")))
+
+    scenarios = [
+        {
+            "id": "first_copy_may_have_any_number",
+            "description": "The first copy of a tab sets the number from which the client counts on.",
+            "steps": [
+                commit(7, [reset("first")], after("applied", 7, 0, page("first"))),
+                commit(8, [set_state("second")], after("applied", 8, 0, page("second"))),
+            ],
+        },
+        {
+            "id": "first_commit_must_be_a_copy",
+            "description": "Without a page there is nothing to change, so the client asks for a copy.",
+            "steps": [
+                commit(1, [set_state("lost")], after("refused", 0, 1, {})),
+                commit(2, [reset("first")], after("applied", 2, 1, page("first"))),
+            ],
+        },
+        {
+            "id": "copy_with_a_newer_number_is_accepted",
+            "description": "A copy may skip numbers. That is no gap, and the client asks for nothing.",
+            "steps": [
+                first_copy,
+                commit(5, [reset("copy")], after("applied", 5, 0, page("copy"))),
+                commit(6, [set_state("next")], after("applied", 6, 0, page("next"))),
+            ],
+        },
+        {
+            "id": "copy_with_an_old_number_is_ignored",
+            "description": "A copy that is not newer than the page is ignored.",
+            "steps": [
+                commit(5, [reset("first")], after("applied", 5, 0, page("first"))),
+                commit(5, [reset("same")], after("ignored", 5, 0, page("first"))),
+                commit(3, [reset("old")], after("ignored", 5, 0, page("first"))),
+                commit(6, [set_state("next")], after("applied", 6, 0, page("next"))),
+            ],
+        },
+        {
+            "id": "repeated_number_is_ignored",
+            "description": "A commit with a number that has been applied changes nothing and asks for nothing.",
+            "steps": [
+                first_copy,
+                commit(2, [set_state("second")], after("applied", 2, 0, page("second"))),
+                commit(2, [set_state("repeated")], after("ignored", 2, 0, page("second"))),
+                commit(1, [set_state("older")], after("ignored", 2, 0, page("second"))),
+                commit(3, [set_state("third")], after("applied", 3, 0, page("third"))),
+            ],
+        },
+        {
+            "id": "one_gap_leads_to_one_request",
+            "description": "After a gap the client drops everything until the copy arrives, even the missing commit. A later gap leads to a new request.",
+            "steps": [
+                first_copy,
+                commit(3, [set_state("third")], after("refused", 1, 1, page("first"))),
+                commit(4, [set_state("fourth")], after("dropped", 1, 1, page("first"))),
+                commit(2, [set_state("second")], after("dropped", 1, 1, page("first"))),
+                commit(5, [reset("copy")], after("applied", 5, 1, page("copy"))),
+                commit(6, [set_state("sixth")], after("applied", 6, 1, page("sixth"))),
+                commit(8, [set_state("eighth")], after("refused", 6, 2, page("sixth"))),
+            ],
+        },
+        {
+            "id": "copy_after_a_gap_only_needs_a_newer_number",
+            "description": "The copy is compared with the last applied number, not with the one that showed the gap.",
+            "steps": [
+                first_copy,
+                commit(9, [set_state("ninth")], after("refused", 1, 1, page("first"))),
+                commit(4, [reset("copy")], after("applied", 4, 1, page("copy"))),
+                commit(5, [set_state("fifth")], after("applied", 5, 1, page("fifth"))),
+            ],
+        },
+        {
+            "id": "copy_must_start_with_reset_document",
+            "description": "A commit with a reset_document further back is no copy, so it needs the next number.",
+            "steps": [
+                first_copy,
+                commit(3, [set_state("third"), reset("late")], after("refused", 1, 1, page("first"))),
+            ],
+        },
+        {
+            "id": "asks_again_after_5_seconds",
+            "description": "Without a copy, the client asks again after 5 seconds. After the copy it stops asking.",
+            "steps": [
+                first_copy,
+                commit(3, [set_state("third")], after("refused", 1, 1, page("first"))),
+                wait(4000, after("", 1, 1, page("first"))),
+                wait(2000, after("", 1, 2, page("first"))),
+                commit(4, [set_state("fourth")], after("dropped", 1, 2, page("first"))),
+                commit(5, [reset("copy")], after("applied", 5, 2, page("copy"))),
+                wait(6000, after("", 5, 2, page("copy"))),
+            ],
+        },
+        {
+            "id": "undecodable_commit_leads_to_one_request",
+            "description": "A commit that cannot be decoded is like a missing one. `undecodable_commit` names a file in fixtures/wire/, which is made for tab 1.",
+            "steps": [
+                first_copy,
+                {
+                    "undecodable_commit": "truncated_frame.bin",
+                    "expected": after("refused", 1, 1, page("first")),
+                },
+                commit(3, [set_state("third")], after("dropped", 1, 1, page("first"))),
+                commit(4, [reset("copy")], after("applied", 4, 1, page("copy"))),
+            ],
+        },
+        {
+            "id": "zero_after_u64_max_is_refused",
+            "description": "After the highest number comes 1. 0 is never valid.",
+            "steps": [
+                commit(U64_MAX, [reset("first")], after("applied", U64_MAX, 0, page("first"))),
+                commit(0, [set_state("zero")], after("refused", U64_MAX, 1, page("first"))),
+                commit(1, [reset("copy")], after("applied", 1, 1, page("copy"))),
+            ],
+        },
+        {
+            "id": "whole_commit_is_applied_in_order",
+            "description": "An operation can use what an earlier one in the same commit has added.",
+            "steps": [
+                first_copy,
+                commit(
+                    2,
+                    [
+                        {
+                            "op": "insert_subtree",
+                            "parent_id": 1,
+                            "previous_sibling_id": 2,
+                            "node": element(4, "Divider"),
+                        },
+                        {"op": "set_attribute", "node_id": 4, "name": "id", "value": "line"},
+                        {"op": "set_interned_styles", "node_id": 4, "indices": [1, 0]},
+                        {"op": "remove_node", "node_id": 2},
+                    ],
+                    after("applied", 2, 0, {
+                        "1": {"attributes": {"state": "first"}, "text": "", "styles": None, "children": [4]},
+                        "4": {
+                            "attributes": {"id": "line"},
+                            "text": "",
+                            "styles": ["bold()", "padding(8)"],
+                            "children": [],
+                        },
+                    }),
+                    style_table=["padding(8)", "bold()"],
+                ),
+            ],
+        },
+    ]
+
+    def insert(parent_id: int, previous_sibling_id: int | None) -> dict[str, Any]:
+        return {
+            "op": "insert_subtree",
+            "parent_id": parent_id,
+            "previous_sibling_id": previous_sibling_id,
+            "node": element(4, "Divider"),
+        }
+
+    unknown = 99
+    unknown_node_ops: list[dict[str, Any]] = [
+        {"op": "remove_node", "node_id": unknown},
+        {"op": "set_attribute", "node_id": unknown, "name": "a", "value": "b"},
+        {"op": "remove_attribute", "node_id": unknown, "name": "a"},
+        {"op": "set_text", "node_id": unknown, "text": "Bye"},
+        {
+            "op": "set_control_state",
+            "node_id": unknown,
+            "state": {"kind": "checked", "value": True},
+            "acknowledged_edit_revision": 0,
+        },
+        {"op": "set_focus", "node_id": unknown},
+        {"op": "set_interaction_states", "node_id": unknown, "states": 1},
+        {"op": "scroll_to", "node_id": unknown, "x": 0.0, "y": 10.0, "animated": False},
+        {"op": "scroll_into_view", "node_id": unknown, "anchor": 0, "animated": False},
+        {"op": "set_resolved_styles", "node_id": unknown, "statements": ["bold()"]},
+        {"op": "set_interned_styles", "node_id": unknown, "indices": [0]},
+    ]
+    bad_ops = [
+        (f"unknown_node_in_{op['op']}", "The operation names a node that the client does not have.", [op])
+        for op in unknown_node_ops
+    ] + [
+        ("unknown_parent", "The parent of the new node does not exist.", [insert(unknown, None)]),
+        ("unknown_previous_sibling", "The sibling before the new node does not exist.", [insert(1, unknown)]),
+        ("parent_that_cannot_have_children", "Node 3 is a text.", [insert(3, None)]),
+        (
+            "index_outside_of_the_style_table",
+            "The style table has one entry, so 1 is no index of it.",
+            [{"op": "set_interned_styles", "node_id": 2, "indices": [0, 1]}],
+        ),
+        (
+            "node_removed_earlier_in_the_commit",
+            "Node 3 is gone together with its parent when the second operation names it.",
+            [{"op": "remove_node", "node_id": 2}, {"op": "set_text", "node_id": 3, "text": "Bye"}],
+        ),
+    ]
+    for scenario_id, description, ops in bad_ops:
+        scenarios.append({
+            "id": scenario_id,
+            "description": f"{description} The client keeps its tree, undoes the operations before it, and asks once.",
+            "steps": [
+                first_copy,
+                commit(
+                    2,
+                    [set_state("half")] + ops + [set_state("whole")],
+                    after("refused", 1, 1, page("first")),
+                    style_table=["bold()"],
+                ),
+                commit(3, [set_state("third")], after("dropped", 1, 1, page("first"))),
+                commit(4, [reset("copy")], after("applied", 4, 1, page("copy"))),
+            ],
+        })
+    return scenarios
+
+
 def generate_store_suite(out_dir: Path) -> dict[str, Any]:
     doc = {
         "schema_version": 1,
-        "spec_version": "1.2.0",
+        "spec_version": CLIENT_SPEC_VERSION,
         "description": "Declarative conformance vectors for FyreNodeStore commit sequencing, u64 wraparound, atomic rollback, and unidirectional control state reconciliation.",
         "cases": [
             {
@@ -1199,7 +1660,7 @@ def generate_store_suite(out_dir: Path) -> dict[str, Any]:
             },
             {
                 "id": "seq_u64_max_wraps_to_1",
-                "description": "After applying sequence u64::MAX (18446744073709551615), the next expected sequence wraps to 1 (NOT 0, NOT rejected as stale).",
+                "description": "After applying sequence u64::MAX (18446744073709551615), the next expected sequence wraps to 1 (NOT rejected as stale).",
                 "initial_last_sequence": U64_MAX,
                 "initial_last_sequence_str": str(U64_MAX),
                 "initial_tree": {
@@ -1210,20 +1671,6 @@ def generate_store_suite(out_dir: Path) -> dict[str, Any]:
                     "children": [],
                 },
                 "steps": [
-                    {
-                        "name": "reject_wrap_to_zero",
-                        "commit": {
-                            "sequence": 0,
-                            "sequence_str": "0",
-                            "ops": [
-                                {"op": "set_attribute", "node_id": 1, "name": "step", "value": "zero"}
-                            ],
-                        },
-                        "expected_accepted": False,
-                        "expected_diagnostic": "FYRE-BRIDGE-001",
-                        "expected_last_sequence_str": str(U64_MAX),
-                        "expected_attr_step": "max",
-                    },
                     {
                         "name": "accept_wrap_to_one",
                         "commit": {
@@ -1405,6 +1852,14 @@ def generate_store_suite(out_dir: Path) -> dict[str, Any]:
                 ],
             },
         ],
+        "scenarios_description": "One new tab each. A client runs the steps in order: it receives `commit`, or a commit that it cannot decode, or `wait_ms` pass. After each step it compares everything in `expected`. The commits leave out tab_id, timestamp_ns and animation. `resync_requests` counts from the start of the scenario.",
+        "results": {
+            "applied": "The whole commit is in the tree",
+            "ignored": "The number has already been applied. Nothing changes",
+            "refused": "Nothing changes. The client emits FYRE-BRIDGE-001 and calls requestResync(tabID)",
+            "dropped": "Nothing changes, and there is no new request, because the client waits for a copy",
+        },
+        "scenarios": generate_store_scenarios(),
     }
     write_json(out_dir / "store" / "sequence_and_atomicity.json", doc)
     return doc
@@ -1424,7 +1879,7 @@ def generate_vss_suite(out_dir: Path) -> dict[str, Any]:
     doc = {
         "schema_version": 1,
         "vss_spec_version": "1.1.0",
-        "crane_mock_version": "0.3.0",
+        "crane_mock_version": CRANE_MOCK_VERSION,
         "description": "VSS selector case sensitivity, boolean attribute semantics, one-way attr(), var() cycle/bomb caps, and @supports probe vectors.",
         "cases": [
             {
@@ -1583,7 +2038,7 @@ def generate_security_suite(out_dir: Path) -> dict[str, Any]:
     all_contexts = ["navigation", "link", "share", "image", "font", "deep_link"]
     doc = {
         "schema_version": 1,
-        "spec_version": "1.2.0",
+        "spec_version": CLIENT_SPEC_VERSION,
         "description": "Canonical URL allow/deny matrix and font filename extension allowlist enforced by SafeAttributes, Link handlers, FyreImageLoader, FyreFontRegistry, and capability bridges.",
         "contexts": all_contexts,
         "url_vectors": [
@@ -1655,7 +2110,7 @@ def generate_security_suite(out_dir: Path) -> dict[str, Any]:
 def generate_capabilities_suite(out_dir: Path) -> dict[str, Any]:
     doc = {
         "schema_version": 1,
-        "spec_version": "1.2.0",
+        "spec_version": CLIENT_SPEC_VERSION,
         "description": "Machine-checkable canonical JSON contract for all 7 Fyre capabilities (SPEC.md Section 8.2).",
         "canonical_ids": [
             "fyre.clipboard",
@@ -1719,7 +2174,7 @@ def generate_capabilities_suite(out_dir: Path) -> dict[str, Any]:
                 },
                 "forbidden_methods": ["list", "listDirectory", "readdir", "scan"],
                 "security_rules": [
-                    "User-initiated picker ONLY; arbitrary directory listing ('list') MUST be rejected with structured JSON error."
+                    "User-initiated picker ONLY; arbitrary directory listing ('list') MUST be answered with NotFoundError."
                 ],
             },
             "fyre.share": {
@@ -1843,7 +2298,7 @@ def generate_capabilities_suite(out_dir: Path) -> dict[str, Any]:
 def generate_unidirectional_suite(out_dir: Path) -> dict[str, Any]:
     doc = {
         "schema_version": 1,
-        "spec_version": "1.2.0",
+        "spec_version": CLIENT_SPEC_VERSION,
         "description": "Static-audit regex rules verifying ZERO forbidden two-way binding identifiers remain in specs, crane-mock, bridges, or client source trees.",
         "scan_extensions": [
             ".zig",
@@ -1922,6 +2377,308 @@ def generate_unidirectional_suite(out_dir: Path) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
+# Suite 7: The App's Own Sites (fixtures/navigation/)
+# ---------------------------------------------------------------------------
+
+
+def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
+    app = "https://app.example"
+    shop = "https://shop.example:8443"
+    elsewhere = "https://news.example/today"
+
+    def case(
+        case_id: str,
+        via: str,
+        address: str,
+        result: str,
+        target: int | None = None,
+        tap: bool = True,
+        diagnostic: str | None = None,
+        first_document: bool = False,
+        system_has_browser: bool = True,
+        sites: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """`target` is the one in CRANE_EVENT_OPEN_URL, or None if the engine sends no such event."""
+        event = {"event_kind": 8, "url": address, "target": target, "has_user_activation": tap}
+        return {
+            "id": case_id,
+            "sites": sites or [app, shop],
+            "address": address,
+            "via": via,
+            "has_user_activation": tap,
+            "tab_has_shown_a_document": not first_document,
+            "system_has_browser": system_has_browser,
+            "expected": {
+                "engine_sends": None if target is None else event,
+                "result": result,
+                "diagnostic": diagnostic,
+                "error_screen": first_document,
+            },
+        }
+
+    no_tap = {"tap": False, "diagnostic": "FYRE-NAV-004"}
+    cases = [
+        case("link_to_an_own_site", "link", f"{app}/orders", "open_outside"),
+        case("link_to_another_site", "link", elsewhere, "open_outside"),
+        case("link_to_a_mail_address", "link", "mailto:help@app.example", "open_outside"),
+        case("link_to_a_phone_number", "link", "tel:+15551234567", "open_outside"),
+        case("link_without_a_browser", "link", elsewhere, "show_address", system_has_browser=False),
+        case("navigation_link_to_an_own_site", "navigation_link", f"{app}/orders", "navigate_tab"),
+        case("navigation_link_to_the_second_own_site", "navigation_link", f"{shop}/cart", "navigate_tab"),
+        case("navigation_link_to_another_site", "navigation_link", elsewhere, "open_outside"),
+        case("navigation_link_without_a_browser", "navigation_link", elsewhere, "show_address", system_has_browser=False),
+        case("script_to_an_own_site", "script", f"{app}/orders", "navigate_tab"),
+        case("script_to_an_own_site_without_a_tap", "script", f"{app}/orders", "navigate_tab", tap=False),
+        case("script_to_another_site", "script", elsewhere, "open_outside", target=0),
+        case("script_to_another_site_without_a_tap", "script", elsewhere, "nothing", target=0, **no_tap),
+        case("script_without_a_browser", "script", elsewhere, "show_address", target=0, system_has_browser=False),
+        case("redirect_to_an_own_site", "redirect", f"{shop}/cart", "navigate_tab"),
+        case("redirect_to_an_own_site_without_a_tap", "redirect", f"{shop}/cart", "navigate_tab", tap=False),
+        case("redirect_to_another_site", "redirect", elsewhere, "open_outside", target=0),
+        case("redirect_to_another_site_without_a_tap", "redirect", elsewhere, "nothing", target=0, **no_tap),
+        case(
+            "first_address_redirects_to_another_site",
+            "redirect",
+            elsewhere,
+            "nothing",
+            target=0,
+            first_document=True,
+            **no_tap,
+        ),
+        case(
+            "first_address_after_a_tap_redirects_to_another_site",
+            "redirect",
+            elsewhere,
+            "open_outside",
+            target=0,
+            first_document=True,
+        ),
+        case("window_open_of_an_own_site", "window_open", f"{app}/help", "open_window", target=1),
+        case("window_open_of_an_own_site_without_a_tap", "window_open", f"{app}/help", "nothing", target=1, **no_tap),
+        case("window_open_of_another_site", "window_open", elsewhere, "open_outside", target=0),
+        case("window_open_of_another_site_without_a_tap", "window_open", elsewhere, "nothing", target=0, **no_tap),
+        # Which addresses belong to an own site
+        case("default_port_is_the_same_site", "script", "https://app.example:443/", "navigate_tab"),
+        case("host_in_capitals_is_the_same_site", "script", "https://APP.example/", "navigate_tab"),
+        case("other_port_is_another_site", "script", "https://app.example:8443/", "open_outside", target=0),
+        case("other_scheme_is_another_site", "script", "http://app.example/", "open_outside", target=0),
+        case("subdomain_is_another_site", "script", "https://www.app.example/", "open_outside", target=0),
+        case("own_site_as_a_prefix", "script", "https://app.example.evil.example/", "open_outside", target=0),
+        case("own_site_as_a_user_name", "script", "https://app.example@evil.example/", "open_outside", target=0),
+        case(
+            "local_server",
+            "navigation_link",
+            "http://localhost:4000/orders",
+            "navigate_tab",
+            sites=["http://localhost:4000"],
+        ),
+        case(
+            "other_port_of_a_local_server",
+            "navigation_link",
+            "http://localhost:4001/orders",
+            "open_outside",
+            sites=["http://localhost:4000"],
+        ),
+    ]
+
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "Which addresses are the app's own sites, and what happens to an address, depending on what leads to it (SPEC.md Section 9.1).",
+        "origins_description": "The entry in the list of own sites that an address gives, or null if it cannot be one.",
+        "origins": [
+            {"address": "https://app.example/orders?page=2#top", "origin": "https://app.example"},
+            {"address": "https://app.example:443/", "origin": "https://app.example"},
+            {"address": "https://app.example:8443/", "origin": "https://app.example:8443"},
+            {"address": "HTTPS://App.Example/Orders", "origin": "https://app.example"},
+            {"address": "http://localhost:4000/", "origin": "http://localhost:4000"},
+            {"address": "http://localhost:80/", "origin": "http://localhost"},
+            {"address": "http://127.0.0.1:4000/", "origin": "http://127.0.0.1:4000"},
+            {"address": "http://[::1]:4000/", "origin": "http://[::1]:4000"},
+            {"address": "http://app.example/", "origin": None},
+            {"address": "http://localhost.evil.example/", "origin": None},
+            {"address": "http://192.168.0.10:4000/", "origin": None},
+            {"address": "file:///index.vml", "origin": None},
+            {"address": "about:blank", "origin": None},
+        ],
+        "via": {
+            "link": "A tap on <Link>, also inside <Text>",
+            "navigation_link": "A tap on <NavigationLink>",
+            "script": "A script of the page navigates",
+            "redirect": "The server or the page redirects",
+            "window_open": "window.open",
+        },
+        "results": {
+            "navigate_tab": "The tab shows the address",
+            "open_window": "A window of the app shows the address. An app with a single window shows it in the tab",
+            "open_outside": "The system opens the address, a website in its browser",
+            "show_address": "The user sees the address, because the system has no browser",
+            "nothing": "Nothing opens",
+        },
+        "expected_description": "engine_sends: the CRANE_EVENT_OPEN_URL for the client, or null. error_screen: the client also shows the lifecycle screen `error`.",
+        "cases": cases,
+    }
+    write_json(out_dir / "navigation" / "own_sites.json", doc)
+    return doc
+
+
+# ---------------------------------------------------------------------------
+# Suite 8: Calls From a Page to the App (fixtures/calls/)
+# ---------------------------------------------------------------------------
+
+
+def generate_page_calls_suite(out_dir: Path) -> dict[str, Any]:
+    app = "https://app.example"
+
+    def value(result: Any) -> dict[str, Any]:
+        return {"native_code_runs": True, "response": {"tag": 0, "value": result}, "diagnostic": None}
+
+    def error(name: str, diagnostic: str | None = None, runs: bool = False) -> dict[str, Any]:
+        return {"native_code_runs": runs, "response": {"tag": 1, "name": name}, "diagnostic": diagnostic}
+
+    def case(
+        case_id: str,
+        target: str,
+        method: str,
+        argument: Any,
+        native_code: dict[str, Any] | None,
+        expected: dict[str, Any],
+        tap: bool = True,
+        origin: str = app,
+        node_id: int = 0,
+    ) -> dict[str, Any]:
+        return {
+            "id": case_id,
+            "call": {
+                "node_id": node_id,
+                "origin": origin,
+                "url": f"{app}/orders/5" if origin == "null" else f"{origin}/orders/5",
+                "has_user_activation": tap,
+                "target": target,
+                "method": method,
+                "argument_json": json.dumps(argument, ensure_ascii=False),
+            },
+            "native_code": native_code,
+            "expected": expected,
+        }
+
+    refused = error("NotAllowedError", "FYRE-CALL-001")
+
+    # target, method, needs a tap, a valid argument, a valid result
+    capability_calls: list[tuple[str, str, bool, dict[str, Any], dict[str, Any]]] = [
+        ("fyre.clipboard", "read", True, {}, {"text": "Order 5"}),
+        ("fyre.clipboard", "write", True, {"text": "Order 5"}, {"ok": True}),
+        (
+            "fyre.filePicker",
+            "pick",
+            True,
+            {"accept": ["image/png"], "multiple": False},
+            {"files": [{"name": "a.png", "uri": "content://a.png"}], "cancelled": False},
+        ),
+        ("fyre.share", "share", True, {"url": f"{app}/orders/5"}, {"shared": True}),
+        ("fyre.notifications", "requestPermission", True, {}, {"status": "granted"}),
+        ("fyre.haptics", "trigger", False, {"style": "light"}, {"ok": True}),
+        (
+            "fyre.geolocation",
+            "getCurrentPosition",
+            False,
+            {"enableHighAccuracy": True},
+            {"latitude": 52.52, "longitude": 13.405, "accuracy": 12.5, "timestamp": 1734192000000},
+        ),
+        (
+            "fyre.motion",
+            "requestCurrentMotion",
+            False,
+            {},
+            {
+                "acceleration": {"x": 0.1, "y": -0.2, "z": 9.8},
+                "rotationRate": {"alpha": 0.0, "beta": 1.5, "gamma": -1.5},
+                "timestamp": 1734192000000,
+            },
+        ),
+        ("fyre.notifications", "post", False, {"title": "Order 5"}, {"delivered": True}),
+    ]
+
+    cases = []
+    for target, method, needs_tap, argument, result in capability_calls:
+        name = f"{target.removeprefix('fyre.')}_{method}"
+        returns = {"returns": result}
+        cases.append(case(f"{name}_with_a_tap", target, method, argument, returns, value(result)))
+        without_tap = refused if needs_tap else value(result)
+        cases.append(case(f"{name}_without_a_tap", target, method, argument, returns, without_tap, tap=False))
+
+    deleted = {"returns": {"deleted": True}}
+    cases += [
+        case("native_function", "deleteDraft", "", {"id": 5}, deleted, value({"deleted": True}), tap=False),
+        case(
+            "native_function_from_the_second_own_site",
+            "deleteDraft",
+            "",
+            {"id": 5},
+            deleted,
+            value({"deleted": True}),
+            origin="https://shop.example:8443",
+        ),
+        case("method_of_an_element", "pause", "", None, {"returns": None}, value(None), node_id=12),
+        case(
+            "native_function_with_bytes",
+            "thumbnail",
+            "",
+            {"id": 5},
+            {"returns_bytes": "00fffe80c0"},
+            {"native_code_runs": True, "response": {"tag": 2, "data_hex": "00fffe80c0"}, "diagnostic": None},
+        ),
+        case("unknown_native_function", "dropTables", "", {}, None, error("NotFoundError")),
+        case("unknown_capability", "com.example.printer", "print", {}, None, error("NotFoundError")),
+        case("unknown_method", "fyre.filePicker", "list", {"path": "/"}, None, error("NotFoundError")),
+        case("another_site", "deleteDraft", "", {"id": 5}, deleted, refused, origin="https://evil.example"),
+        case("own_site_over_http", "deleteDraft", "", {"id": 5}, deleted, refused, origin="http://app.example"),
+        case("sandboxed_page", "deleteDraft", "", {"id": 5}, deleted, refused, origin="null"),
+        # Another site does not learn what the app has registered
+        case("another_site_calls_something_unknown", "dropTables", "", {}, None, refused, origin="https://evil.example"),
+        case("missing_field", "fyre.clipboard", "write", {}, None, error("DataError")),
+        case("field_of_the_wrong_type", "fyre.clipboard", "write", {"text": 5}, None, error("DataError")),
+        case("unknown_haptic_style", "fyre.haptics", "trigger", {"style": "loud"}, None, error("DataError")),
+        case(
+            "share_of_a_local_file",
+            "fyre.share",
+            "share",
+            {"url": "file:///etc/passwd"},
+            None,
+            error("DataError", "FYRE-ATTR-001"),
+        ),
+        case("native_function_refuses", "deleteDraft", "", {"id": 5}, {"refuses": True}, error("NotAllowedError", runs=True)),
+        case("native_function_fails", "deleteDraft", "", {"id": 5}, {"fails": True}, error("OperationError", runs=True)),
+    ]
+
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "Calls from a page to the app: who may call, which calls need a tap, and the error that the page gets (SPEC.md Sections 7.4 and 8.2). The client answers every call exactly once.",
+        "app": {
+            "sites": [app, "https://shop.example:8443"],
+            "native_functions": ["deleteDraft", "pause", "thumbnail"],
+            "capability_ids": sorted({target for target, *_ in capability_calls}),
+        },
+        "capability_calls": [
+            {"target": target, "method": method, "needs_tap": needs_tap}
+            for target, method, needs_tap, *_ in capability_calls
+        ],
+        "error_names": {
+            "NotFoundError": "Nothing is registered under this name, or the capability has no such method",
+            "NotAllowedError": "The page may not make this call, or the user or the system has refused",
+            "DataError": "The argument is not what the call expects",
+            "OperationError": "The native code failed",
+        },
+        "native_code_description": "What the test double of the native code does, if it runs: `returns` a JSON value, `returns_bytes` (hex), `refuses`, or `fails`.",
+        "expected_description": "response: the CallResponse, with `value` as JSON instead of text. The message of an error is free.",
+        "cases": cases,
+    }
+    write_json(out_dir / "calls" / "page_calls.json", doc)
+    return doc
+
+
+# ---------------------------------------------------------------------------
 # Entrypoint
 # ---------------------------------------------------------------------------
 
@@ -1934,15 +2691,20 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
     security_doc = generate_security_suite(out_dir)
     capabilities_doc = generate_capabilities_suite(out_dir)
     unidirectional_doc = generate_unidirectional_suite(out_dir)
+    own_sites_doc = generate_own_sites_suite(out_dir)
+    page_calls_doc = generate_page_calls_suite(out_dir)
 
     return {
         "wire_valid": len(wire_manifest["valid"]),
         "wire_invalid": len(wire_manifest["invalid"]),
         "store_cases": len(store_doc["cases"]),
+        "store_scenarios": len(store_doc["scenarios"]),
         "vss_cases": len(vss_doc["cases"]),
         "security_url_vectors": len(security_doc["url_vectors"]),
         "capabilities": len(capabilities_doc["canonical_ids"]),
         "unidirectional_rules": len(unidirectional_doc["rules"]),
+        "own_site_cases": len(own_sites_doc["cases"]),
+        "page_call_cases": len(page_calls_doc["cases"]),
     }
 
 

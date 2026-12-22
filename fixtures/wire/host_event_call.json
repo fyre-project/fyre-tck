@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "Call",
+  "event_kind": 9,
+  "id": 12,
+  "tab_id": 1,
+  "node_id": 0,
+  "origin": "https://app.example",
+  "url": "https://app.example/orders/5",
+  "has_user_activation": true,
+  "target": "fyre.clipboard",
+  "method": "write",
+  "argument_json": "{\"text\":\"Order 5\"}",
+  "byte_length": 129,
+  "sha256": "eebf29c12b5d54c5961e5c8f96e5d2bbbc4de9674539359d4ec043c6c4eab700"
+}

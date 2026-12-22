@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "Measure",
+  "event_kind": 10,
+  "tab_id": 1,
+  "mode": 2,
+  "mode_name": "until stopped",
+  "byte_length": 9,
+  "sha256": "9f85fc3e37e6c331b872a92844a8199d4467e717b46210e66dee85d49977aa89"
+}

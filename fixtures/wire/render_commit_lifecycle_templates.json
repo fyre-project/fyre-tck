@@ -1,0 +1,229 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "RenderCommit",
+  "event_kind": 1,
+  "magic_hex": "02525946",
+  "tab_id": 1,
+  "sequence": 5,
+  "timestamp_ns": 1734192001000000000,
+  "animation": null,
+  "style_table": [],
+  "ops": [
+    {
+      "op": "reset_document",
+      "tag": 0,
+      "url": "https://app.example/orders",
+      "title": "Orders",
+      "templates": [
+        {
+          "kind": 0,
+          "kind_name": "launch",
+          "presentation": 0,
+          "root": {
+            "id": 100,
+            "kind": 1,
+            "tag_name": "VStack",
+            "text_value": "",
+            "attributes": [],
+            "control_state": {
+              "kind": "none"
+            },
+            "interaction_states": 0,
+            "resolved_style_statements": [],
+            "children": [
+              {
+                "id": 101,
+                "kind": 1,
+                "tag_name": "Text",
+                "text_value": "",
+                "attributes": [],
+                "control_state": {
+                  "kind": "none"
+                },
+                "interaction_states": 0,
+                "resolved_style_statements": [
+                  "bold()"
+                ],
+                "children": [
+                  {
+                    "id": 102,
+                    "kind": 2,
+                    "tag_name": "",
+                    "text_value": "Welcome",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": 1,
+          "kind_name": "connecting",
+          "presentation": 1,
+          "root": {
+            "id": 110,
+            "kind": 1,
+            "tag_name": "VStack",
+            "text_value": "",
+            "attributes": [],
+            "control_state": {
+              "kind": "none"
+            },
+            "interaction_states": 0,
+            "resolved_style_statements": [],
+            "children": [
+              {
+                "id": 111,
+                "kind": 1,
+                "tag_name": "Text",
+                "text_value": "",
+                "attributes": [],
+                "control_state": {
+                  "kind": "none"
+                },
+                "interaction_states": 0,
+                "resolved_style_statements": [
+                  "bold()"
+                ],
+                "children": [
+                  {
+                    "id": 112,
+                    "kind": 2,
+                    "tag_name": "",
+                    "text_value": "Connecting",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": 2,
+          "kind_name": "disconnected",
+          "presentation": 1,
+          "root": {
+            "id": 120,
+            "kind": 1,
+            "tag_name": "VStack",
+            "text_value": "",
+            "attributes": [],
+            "control_state": {
+              "kind": "none"
+            },
+            "interaction_states": 0,
+            "resolved_style_statements": [],
+            "children": [
+              {
+                "id": 121,
+                "kind": 1,
+                "tag_name": "Text",
+                "text_value": "",
+                "attributes": [],
+                "control_state": {
+                  "kind": "none"
+                },
+                "interaction_states": 0,
+                "resolved_style_statements": [
+                  "bold()"
+                ],
+                "children": [
+                  {
+                    "id": 122,
+                    "kind": 2,
+                    "tag_name": "",
+                    "text_value": "Offline",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": 3,
+          "kind_name": "error",
+          "presentation": 2,
+          "root": {
+            "id": 130,
+            "kind": 1,
+            "tag_name": "VStack",
+            "text_value": "",
+            "attributes": [],
+            "control_state": {
+              "kind": "none"
+            },
+            "interaction_states": 0,
+            "resolved_style_statements": [],
+            "children": [
+              {
+                "id": 131,
+                "kind": 1,
+                "tag_name": "Text",
+                "text_value": "",
+                "attributes": [],
+                "control_state": {
+                  "kind": "none"
+                },
+                "interaction_states": 0,
+                "resolved_style_statements": [
+                  "bold()"
+                ],
+                "children": [
+                  {
+                    "id": 132,
+                    "kind": 2,
+                    "tag_name": "",
+                    "text_value": "Something broke",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "root": {
+        "id": 1,
+        "kind": 1,
+        "tag_name": "List",
+        "text_value": "",
+        "attributes": [],
+        "control_state": {
+          "kind": "none"
+        },
+        "interaction_states": 0,
+        "resolved_style_statements": null,
+        "children": []
+      }
+    }
+  ],
+  "byte_length": 649,
+  "sha256": "3223738cedf6f5e7e0fb00588feb4cbb936aedc2f9a0f601284c1a56fce796c6"
+}

@@ -1,0 +1,133 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "InputEventBundle",
+  "framing": "u32_count_plus_u32_len_prefixed_frames",
+  "count": 11,
+  "records": [
+    {
+      "tag": 2,
+      "kind": "key",
+      "node_id": null,
+      "key": "Tab",
+      "code": "Tab",
+      "is_down": false,
+      "modifiers": 0,
+      "byte_length": 21,
+      "hex": "020003000000546162030000005461620000000000"
+    },
+    {
+      "tag": 4,
+      "kind": "focus",
+      "node_id": 4,
+      "byte_length": 10,
+      "hex": "04010400000000000000"
+    },
+    {
+      "tag": 1,
+      "kind": "edit_control",
+      "node_id": 4,
+      "state": {
+        "kind": "text",
+        "value": "H",
+        "selection_start": 1,
+        "selection_end": 1
+      },
+      "edit_revision": 1,
+      "is_final": false,
+      "byte_length": 34,
+      "hex": "01040000000000000001010000004801010000000101000000010000000000000000"
+    },
+    {
+      "tag": 3,
+      "kind": "ime",
+      "node_id": 4,
+      "phase": 0,
+      "phase_name": "start",
+      "text": "",
+      "byte_length": 14,
+      "hex": "0304000000000000000000000000"
+    },
+    {
+      "tag": 3,
+      "kind": "ime",
+      "node_id": 4,
+      "phase": 1,
+      "phase_name": "update",
+      "text": "に",
+      "byte_length": 17,
+      "hex": "0304000000000000000103000000e381ab"
+    },
+    {
+      "tag": 3,
+      "kind": "ime",
+      "node_id": 4,
+      "phase": 3,
+      "phase_name": "cancel",
+      "text": "",
+      "byte_length": 14,
+      "hex": "0304000000000000000300000000"
+    },
+    {
+      "tag": 3,
+      "kind": "ime",
+      "node_id": 4,
+      "phase": 0,
+      "phase_name": "start",
+      "text": "",
+      "byte_length": 14,
+      "hex": "0304000000000000000000000000"
+    },
+    {
+      "tag": 3,
+      "kind": "ime",
+      "node_id": 4,
+      "phase": 2,
+      "phase_name": "end",
+      "text": "日",
+      "byte_length": 17,
+      "hex": "0304000000000000000203000000e697a5"
+    },
+    {
+      "tag": 1,
+      "kind": "edit_control",
+      "node_id": 4,
+      "state": {
+        "kind": "text",
+        "value": "H日",
+        "selection_start": 2,
+        "selection_end": 2
+      },
+      "edit_revision": 2,
+      "is_final": false,
+      "byte_length": 37,
+      "hex": "010400000000000000010400000048e697a501020000000102000000020000000000000000"
+    },
+    {
+      "tag": 1,
+      "kind": "edit_control",
+      "node_id": 4,
+      "state": {
+        "kind": "text",
+        "value": "H日",
+        "selection_start": 2,
+        "selection_end": 2
+      },
+      "edit_revision": 3,
+      "is_final": true,
+      "byte_length": 37,
+      "hex": "010400000000000000010400000048e697a501020000000102000000030000000000000001"
+    },
+    {
+      "tag": 6,
+      "kind": "custom_event",
+      "node_id": 4,
+      "name": "submit",
+      "detail_json": null,
+      "byte_length": 20,
+      "hex": "060400000000000000060000007375626d697400"
+    }
+  ],
+  "byte_length": 283,
+  "sha256": "379388ca6bb27851bbfe461ab437e725181ae8512be20c791ad7dfc1d2966b43"
+}

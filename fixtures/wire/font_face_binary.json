@@ -1,8 +1,9 @@
 {
   "schema_version": 1,
-  "wire_version": 1,
+  "wire_version": 2,
   "record_kind": "FontFacePayload",
   "event_kind": 7,
+  "tab_id": 1,
   "node_id": 77,
   "family": "FyreSans",
   "weight": 600,
@@ -14,6 +15,6 @@
   "font_bytes_len": 20,
   "font_bytes_hex": "00010000fffe80c0000c008000030040deadbeef",
   "font_bytes_is_valid_utf8": false,
-  "byte_length": 103,
-  "sha256": "03b406719420345b09bf87e6594f3b9b27da6eb678cb65cb819e06d6e8fc2609"
+  "byte_length": 111,
+  "sha256": "e06a46bd0c6588160d10af0671770cef46e48c5233d353ec6c17e19824865ecb"
 }

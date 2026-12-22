@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "spec_version": "1.2.0",
+  "spec_version": "2.0.0",
   "description": "Machine-checkable canonical JSON contract for all 7 Fyre capabilities (SPEC.md Section 8.2).",
   "canonical_ids": [
     "fyre.clipboard",
@@ -93,7 +93,7 @@
         "scan"
       ],
       "security_rules": [
-        "User-initiated picker ONLY; arbitrary directory listing ('list') MUST be rejected with structured JSON error."
+        "User-initiated picker ONLY; arbitrary directory listing ('list') MUST be answered with NotFoundError."
       ]
     },
     "fyre.share": {

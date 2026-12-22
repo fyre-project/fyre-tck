@@ -7,6 +7,7 @@ Run via:
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import re
@@ -17,21 +18,24 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 FIXTURES_DIR = REPO_ROOT / "fixtures"
 WIRE_DIR = FIXTURES_DIR / "wire"
 
-MAGIC_BYTES_LE = b"\x01\x52\x59\x46"  # 0x46595201 little-endian
+MAGIC_BYTES_LE = b"\x02\x52\x59\x46"  # 0x46595202 little-endian
 MAX_TREE_NODES = 500_000
 MAX_COMMIT_OPS = 100_000
 MAX_LIST_ITEMS = 500_000
 MAX_STRING_BYTES = 32 * 1024 * 1024
 MIN_NODE_BYTES = 31
+MIN_TEMPLATE_BYTES = 2 + MIN_NODE_BYTES
+U64_MAX = (1 << 64) - 1
 
 
 # ---------------------------------------------------------------------------
-# Independent FYRE_WIRE_V1 Decoder (zero shared code with generator/)
+# Independent FYRE_WIRE_V2 Decoder (zero shared code with generator/)
 # ---------------------------------------------------------------------------
 
 
@@ -203,10 +207,35 @@ class IndependentWireDecoder:
             else:
                 return done
 
+    def choice(self, name: str, highest: int) -> int:
+        value = self.u8()
+        if value > highest:
+            raise IndependentWireError("InvalidTag", f"{name}={value}")
+        return value
+
+    def lifecycle_templates(self) -> list[dict[str, Any]]:
+        n = self.u32()
+        self._check_prealloc(n, MAX_LIST_ITEMS, MIN_TEMPLATE_BYTES)
+        return [
+            {
+                "kind": self.choice("LifecycleKind", 3),
+                "presentation": self.choice("LifecyclePresentation", 2),
+                "root": self.subtree_node(),
+            }
+            for _ in range(n)
+        ]
+
     def render_op(self) -> dict[str, Any]:
         tag = self.u8()
         if tag == 0:
-            return {"op": "reset_document", "tag": 0, "root": self.subtree_node()}
+            return {
+                "op": "reset_document",
+                "tag": 0,
+                "url": self.utf8_str(),
+                "title": self.opt_str(),
+                "templates": self.lifecycle_templates(),
+                "root": self.subtree_node(),
+            }
         if tag == 1:
             return {
                 "op": "insert_subtree",
@@ -252,9 +281,7 @@ class IndependentWireDecoder:
             }
         if tag == 10:
             nid = self.u64()
-            anchor = self.u8()
-            if anchor > 5:
-                raise IndependentWireError("InvalidTag", f"ScrollAnchor={anchor}")
+            anchor = self.choice("ScrollAnchor", 5)
             return {"op": "scroll_into_view", "tag": 10, "node_id": nid, "anchor": anchor, "animated": self.flag()}
         if tag == 11:
             return {"op": "set_resolved_styles", "tag": 11, "node_id": self.u64(), "statements": self.opt_str_list()}
@@ -269,42 +296,47 @@ class IndependentWireDecoder:
         if self._rem() != 0:
             raise IndependentWireError("TrailingBytes", f"{self._rem()} trailing bytes")
 
-    def decode_render_commit(self) -> dict[str, Any]:
+    def magic(self) -> None:
         magic = self._take(4)
         if magic != MAGIC_BYTES_LE:
             raise IndependentWireError("InvalidMagic", magic.hex())
+
+    def render_commit(self) -> dict[str, Any]:
+        self.magic()
         tab_id = self.u64()
         sequence = self.u64()
         timestamp_ns = self.u64()
+        animation = self.opt_str()
         style_table = self.str_list()
         op_count = self.u32()
         if op_count > MAX_COMMIT_OPS:
             raise IndependentWireError("LimitExceeded", f"op_count={op_count}")
         self._check_prealloc(op_count, MAX_COMMIT_OPS, 2)
         ops = [self.render_op() for _ in range(op_count)]
-        self.finish()
         return {
             "tab_id": tab_id,
             "sequence": sequence,
             "timestamp_ns": timestamp_ns,
+            "animation": animation,
             "style_table": style_table,
             "ops": ops,
         }
 
-    def decode_input_event(self) -> dict[str, Any]:
+    def input_event(self) -> dict[str, Any]:
         tag = self.u8()
         if tag == 0:
-            res = {"tag": 0, "kind": "activate", "node_id": self.u64()}
-        elif tag == 1:
-            res = {
+            return {"tag": 0, "kind": "activate", "node_id": self.u64()}
+        if tag == 1:
+            return {
                 "tag": 1,
                 "kind": "edit_control",
                 "node_id": self.u64(),
                 "state": self.control_state(),
                 "edit_revision": self.u64(),
+                "is_final": self.flag(),
             }
-        elif tag == 2:
-            res = {
+        if tag == 2:
+            return {
                 "tag": 2,
                 "kind": "key",
                 "node_id": self.opt_u64(),
@@ -313,65 +345,152 @@ class IndependentWireDecoder:
                 "is_down": self.flag(),
                 "modifiers": self.u32(),
             }
-        elif tag == 3:
-            nid = self.u64()
-            phase = self.u8()
-            if phase > 2:
-                raise IndependentWireError("InvalidTag", f"IMEPhase={phase}")
-            res = {"tag": 3, "kind": "ime", "node_id": nid, "phase": phase, "text": self.utf8_str()}
-        elif tag == 4:
-            res = {"tag": 4, "kind": "focus", "node_id": self.opt_u64()}
-        elif tag == 5:
-            res = {"tag": 5, "kind": "hover", "node_id": self.u64(), "is_hovering": self.flag()}
-        elif tag == 6:
-            res = {
+        if tag == 3:
+            return {
+                "tag": 3,
+                "kind": "ime",
+                "node_id": self.u64(),
+                "phase": self.choice("IMEPhase", 3),
+                "text": self.utf8_str(),
+            }
+        if tag == 4:
+            return {"tag": 4, "kind": "focus", "node_id": self.opt_u64()}
+        if tag == 5:
+            return {"tag": 5, "kind": "hover", "node_id": self.u64(), "is_hovering": self.flag()}
+        if tag == 6:
+            return {
                 "tag": 6,
                 "kind": "custom_event",
                 "node_id": self.u64(),
                 "name": self.utf8_str(),
                 "detail_json": self.opt_str(),
             }
-        else:
-            raise IndependentWireError("InvalidTag", f"InputEvent tag={tag}")
-        self.finish()
-        return res
+        raise IndependentWireError("InvalidTag", f"InputEvent tag={tag}")
 
-    def decode_font_face(self) -> dict[str, Any]:
-        node_id = self.u64()
-        family = self.utf8_str()
-        weight = self.u16()
-        style = self.u8()
-        display = self.u8()
-        if style > 2 or display > 4:
-            raise IndependentWireError("InvalidTag", f"style={style} display={display}")
-        src_url = self.opt_str()
-        font_bytes = self.opt_bytes()
-        self.finish()
+    def navigation_event(self) -> dict[str, Any]:
         return {
-            "node_id": node_id,
-            "family": family,
-            "weight": weight,
-            "style": style,
-            "display": display,
-            "src_url": src_url,
-            "font_bytes": font_bytes,
+            "tab_id": self.u64(),
+            "kind": self.choice("NavigationKind", 3),
+            "url": self.utf8_str(),
+            "title": self.opt_str(),
+            "entry_index": self.i32(),
+            "entry_key": self.utf8_str(),
+            "presentation_hint": self.choice("PresentationHint", 5),
         }
 
-    def decode_css_env(self) -> dict[str, float]:
-        out = {
+    def dialog_request(self) -> dict[str, Any]:
+        return {
+            "id": self.u64(),
+            "tab_id": self.u64(),
+            "kind": self.choice("DialogKind", 2),
+            "origin": self.utf8_str(),
+            "message": self.utf8_str(),
+            "default_text": self.utf8_str(),
+        }
+
+    def console_message(self) -> dict[str, Any]:
+        return {"level": self.choice("ConsoleLevel", 4), "message": self.utf8_str()}
+
+    def navigation_failure(self) -> dict[str, Any]:
+        return {
+            "tab_id": self.u64(),
+            "url": self.utf8_str(),
+            "message": self.utf8_str(),
+            "status_code": self.opt_i32(),
+            "is_offline": self.flag(),
+        }
+
+    def connection_state(self) -> dict[str, Any]:
+        tag = self.choice("ConnectionState", 4)
+        state: dict[str, Any] = {
+            "tag": tag,
+            "kind": ("launch", "connecting", "connected", "disconnected", "error")[tag],
+        }
+        if tag == 3:
+            state["reason"] = self.opt_str()
+        elif tag == 4:
+            state["failure"] = self.navigation_failure()
+        return state
+
+    def font_face(self) -> dict[str, Any]:
+        face: dict[str, Any] = {
+            "tab_id": self.u64(),
+            "node_id": self.u64(),
+            "family": self.utf8_str(),
+            "weight": self.u16(),
+            "style": self.choice("FontStyle", 2),
+            "display": self.choice("FontDisplay", 4),
+            "src_url": self.opt_str(),
+        }
+        font_bytes = self.opt_bytes()
+        face["font_bytes_hex"] = None if font_bytes is None else font_bytes.hex()
+        return face
+
+    def open_url(self) -> dict[str, Any]:
+        return {
+            "tab_id": self.u64(),
+            "url": self.utf8_str(),
+            "target": self.choice("OpenURLTarget", 1),
+            "has_user_activation": self.flag(),
+        }
+
+    def call(self) -> dict[str, Any]:
+        return {
+            "id": self.u64(),
+            "tab_id": self.u64(),
+            "node_id": self.u64(),
+            "origin": self.utf8_str(),
+            "url": self.utf8_str(),
+            "has_user_activation": self.flag(),
+            "target": self.utf8_str(),
+            "method": self.utf8_str(),
+            "argument_json": self.utf8_str(),
+        }
+
+    def measure(self) -> dict[str, Any]:
+        return {"tab_id": self.u64(), "mode": self.choice("MeasureMode", 2)}
+
+    def client_profile(self) -> dict[str, Any]:
+        return {"dialect": self.utf8_str(), "media_type": self.utf8_str(), "params": self.kv_list()}
+
+    def dialect_capabilities(self) -> dict[str, Any]:
+        return {
+            "dialect": self.utf8_str(),
+            "elements": self.str_list(),
+            "modifiers": self.str_list(),
+            "has_signature_probe": self.flag(),
+        }
+
+    def css_env(self) -> dict[str, float]:
+        return {
             "safe_area_top": self.f64(),
             "safe_area_right": self.f64(),
             "safe_area_bottom": self.f64(),
             "safe_area_left": self.f64(),
             "keyboard_height": self.f64(),
         }
-        self.finish()
-        return out
 
-    def decode_dialect_manifest(self) -> dict[str, Any]:
-        magic = self._take(4)
-        if magic != MAGIC_BYTES_LE:
-            raise IndependentWireError("InvalidMagic", magic.hex())
+    def reachability_state(self) -> dict[str, Any]:
+        return {
+            "is_connected": self.flag(),
+            "is_expensive": self.flag(),
+            "is_constrained": self.flag(),
+            "interface_kind": self.utf8_str(),
+        }
+
+    def dialog_response(self) -> dict[str, Any]:
+        return {"accepted": self.flag(), "text": self.opt_str()}
+
+    def call_response(self) -> dict[str, Any]:
+        tag = self.choice("CallResponse", 2)
+        if tag == 0:
+            return {"tag": 0, "kind": "value", "json": self.utf8_str()}
+        if tag == 1:
+            return {"tag": 1, "kind": "error", "name": self.utf8_str(), "message": self.utf8_str()}
+        return {"tag": 2, "kind": "bytes", "data_hex": self.raw_bytes().hex()}
+
+    def dialect_manifest(self) -> dict[str, Any]:
+        self.magic()
         dialect = self.utf8_str()
         content_type = self.utf8_str()
         vss_media_type = self.utf8_str()
@@ -400,7 +519,6 @@ class IndependentWireDecoder:
         modifiers = self.str_list()
         native_functions = self.str_list()
         capability_ids = self.str_list()
-        self.finish()
         return {
             "dialect": dialect,
             "content_type": content_type,
@@ -412,96 +530,376 @@ class IndependentWireDecoder:
         }
 
 
+RECORD_READERS = {
+    "SubtreeNode": IndependentWireDecoder.subtree_node,
+    "ControlState": IndependentWireDecoder.control_state,
+    "RenderCommit": IndependentWireDecoder.render_commit,
+    "InputEvent": IndependentWireDecoder.input_event,
+    "NavigationEvent": IndependentWireDecoder.navigation_event,
+    "DialogRequest": IndependentWireDecoder.dialog_request,
+    "ConsoleMessage": IndependentWireDecoder.console_message,
+    "NavigationFailure": IndependentWireDecoder.navigation_failure,
+    "ConnectionState": IndependentWireDecoder.connection_state,
+    "FontFacePayload": IndependentWireDecoder.font_face,
+    "OpenURL": IndependentWireDecoder.open_url,
+    "Call": IndependentWireDecoder.call,
+    "Measure": IndependentWireDecoder.measure,
+    "ClientProfile": IndependentWireDecoder.client_profile,
+    "DialectCapabilities": IndependentWireDecoder.dialect_capabilities,
+    "CSSEnv": IndependentWireDecoder.css_env,
+    "ReachabilityState": IndependentWireDecoder.reachability_state,
+    "DialogResponse": IndependentWireDecoder.dialog_response,
+    "CallResponse": IndependentWireDecoder.call_response,
+    "DialectManifest": IndependentWireDecoder.dialect_manifest,
+}
+
+
+def decode_record(kind: str, raw: bytes) -> dict[str, Any]:
+    decoder = IndependentWireDecoder(raw)
+    record = RECORD_READERS[kind](decoder)
+    decoder.finish()
+    return record
+
+
+def split_bundle(raw: bytes) -> list[bytes]:
+    bundle = IndependentWireDecoder(raw)
+    frames = [bundle.raw_bytes() for _ in range(bundle.u32())]
+    bundle.finish()
+    return frames
+
+
+def load_json(*parts: str) -> dict[str, Any]:
+    return json.loads(FIXTURES_DIR.joinpath(*parts).read_text(encoding="utf-8"))
+
+
+# ---------------------------------------------------------------------------
+# Small models of a client, written from the spec, that check the JSON cases
+# ---------------------------------------------------------------------------
+
+
+class OperationRefused(Exception):
+    pass
+
+
+class ReferenceClient:
+    """The commit rules of sections 4.2 and 4.4 for one tab."""
+
+    PARENT_KINDS = {0, 1, 5, 6}  # document, element, document_fragment, template
+
+    def __init__(self) -> None:
+        self.nodes: dict[int, dict[str, Any]] = {}
+        self.last_sequence = 0
+        self.resync_requests = 0
+        self.waited_ms: int | None = None  # Not None while a copy is on its way
+
+    def receive(self, commit: dict[str, Any]) -> str:
+        sequence, ops = commit["sequence"], commit["ops"]
+        following = 1 if self.last_sequence == U64_MAX else self.last_sequence + 1
+        if sequence == 0:
+            return self.refuse()
+        if sequence != following and sequence <= self.last_sequence:
+            return "ignored"
+        is_copy = bool(ops) and ops[0]["op"] == "reset_document"
+        if not is_copy and (self.waited_ms is not None or sequence != following):
+            return self.refuse()
+        before = copy.deepcopy(self.nodes)
+        try:
+            for op in ops:
+                self.apply(op, commit.get("style_table", []))
+        except OperationRefused:
+            self.nodes = before
+            return self.refuse()
+        self.last_sequence = sequence
+        self.waited_ms = None
+        return "applied"
+
+    def refuse(self) -> str:
+        if self.waited_ms is not None:
+            return "dropped"
+        self.waited_ms = 0
+        self.resync_requests += 1
+        return "refused"
+
+    def wait(self, milliseconds: int) -> None:
+        if self.waited_ms is None:
+            return
+        self.waited_ms += milliseconds
+        if self.waited_ms >= 5000:
+            self.waited_ms = 0
+            self.resync_requests += 1
+
+    def node(self, node_id: int) -> dict[str, Any]:
+        if node_id not in self.nodes:
+            raise OperationRefused(f"unknown node {node_id}")
+        return self.nodes[node_id]
+
+    def install(self, root: dict[str, Any], parent: int | None) -> None:
+        pending = [(root, parent)]
+        while pending:
+            node, parent = pending.pop()
+            if node["id"] == 0 or node["id"] in self.nodes:
+                raise OperationRefused(f"node {node['id']} is 0 or already there")
+            children = node.get("children", [])
+            self.nodes[node["id"]] = {
+                "kind": node["kind"],
+                "parent": parent,
+                "attributes": {kv["key"]: kv["value"] for kv in node.get("attributes", [])},
+                "text": node.get("text_value", ""),
+                "styles": node.get("resolved_style_statements"),
+                "children": [child["id"] for child in children],
+            }
+            pending += [(child, node["id"]) for child in children]
+
+    def apply(self, op: dict[str, Any], style_table: list[str]) -> None:
+        name = op["op"]
+        if name == "reset_document":
+            self.nodes = {}
+            self.install(op["root"], None)
+        elif name == "insert_subtree":
+            parent, previous = self.node(op["parent_id"]), op["previous_sibling_id"]
+            if parent["kind"] not in self.PARENT_KINDS:
+                raise OperationRefused("the parent cannot have children")
+            if previous is not None and previous not in parent["children"]:
+                raise OperationRefused("the previous sibling is not a child of the parent")
+            index = 0 if previous is None else parent["children"].index(previous) + 1
+            self.install(op["node"], op["parent_id"])
+            parent["children"].insert(index, op["node"]["id"])
+        elif name == "remove_node":
+            parent = self.node(op["node_id"])["parent"]
+            if parent is not None:
+                self.nodes[parent]["children"].remove(op["node_id"])
+            pending = [op["node_id"]]
+            while pending:
+                pending += self.nodes.pop(pending.pop())["children"]
+        elif name == "set_focus":
+            if op["node_id"] is not None:
+                self.node(op["node_id"])
+        else:
+            node = self.node(op["node_id"])
+            if name == "set_attribute":
+                node["attributes"][op["name"]] = op["value"]
+            elif name == "remove_attribute":
+                node["attributes"].pop(op["name"], None)
+            elif name == "set_text":
+                node["text"] = op["text"]
+            elif name == "set_resolved_styles":
+                node["styles"] = op["statements"]
+            elif name == "set_interned_styles":
+                if any(index >= len(style_table) for index in op["indices"]):
+                    raise OperationRefused("an index is outside of the style table")
+                node["styles"] = [style_table[index] for index in op["indices"]]
+
+    def visible_nodes(self) -> dict[str, Any]:
+        return {
+            str(node_id): {key: node[key] for key in ("attributes", "text", "styles", "children")}
+            for node_id, node in self.nodes.items()
+        }
+
+
+def own_site_origin(address: str) -> str | None:
+    """The origin of an address that can be an own site (9.1), or None."""
+    parts = urlsplit(address)
+    host = parts.hostname
+    local = host in ("localhost", "127.0.0.1", "::1")
+    if not host or not (parts.scheme == "https" or (parts.scheme == "http" and local)):
+        return None
+    if ":" in host:
+        host = f"[{host}]"
+    default_port = {"https": 443, "http": 80}[parts.scheme]
+    port = "" if parts.port in (None, default_port) else f":{parts.port}"
+    return f"{parts.scheme}://{host}{port}"
+
+
+def follow_address(case: dict[str, Any]) -> dict[str, Any]:
+    """What happens to an address (the table in 9.1)."""
+    via = case["via"]
+    is_own = own_site_origin(case["address"]) in case["sites"]
+    outside = "open_outside" if case["system_has_browser"] else "show_address"
+    result = {"engine_sends": None, "result": outside, "diagnostic": None, "error_screen": False}
+    if via == "link" or (via == "navigation_link" and not is_own):
+        return result
+    if is_own and via != "window_open":
+        return {**result, "result": "navigate_tab"}
+    target = 1 if is_own else 0
+    result["engine_sends"] = {
+        "event_kind": 8,
+        "url": case["address"],
+        "target": target,
+        "has_user_activation": case["has_user_activation"],
+    }
+    result["error_screen"] = not case["tab_has_shown_a_document"]
+    if not case["has_user_activation"]:
+        return {**result, "result": "nothing", "diagnostic": "FYRE-NAV-004"}
+    return {**result, "result": "open_window" if target == 1 else outside}
+
+
+def answer_call(app: dict[str, Any], needs_tap: set[tuple[str, str]], case: dict[str, Any]) -> dict[str, Any]:
+    """Who may call, and which error the page gets (7.4, 8.2)."""
+
+    def error(name: str, diagnostic: str | None = None, runs: bool = False) -> dict[str, Any]:
+        return {"native_code_runs": runs, "response": {"tag": 1, "name": name}, "diagnostic": diagnostic}
+
+    call = case["call"]
+    target, method = call["target"], call["method"]
+    if call["origin"] not in app["sites"]:
+        return error("NotAllowedError", "FYRE-CALL-001")
+    if (target, method) in needs_tap and not call["has_user_activation"]:
+        return error("NotAllowedError", "FYRE-CALL-001")
+    if method == "":
+        if target not in app["native_functions"]:
+            return error("NotFoundError")
+    else:
+        schemas = load_json("capabilities", "schemas.json")["capabilities"]
+        if target not in app["capability_ids"] or method not in schemas[target]["methods"]:
+            return error("NotFoundError")
+        schema, argument = schemas[target]["methods"][method], json.loads(call["argument_json"])
+        for field in schema.get("request_required", []):
+            if not isinstance(argument.get(field), str):
+                return error("DataError")
+        if argument.get("style") not in schema.get("allowed_styles", [argument.get("style")]):
+            return error("DataError")
+        scheme = urlsplit(argument.get("url", "")).scheme
+        if scheme in schemas[target].get("url_forbidden_schemes", []):
+            return error("DataError", "FYRE-ATTR-001")
+    outcome, value = next(iter(case["native_code"].items()))
+    if outcome == "refuses":
+        return error("NotAllowedError", runs=True)
+    if outcome == "fails":
+        return error("OperationError", runs=True)
+    response = {"tag": 0, "value": value} if outcome == "returns" else {"tag": 2, "data_hex": value}
+    return {"native_code_runs": True, "response": response, "diagnostic": None}
+
+
 # ---------------------------------------------------------------------------
 # Test Cases
 # ---------------------------------------------------------------------------
 
 
 class TestWireGoldenFixtures(unittest.TestCase):
+    def assert_fields(self, decoded: Any, expected: Any, where: str) -> None:
+        """Every decoded field has the value in the JSON file, which may hold extra notes."""
+        if isinstance(decoded, dict):
+            for key, value in decoded.items():
+                self.assertIn(key, expected, where)
+                self.assert_fields(value, expected[key], f"{where}.{key}")
+        elif isinstance(decoded, list):
+            self.assertEqual(len(decoded), len(expected), where)
+            for index, value in enumerate(decoded):
+                self.assert_fields(value, expected[index], f"{where}[{index}]")
+        else:
+            self.assertEqual(decoded, expected, where)
+
+    def load(self, name: str) -> tuple[bytes, dict[str, Any]]:
+        return (WIRE_DIR / f"{name}.bin").read_bytes(), load_json("wire", f"{name}.json")
+
+    def test_every_valid_fixture_matches_its_json(self) -> None:
+        for entry in load_json("wire", "manifest.json")["valid"]:
+            with self.subTest(entry["name"]):
+                raw, expected = self.load(entry["name"])
+                self.assertEqual(hashlib.sha256(raw).hexdigest(), entry["sha256"])
+                kind = entry["record_kind"]
+                if entry["name"] == "deep_tree_2000":
+                    continue  # Its JSON only describes the tree; see the test below
+                if not kind.endswith("Bundle"):
+                    self.assert_fields(decode_record(kind, raw), expected, entry["name"])
+                    continue
+                frames = split_bundle(raw)
+                self.assertEqual(len(frames), len(expected["records"]))
+                for frame, record in zip(frames, expected["records"]):
+                    self.assertEqual(frame.hex(), record["hex"])
+                    self.assert_fields(
+                        decode_record(kind.removesuffix("Bundle"), frame), record, entry["name"]
+                    )
+
+    def test_every_record_has_a_fixture(self) -> None:
+        valid = load_json("wire", "manifest.json")["valid"]
+        kinds = {entry["record_kind"].removesuffix("Bundle") for entry in valid}
+        self.assertEqual(kinds, set(RECORD_READERS))
+        event_kinds = {entry["event_kind"] for entry in valid if "event_kind" in entry}
+        self.assertEqual(event_kinds, set(range(1, 11)))
+
+    def test_bundles_hold_every_tag(self) -> None:
+        for name, tags in (
+            ("input_events_all_7_tags", 7),
+            ("control_states_all_8_tags", 8),
+            ("host_event_connection_state", 5),
+            ("call_responses_all_3_tags", 3),
+        ):
+            with self.subTest(name):
+                raw, _ = self.load(name)
+                self.assertEqual([frame[0] for frame in split_bundle(raw)], list(range(tags)))
+
     def test_render_commit_basic(self) -> None:
-        raw = (WIRE_DIR / "render_commit_basic.bin").read_bytes()
-        expected = json.loads((WIRE_DIR / "render_commit_basic.json").read_text(encoding="utf-8"))
+        raw, _ = self.load("render_commit_basic")
         self.assertEqual(raw[:4], MAGIC_BYTES_LE)
-        decoded = IndependentWireDecoder(raw).decode_render_commit()
-        self.assertEqual(decoded["tab_id"], expected["tab_id"])
-        self.assertEqual(decoded["sequence"], expected["sequence"])
-        self.assertEqual(decoded["timestamp_ns"], expected["timestamp_ns"])
-        self.assertEqual(decoded["style_table"], expected["style_table"])
-        self.assertEqual(decoded["ops"], expected["ops"])
+        decoded = decode_record("RenderCommit", raw)
+        self.assertIsNone(decoded["animation"])
         self.assertEqual(decoded["ops"][2]["acknowledged_edit_revision"], 42)
         self.assertEqual(decoded["ops"][3]["acknowledged_edit_revision"], 0)
 
+    def test_render_commit_animation(self) -> None:
+        raw, _ = self.load("render_commit_animation")
+        self.assertEqual(decode_record("RenderCommit", raw)["animation"], ".bouncy")
+
+    def test_render_commit_all_13_ops(self) -> None:
+        raw, _ = self.load("render_commit_all_13_ops")
+        decoded = decode_record("RenderCommit", raw)
+        self.assertEqual({op["tag"] for op in decoded["ops"]}, set(range(13)))
+        client = ReferenceClient()
+        self.assertEqual(client.receive(decoded), "applied")
+
+    def test_render_commit_lifecycle_templates(self) -> None:
+        raw, _ = self.load("render_commit_lifecycle_templates")
+        reset = decode_record("RenderCommit", raw)["ops"][0]
+        self.assertEqual(reset["url"], "https://app.example/orders")
+        self.assertEqual(reset["title"], "Orders")
+        self.assertEqual([t["kind"] for t in reset["templates"]], [0, 1, 2, 3])
+        self.assertEqual({t["presentation"] for t in reset["templates"]}, {0, 1, 2})
+        for template in reset["templates"]:
+            pending = [template["root"]]
+            while pending:
+                node = pending.pop()
+                self.assertTrue(node["kind"] == 2 or node["resolved_style_statements"] is not None)
+                pending += node["children"]
+
     def test_render_commit_u64_max(self) -> None:
-        raw = (WIRE_DIR / "render_commit_u64_max.bin").read_bytes()
-        expected = json.loads((WIRE_DIR / "render_commit_u64_max.json").read_text(encoding="utf-8"))
-        u64_max = (1 << 64) - 1
-        decoded = IndependentWireDecoder(raw).decode_render_commit()
-        self.assertEqual(decoded["tab_id"], u64_max)
-        self.assertEqual(decoded["sequence"], u64_max)
-        self.assertEqual(decoded["timestamp_ns"], u64_max)
-        self.assertEqual(decoded["ops"][0]["root"]["id"], u64_max)
-        self.assertEqual(decoded["ops"][1]["node_id"], u64_max)
-        self.assertEqual(decoded["ops"][1]["acknowledged_edit_revision"], u64_max)
+        raw, expected = self.load("render_commit_u64_max")
+        decoded = decode_record("RenderCommit", raw)
+        self.assertEqual(decoded["tab_id"], U64_MAX)
+        self.assertEqual(decoded["sequence"], U64_MAX)
+        self.assertEqual(decoded["timestamp_ns"], U64_MAX)
+        self.assertEqual(decoded["ops"][0]["root"]["id"], U64_MAX)
+        self.assertEqual(decoded["ops"][1]["node_id"], U64_MAX)
+        self.assertEqual(decoded["ops"][1]["acknowledged_edit_revision"], U64_MAX)
         self.assertEqual(str(decoded["sequence"]), expected["sequence_str"])
 
-    def test_input_events_all_7_tags(self) -> None:
-        raw = (WIRE_DIR / "input_events_all_7_tags.bin").read_bytes()
-        expected = json.loads((WIRE_DIR / "input_events_all_7_tags.json").read_text(encoding="utf-8"))
-        bundle = IndependentWireDecoder(raw)
-        count = bundle.u32()
-        self.assertEqual(count, 7)
-        for idx in range(count):
-            frame = bundle.raw_bytes()
-            ev = IndependentWireDecoder(frame).decode_input_event()
-            exp = expected["events"][idx]
-            self.assertEqual(frame.hex(), exp["hex"])
-            self.assertEqual(ev["tag"], idx)
-            self.assertEqual(ev["kind"], exp["kind"])
-            if idx == 1:
-                self.assertEqual(ev["edit_revision"], 7)
-                self.assertEqual(ev["state"]["value"], "hello")
-            elif idx == 2:
-                self.assertEqual(ev["node_id"], 4)
-                self.assertEqual(ev["modifiers"], 9)
-            elif idx == 4:
-                self.assertIsNone(ev["node_id"])
-            elif idx == 6:
-                self.assertEqual(ev["name"], "dismiss")
-                self.assertEqual(ev["detail_json"], '{"reason":"escape"}')
-        bundle.finish()
+    def test_input_events_text_editing(self) -> None:
+        raw, _ = self.load("input_events_text_editing")
+        events = [decode_record("InputEvent", frame) for frame in split_bundle(raw)]
+        edits = [ev for ev in events if ev["kind"] == "edit_control"]
+        self.assertEqual({ev["is_final"] for ev in edits}, {False, True})
+        revisions = [ev["edit_revision"] for ev in edits]
+        self.assertEqual(revisions, sorted(set(revisions)))
+        self.assertEqual({ev["phase"] for ev in events if ev["kind"] == "ime"}, {0, 1, 2, 3})
 
     def test_font_face_binary_non_utf8(self) -> None:
-        raw = (WIRE_DIR / "font_face_binary.bin").read_bytes()
-        expected = json.loads((WIRE_DIR / "font_face_binary.json").read_text(encoding="utf-8"))
-        decoded = IndependentWireDecoder(raw).decode_font_face()
-        self.assertEqual(decoded["node_id"], expected["node_id"])
-        self.assertEqual(decoded["family"], expected["family"])
-        self.assertEqual(decoded["weight"], expected["weight"])
-        self.assertEqual(decoded["style"], expected["style"])
-        self.assertEqual(decoded["display"], expected["display"])
-        self.assertEqual(decoded["src_url"], expected["src_url"])
-        font_bytes = decoded["font_bytes"]
-        self.assertIsNotNone(font_bytes)
-        self.assertEqual(font_bytes, bytes.fromhex(expected["font_bytes_hex"]))
+        raw, _ = self.load("font_face_binary")
+        font_bytes = bytes.fromhex(decode_record("FontFacePayload", raw)["font_bytes_hex"])
         with self.assertRaises(UnicodeDecodeError):
             font_bytes.decode("utf-8", errors="strict")
 
     def test_css_env_physical(self) -> None:
-        raw = (WIRE_DIR / "css_env_physical.bin").read_bytes()
+        raw, expected = self.load("css_env_physical")
         self.assertEqual(len(raw), 40)
-        expected = json.loads((WIRE_DIR / "css_env_physical.json").read_text(encoding="utf-8"))
-        decoded = IndependentWireDecoder(raw).decode_css_env()
-        for field in expected["field_order"]:
-            self.assertEqual(decoded[field], expected[field])
+        self.assertEqual(list(decode_record("CSSEnv", raw)), expected["field_order"])
 
     def test_deep_tree_2000_iterative_no_recursion(self) -> None:
-        raw = (WIRE_DIR / "deep_tree_2000.bin").read_bytes()
-        expected = json.loads((WIRE_DIR / "deep_tree_2000.json").read_text(encoding="utf-8"))
+        raw, expected = self.load("deep_tree_2000")
         # Lower Python recursion limit below 2,000 to prove decode is strictly iterative.
         prev_limit = sys.getrecursionlimit()
         sys.setrecursionlimit(250)
         try:
-            decoded = IndependentWireDecoder(raw).decode_render_commit()
+            decoded = decode_record("RenderCommit", raw)
         finally:
             sys.setrecursionlimit(prev_limit)
 
@@ -516,54 +914,181 @@ class TestWireGoldenFixtures(unittest.TestCase):
         self.assertEqual(cur["id"], 2001)
         self.assertEqual(cur["text_value"], "deep-leaf-2000")
 
-    def test_dialect_manifest_basic(self) -> None:
-        raw = (WIRE_DIR / "dialect_manifest_basic.bin").read_bytes()
-        expected = json.loads((WIRE_DIR / "dialect_manifest_basic.json").read_text(encoding="utf-8"))
-        decoded = IndependentWireDecoder(raw).decode_dialect_manifest()
-        self.assertEqual(decoded["dialect"], expected["dialect"])
-        self.assertEqual(decoded["content_type"], expected["content_type"])
-        self.assertEqual(decoded["vss_media_type"], expected["vss_media_type"])
-        self.assertEqual(decoded["elements"], expected["elements"])
-        self.assertEqual(decoded["modifiers"], expected["modifiers"])
-        self.assertEqual(decoded["native_functions"], expected["native_functions"])
-        self.assertEqual(decoded["capability_ids"], expected["capability_ids"])
-
 
 class TestWireNegativeFixtures(unittest.TestCase):
-    def _expect_render_commit_error(self, filename: str, expected_reason: str) -> None:
-        raw = (WIRE_DIR / filename).read_bytes()
-        with self.assertRaises(IndependentWireError) as ctx:
-            IndependentWireDecoder(raw).decode_render_commit()
-        self.assertEqual(ctx.exception.reason, expected_reason, f"{filename}: got {ctx.exception}")
+    EXPECTED = {
+        "invalid_magic": "InvalidMagic",
+        "invalid_magic_v1": "InvalidMagic",
+        "invalid_input_tag_7_attribute_mutation": "InvalidTag",
+        "invalid_open_url_target": "InvalidTag",
+        "invalid_call_response_tag_3": "InvalidTag",
+        "invalid_utf8_in_string": "InvalidUtf8",
+        "oom_prealloc_bomb_str_list": "LimitExceeded",
+        "oom_prealloc_bomb_ops": "LimitExceeded",
+        "oom_prealloc_bomb_children": "LimitExceeded",
+        "trailing_bytes": "TrailingBytes",
+        "truncated_frame": "UnexpectedEof",
+        "truncated_call": "UnexpectedEof",
+    }
 
-    def test_invalid_magic(self) -> None:
-        self._expect_render_commit_error("invalid_magic.bin", "InvalidMagic")
+    def test_every_invalid_fixture_is_refused(self) -> None:
+        entries = {entry["name"]: entry for entry in load_json("wire", "manifest.json")["invalid"]}
+        self.assertEqual(set(entries), set(self.EXPECTED))
+        for name, reason in self.EXPECTED.items():
+            with self.subTest(name):
+                raw = (WIRE_DIR / f"{name}.bin").read_bytes()
+                with self.assertRaises(IndependentWireError) as ctx:
+                    decode_record(entries[name]["record_kind"], raw)
+                self.assertEqual(ctx.exception.reason, reason)
+                self.assertIn(reason, entries[name]["expected_errors"])
 
-    def test_invalid_input_tag_7_attribute_mutation(self) -> None:
-        raw = (WIRE_DIR / "invalid_input_tag_7_attribute_mutation.bin").read_bytes()
-        with self.assertRaises(IndependentWireError) as ctx:
-            IndependentWireDecoder(raw).decode_input_event()
-        self.assertEqual(ctx.exception.reason, "InvalidTag")
+    def test_only_the_named_fault_is_wrong(self) -> None:
+        """With the fault repaired, the fixture decodes, so a client cannot refuse it for another reason."""
+        v1 = (WIRE_DIR / "invalid_magic_v1.bin").read_bytes()
+        self.assertEqual(v1[:4], b"\x01\x52\x59\x46")
+        decode_record("RenderCommit", MAGIC_BYTES_LE + v1[4:])
 
-    def test_invalid_utf8_in_string(self) -> None:
-        self._expect_render_commit_error("invalid_utf8_in_string.bin", "InvalidUtf8")
+        target = bytearray((WIRE_DIR / "invalid_open_url_target.bin").read_bytes())
+        self.assertEqual(target[-2], 2)
+        target[-2] = 1
+        decode_record("OpenURL", bytes(target))
 
-    def test_oom_prealloc_bomb_str_list(self) -> None:
-        raw = (WIRE_DIR / "oom_prealloc_bomb_str_list.bin").read_bytes()
-        self.assertEqual(len(raw), 32)
-        self._expect_render_commit_error("oom_prealloc_bomb_str_list.bin", "LimitExceeded")
+        whole = (WIRE_DIR / "host_event_call.bin").read_bytes()
+        cut = (WIRE_DIR / "truncated_call.bin").read_bytes()
+        self.assertEqual(whole[: len(cut)], cut)
 
-    def test_oom_prealloc_bomb_ops(self) -> None:
-        self._expect_render_commit_error("oom_prealloc_bomb_ops.bin", "LimitExceeded")
 
-    def test_oom_prealloc_bomb_children(self) -> None:
-        self._expect_render_commit_error("oom_prealloc_bomb_children.bin", "LimitExceeded")
+class TestStoreScenarios(unittest.TestCase):
+    def setUp(self) -> None:
+        self.scenarios = {s["id"]: s for s in load_json("store", "sequence_and_atomicity.json")["scenarios"]}
 
-    def test_trailing_bytes(self) -> None:
-        self._expect_render_commit_error("trailing_bytes.bin", "TrailingBytes")
+    def test_scenarios_follow_the_rules(self) -> None:
+        for name, scenario in self.scenarios.items():
+            with self.subTest(name):
+                client = ReferenceClient()
+                for step in scenario["steps"]:
+                    expected = step["expected"]
+                    if "commit" in step:
+                        self.assertEqual(step["commit"]["sequence_str"], str(step["commit"]["sequence"]))
+                        self.assertEqual(client.receive(step["commit"]), expected["result"])
+                    elif "undecodable_commit" in step:
+                        with self.assertRaises(IndependentWireError):
+                            decode_record("RenderCommit", (WIRE_DIR / step["undecodable_commit"]).read_bytes())
+                        self.assertEqual(client.refuse(), expected["result"])
+                    else:
+                        client.wait(step["wait_ms"])
+                    self.assertEqual(client.last_sequence, expected["last_applied_sequence"])
+                    self.assertEqual(str(client.last_sequence), expected["last_applied_sequence_str"])
+                    self.assertEqual(client.resync_requests, expected["resync_requests"])
+                    self.assertEqual(client.visible_nodes(), expected["nodes"])
 
-    def test_truncated_frame(self) -> None:
-        self._expect_render_commit_error("truncated_frame.bin", "UnexpectedEof")
+    def test_every_operation_that_names_a_node_is_covered(self) -> None:
+        for op in (
+            "remove_node",
+            "set_attribute",
+            "remove_attribute",
+            "set_text",
+            "set_control_state",
+            "set_focus",
+            "set_interaction_states",
+            "scroll_to",
+            "scroll_into_view",
+            "set_resolved_styles",
+            "set_interned_styles",
+        ):
+            self.assertIn(f"unknown_node_in_{op}", self.scenarios)
+
+    def test_repair_and_all_or_nothing_are_covered(self) -> None:
+        self.assertLessEqual(
+            {
+                "first_copy_may_have_any_number",
+                "first_commit_must_be_a_copy",
+                "copy_with_a_newer_number_is_accepted",
+                "copy_with_an_old_number_is_ignored",
+                "repeated_number_is_ignored",
+                "one_gap_leads_to_one_request",
+                "copy_after_a_gap_only_needs_a_newer_number",
+                "copy_must_start_with_reset_document",
+                "asks_again_after_5_seconds",
+                "undecodable_commit_leads_to_one_request",
+                "zero_after_u64_max_is_refused",
+                "unknown_parent",
+                "unknown_previous_sibling",
+                "parent_that_cannot_have_children",
+                "index_outside_of_the_style_table",
+                "node_removed_earlier_in_the_commit",
+                "whole_commit_is_applied_in_order",
+            },
+            set(self.scenarios),
+        )
+
+
+class TestOwnSites(unittest.TestCase):
+    def setUp(self) -> None:
+        self.doc = load_json("navigation", "own_sites.json")
+
+    def test_origins(self) -> None:
+        for entry in self.doc["origins"]:
+            with self.subTest(entry["address"]):
+                self.assertEqual(own_site_origin(entry["address"]), entry["origin"])
+
+    def test_cases_follow_the_table(self) -> None:
+        for case in self.doc["cases"]:
+            with self.subTest(case["id"]):
+                self.assertEqual(follow_address(case), case["expected"])
+
+    def test_every_row_of_the_table_is_covered(self) -> None:
+        covered = {
+            (case["via"], own_site_origin(case["address"]) in case["sites"], case["has_user_activation"])
+            for case in self.doc["cases"]
+        }
+        for is_own in (True, False):
+            for via in ("link", "navigation_link"):
+                self.assertIn((via, is_own, True), covered)
+            for via in ("script", "redirect", "window_open"):
+                self.assertIn((via, is_own, True), covered)
+                self.assertIn((via, is_own, False), covered)
+        results = {case["expected"]["result"] for case in self.doc["cases"]}
+        self.assertEqual(results, set(self.doc["results"]))
+
+
+class TestPageCalls(unittest.TestCase):
+    def setUp(self) -> None:
+        self.doc = load_json("calls", "page_calls.json")
+        self.needs_tap = {(c["target"], c["method"]) for c in self.doc["capability_calls"] if c["needs_tap"]}
+
+    def test_the_table_names_every_capability_call(self) -> None:
+        schemas = load_json("capabilities", "schemas.json")["capabilities"]
+        self.assertEqual(
+            {(c["target"], c["method"]) for c in self.doc["capability_calls"]},
+            {(target, method) for target in schemas for method in schemas[target]["methods"]},
+        )
+        self.assertEqual(
+            self.needs_tap,
+            {
+                ("fyre.clipboard", "read"),
+                ("fyre.clipboard", "write"),
+                ("fyre.filePicker", "pick"),
+                ("fyre.share", "share"),
+                ("fyre.notifications", "requestPermission"),
+            },
+        )
+
+    def test_cases_follow_the_rules(self) -> None:
+        for case in self.doc["cases"]:
+            with self.subTest(case["id"]):
+                self.assertEqual(answer_call(self.doc["app"], self.needs_tap, case), case["expected"])
+
+    def test_every_call_and_every_error_is_covered(self) -> None:
+        without_tap = {
+            (case["call"]["target"], case["call"]["method"])
+            for case in self.doc["cases"]
+            if not case["call"]["has_user_activation"]
+        }
+        self.assertLessEqual({(c["target"], c["method"]) for c in self.doc["capability_calls"]}, without_tap)
+        names = {case["expected"]["response"].get("name") for case in self.doc["cases"]} - {None}
+        self.assertEqual(names, {"NotFoundError", "NotAllowedError", "DataError", "OperationError"})
+        self.assertEqual(names, set(self.doc["error_names"]))
 
 
 class TestSuitesAndRunner(unittest.TestCase):

@@ -1,0 +1,749 @@
+{
+  "schema_version": 1,
+  "spec_version": "2.0.0",
+  "description": "Which addresses are the app's own sites, and what happens to an address, depending on what leads to it (SPEC.md Section 9.1).",
+  "origins_description": "The entry in the list of own sites that an address gives, or null if it cannot be one.",
+  "origins": [
+    {
+      "address": "https://app.example/orders?page=2#top",
+      "origin": "https://app.example"
+    },
+    {
+      "address": "https://app.example:443/",
+      "origin": "https://app.example"
+    },
+    {
+      "address": "https://app.example:8443/",
+      "origin": "https://app.example:8443"
+    },
+    {
+      "address": "HTTPS://App.Example/Orders",
+      "origin": "https://app.example"
+    },
+    {
+      "address": "http://localhost:4000/",
+      "origin": "http://localhost:4000"
+    },
+    {
+      "address": "http://localhost:80/",
+      "origin": "http://localhost"
+    },
+    {
+      "address": "http://127.0.0.1:4000/",
+      "origin": "http://127.0.0.1:4000"
+    },
+    {
+      "address": "http://[::1]:4000/",
+      "origin": "http://[::1]:4000"
+    },
+    {
+      "address": "http://app.example/",
+      "origin": null
+    },
+    {
+      "address": "http://localhost.evil.example/",
+      "origin": null
+    },
+    {
+      "address": "http://192.168.0.10:4000/",
+      "origin": null
+    },
+    {
+      "address": "file:///index.vml",
+      "origin": null
+    },
+    {
+      "address": "about:blank",
+      "origin": null
+    }
+  ],
+  "via": {
+    "link": "A tap on <Link>, also inside <Text>",
+    "navigation_link": "A tap on <NavigationLink>",
+    "script": "A script of the page navigates",
+    "redirect": "The server or the page redirects",
+    "window_open": "window.open"
+  },
+  "results": {
+    "navigate_tab": "The tab shows the address",
+    "open_window": "A window of the app shows the address. An app with a single window shows it in the tab",
+    "open_outside": "The system opens the address, a website in its browser",
+    "show_address": "The user sees the address, because the system has no browser",
+    "nothing": "Nothing opens"
+  },
+  "expected_description": "engine_sends: the CRANE_EVENT_OPEN_URL for the client, or null. error_screen: the client also shows the lifecycle screen `error`.",
+  "cases": [
+    {
+      "id": "link_to_an_own_site",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example/orders",
+      "via": "link",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": null,
+        "result": "open_outside",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "link_to_another_site",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://news.example/today",
+      "via": "link",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": null,
+        "result": "open_outside",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "link_to_a_mail_address",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "mailto:help@app.example",
+      "via": "link",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": null,
+        "result": "open_outside",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "link_to_a_phone_number",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "tel:+15551234567",
+      "via": "link",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": null,
+        "result": "open_outside",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "link_without_a_browser",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://news.example/today",
+      "via": "link",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": false,
+      "expected": {
+        "engine_sends": null,
+        "result": "show_address",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "navigation_link_to_an_own_site",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example/orders",
+      "via": "navigation_link",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": null,
+        "result": "navigate_tab",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "navigation_link_to_the_second_own_site",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://shop.example:8443/cart",
+      "via": "navigation_link",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": null,
+        "result": "navigate_tab",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "navigation_link_to_another_site",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://news.example/today",
+      "via": "navigation_link",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": null,
+        "result": "open_outside",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "navigation_link_without_a_browser",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://news.example/today",
+      "via": "navigation_link",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": false,
+      "expected": {
+        "engine_sends": null,
+        "result": "show_address",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "script_to_an_own_site",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example/orders",
+      "via": "script",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": null,
+        "result": "navigate_tab",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "script_to_an_own_site_without_a_tap",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example/orders",
+      "via": "script",
+      "has_user_activation": false,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": null,
+        "result": "navigate_tab",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "script_to_another_site",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://news.example/today",
+      "via": "script",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": {
+          "event_kind": 8,
+          "url": "https://news.example/today",
+          "target": 0,
+          "has_user_activation": true
+        },
+        "result": "open_outside",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "script_to_another_site_without_a_tap",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://news.example/today",
+      "via": "script",
+      "has_user_activation": false,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": {
+          "event_kind": 8,
+          "url": "https://news.example/today",
+          "target": 0,
+          "has_user_activation": false
+        },
+        "result": "nothing",
+        "diagnostic": "FYRE-NAV-004",
+        "error_screen": false
+      }
+    },
+    {
+      "id": "script_without_a_browser",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://news.example/today",
+      "via": "script",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": false,
+      "expected": {
+        "engine_sends": {
+          "event_kind": 8,
+          "url": "https://news.example/today",
+          "target": 0,
+          "has_user_activation": true
+        },
+        "result": "show_address",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "redirect_to_an_own_site",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://shop.example:8443/cart",
+      "via": "redirect",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": null,
+        "result": "navigate_tab",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "redirect_to_an_own_site_without_a_tap",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://shop.example:8443/cart",
+      "via": "redirect",
+      "has_user_activation": false,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": null,
+        "result": "navigate_tab",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "redirect_to_another_site",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://news.example/today",
+      "via": "redirect",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": {
+          "event_kind": 8,
+          "url": "https://news.example/today",
+          "target": 0,
+          "has_user_activation": true
+        },
+        "result": "open_outside",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "redirect_to_another_site_without_a_tap",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://news.example/today",
+      "via": "redirect",
+      "has_user_activation": false,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": {
+          "event_kind": 8,
+          "url": "https://news.example/today",
+          "target": 0,
+          "has_user_activation": false
+        },
+        "result": "nothing",
+        "diagnostic": "FYRE-NAV-004",
+        "error_screen": false
+      }
+    },
+    {
+      "id": "first_address_redirects_to_another_site",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://news.example/today",
+      "via": "redirect",
+      "has_user_activation": false,
+      "tab_has_shown_a_document": false,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": {
+          "event_kind": 8,
+          "url": "https://news.example/today",
+          "target": 0,
+          "has_user_activation": false
+        },
+        "result": "nothing",
+        "diagnostic": "FYRE-NAV-004",
+        "error_screen": true
+      }
+    },
+    {
+      "id": "first_address_after_a_tap_redirects_to_another_site",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://news.example/today",
+      "via": "redirect",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": false,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": {
+          "event_kind": 8,
+          "url": "https://news.example/today",
+          "target": 0,
+          "has_user_activation": true
+        },
+        "result": "open_outside",
+        "diagnostic": null,
+        "error_screen": true
+      }
+    },
+    {
+      "id": "window_open_of_an_own_site",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example/help",
+      "via": "window_open",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": {
+          "event_kind": 8,
+          "url": "https://app.example/help",
+          "target": 1,
+          "has_user_activation": true
+        },
+        "result": "open_window",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "window_open_of_an_own_site_without_a_tap",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example/help",
+      "via": "window_open",
+      "has_user_activation": false,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": {
+          "event_kind": 8,
+          "url": "https://app.example/help",
+          "target": 1,
+          "has_user_activation": false
+        },
+        "result": "nothing",
+        "diagnostic": "FYRE-NAV-004",
+        "error_screen": false
+      }
+    },
+    {
+      "id": "window_open_of_another_site",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://news.example/today",
+      "via": "window_open",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": {
+          "event_kind": 8,
+          "url": "https://news.example/today",
+          "target": 0,
+          "has_user_activation": true
+        },
+        "result": "open_outside",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "window_open_of_another_site_without_a_tap",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://news.example/today",
+      "via": "window_open",
+      "has_user_activation": false,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": {
+          "event_kind": 8,
+          "url": "https://news.example/today",
+          "target": 0,
+          "has_user_activation": false
+        },
+        "result": "nothing",
+        "diagnostic": "FYRE-NAV-004",
+        "error_screen": false
+      }
+    },
+    {
+      "id": "default_port_is_the_same_site",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example:443/",
+      "via": "script",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": null,
+        "result": "navigate_tab",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "host_in_capitals_is_the_same_site",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://APP.example/",
+      "via": "script",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": null,
+        "result": "navigate_tab",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "other_port_is_another_site",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example:8443/",
+      "via": "script",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": {
+          "event_kind": 8,
+          "url": "https://app.example:8443/",
+          "target": 0,
+          "has_user_activation": true
+        },
+        "result": "open_outside",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "other_scheme_is_another_site",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "http://app.example/",
+      "via": "script",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": {
+          "event_kind": 8,
+          "url": "http://app.example/",
+          "target": 0,
+          "has_user_activation": true
+        },
+        "result": "open_outside",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "subdomain_is_another_site",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://www.app.example/",
+      "via": "script",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": {
+          "event_kind": 8,
+          "url": "https://www.app.example/",
+          "target": 0,
+          "has_user_activation": true
+        },
+        "result": "open_outside",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "own_site_as_a_prefix",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example.evil.example/",
+      "via": "script",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": {
+          "event_kind": 8,
+          "url": "https://app.example.evil.example/",
+          "target": 0,
+          "has_user_activation": true
+        },
+        "result": "open_outside",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "own_site_as_a_user_name",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example@evil.example/",
+      "via": "script",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": {
+          "event_kind": 8,
+          "url": "https://app.example@evil.example/",
+          "target": 0,
+          "has_user_activation": true
+        },
+        "result": "open_outside",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "local_server",
+      "sites": [
+        "http://localhost:4000"
+      ],
+      "address": "http://localhost:4000/orders",
+      "via": "navigation_link",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": null,
+        "result": "navigate_tab",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "other_port_of_a_local_server",
+      "sites": [
+        "http://localhost:4000"
+      ],
+      "address": "http://localhost:4001/orders",
+      "via": "navigation_link",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": null,
+        "result": "open_outside",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    }
+  ]
+}

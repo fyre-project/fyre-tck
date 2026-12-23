@@ -1109,7 +1109,7 @@ def is_address_allowed(case: dict[str, Any], resolved: str | None) -> bool:
     if used_for in ("navigation_link", "deep_link", "link") and "@" in address.netloc:
         return False
     if used_for in ("navigation_link", "deep_link"):
-        return own_site_origin(resolved) in case["sites"]
+        return is_own_site(resolved, case["sites"])
     if used_for in ("link", "share_link"):
         return address.scheme in {"link": ("https", "http", "mailto", "tel"), "share_link": ("https", "http")}[used_for]
 
@@ -1137,17 +1137,22 @@ def own_site_origin(address: str) -> str | None:
     local = host in ("localhost", "127.0.0.1", "::1")
     if not host or not (parts.scheme == "https" or (parts.scheme == "http" and local)):
         return None
-    if ":" in host:
-        host = f"[{host}]"
+    host = f"[{host}]" if ":" in host else host.encode("idna").decode()
     default_port = {"https": 443, "http": 80}[parts.scheme]
     port = "" if parts.port in (None, default_port) else f":{parts.port}"
     return f"{parts.scheme}://{host}{port}"
 
 
+def is_own_site(address: str, sites: list[str]) -> bool:
+    """The list of sites is read like the address, so both may have any form."""
+    origin = own_site_origin(address)
+    return origin is not None and origin in map(own_site_origin, sites)
+
+
 def follow_address(case: dict[str, Any]) -> dict[str, Any]:
     """What happens to an address (the table in 9.1)."""
     via = case["via"]
-    is_own = own_site_origin(case["address"]) in case["sites"]
+    is_own = is_own_site(case["address"], case["sites"])
     outside = "open_outside" if case["system_has_browser"] else "show_address"
     result = {"engine_sends": None, "result": outside, "diagnostic": None, "error_screen": False}
     if via == "link" or (via in ("navigation_link", "app") and not is_own):
@@ -1834,7 +1839,7 @@ class TestOwnSites(unittest.TestCase):
 
     def test_every_row_of_the_table_is_covered(self) -> None:
         covered = {
-            (case["via"], own_site_origin(case["address"]) in case["sites"], case["has_user_activation"])
+            (case["via"], is_own_site(case["address"], case["sites"]), case["has_user_activation"])
             for case in self.doc["cases"]
         }
         for is_own in (True, False):
@@ -1850,6 +1855,12 @@ class TestOwnSites(unittest.TestCase):
             if "@" in urlsplit(case["address"]).netloc
         }
         self.assertEqual(with_user_name, {0, 1})
+        two_forms = {
+            (case["sites"][0].isascii(), urlsplit(case["address"]).netloc.isascii())
+            for case in self.doc["cases"]
+            if "xn--" in own_site_origin(case["sites"][0]) and is_own_site(case["address"], case["sites"])
+        }
+        self.assertLessEqual({(True, False), (False, True)}, two_forms)
         results = {case["expected"]["result"] for case in self.doc["cases"]}
         self.assertEqual(results, set(self.doc["results"]))
 

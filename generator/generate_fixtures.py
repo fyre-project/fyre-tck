@@ -3701,6 +3701,7 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
     app = "https://app.example"
     shop = "https://shop.example:8443"
     elsewhere = "https://news.example/today"
+    readable, encoded = "https://m\u00fcnchen.example", "https://xn--mnchen-3ya.example"
 
     def case(
         case_id: str,
@@ -3793,6 +3794,11 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
         case("other_port_is_another_site", "script", "https://app.example:8443/", "open_outside", target=0),
         case("other_scheme_is_another_site", "script", "http://app.example/", "open_outside", target=0),
         case("subdomain_is_another_site", "script", "https://www.app.example/", "open_outside", target=0),
+        # A name with other letters than a to z has two forms, and both are the same site
+        case("readable_name_of_an_encoded_site", "script", f"{readable}/orders", "navigate_tab", sites=[encoded]),
+        case("encoded_name_of_a_readable_site", "script", f"{encoded}/orders", "navigate_tab", sites=[readable]),
+        case("readable_name_in_capitals", "script", "https://M\u00dcNCHEN.example/", "navigate_tab", sites=[readable]),
+        case("name_without_the_dots", "script", "https://munchen.example/", "open_outside", target=0, sites=[readable]),
         case("own_site_as_a_prefix", "script", "https://app.example.evil.example/", "open_outside", target=0),
         case(
             "local_server",
@@ -3814,12 +3820,14 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
         "schema_version": 1,
         "spec_version": CLIENT_SPEC_VERSION,
         "description": "Which addresses are the app's own sites, and what happens to an address, depending on what leads to it (SPEC.md Section 9.1).",
-        "origins_description": "The entry in the list of own sites that an address gives, or null if it cannot be one.",
+        "origins_description": "The site of an address as the WHATWG URL parser writes it, or null if it cannot be an own site. The entries in `sites` are read in the same way, so an app can write them in any form.",
         "origins": [
             {"address": "https://app.example/orders?page=2#top", "origin": "https://app.example"},
             {"address": "https://app.example:443/", "origin": "https://app.example"},
             {"address": "https://app.example:8443/", "origin": "https://app.example:8443"},
             {"address": "HTTPS://App.Example/Orders", "origin": "https://app.example"},
+            {"address": f"{readable}/orders", "origin": encoded},
+            {"address": f"{encoded}/orders", "origin": encoded},
             {"address": "http://localhost:4000/", "origin": "http://localhost:4000"},
             {"address": "http://localhost:80/", "origin": "http://localhost"},
             {"address": "http://127.0.0.1:4000/", "origin": "http://127.0.0.1:4000"},

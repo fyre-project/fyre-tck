@@ -2,7 +2,7 @@
   "schema_version": 1,
   "spec_version": "2.0.0",
   "description": "Which addresses are the app's own sites, and what happens to an address, depending on what leads to it (SPEC.md Section 9.1).",
-  "origins_description": "The entry in the list of own sites that an address gives, or null if it cannot be one.",
+  "origins_description": "The site of an address as the WHATWG URL parser writes it, or null if it cannot be an own site. The entries in `sites` are read in the same way, so an app can write them in any form.",
   "origins": [
     {
       "address": "https://app.example/orders?page=2#top",
@@ -19,6 +19,14 @@
     {
       "address": "HTTPS://App.Example/Orders",
       "origin": "https://app.example"
+    },
+    {
+      "address": "https://münchen.example/orders",
+      "origin": "https://xn--mnchen-3ya.example"
+    },
+    {
+      "address": "https://xn--mnchen-3ya.example/orders",
+      "origin": "https://xn--mnchen-3ya.example"
     },
     {
       "address": "http://localhost:4000/",
@@ -753,6 +761,79 @@
         "engine_sends": {
           "event_kind": 8,
           "url": "https://www.app.example/",
+          "target": 0,
+          "has_user_activation": true
+        },
+        "result": "open_outside",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "readable_name_of_an_encoded_site",
+      "sites": [
+        "https://xn--mnchen-3ya.example"
+      ],
+      "address": "https://münchen.example/orders",
+      "via": "script",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": null,
+        "result": "navigate_tab",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "encoded_name_of_a_readable_site",
+      "sites": [
+        "https://münchen.example"
+      ],
+      "address": "https://xn--mnchen-3ya.example/orders",
+      "via": "script",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": null,
+        "result": "navigate_tab",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "readable_name_in_capitals",
+      "sites": [
+        "https://münchen.example"
+      ],
+      "address": "https://MÜNCHEN.example/",
+      "via": "script",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": null,
+        "result": "navigate_tab",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "name_without_the_dots",
+      "sites": [
+        "https://münchen.example"
+      ],
+      "address": "https://munchen.example/",
+      "via": "script",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": {
+          "event_kind": 8,
+          "url": "https://munchen.example/",
           "target": 0,
           "has_user_activation": true
         },

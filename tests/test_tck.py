@@ -509,13 +509,21 @@ class IndependentWireDecoder:
             return {"tag": 1, "kind": "error", "name": self.utf8_str(), "message": self.utf8_str()}
         return {"tag": 2, "kind": "bytes", "data_hex": self.raw_bytes().hex()}
 
+    def state_attributes(self) -> list[dict[str, Any]]:
+        count = self.u32()
+        self._check_prealloc(count, MAX_LIST_ITEMS, 6)
+        return [
+            {"state": self.choice("ElementState", 7), "name": self.utf8_str(), "value": self.opt_str()}
+            for _ in range(count)
+        ]
+
     def dialect_manifest(self) -> dict[str, Any]:
         self.magic()
         dialect = self.utf8_str()
         content_type = self.utf8_str()
         vss_media_type = self.utf8_str()
         ecount = self.u32()
-        self._check_prealloc(ecount, MAX_LIST_ITEMS, 48)
+        self._check_prealloc(ecount, MAX_LIST_ITEMS, 60)
         elements = []
         for _ in range(ecount):
             tag_name = self.utf8_str()
@@ -534,6 +542,9 @@ class IndependentWireDecoder:
                 "min_attributes": self.str_list(),
                 "max_attributes": self.str_list(),
                 "step_attributes": self.str_list(),
+                "state_attributes": self.state_attributes(),
+                "selection_start_attribute": self.utf8_str(),
+                "selection_end_attribute": self.utf8_str(),
                 "default_aria_role": self.utf8_str(),
                 "template_slots": self.str_list(),
                 "context_specific_modifiers": self.flag(),
@@ -891,7 +902,7 @@ class StyleModel:
         return [part.strip() for part in parts if part.strip()]
 
     def attribute(self, element: ElementTree.Element, name: str) -> str | None:
-        spec = self.elements.get(element.tag, {"value_attributes": [], "value_is_secret": False})
+        spec = {"value_attributes": [], "value_is_secret": False, **self.elements.get(element.tag, {})}
         is_hidden, _ = read_boolean({"kind": "presence", "attribute": "hidden", "value": element.get("hidden")})
         has_secret_value = spec["value_is_secret"] or is_hidden
         is_secret = (
@@ -901,10 +912,40 @@ class StyleModel:
         )
         return None if is_secret else element.get(name)
 
+    def has_state(self, element: ElementTree.Element, state: str) -> bool:
+        """Whether an attribute says it, as the manifest describes it (client-spec 3.4)."""
+        for item in self.elements.get(element.tag, {}).get("state_attributes", []):
+            value = element.get(item["name"])
+            if item["state_name"] != state or value is None:
+                continue
+            is_on, _ = read_boolean({"kind": "presence", "attribute": item["name"], "value": value})
+            if item["value"] is not None:
+                is_on = value.lower() == item["value"].lower()
+            elif state == "placeholder":
+                is_on = value != ""
+            if is_on or (item["value"] is None and value == "True"):
+                return True
+        return False
+
+    def matches_pseudo_class(self, element: ElementTree.Element, name: str) -> bool:
+        spec = self.elements.get(element.tag, {})
+        value = next((element.get(key) for key in spec.get("value_attributes", []) if element.get(key)), "")
+        if name in ("disabled", "enabled"):
+            return (not self.is_enabled(element) or self.has_state(element, "disabled")) == (name == "disabled")
+        if name == "checked":
+            return self.has_state(element, "checked") or self.has_state(element, "selected")
+        if name == "placeholder-shown":
+            return value == "" and self.has_state(element, "placeholder")
+        assert name == "invalid"
+        is_missing = self.has_state(element, "required") and value == "" and not self.has_state(element, "read_only")
+        return self.has_state(element, "invalid") or is_missing
+
     def matches(self, element: ElementTree.Element, selector: str) -> bool:
         tag, conditions = re.fullmatch(r"([A-Za-z]*)(.*)", selector.strip()).groups()
         if tag and tag != element.tag:
             return False
+        if re.match(r":(?!not\()", conditions):
+            return self.matches_pseudo_class(element, conditions[1:])
         for css_class, negation, name, prefix in re.findall(
             r"""\.([\w-]+)|(:not\()?\[([\w-]+)(?:\^="([^"]*)")?\]\)?""", conditions
         ):
@@ -1612,6 +1653,15 @@ class TestWireGoldenFixtures(unittest.TestCase):
         )
         self.assertEqual([name for name, spec in elements.items() if spec["value_is_secret"]], ["SecureField"])
 
+    def test_manifest_names_the_states(self) -> None:
+        raw, _ = self.load("dialect_manifest_basic")
+        elements = {spec["tag_name"]: spec for spec in decode_record("DialectManifest", raw)["elements"]}
+        states = [item for spec in elements.values() for item in spec["state_attributes"]]
+        self.assertEqual({item["state"] for item in states}, set(range(8)))
+        self.assertEqual({item["value"] is None for item in states}, {True, False})
+        selection = [(spec["selection_start_attribute"], spec["selection_end_attribute"]) for spec in elements.values()]
+        self.assertEqual({names for names in selection if any(names)}, {("selectionStart", "selectionEnd")})
+
     def test_manifest_names_the_modifiers_to_prepare_for(self) -> None:
         raw, _ = self.load("dialect_manifest_basic")
         manifest = decode_record("DialectManifest", raw)
@@ -1669,6 +1719,7 @@ class TestWireNegativeFixtures(unittest.TestCase):
         "invalid_input_tag_7_attribute_mutation": "InvalidTag",
         "invalid_open_url_target": "InvalidTag",
         "invalid_request_cancelled_kind": "InvalidTag",
+        "invalid_element_state": "InvalidTag",
         "invalid_call_response_tag_3": "InvalidTag",
         "invalid_utf8_in_string": "InvalidUtf8",
         "oom_prealloc_bomb_str_list": "LimitExceeded",
@@ -1901,10 +1952,9 @@ class TestMarkup(unittest.TestCase):
 
 
 class TestStyles(unittest.TestCase):
-    # Cases about :disabled, :has(), <link>, @supports and the budgets of var(), which the model does not know
+    # Cases about :has(), <link>, @supports and the budgets of var(), which the model does not know
     NOT_MODELLED = {
         "pascal_case_link_and_title_styled",
-        "boolean_attr_false_and_zero",
         "var_cycle_and_bomb_cap",
         "supports_modifier_probe",
         "supports_modifier_with_dots_in_its_name",
@@ -1959,6 +2009,7 @@ class TestStyles(unittest.TestCase):
                 "secrets_are_hidden",
                 "secrets_of_any_dialect_are_hidden",
                 "hidden_values_are_secrets",
+                "states_of_any_dialect",
                 "media_of_a_style_element",
                 "disabled_stylesheets",
                 "context_modifiers_run_first",

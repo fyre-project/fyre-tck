@@ -599,6 +599,14 @@ class StrictWireDecoder:
         min_attributes = self.read_str_list()
         max_attributes = self.read_str_list()
         step_attributes = self.read_str_list()
+        state_count = self.read_u32()
+        self.check_list_prealloc(state_count, MAX_LIST_ITEMS, 6)
+        state_attributes = [
+            {"state": self.read_enum("ElementState", 7), "name": self.read_str(), "value": self.read_opt_str()}
+            for _ in range(state_count)
+        ]
+        selection_start_attribute = self.read_str()
+        selection_end_attribute = self.read_str()
         role = self.read_str()
         slots = self.read_str_list()
         ctx_mods = self.read_bool()
@@ -615,6 +623,9 @@ class StrictWireDecoder:
             "min_attributes": min_attributes,
             "max_attributes": max_attributes,
             "step_attributes": step_attributes,
+            "state_attributes": state_attributes,
+            "selection_start_attribute": selection_start_attribute,
+            "selection_end_attribute": selection_end_attribute,
             "default_aria_role": role,
             "template_slots": slots,
             "context_specific_modifiers": ctx_mods,
@@ -632,7 +643,7 @@ class StrictWireDecoder:
         content_type = self.read_str()
         vss_media_type = self.read_str()
         elem_count = self.read_u32()
-        self.check_list_prealloc(elem_count, MAX_LIST_ITEMS, 48)
+        self.check_list_prealloc(elem_count, MAX_LIST_ITEMS, 60)
         elements = [self.read_element_definition_spec() for _ in range(elem_count)]
         modifiers = self.read_str_list()
         attribute_references = self.read_str_list()
@@ -876,6 +887,18 @@ test "fyre-tck fields arrive where crane-mock expects them" {
         var dec = wire.Decoder.init(@embedFile("dialect_manifest_basic.bin"));
         var manifest = try read("DialectManifest", &dec);
         defer deinit("DialectManifest", &manifest);
+        const text = manifest.elements[3];
+        try expectEqualStrings("TextField", text.tag_name);
+        try expectEqual(.required, text.state_attributes[0].state);
+        try expectEqualStrings("required", text.state_attributes[0].name);
+        try expectEqual(null, text.state_attributes[0].value);
+        try expectEqualStrings("selectionStart", text.selection_start_attribute);
+        try expectEqualStrings("selectionEnd", text.selection_end_attribute);
+        try expectEqualStrings("textbox", text.default_aria_role);
+        const list = manifest.elements[7];
+        try expectEqual(.disabled, list.state_attributes[0].state);
+        try expectEqualStrings("IsEnabled", list.state_attributes[0].name);
+        try expectEqualStrings("False", list.state_attributes[0].value.?);
         const field = manifest.elements[4];
         try expectEqualStrings("SecureField", field.tag_name);
         try expectEqual(2, field.value_attributes.len);

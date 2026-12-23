@@ -430,6 +430,14 @@ class WireEncoder:
         self.write_str_list(spec.get("min_attributes", []))
         self.write_str_list(spec.get("max_attributes", []))
         self.write_str_list(spec.get("step_attributes", []))
+        state_attributes = spec.get("state_attributes", [])
+        self.write_u32(len(state_attributes))
+        for item in state_attributes:
+            self.write_u8(item["state"])
+            self.write_str(item["name"])
+            self.write_opt_str(item["value"])
+        self.write_str(spec.get("selection_start_attribute", ""))
+        self.write_str(spec.get("selection_end_attribute", ""))
         self.write_str(spec.get("default_aria_role", ""))
         self.write_str_list(spec.get("template_slots", []))
         self.write_bool(bool(spec.get("context_specific_modifiers", False)))
@@ -489,6 +497,12 @@ def element(node_id: int, tag_name: str, children: list[dict[str, Any]] | None =
         "children": children or [],
         **fields,
     }
+
+
+def state_attribute(state: str, name: str, value: str | None = None) -> dict[str, Any]:
+    """An attribute that says something about its element (client-spec 3.4)."""
+    names = ["disabled", "required", "invalid", "checked", "selected", "multiple", "read_only", "placeholder"]
+    return {"state": names.index(state), "state_name": state, "name": name, "value": value}
 
 
 def body(node_id: int, children: list[dict[str, Any]], **fields: Any) -> dict[str, Any]:
@@ -1192,6 +1206,9 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             "min_attributes": [],
             "max_attributes": [],
             "step_attributes": [],
+            "state_attributes": [],
+            "selection_start_attribute": "",
+            "selection_end_attribute": "",
             "default_aria_role": "",
             "template_slots": [],
             "context_specific_modifiers": False,
@@ -1228,6 +1245,15 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 form_associated=True,
                 control_state_schema=1,
                 value_attributes=["value", "text"],
+                state_attributes=[
+                    state_attribute("required", "required"),
+                    state_attribute("invalid", "invalid"),
+                    state_attribute("read_only", "readonly"),
+                    state_attribute("placeholder", "placeholder"),
+                    state_attribute("placeholder", "prompt"),
+                ],
+                selection_start_attribute="selectionStart",
+                selection_end_attribute="selectionEnd",
                 default_aria_role="textbox",
                 template_slots=["label"],
                 js_properties=["value", "disabled"],
@@ -1263,6 +1289,19 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 control_state_schema=4,
                 value_attributes=["Value"],
                 max_attributes=["MaxRating"],
+            ),
+            # Another one, which speaks like WinUI. `IsEnabled` is the opposite of `disabled`, and two words mean `multiple`
+            definition(
+                "OrderList",
+                control_state_schema=3,
+                value_attributes=["SelectedItems"],
+                state_attributes=[
+                    state_attribute("disabled", "IsEnabled", "False"),
+                    state_attribute("multiple", "SelectionMode", "Multiple"),
+                    state_attribute("multiple", "SelectionMode", "Extended"),
+                    state_attribute("checked", "IsChecked"),
+                    state_attribute("selected", "IsSelected"),
+                ],
             ),
         ],
         "modifiers": [
@@ -1359,6 +1398,18 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         encode(WireEncoder.write_request_cancelled, {**call_cancelled, "kind": 2}),
         ["InvalidTag"],
         "RequestCancelled kind 2 is unknown; only 0 (dialog) and 1 (call) are valid.",
+    )
+
+    unknown_state = {**state_attribute("placeholder", "PlaceholderText"), "state": 8}
+    add_invalid(
+        "invalid_element_state",
+        "DialectManifest",
+        encode(
+            WireEncoder.write_dialect_manifest,
+            {**manifest_record, "elements": [definition("TextBox", state_attributes=[unknown_state])]},
+        ),
+        ["InvalidTag"],
+        "The state 8 of an attribute is unknown; only 0 (disabled) to 7 (placeholder) are valid.",
     )
 
     enc = WireEncoder()
@@ -2724,6 +2775,66 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
             }
             | {"no_value": ['tag("shown")']},
             elements=[text_control("TextField", ["value", "text"], False)],
+        ),
+        case(
+            "states_of_any_dialect",
+            "The manifest says which attributes mean that an element is disabled, checked, required and so on. With a `value`, the attribute counts if it has this value, in upper or lower case. Without one, it is a boolean attribute (VML 3.4), and `True` counts, too. A placeholder is a text. `disabled` means the same for every element. A name that the manifest does not have means nothing.",
+            [
+                '<Button id="xaml_disabled" IsEnabled="False"/>',
+                '<Button id="xaml_lower_case" IsEnabled="false"/>',
+                '<Button id="xaml_enabled" IsEnabled="True"/>',
+                '<Button id="disabled" disabled=""/>',
+                '<Text id="unknown_name" IsEnabled="False">A</Text>',
+                '<ToggleMenuItem id="checked" IsChecked="True"/>',
+                '<ToggleMenuItem id="unchecked" IsChecked="False"/>',
+                '<ToggleMenuItem id="selected" IsSelected="1"/>',
+                '<ToggleMenuItem id="unknown_checked" checked=""/>',
+                '<TextBox id="placeholder" PlaceholderText="0"/>',
+                '<TextBox id="typed" PlaceholderText="Name" Text="Ada"/>',
+                '<TextBox id="empty_placeholder" PlaceholderText=""/>',
+                '<TextBox id="required" IsRequired="True"/>',
+                '<TextBox id="not_required" IsRequired="maybe"/>',
+                '<TextBox id="read_only" IsRequired="True" IsReadOnly="True"/>',
+                '<TextBox id="invalid" HasError="True" IsReadOnly="True"/>',
+            ],
+            ":disabled { opacity(0.1); }\n"
+            ":checked { opacity(0.2); }\n"
+            ":invalid { opacity(0.3); }\n"
+            ":placeholder-shown { opacity(0.4); }\n",
+            {
+                "xaml_disabled": ["opacity(0.1)"],
+                "xaml_lower_case": ["opacity(0.1)"],
+                "xaml_enabled": [],
+                "disabled": ["opacity(0.1)"],
+                "unknown_name": [],
+                "checked": ["opacity(0.2)"],
+                "unchecked": [],
+                "selected": ["opacity(0.2)"],
+                "unknown_checked": [],
+                "placeholder": ["opacity(0.4)"],
+                "typed": [],
+                "empty_placeholder": [],
+                "required": ["opacity(0.3)"],
+                "not_required": [],
+                "read_only": [],
+                "invalid": ["opacity(0.3)"],
+            },
+            elements=[
+                {"tag_name": "Button", "state_attributes": [state_attribute("disabled", "IsEnabled", "False")]},
+                {
+                    "tag_name": "ToggleMenuItem",
+                    "state_attributes": [state_attribute("checked", "IsChecked"), state_attribute("selected", "IsSelected")],
+                },
+                {
+                    **text_control("TextBox", ["Text"], False),
+                    "state_attributes": [
+                        state_attribute("placeholder", "PlaceholderText"),
+                        state_attribute("required", "IsRequired"),
+                        state_attribute("read_only", "IsReadOnly"),
+                        state_attribute("invalid", "HasError"),
+                    ],
+                },
+            ],
         ),
         {
             "id": "content_of_a_meta_element_is_hidden",

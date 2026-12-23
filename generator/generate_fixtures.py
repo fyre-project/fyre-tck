@@ -1538,7 +1538,7 @@ def generate_store_scenarios() -> list[dict[str, Any]]:
         },
         {
             "id": "undecodable_commit_leads_to_one_request",
-            "description": "A commit that cannot be decoded is like a missing one. `undecodable_commit` names a file in fixtures/wire/, which is made for tab 1.",
+            "description": "A commit that cannot be decoded is like a missing one. `undecodable_commit` names a file in fixtures/wire/, which is made for tab 1. A test sends its bytes with crane_mock_host_emit_event, because crane_mock_host_emit_commit drops them.",
             "steps": [
                 first_copy,
                 {

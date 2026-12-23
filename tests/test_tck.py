@@ -507,7 +507,7 @@ class IndependentWireDecoder:
         content_type = self.utf8_str()
         vss_media_type = self.utf8_str()
         ecount = self.u32()
-        self._check_prealloc(ecount, MAX_LIST_ITEMS, 36)
+        self._check_prealloc(ecount, MAX_LIST_ITEMS, 48)
         elements = []
         for _ in range(ecount):
             tag_name = self.utf8_str()
@@ -523,6 +523,9 @@ class IndependentWireDecoder:
                 "control_state_schema": schema,
                 "value_attributes": self.str_list(),
                 "value_is_secret": self.flag(),
+                "min_attributes": self.str_list(),
+                "max_attributes": self.str_list(),
+                "step_attributes": self.str_list(),
                 "default_aria_role": self.utf8_str(),
                 "template_slots": self.str_list(),
                 "context_specific_modifiers": self.flag(),
@@ -1420,6 +1423,15 @@ class TestWireGoldenFixtures(unittest.TestCase):
             self.assertEqual(spec["control_state_schema"] > 0, len(spec["value_attributes"]) > 0, spec["tag_name"])
         self.assertEqual(elements["TextField"]["value_attributes"], ["value", "text"])
         self.assertEqual(elements["RatingControl"]["value_attributes"], ["Value"])
+        ranges = {
+            name: (spec["min_attributes"], spec["max_attributes"], spec["step_attributes"])
+            for name, spec in elements.items()
+            if spec["control_state_schema"] == 4
+        }
+        self.assertEqual(
+            ranges,
+            {"Slider": (["min", "lowerBound"], ["max", "upperBound"], ["step"]), "RatingControl": ([], ["MaxRating"], [])},
+        )
         self.assertEqual([name for name, spec in elements.items() if spec["value_is_secret"]], ["SecureField"])
 
     def test_input_events_text_editing(self) -> None:

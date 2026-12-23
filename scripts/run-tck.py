@@ -584,6 +584,9 @@ class StrictWireDecoder:
             raise WireDecodeError("InvalidTag", f"Invalid ControlStateSchema {schema}")
         value_attributes = self.read_str_list()
         value_is_secret = self.read_bool()
+        min_attributes = self.read_str_list()
+        max_attributes = self.read_str_list()
+        step_attributes = self.read_str_list()
         role = self.read_str()
         slots = self.read_str_list()
         ctx_mods = self.read_bool()
@@ -597,6 +600,9 @@ class StrictWireDecoder:
             "control_state_schema": schema,
             "value_attributes": value_attributes,
             "value_is_secret": value_is_secret,
+            "min_attributes": min_attributes,
+            "max_attributes": max_attributes,
+            "step_attributes": step_attributes,
             "default_aria_role": role,
             "template_slots": slots,
             "context_specific_modifiers": ctx_mods,
@@ -614,7 +620,7 @@ class StrictWireDecoder:
         content_type = self.read_str()
         vss_media_type = self.read_str()
         elem_count = self.read_u32()
-        self.check_list_prealloc(elem_count, MAX_LIST_ITEMS, 36)
+        self.check_list_prealloc(elem_count, MAX_LIST_ITEMS, 48)
         elements = [self.read_element_definition_spec() for _ in range(elem_count)]
         modifiers = self.read_str_list()
         attribute_references = self.read_str_list()
@@ -861,6 +867,12 @@ test "fyre-tck fields arrive where crane-mock expects them" {
         try expectEqualStrings("value", field.value_attributes[0]);
         try expectEqual(true, field.value_is_secret);
         try expectEqual(false, field.context_specific_modifiers);
+        const slider = manifest.elements[5];
+        try expectEqualStrings("Slider", slider.tag_name);
+        try expectEqualStrings("min", slider.min_attributes[0]);
+        try expectEqualStrings("max", slider.max_attributes[0]);
+        try expectEqualStrings("step", slider.step_attributes[0]);
+        try expectEqualStrings("slider", slider.default_aria_role);
     }
     {
         var dec = wire.Decoder.init(@embedFile("css_env_physical.bin"));

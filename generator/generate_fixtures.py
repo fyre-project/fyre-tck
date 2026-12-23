@@ -417,6 +417,9 @@ class WireEncoder:
         self.write_u8(spec.get("control_state_schema", 0))
         self.write_str_list(spec.get("value_attributes", []))
         self.write_bool(bool(spec.get("value_is_secret", False)))
+        self.write_str_list(spec.get("min_attributes", []))
+        self.write_str_list(spec.get("max_attributes", []))
+        self.write_str_list(spec.get("step_attributes", []))
         self.write_str(spec.get("default_aria_role", ""))
         self.write_str_list(spec.get("template_slots", []))
         self.write_bool(bool(spec.get("context_specific_modifiers", False)))
@@ -1143,6 +1146,9 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             "control_state_schema": 0,
             "value_attributes": [],
             "value_is_secret": False,
+            "min_attributes": [],
+            "max_attributes": [],
+            "step_attributes": [],
             "default_aria_role": "",
             "template_slots": [],
             "context_specific_modifiers": False,
@@ -1195,8 +1201,26 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 default_aria_role="textbox",
                 js_properties=["value"],
             ),
-            # An element that the app adds
-            definition("RatingControl", control_state_schema=4, value_attributes=["Value"]),
+            definition(
+                "Slider",
+                observed_attributes=["min", "max", "step", "disabled"],
+                form_associated=True,
+                control_state_schema=4,
+                value_attributes=["value"],
+                min_attributes=["min", "lowerBound"],
+                max_attributes=["max", "upperBound"],
+                step_attributes=["step"],
+                default_aria_role="slider",
+                js_properties=["value", "disabled"],
+                dispatched_events=["input", "change"],
+            ),
+            # An element that the app adds. It says nothing about a smallest value and a step
+            definition(
+                "RatingControl",
+                control_state_schema=4,
+                value_attributes=["Value"],
+                max_attributes=["MaxRating"],
+            ),
         ],
         "modifiers": ["padding", "foregroundStyle", "cornerRadius", "font", "sheet", "digitalCrownRotation"],
         "attribute_references": ["sheet.isPresented", "digitalCrownRotation.0"],

@@ -10498,6 +10498,147 @@
       ]
     },
     {
+      "id": "number_of_an_element_that_comes_back",
+      "description": "The page has waited in the engine, but the client has dropped its elements. So element 9 is new to the client, and the engine knows its edit 7. The client goes on counting from there.",
+      "steps": [
+        {
+          "user_types": "a",
+          "expected": {
+            "text": "a",
+            "selection_utf16": [
+              1,
+              1
+            ],
+            "sent_edit_revision": 1
+          }
+        },
+        {
+          "receives": {
+            "op": "reset_document",
+            "url": "https://app.example/",
+            "title": null,
+            "is_from_cache": false,
+            "clears_saved_templates": false,
+            "templates": [],
+            "root": {
+              "id": 1,
+              "kind": 1,
+              "tag_name": "body",
+              "text_value": "",
+              "attributes": [],
+              "control_state": {
+                "kind": "none"
+              },
+              "interaction_states": 0,
+              "resolved_style_statements": null,
+              "prepared_modifiers": 0,
+              "children": [
+                {
+                  "id": 9,
+                  "kind": 1,
+                  "tag_name": "TextField",
+                  "text_value": "",
+                  "attributes": [],
+                  "control_state": {
+                    "kind": "text",
+                    "value": "tea",
+                    "selection_start": 3,
+                    "selection_end": 3
+                  },
+                  "interaction_states": 0,
+                  "resolved_style_statements": null,
+                  "prepared_modifiers": 0,
+                  "children": []
+                }
+              ]
+            }
+          },
+          "expected": {
+            "text": "tea",
+            "selection_utf16": [
+              3,
+              3
+            ],
+            "sent_edit_revision": null
+          }
+        },
+        {
+          "receives": {
+            "op": "set_control_state",
+            "node_id": 9,
+            "state": {
+              "kind": "text",
+              "value": "tea",
+              "selection_start": 3,
+              "selection_end": 3
+            },
+            "acknowledged_edit_revision": 7
+          },
+          "expected": {
+            "text": "tea",
+            "selection_utf16": [
+              3,
+              3
+            ],
+            "sent_edit_revision": null
+          }
+        },
+        {
+          "user_types": "teapot",
+          "expected": {
+            "text": "teapot",
+            "selection_utf16": [
+              6,
+              6
+            ],
+            "sent_edit_revision": 8
+          }
+        },
+        {
+          "receives": {
+            "op": "set_control_state",
+            "node_id": 9,
+            "state": {
+              "kind": "text",
+              "value": "tea",
+              "selection_start": 3,
+              "selection_end": 3
+            },
+            "acknowledged_edit_revision": 7
+          },
+          "expected": {
+            "text": "teapot",
+            "selection_utf16": [
+              6,
+              6
+            ],
+            "sent_edit_revision": null
+          }
+        },
+        {
+          "receives": {
+            "op": "set_control_state",
+            "node_id": 9,
+            "state": {
+              "kind": "text",
+              "value": "Teapot",
+              "selection_start": 6,
+              "selection_end": 6
+            },
+            "acknowledged_edit_revision": 8
+          },
+          "expected": {
+            "text": "Teapot",
+            "selection_utf16": [
+              6,
+              6
+            ],
+            "sent_edit_revision": null
+          }
+        }
+      ]
+    },
+    {
       "id": "answer_waits_for_the_composed_word",
       "client": "waits_for_the_word",
       "description": "The word changes the text, so it is a new edit, and the answer to the old one is no longer shown. `text` includes the word that is being composed.",

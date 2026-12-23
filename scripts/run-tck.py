@@ -465,6 +465,7 @@ class StrictWireDecoder:
             "entry_index": self.read_i32(),
             "entry_key": self.read_str(),
             "presentation_hint": self.read_enum("PresentationHint", 5),
+            "is_restored": self.read_bool(),
         }
 
     def read_dialog_request(self) -> dict[str, Any]:
@@ -1046,6 +1047,7 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
         "store/sequence_and_atomicity.json",
         "navigation/own_sites.json",
         "navigation/saved_screens.json",
+        "navigation/back_and_forward.json",
         "calls/page_calls.json",
         "calls/cancelled_requests.json",
         "events/style_event_names.json",

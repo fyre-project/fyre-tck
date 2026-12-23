@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "NavigationEvent",
+  "event_kind": 2,
+  "tab_id": 1,
+  "kind": 0,
+  "kind_name": "committed",
+  "url": "https://app.example/orders",
+  "title": "Orders",
+  "entry_index": 1,
+  "entry_key": "entry-1",
+  "presentation_hint": 0,
+  "presentation_hint_name": "none",
+  "is_restored": true,
+  "byte_length": 67,
+  "sha256": "2064ad8bc7ab91908a50096f4237afe0f4ce638e008b1195ea6101cc10d7fcd8"
+}

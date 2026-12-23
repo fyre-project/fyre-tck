@@ -1,0 +1,1738 @@
+{
+  "schema_version": 1,
+  "spec_version": "2.0.0",
+  "description": "What a client shows when the user goes back or forward in the history (SPEC.md Sections 4.4 and 9.1).",
+  "scenarios_description": "Each one is about one tab. `receives` lists the events of the engine that belong together: a commit and the navigation event. `texts` is what the text fields of the page show after them. `must_keep_their_view` lists the elements in the <body> that have a view already and keep it, by their node ID in the new page. `client_drops_covered_views` says that the client drops the views of a page as soon as another one covers it. A client that never does that skips these scenarios, and one that always does it skips the others. `sent_edit_revision` is the number of the `edit_control` that the client sends.",
+  "scenarios": [
+    {
+      "id": "back_to_a_page_that_has_waited",
+      "description": "The page comes back with the same node IDs and the text that the user has typed. The client still has its views, and changes nothing. The numbers of the edits go on.",
+      "client_drops_covered_views": false,
+      "steps": [
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/form",
+                  "title": null,
+                  "is_from_cache": false,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 1,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 2,
+                        "kind": 1,
+                        "tag_name": "VStack",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": [
+                          {
+                            "id": 3,
+                            "kind": 1,
+                            "tag_name": "TextField",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "text",
+                              "value": "",
+                              "selection_start": null,
+                              "selection_end": null
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          },
+                          {
+                            "id": 4,
+                            "kind": 1,
+                            "tag_name": "Button",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "none"
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 2,
+              "kind": 0,
+              "url": "https://app.example/form",
+              "title": null,
+              "entry_index": 0,
+              "entry_key": "entry-0",
+              "presentation_hint": 0,
+              "is_restored": false
+            }
+          ],
+          "expected": {
+            "texts": {
+              "3": ""
+            },
+            "must_keep_their_view": []
+          }
+        },
+        {
+          "user_types": {
+            "node_id": 3,
+            "text": "te"
+          },
+          "expected": {
+            "sent_edit_revision": 1
+          }
+        },
+        {
+          "user_types": {
+            "node_id": 3,
+            "text": "tea"
+          },
+          "expected": {
+            "sent_edit_revision": 2
+          }
+        },
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/help",
+                  "title": null,
+                  "is_from_cache": false,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 11,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 12,
+                        "kind": 1,
+                        "tag_name": "Text",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 2,
+              "kind": 0,
+              "url": "https://app.example/help",
+              "title": null,
+              "entry_index": 1,
+              "entry_key": "entry-1",
+              "presentation_hint": 0,
+              "is_restored": false
+            }
+          ],
+          "expected": {
+            "texts": {},
+            "must_keep_their_view": []
+          }
+        },
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/form",
+                  "title": null,
+                  "is_from_cache": true,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 1,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 2,
+                        "kind": 1,
+                        "tag_name": "VStack",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": [
+                          {
+                            "id": 3,
+                            "kind": 1,
+                            "tag_name": "TextField",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "text",
+                              "value": "tea",
+                              "selection_start": null,
+                              "selection_end": null
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          },
+                          {
+                            "id": 4,
+                            "kind": 1,
+                            "tag_name": "Button",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "none"
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "op": "set_control_state",
+                  "node_id": 3,
+                  "state": {
+                    "kind": "text",
+                    "value": "tea",
+                    "selection_start": null,
+                    "selection_end": null
+                  },
+                  "acknowledged_edit_revision": 2
+                }
+              ]
+            },
+            {
+              "event_kind": 2,
+              "kind": 0,
+              "url": "https://app.example/form",
+              "title": null,
+              "entry_index": 0,
+              "entry_key": "entry-0",
+              "presentation_hint": 0,
+              "is_restored": true
+            }
+          ],
+          "expected": {
+            "texts": {
+              "3": "tea"
+            },
+            "must_keep_their_view": [
+              2,
+              3,
+              4
+            ]
+          }
+        },
+        {
+          "user_types": {
+            "node_id": 3,
+            "text": "teapot"
+          },
+          "expected": {
+            "sent_edit_revision": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "back_to_a_page_that_has_waited_without_its_views",
+      "description": "The client has dropped the views, for example because memory was short. It builds them again with what the engine sends. The next edit has the number after the one that the engine knows.",
+      "client_drops_covered_views": true,
+      "steps": [
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/form",
+                  "title": null,
+                  "is_from_cache": false,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 1,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 2,
+                        "kind": 1,
+                        "tag_name": "VStack",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": [
+                          {
+                            "id": 3,
+                            "kind": 1,
+                            "tag_name": "TextField",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "text",
+                              "value": "",
+                              "selection_start": null,
+                              "selection_end": null
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          },
+                          {
+                            "id": 4,
+                            "kind": 1,
+                            "tag_name": "Button",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "none"
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 2,
+              "kind": 0,
+              "url": "https://app.example/form",
+              "title": null,
+              "entry_index": 0,
+              "entry_key": "entry-0",
+              "presentation_hint": 0,
+              "is_restored": false
+            }
+          ],
+          "expected": {
+            "texts": {
+              "3": ""
+            },
+            "must_keep_their_view": []
+          }
+        },
+        {
+          "user_types": {
+            "node_id": 3,
+            "text": "te"
+          },
+          "expected": {
+            "sent_edit_revision": 1
+          }
+        },
+        {
+          "user_types": {
+            "node_id": 3,
+            "text": "tea"
+          },
+          "expected": {
+            "sent_edit_revision": 2
+          }
+        },
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/help",
+                  "title": null,
+                  "is_from_cache": false,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 11,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 12,
+                        "kind": 1,
+                        "tag_name": "Text",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 2,
+              "kind": 0,
+              "url": "https://app.example/help",
+              "title": null,
+              "entry_index": 1,
+              "entry_key": "entry-1",
+              "presentation_hint": 0,
+              "is_restored": false
+            }
+          ],
+          "expected": {
+            "texts": {},
+            "must_keep_their_view": []
+          }
+        },
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/form",
+                  "title": null,
+                  "is_from_cache": true,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 1,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 2,
+                        "kind": 1,
+                        "tag_name": "VStack",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": [
+                          {
+                            "id": 3,
+                            "kind": 1,
+                            "tag_name": "TextField",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "text",
+                              "value": "tea",
+                              "selection_start": null,
+                              "selection_end": null
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          },
+                          {
+                            "id": 4,
+                            "kind": 1,
+                            "tag_name": "Button",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "none"
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "op": "set_control_state",
+                  "node_id": 3,
+                  "state": {
+                    "kind": "text",
+                    "value": "tea",
+                    "selection_start": null,
+                    "selection_end": null
+                  },
+                  "acknowledged_edit_revision": 2
+                }
+              ]
+            },
+            {
+              "event_kind": 2,
+              "kind": 0,
+              "url": "https://app.example/form",
+              "title": null,
+              "entry_index": 0,
+              "entry_key": "entry-0",
+              "presentation_hint": 0,
+              "is_restored": true
+            }
+          ],
+          "expected": {
+            "texts": {
+              "3": "tea"
+            },
+            "must_keep_their_view": []
+          }
+        },
+        {
+          "user_types": {
+            "node_id": 3,
+            "text": "teapot"
+          },
+          "expected": {
+            "sent_edit_revision": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "back_to_a_page_that_was_built_again",
+      "description": "The engine does not have the page any more. Its elements have new node IDs. The same elements at the same place keep their views (SPEC.md Section 9.1), but the text comes from the new page, and the numbers of the edits start again.",
+      "client_drops_covered_views": false,
+      "steps": [
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/form",
+                  "title": null,
+                  "is_from_cache": false,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 1,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 2,
+                        "kind": 1,
+                        "tag_name": "VStack",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": [
+                          {
+                            "id": 3,
+                            "kind": 1,
+                            "tag_name": "TextField",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "text",
+                              "value": "",
+                              "selection_start": null,
+                              "selection_end": null
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          },
+                          {
+                            "id": 4,
+                            "kind": 1,
+                            "tag_name": "Button",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "none"
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 2,
+              "kind": 0,
+              "url": "https://app.example/form",
+              "title": null,
+              "entry_index": 0,
+              "entry_key": "entry-0",
+              "presentation_hint": 0,
+              "is_restored": false
+            }
+          ],
+          "expected": {
+            "texts": {
+              "3": ""
+            },
+            "must_keep_their_view": []
+          }
+        },
+        {
+          "user_types": {
+            "node_id": 3,
+            "text": "te"
+          },
+          "expected": {
+            "sent_edit_revision": 1
+          }
+        },
+        {
+          "user_types": {
+            "node_id": 3,
+            "text": "tea"
+          },
+          "expected": {
+            "sent_edit_revision": 2
+          }
+        },
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/help",
+                  "title": null,
+                  "is_from_cache": false,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 11,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 12,
+                        "kind": 1,
+                        "tag_name": "Text",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 2,
+              "kind": 0,
+              "url": "https://app.example/help",
+              "title": null,
+              "entry_index": 1,
+              "entry_key": "entry-1",
+              "presentation_hint": 0,
+              "is_restored": false
+            }
+          ],
+          "expected": {
+            "texts": {},
+            "must_keep_their_view": []
+          }
+        },
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/form",
+                  "title": null,
+                  "is_from_cache": true,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 21,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 22,
+                        "kind": 1,
+                        "tag_name": "VStack",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": [
+                          {
+                            "id": 23,
+                            "kind": 1,
+                            "tag_name": "TextField",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "text",
+                              "value": "",
+                              "selection_start": null,
+                              "selection_end": null
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          },
+                          {
+                            "id": 24,
+                            "kind": 1,
+                            "tag_name": "Button",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "none"
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 2,
+              "kind": 0,
+              "url": "https://app.example/form",
+              "title": null,
+              "entry_index": 0,
+              "entry_key": "entry-0",
+              "presentation_hint": 0,
+              "is_restored": false
+            }
+          ],
+          "expected": {
+            "texts": {
+              "23": ""
+            },
+            "must_keep_their_view": [
+              22,
+              23,
+              24
+            ]
+          }
+        },
+        {
+          "user_types": {
+            "node_id": 23,
+            "text": "t"
+          },
+          "expected": {
+            "sent_edit_revision": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "back_to_a_page_that_was_built_again_without_its_views",
+      "description": "Neither the engine nor the client has the page any more. Everything starts again.",
+      "client_drops_covered_views": true,
+      "steps": [
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/form",
+                  "title": null,
+                  "is_from_cache": false,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 1,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 2,
+                        "kind": 1,
+                        "tag_name": "VStack",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": [
+                          {
+                            "id": 3,
+                            "kind": 1,
+                            "tag_name": "TextField",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "text",
+                              "value": "",
+                              "selection_start": null,
+                              "selection_end": null
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          },
+                          {
+                            "id": 4,
+                            "kind": 1,
+                            "tag_name": "Button",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "none"
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 2,
+              "kind": 0,
+              "url": "https://app.example/form",
+              "title": null,
+              "entry_index": 0,
+              "entry_key": "entry-0",
+              "presentation_hint": 0,
+              "is_restored": false
+            }
+          ],
+          "expected": {
+            "texts": {
+              "3": ""
+            },
+            "must_keep_their_view": []
+          }
+        },
+        {
+          "user_types": {
+            "node_id": 3,
+            "text": "te"
+          },
+          "expected": {
+            "sent_edit_revision": 1
+          }
+        },
+        {
+          "user_types": {
+            "node_id": 3,
+            "text": "tea"
+          },
+          "expected": {
+            "sent_edit_revision": 2
+          }
+        },
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/help",
+                  "title": null,
+                  "is_from_cache": false,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 11,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 12,
+                        "kind": 1,
+                        "tag_name": "Text",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 2,
+              "kind": 0,
+              "url": "https://app.example/help",
+              "title": null,
+              "entry_index": 1,
+              "entry_key": "entry-1",
+              "presentation_hint": 0,
+              "is_restored": false
+            }
+          ],
+          "expected": {
+            "texts": {},
+            "must_keep_their_view": []
+          }
+        },
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/form",
+                  "title": null,
+                  "is_from_cache": true,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 21,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 22,
+                        "kind": 1,
+                        "tag_name": "VStack",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": [
+                          {
+                            "id": 23,
+                            "kind": 1,
+                            "tag_name": "TextField",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "text",
+                              "value": "",
+                              "selection_start": null,
+                              "selection_end": null
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          },
+                          {
+                            "id": 24,
+                            "kind": 1,
+                            "tag_name": "Button",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "none"
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 2,
+              "kind": 0,
+              "url": "https://app.example/form",
+              "title": null,
+              "entry_index": 0,
+              "entry_key": "entry-0",
+              "presentation_hint": 0,
+              "is_restored": false
+            }
+          ],
+          "expected": {
+            "texts": {
+              "23": ""
+            },
+            "must_keep_their_view": []
+          }
+        },
+        {
+          "user_types": {
+            "node_id": 23,
+            "text": "t"
+          },
+          "expected": {
+            "sent_edit_revision": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "forward_to_a_page_that_has_waited",
+      "description": "\"Forward\" brings a page back in the same way.",
+      "client_drops_covered_views": false,
+      "steps": [
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/help",
+                  "title": null,
+                  "is_from_cache": false,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 11,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 12,
+                        "kind": 1,
+                        "tag_name": "Text",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 2,
+              "kind": 0,
+              "url": "https://app.example/help",
+              "title": null,
+              "entry_index": 1,
+              "entry_key": "entry-1",
+              "presentation_hint": 0,
+              "is_restored": false
+            }
+          ],
+          "expected": {
+            "texts": {},
+            "must_keep_their_view": []
+          }
+        },
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/form",
+                  "title": null,
+                  "is_from_cache": false,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 1,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 2,
+                        "kind": 1,
+                        "tag_name": "VStack",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": [
+                          {
+                            "id": 3,
+                            "kind": 1,
+                            "tag_name": "TextField",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "text",
+                              "value": "",
+                              "selection_start": null,
+                              "selection_end": null
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          },
+                          {
+                            "id": 4,
+                            "kind": 1,
+                            "tag_name": "Button",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "none"
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 2,
+              "kind": 0,
+              "url": "https://app.example/form",
+              "title": null,
+              "entry_index": 2,
+              "entry_key": "entry-2",
+              "presentation_hint": 0,
+              "is_restored": false
+            }
+          ],
+          "expected": {
+            "texts": {
+              "3": ""
+            },
+            "must_keep_their_view": []
+          }
+        },
+        {
+          "user_types": {
+            "node_id": 3,
+            "text": "tea"
+          },
+          "expected": {
+            "sent_edit_revision": 1
+          }
+        },
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/help",
+                  "title": null,
+                  "is_from_cache": true,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 11,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 12,
+                        "kind": 1,
+                        "tag_name": "Text",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 2,
+              "kind": 0,
+              "url": "https://app.example/help",
+              "title": null,
+              "entry_index": 1,
+              "entry_key": "entry-1",
+              "presentation_hint": 0,
+              "is_restored": true
+            }
+          ],
+          "expected": {
+            "texts": {},
+            "must_keep_their_view": [
+              12
+            ]
+          }
+        },
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/form",
+                  "title": null,
+                  "is_from_cache": true,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 1,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 2,
+                        "kind": 1,
+                        "tag_name": "VStack",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": [
+                          {
+                            "id": 3,
+                            "kind": 1,
+                            "tag_name": "TextField",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "text",
+                              "value": "tea",
+                              "selection_start": null,
+                              "selection_end": null
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          },
+                          {
+                            "id": 4,
+                            "kind": 1,
+                            "tag_name": "Button",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "none"
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "op": "set_control_state",
+                  "node_id": 3,
+                  "state": {
+                    "kind": "text",
+                    "value": "tea",
+                    "selection_start": null,
+                    "selection_end": null
+                  },
+                  "acknowledged_edit_revision": 1
+                }
+              ]
+            },
+            {
+              "event_kind": 2,
+              "kind": 0,
+              "url": "https://app.example/form",
+              "title": null,
+              "entry_index": 2,
+              "entry_key": "entry-2",
+              "presentation_hint": 0,
+              "is_restored": true
+            }
+          ],
+          "expected": {
+            "texts": {
+              "3": "tea"
+            },
+            "must_keep_their_view": [
+              2,
+              3,
+              4
+            ]
+          }
+        },
+        {
+          "user_types": {
+            "node_id": 3,
+            "text": "teapot"
+          },
+          "expected": {
+            "sent_edit_revision": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "a_new_page_with_the_same_address",
+      "description": "The user opens the form again, not with \"back\". It is another entry of the history, so nothing is taken over.",
+      "client_drops_covered_views": false,
+      "steps": [
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/form",
+                  "title": null,
+                  "is_from_cache": false,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 1,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 2,
+                        "kind": 1,
+                        "tag_name": "VStack",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": [
+                          {
+                            "id": 3,
+                            "kind": 1,
+                            "tag_name": "TextField",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "text",
+                              "value": "",
+                              "selection_start": null,
+                              "selection_end": null
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          },
+                          {
+                            "id": 4,
+                            "kind": 1,
+                            "tag_name": "Button",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "none"
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 2,
+              "kind": 0,
+              "url": "https://app.example/form",
+              "title": null,
+              "entry_index": 0,
+              "entry_key": "entry-0",
+              "presentation_hint": 0,
+              "is_restored": false
+            }
+          ],
+          "expected": {
+            "texts": {
+              "3": ""
+            },
+            "must_keep_their_view": []
+          }
+        },
+        {
+          "user_types": {
+            "node_id": 3,
+            "text": "te"
+          },
+          "expected": {
+            "sent_edit_revision": 1
+          }
+        },
+        {
+          "user_types": {
+            "node_id": 3,
+            "text": "tea"
+          },
+          "expected": {
+            "sent_edit_revision": 2
+          }
+        },
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/form",
+                  "title": null,
+                  "is_from_cache": false,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 21,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 22,
+                        "kind": 1,
+                        "tag_name": "VStack",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": [
+                          {
+                            "id": 23,
+                            "kind": 1,
+                            "tag_name": "TextField",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "text",
+                              "value": "",
+                              "selection_start": null,
+                              "selection_end": null
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          },
+                          {
+                            "id": 24,
+                            "kind": 1,
+                            "tag_name": "Button",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "none"
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 2,
+              "kind": 0,
+              "url": "https://app.example/form",
+              "title": null,
+              "entry_index": 1,
+              "entry_key": "entry-1",
+              "presentation_hint": 0,
+              "is_restored": false
+            }
+          ],
+          "expected": {
+            "texts": {
+              "23": ""
+            },
+            "must_keep_their_view": []
+          }
+        },
+        {
+          "user_types": {
+            "node_id": 23,
+            "text": "t"
+          },
+          "expected": {
+            "sent_edit_revision": 1
+          }
+        }
+      ]
+    }
+  ]
+}

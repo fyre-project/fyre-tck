@@ -97,8 +97,17 @@
       "json": "host_event_navigation.json",
       "record_kind": "NavigationEvent",
       "event_kind": 2,
-      "byte_length": 75,
-      "sha256": "66a146563efc4c947905a3293868e4cecf70bf5ebd66bbab8ffd515ad1f3a7e6"
+      "byte_length": 76,
+      "sha256": "e801b0aafe771e1aab9c3ed96a8acca692c1ac12ef0fdec42a1b989d46d22813"
+    },
+    {
+      "name": "host_event_navigation_restored",
+      "bin": "host_event_navigation_restored.bin",
+      "json": "host_event_navigation_restored.json",
+      "record_kind": "NavigationEvent",
+      "event_kind": 2,
+      "byte_length": 67,
+      "sha256": "2064ad8bc7ab91908a50096f4237afe0f4ce638e008b1195ea6101cc10d7fcd8"
     },
     {
       "name": "host_event_dialog_request",

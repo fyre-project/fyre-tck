@@ -389,6 +389,7 @@ class IndependentWireDecoder:
             "entry_index": self.i32(),
             "entry_key": self.utf8_str(),
             "presentation_hint": self.choice("PresentationHint", 5),
+            "is_restored": self.flag(),
         }
 
     def dialog_request(self) -> dict[str, Any]:
@@ -782,6 +783,7 @@ class TextControlModel:
         acknowledged = op["acknowledged_edit_revision"]
         if 0 < acknowledged < self.revision:
             return
+        self.revision = max(self.revision, acknowledged)
         self.answered = max(self.answered, acknowledged)
         if self.before_word is None:
             self.show(op["state"], is_from_page=acknowledged == 0)
@@ -1222,6 +1224,67 @@ class SavedScreens:
             if day - sent <= 30:
                 result.setdefault(site, {})[kind] = screen
         return result
+
+
+class History:
+    """The views of a tab and what its text fields show, also after "back" and "forward" (4.4 and 9.1)."""
+
+    def __init__(self, drops_covered_views: bool) -> None:
+        self.drops_covered_views = drops_covered_views
+        self.root: dict[str, Any] | None = None
+        self.entry_key = ""
+        self.fields: dict[int, TextControlModel] = {}
+        self.covered: dict[str, tuple[dict[str, Any], dict[int, TextControlModel]]] = {}
+
+    @staticmethod
+    def places(root: dict[str, Any]) -> dict[tuple[Any, ...], int]:
+        """The node ID of each element by its place, its tag and its `id`."""
+        places, pending = {}, [((), root)]
+        while pending:
+            place, node = pending.pop()
+            for index, child in enumerate(node["children"]):
+                explicit_id = next((kv["value"] for kv in child["attributes"] if kv["key"] == "id"), None)
+                child_place = (*place, (index, child["kind"], child["tag_name"], explicit_id))
+                places[child_place] = child["id"]
+                pending.append((child_place, child))
+        return places
+
+    def receive(self, commit: dict[str, Any], navigation: dict[str, Any]) -> dict[str, Any]:
+        reset, *answers = commit["ops"]
+        if self.root is not None and not self.drops_covered_views:
+            self.covered[self.entry_key] = (self.root, self.fields)
+        old_root, old_fields = self.covered.pop(navigation["entry_key"], ({"children": []}, {}))
+        self.root, self.entry_key = reset["root"], navigation["entry_key"]
+        old, new = self.places(old_root), self.places(self.root)
+        if navigation["is_restored"]:
+            assert not old or old == new
+
+        nodes = [self.root]
+        for node in nodes:
+            nodes += node["children"]
+        self.fields = {}
+        for node in nodes:
+            if node["tag_name"] != "TextField":
+                continue
+            field = old_fields.get(node["id"])
+            if field is None:
+                field = TextControlModel()
+                field.start(node["id"], node["control_state"])
+            else:
+                field.show(node["control_state"])
+            self.fields[node["id"]] = field
+        for op in answers:
+            self.fields[op["node_id"]].receive(op)
+        return {
+            "texts": {str(node_id): field.text for node_id, field in self.fields.items()},
+            "must_keep_their_view": sorted(new[place] for place in old.keys() & new.keys()),
+        }
+
+    def run(self, step: dict[str, Any]) -> dict[str, Any]:
+        if "receives" in step:
+            return self.receive(*step["receives"])
+        edit = step["user_types"]
+        return {"sent_edit_revision": self.fields[edit["node_id"]].edit(edit["text"])}
 
 
 def answer_call(app: dict[str, Any], needs_tap: set[tuple[str, str]], case: dict[str, Any]) -> dict[str, Any]:
@@ -1691,6 +1754,7 @@ class TestTyping(unittest.TestCase):
                 "lost_answer_comes_with_the_full_copy",
                 "full_copy_without_the_lost_answer",
                 "full_copy_with_an_older_answer",
+                "number_of_an_element_that_comes_back",
             },
             set(scenarios),
         )
@@ -2012,6 +2076,20 @@ class TestSavedScreens(unittest.TestCase):
             for document in received
         }
         self.assertEqual(covered, set(itertools.product((True, False), repeat=3)))
+
+
+class TestBackAndForward(unittest.TestCase):
+    def test_scenarios_follow_the_rules(self) -> None:
+        covered = set()
+        for scenario in load_json("navigation", "back_and_forward.json")["scenarios"]:
+            with self.subTest(scenario["id"]):
+                drops_views = scenario["client_drops_covered_views"]
+                history = History(drops_views)
+                for step in scenario["steps"]:
+                    self.assertEqual(history.run(step), step["expected"])
+                    if "receives" in step:
+                        covered.add((drops_views, step["receives"][1]["is_restored"]))
+        self.assertEqual(covered, set(itertools.product((True, False), repeat=2)))
 
 
 class TestPageCalls(unittest.TestCase):

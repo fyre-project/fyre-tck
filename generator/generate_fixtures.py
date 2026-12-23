@@ -312,6 +312,7 @@ class WireEncoder:
         self.write_i32(ev["entry_index"])
         self.write_str(ev["entry_key"])
         self.write_u8(ev["presentation_hint"])
+        self.write_bool(ev["is_restored"])
 
     def write_dialog_request(self, request: dict[str, Any]) -> None:
         self.write_u64(request["id"])
@@ -956,12 +957,32 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         "entry_key": "entry-2",
         "presentation_hint": 3,
         "presentation_hint_name": "sheet",
+        "is_restored": False,
     }
     add_valid(
         "host_event_navigation",
         "NavigationEvent",
         encode(WireEncoder.write_navigation_event, navigation),
         navigation,
+        event_kind=2,
+    )
+    back = {
+        "tab_id": 1,
+        "kind": 0,
+        "kind_name": "committed",
+        "url": "https://app.example/orders",
+        "title": "Orders",
+        "entry_index": 1,
+        "entry_key": "entry-1",
+        "presentation_hint": 0,
+        "presentation_hint_name": "none",
+        "is_restored": True,
+    }
+    add_valid(
+        "host_event_navigation_restored",
+        "NavigationEvent",
+        encode(WireEncoder.write_navigation_event, back),
+        back,
         event_kind=2,
     )
 
@@ -1728,11 +1749,13 @@ def generate_typing_scenarios() -> list[dict[str, Any]]:
     def types(text: str, sent: int) -> dict[str, Any]:
         return {"user_types": text, "expected": showing(text, sent)}
 
-    def answer(revision: int, value: str, expected: dict[str, Any], cursor: int | None = None) -> dict[str, Any]:
+    def answer(
+        revision: int, value: str, expected: dict[str, Any], cursor: int | None = None, node_id: int = 4
+    ) -> dict[str, Any]:
         return {
             "receives": {
                 "op": "set_control_state",
-                "node_id": 4,
+                "node_id": node_id,
                 "state": state(value, cursor),
                 "acknowledged_edit_revision": revision,
             },
@@ -1894,6 +1917,18 @@ def generate_typing_scenarios() -> list[dict[str, Any]]:
             "id": "full_copy_with_another_element",
             "description": "Another node ID is another element, with its own text and its own numbers.",
             "steps": [types("a", 1), full_copy("new", showing("new"), node_id=9), types("news", 1)],
+        },
+        {
+            "id": "number_of_an_element_that_comes_back",
+            "description": "The page has waited in the engine, but the client has dropped its elements. So element 9 is new to the client, and the engine knows its edit 7. The client goes on counting from there.",
+            "steps": [
+                types("a", 1),
+                full_copy("tea", showing("tea"), node_id=9),
+                answer(7, "tea", showing("tea"), node_id=9),
+                types("teapot", 8),
+                answer(7, "tea", showing("teapot"), node_id=9),
+                answer(8, "Teapot", showing("Teapot"), node_id=9),
+            ],
         },
         {
             "id": "answer_waits_for_the_composed_word",
@@ -4206,6 +4241,126 @@ def generate_saved_screens_suite(out_dir: Path) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
+    app = "https://app.example"
+
+    def reset(url: str, root: dict[str, Any], is_from_cache: bool = False) -> dict[str, Any]:
+        return {
+            "op": "reset_document",
+            "url": app + url,
+            "title": None,
+            "is_from_cache": is_from_cache,
+            "clears_saved_templates": False,
+            "templates": [],
+            "root": root,
+        }
+
+    def answer(node_id: int, text: str, revision: int) -> dict[str, Any]:
+        state = {"kind": "text", "value": text, "selection_start": None, "selection_end": None}
+        return {"op": "set_control_state", "node_id": node_id, "state": state, "acknowledged_edit_revision": revision}
+
+    def shows(
+        entry: int, ops: list[dict[str, Any]], texts: dict[int, str], keep: list[int], is_restored: bool = False
+    ) -> dict[str, Any]:
+        navigation = {
+            "event_kind": 2,
+            "kind": 0,
+            "url": ops[0]["url"],
+            "title": None,
+            "entry_index": entry,
+            "entry_key": f"entry-{entry}",
+            "presentation_hint": 0,
+            "is_restored": is_restored,
+        }
+        return {
+            "receives": [{"event_kind": 1, "ops": ops}, navigation],
+            "expected": {"texts": {str(node_id): text for node_id, text in texts.items()}, "must_keep_their_view": keep},
+        }
+
+    def types(node_id: int, text: str, revision: int) -> dict[str, Any]:
+        return {"user_types": {"node_id": node_id, "text": text}, "expected": {"sent_edit_revision": revision}}
+
+    def form(first_id: int, text: str = "") -> dict[str, Any]:
+        """A page with a text field. Its elements have the IDs from `first_id` on, as after a new parse of the source."""
+        state = {"kind": "text", "value": text, "selection_start": None, "selection_end": None}
+        field = element(first_id + 2, "TextField", control_state=state)
+        return body(first_id, [element(first_id + 1, "VStack", [field, element(first_id + 3, "Button")])])
+
+    form_page = shows(0, [reset("/form", form(1))], {3: ""}, [])
+    help_page = shows(1, [reset("/help", body(11, [element(12, "Text")]))], {}, [])
+    typed = [form_page, types(3, "te", 1), types(3, "tea", 2)]
+    # The engine has kept the page, or it has built it again from its source.
+    restored = [reset("/form", form(1, "tea"), is_from_cache=True), answer(3, "tea", 2)]
+    rebuilt = [reset("/form", form(21), is_from_cache=True)]
+
+    scenarios = [
+        {
+            "id": "back_to_a_page_that_has_waited",
+            "description": "The page comes back with the same node IDs and the text that the user has typed. The client still has its views, and changes nothing. The numbers of the edits go on.",
+            "client_drops_covered_views": False,
+            "steps": [
+                *typed,
+                help_page,
+                shows(0, restored, {3: "tea"}, [2, 3, 4], is_restored=True),
+                types(3, "teapot", 3),
+            ],
+        },
+        {
+            "id": "back_to_a_page_that_has_waited_without_its_views",
+            "description": "The client has dropped the views, for example because memory was short. It builds them again with what the engine sends. The next edit has the number after the one that the engine knows.",
+            "client_drops_covered_views": True,
+            "steps": [
+                *typed,
+                help_page,
+                shows(0, restored, {3: "tea"}, [], is_restored=True),
+                types(3, "teapot", 3),
+            ],
+        },
+        {
+            "id": "back_to_a_page_that_was_built_again",
+            "description": "The engine does not have the page any more. Its elements have new node IDs. The same elements at the same place keep their views (SPEC.md Section 9.1), but the text comes from the new page, and the numbers of the edits start again.",
+            "client_drops_covered_views": False,
+            "steps": [*typed, help_page, shows(0, rebuilt, {23: ""}, [22, 23, 24]), types(23, "t", 1)],
+        },
+        {
+            "id": "back_to_a_page_that_was_built_again_without_its_views",
+            "description": "Neither the engine nor the client has the page any more. Everything starts again.",
+            "client_drops_covered_views": True,
+            "steps": [*typed, help_page, shows(0, rebuilt, {23: ""}, []), types(23, "t", 1)],
+        },
+        {
+            "id": "forward_to_a_page_that_has_waited",
+            "description": "\"Forward\" brings a page back in the same way.",
+            "client_drops_covered_views": False,
+            "steps": [
+                help_page,
+                shows(2, [reset("/form", form(1))], {3: ""}, []),
+                types(3, "tea", 1),
+                shows(1, [reset("/help", body(11, [element(12, "Text")]), is_from_cache=True)], {}, [12], is_restored=True),
+                shows(
+                    2, [reset("/form", form(1, "tea"), is_from_cache=True), answer(3, "tea", 1)], {3: "tea"}, [2, 3, 4], is_restored=True
+                ),
+                types(3, "teapot", 2),
+            ],
+        },
+        {
+            "id": "a_new_page_with_the_same_address",
+            "description": "The user opens the form again, not with \"back\". It is another entry of the history, so nothing is taken over.",
+            "client_drops_covered_views": False,
+            "steps": [*typed, shows(1, [reset("/form", form(21))], {23: ""}, []), types(23, "t", 1)],
+        },
+    ]
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "What a client shows when the user goes back or forward in the history (SPEC.md Sections 4.4 and 9.1).",
+        "scenarios_description": "Each one is about one tab. `receives` lists the events of the engine that belong together: a commit and the navigation event. `texts` is what the text fields of the page show after them. `must_keep_their_view` lists the elements in the <body> that have a view already and keep it, by their node ID in the new page. `client_drops_covered_views` says that the client drops the views of a page as soon as another one covers it. A client that never does that skips these scenarios, and one that always does it skips the others. `sent_edit_revision` is the number of the `edit_control` that the client sends.",
+        "scenarios": scenarios,
+    }
+    write_json(out_dir / "navigation" / "back_and_forward.json", doc)
+    return doc
+
+
 def generate_page_calls_suite(out_dir: Path) -> dict[str, Any]:
     app = "https://app.example"
 
@@ -4948,6 +5103,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
     unidirectional_doc = generate_unidirectional_suite(out_dir)
     own_sites_doc = generate_own_sites_suite(out_dir)
     saved_screens_doc = generate_saved_screens_suite(out_dir)
+    back_and_forward_doc = generate_back_and_forward_suite(out_dir)
     page_calls_doc = generate_page_calls_suite(out_dir)
     cancelled_requests_doc = generate_cancelled_requests_suite(out_dir)
     style_event_names_doc = generate_style_event_names_suite(out_dir)
@@ -4968,6 +5124,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "unidirectional_rules": len(unidirectional_doc["rules"]),
         "own_site_cases": len(own_sites_doc["cases"]),
         "saved_screen_scenarios": len(saved_screens_doc["scenarios"]),
+        "back_and_forward_scenarios": len(back_and_forward_doc["scenarios"]),
         "page_call_cases": len(page_calls_doc["cases"]),
         "cancelled_request_scenarios": len(cancelled_requests_doc["scenarios"]),
         "style_event_name_cases": len(style_event_names_doc["cases"]),

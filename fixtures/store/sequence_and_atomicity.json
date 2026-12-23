@@ -8947,7 +8947,7 @@
     },
     {
       "id": "same_text_leaves_the_cursor_alone",
-      "description": "Moving the cursor sends nothing, and an answer with the text that the user sees does not move it back.",
+      "description": "Moving the cursor is no edit, and an answer with the text that the user sees does not move it back.",
       "steps": [
         {
           "user_types": "Hi 🚀",
@@ -8991,6 +8991,23 @@
             ],
             "sent_edit_revision": null
           }
+        }
+      ]
+    },
+    {
+      "id": "page_selects_text",
+      "description": "A page can select text with a value that it sends by itself and that has positions. None of this is an edit. A new text without positions puts the cursor at its end.",
+      "steps": [
+        {
+          "user_types": "Hi 🚀",
+          "expected": {
+            "text": "Hi 🚀",
+            "selection_utf16": [
+              5,
+              5
+            ],
+            "sent_edit_revision": 1
+          }
         },
         {
           "receives": {
@@ -9000,15 +9017,78 @@
               "kind": "text",
               "value": "Hi 🚀",
               "selection_start": 0,
-              "selection_end": 0
+              "selection_end": 2
             },
             "acknowledged_edit_revision": 0
           },
           "expected": {
             "text": "Hi 🚀",
             "selection_utf16": [
-              1,
-              1
+              0,
+              2
+            ],
+            "sent_edit_revision": null
+          }
+        },
+        {
+          "receives": {
+            "op": "set_control_state",
+            "node_id": 4,
+            "state": {
+              "kind": "text",
+              "value": "Hi 🚀",
+              "selection_start": 5,
+              "selection_end": 5
+            },
+            "acknowledged_edit_revision": 1
+          },
+          "expected": {
+            "text": "Hi 🚀",
+            "selection_utf16": [
+              0,
+              2
+            ],
+            "sent_edit_revision": null
+          }
+        },
+        {
+          "receives": {
+            "op": "set_control_state",
+            "node_id": 4,
+            "state": {
+              "kind": "text",
+              "value": "Hi 🚀",
+              "selection_start": null,
+              "selection_end": null
+            },
+            "acknowledged_edit_revision": 0
+          },
+          "expected": {
+            "text": "Hi 🚀",
+            "selection_utf16": [
+              0,
+              2
+            ],
+            "sent_edit_revision": null
+          }
+        },
+        {
+          "receives": {
+            "op": "set_control_state",
+            "node_id": 4,
+            "state": {
+              "kind": "text",
+              "value": "Hello",
+              "selection_start": null,
+              "selection_end": null
+            },
+            "acknowledged_edit_revision": 0
+          },
+          "expected": {
+            "text": "Hello",
+            "selection_utf16": [
+              5,
+              5
             ],
             "sent_edit_revision": null
           }

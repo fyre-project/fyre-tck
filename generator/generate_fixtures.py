@@ -1623,6 +1623,16 @@ def generate_typing_scenarios() -> list[dict[str, Any]]:
             "expected": expected,
         }
 
+    def selecting(text: str, start: int, end: int) -> dict[str, Any]:
+        return {**showing(text), "selection_utf16": [start, end]}
+
+    def by_itself(value: str, selection: tuple[int, int] | None, expected: dict[str, Any]) -> dict[str, Any]:
+        """A value that answers no edit, because a script has set it."""
+        start, end = selection or (None, None)
+        step = answer(0, value, expected)
+        step["receives"]["state"] |= {"selection_start": start, "selection_end": end}
+        return step
+
     def copy_of_page(value: str, node_id: int = 4) -> dict[str, Any]:
         field = element(node_id, "TextField", control_state=state(value, None))
         return {
@@ -1682,12 +1692,22 @@ def generate_typing_scenarios() -> list[dict[str, Any]]:
         },
         {
             "id": "same_text_leaves_the_cursor_alone",
-            "description": "Moving the cursor sends nothing, and an answer with the text that the user sees does not move it back.",
+            "description": "Moving the cursor is no edit, and an answer with the text that the user sees does not move it back.",
             "steps": [
                 types("Hi 🚀", 1),
                 {"user_moves_cursor_to": 1, "expected": showing("Hi 🚀", cursor=1)},
                 answer(1, "Hi 🚀", showing("Hi 🚀", cursor=1)),
-                answer(0, "Hi 🚀", showing("Hi 🚀", cursor=1), cursor=0),
+            ],
+        },
+        {
+            "id": "page_selects_text",
+            "description": "A page can select text with a value that it sends by itself and that has positions. None of this is an edit. A new text without positions puts the cursor at its end.",
+            "steps": [
+                types("Hi 🚀", 1),
+                by_itself("Hi 🚀", (0, 2), selecting("Hi 🚀", 0, 2)),
+                answer(1, "Hi 🚀", selecting("Hi 🚀", 0, 2)),
+                by_itself("Hi 🚀", None, selecting("Hi 🚀", 0, 2)),
+                by_itself("Hello", None, showing("Hello")),
             ],
         },
         {

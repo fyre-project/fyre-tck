@@ -725,6 +725,8 @@ class TextControlModel:
         self.put(state)
 
     def put(self, state: dict[str, Any]) -> None:
+        if state["selection_start"] is None:
+            return self.put_at_end(state["value"])
         self.text = state["value"]
         self.selection = [state["selection_start"], state["selection_end"]]
 
@@ -752,12 +754,13 @@ class TextControlModel:
             return
         self.answered = max(self.answered, acknowledged)
         if self.before_word is None:
-            self.show(op["state"])
+            self.show(op["state"], is_from_page=acknowledged == 0)
         else:
             self.waiting = op
 
-    def show(self, state: dict[str, Any]) -> None:
-        if state["value"] != self.text:
+    def show(self, state: dict[str, Any], is_from_page: bool = False) -> None:
+        selects = is_from_page and state["selection_start"] is not None
+        if state["value"] != self.text or selects:
             self.put(state)
 
     def compose(self, phase: str, word: str) -> int | None:
@@ -774,7 +777,7 @@ class TextControlModel:
         if is_finished:
             self.before_word, waiting, self.waiting = None, self.waiting, None
             if waiting and waiting["acknowledged_edit_revision"] in (0, self.revision):
-                self.show(waiting["state"])
+                self.show(waiting["state"], is_from_page=waiting["acknowledged_edit_revision"] == 0)
         return sent
 
     def run(self, step: dict[str, Any]) -> dict[str, Any]:

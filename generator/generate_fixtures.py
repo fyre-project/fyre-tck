@@ -2712,6 +2712,20 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
             "vss": None,
             "expected": {"resolved_styles_by_id": {"text": ["opacity(0.2)", "opacity(0.3)", "opacity(0.5)"]}},
         },
+        {
+            "id": "disabled_stylesheets",
+            "description": "A <link> or a <style> with `disabled` styles nothing. `disabled` is read like every other boolean attribute (VML 3.4).",
+            "vml": "<vml><head>\n"
+            '<link rel="stylesheet" type="text/swiftui+vss" href="/styles/app.vss" disabled=""/>\n'
+            '<style disabled="disabled">Text { opacity(0.2); }</style>\n'
+            '<style disabled="false">Text { opacity(0.3); }</style>\n'
+            '</head><body><Text id="text">A</Text>\n'
+            '<style disabled="true">Text { opacity(0.4); }</style>\n'
+            '<style disabled="0">Text { opacity(0.5); }</style>\n'
+            "</body></vml>",
+            "vss": "Text { opacity(0.1); }\n",
+            "expected": {"resolved_styles_by_id": {"text": ["opacity(0.3)", "opacity(0.5)"]}},
+        },
         case(
             "style_attribute_without_a_stylesheet",
             "The page has no stylesheet, and its `style` attributes are still read by the engine. A chain gives one statement for each modifier.",

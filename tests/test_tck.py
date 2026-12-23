@@ -855,11 +855,20 @@ class StyleModel:
     def __init__(self, case: dict[str, Any]) -> None:
         self.root = ElementTree.fromstring(case["vml"])
         device = MediaModel({"profile": {}, "window": None})
-        sheets = [style.text for style in self.root.iter("style") if device.matches(style.get("media") or "all")]
-        self.rules = re.findall(r"([^{}]+)\{([^{}]*)\}", "".join([case["vss"] or "", *sheets]))
+        linked = [case["vss"] or ""] if all(self.is_enabled(link) for link in self.root.iter("link")) else []
+        sheets = [
+            style.text
+            for style in self.root.iter("style")
+            if self.is_enabled(style) and device.matches(style.get("media") or "all")
+        ]
+        self.rules = re.findall(r"([^{}]+)\{([^{}]*)\}", "".join(linked + sheets))
         self.references = case.get("attribute_references", [])
         self.elements = {spec["tag_name"]: spec for spec in case.get("elements", [])}
         self.has_warnings = False
+
+    @staticmethod
+    def is_enabled(element: ElementTree.Element) -> bool:
+        return not read_boolean({"kind": "presence", "attribute": "disabled", "value": element.get("disabled")})[0]
 
     @staticmethod
     def split(source: str, separator: str) -> list[str]:
@@ -1846,6 +1855,7 @@ class TestStyles(unittest.TestCase):
                 "secrets_of_any_dialect_are_hidden",
                 "hidden_values_are_secrets",
                 "media_of_a_style_element",
+                "disabled_stylesheets",
                 "context_modifiers_run_first",
                 "modifier_for_another_element",
             },

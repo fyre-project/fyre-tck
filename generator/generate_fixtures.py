@@ -426,6 +426,8 @@ class WireEncoder:
         self.write_bool(bool(spec.get("form_associated", False)))
         self.write_u8(spec.get("control_state_schema", 0))
         self.write_str_list(spec.get("value_attributes", []))
+        self.write_str_list(spec.get("presence_attributes", []))
+        self.write_opt_str(spec.get("default_value"))
         self.write_bool(bool(spec.get("value_is_secret", False)))
         self.write_str_list(spec.get("min_attributes", []))
         self.write_str_list(spec.get("max_attributes", []))
@@ -1084,6 +1086,26 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         font_face,
         event_kind=7,
     )
+    # The page has written no address, or one that is not valid. The client sends `error` to the element
+    without_address = {
+        "tab_id": 1,
+        "node_id": 78,
+        "family": "FyreSans",
+        "weight": 400,
+        "style": 1,
+        "style_name": "italic",
+        "display": 0,
+        "display_name": "auto",
+        "src_url": None,
+        "font_bytes_hex": None,
+    }
+    add_valid(
+        "font_face_without_address",
+        "FontFacePayload",
+        encode(WireEncoder.write_font_face_payload, without_address),
+        without_address,
+        event_kind=7,
+    )
 
     open_url = {
         "tab_id": 1,
@@ -1202,6 +1224,8 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             "form_associated": False,
             "control_state_schema": 0,
             "value_attributes": [],
+            "presence_attributes": [],
+            "default_value": None,
             "value_is_secret": False,
             "min_attributes": [],
             "max_attributes": [],
@@ -1303,6 +1327,17 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                     state_attribute("selected", "IsSelected"),
                 ],
             ),
+            # `isOn` has to say `true`, but `checked` only has to be there
+            definition(
+                "Toggle",
+                form_associated=True,
+                control_state_schema=2,
+                value_attributes=["isOn", "checked"],
+                presence_attributes=["checked"],
+                default_aria_role="switch",
+            ),
+            # It is open as long as the page does not say anything else
+            definition("Section", control_state_schema=2, value_attributes=["isExpanded"], default_value="true"),
         ],
         "modifiers": [
             "padding",
@@ -2799,7 +2834,7 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
         ),
         case(
             "states_of_any_dialect",
-            "The manifest says which attributes mean that an element is disabled, checked, required and so on. With a `value`, the attribute counts if it has this value, in upper or lower case. Without one, it is a boolean attribute (VML 3.4), and `True` counts, too. A placeholder is a text. `disabled` means the same for every element. A name that the manifest does not have means nothing.",
+            "The manifest says which attributes mean that an element is disabled, checked, required and so on. With a `value`, the attribute counts if it has this value, in upper or lower case. Without one, it only has to be there (VML 3.4), and `True` counts, too. A placeholder is a text. `disabled` means the same for every element. A name that the manifest does not have means nothing.",
             [
                 '<Button id="xaml_disabled" IsEnabled="False"/>',
                 '<Button id="xaml_lower_case" IsEnabled="false"/>',
@@ -2854,6 +2889,38 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
                         state_attribute("read_only", "IsReadOnly"),
                         state_attribute("invalid", "HasError"),
                     ],
+                },
+            ],
+        ),
+        case(
+            "checked_follows_the_value",
+            "`:checked` matches a control whose value is true. The manifest says which value counts without an attribute, and instead of one that cannot be read. It also says that `checked` only has to be there.",
+            [
+                '<Section id="open"/>',
+                '<Section id="closed" isExpanded="false"/>',
+                '<Section id="unknown_value" isExpanded="maybe"/>',
+                '<Toggle id="off"/>',
+                '<Toggle id="on" isOn="true"/>',
+                '<Toggle id="empty" isOn=""/>',
+                '<Toggle id="present" checked=""/>',
+            ],
+            ":checked { opacity(0.2); }",
+            {
+                "open": ["opacity(0.2)"],
+                "closed": [],
+                "unknown_value": ["opacity(0.2)"],
+                "off": [],
+                "on": ["opacity(0.2)"],
+                "empty": [],
+                "present": ["opacity(0.2)"],
+            },
+            elements=[
+                {"tag_name": "Section", "control_state_schema": 2, "value_attributes": ["isExpanded"], "default_value": "true"},
+                {
+                    "tag_name": "Toggle",
+                    "control_state_schema": 2,
+                    "value_attributes": ["isOn", "checked"],
+                    "presence_attributes": ["checked"],
                 },
             ],
         ),
@@ -4388,6 +4455,11 @@ def generate_saved_screens_suite(out_dir: Path) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+def font_event(node_id: int, family: str, src_url: str | None) -> dict[str, Any]:
+    font = {"family": family, "weight": 400, "style": 0, "display": 2, "src_url": src_url, "font_bytes_hex": None}
+    return {"event_kind": 7, "node_id": node_id, **font}
+
+
 def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
     app = "https://app.example"
 
@@ -4413,7 +4485,10 @@ def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
         keep: list[int],
         is_restored: bool = False,
         carries_out: list[dict[str, Any]] | None = None,
+        font_of: int | None = None,
+        loads_font: bool = False,
     ) -> dict[str, Any]:
+        fonts = [] if font_of is None else [font_event(font_of, "Brand", f"{app}/fonts/brand.ttf")]
         navigation = {
             "event_kind": 2,
             "kind": 0,
@@ -4425,11 +4500,12 @@ def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
             "is_restored": is_restored,
         }
         return {
-            "receives": [{"event_kind": 1, "ops": ops}, navigation],
+            "receives": [{"event_kind": 1, "ops": ops}, *fonts, navigation],
             "expected": {
                 "texts": {str(node_id): text for node_id, text in texts.items()},
                 "must_keep_their_view": keep,
                 "carries_out": carries_out or [],
+                "sends": [{"node_id": font_of, "event_name": "load"}] if loads_font else [],
             },
         }
 
@@ -4488,6 +4564,11 @@ def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
     orders_again = [reset("/orders", orders(1, 4), is_from_cache=True), *same_place]
     orders_rebuilt = [reset("/orders", orders(21, 4), is_from_cache=True), *new_place]
     orders_reloaded = [reset("/orders", orders(21, 4)), *new_place]
+    # The <FontFace> is in the <head>, so it is not in the tree of the client.
+    def styled(first_id: int, is_from_cache: bool = True) -> list[dict[str, Any]]:
+        return [reset("/styled", body(first_id, [element(first_id + 1, "Text")]), is_from_cache=is_from_cache)]
+
+    with_font = [shows(0, styled(1, is_from_cache=False), {}, [], font_of=3, loads_font=True), help_page]
     # The other rows come later, for example from a script.
     orders_shorter = [reset("/orders", orders(21, 2), is_from_cache=True), scroll_to(22, 300.0)]
     third_row = [add_row(26, 23), row_to_top(26)]
@@ -4610,12 +4691,30 @@ def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
                 changes([scroll_to(22, 300.0)], [scroll_to(22, 300.0)]),
             ],
         },
+        {
+            "id": "fonts_of_a_page_that_has_waited",
+            "description": "The engine does not know what the client has kept, so it sends every font of the page again. The client still has the same font for the element, and says nothing.",
+            "client_drops_covered_views": False,
+            "steps": [*with_font, shows(0, styled(1), {}, [2], is_restored=True, font_of=3)],
+        },
+        {
+            "id": "fonts_of_a_page_that_has_waited_without_its_views",
+            "description": "The client has dropped the fonts together with the page, and loads them again. The element hears `load` once more.",
+            "client_drops_covered_views": True,
+            "steps": [*with_font, shows(0, styled(1), {}, [], is_restored=True, font_of=3, loads_font=True)],
+        },
+        {
+            "id": "fonts_of_a_page_that_was_built_again",
+            "description": "The views stay, but the element of the font is new. The scripts of the new page wait for `load`, even if the client has the file already.",
+            "client_drops_covered_views": False,
+            "steps": [*with_font, shows(0, styled(21), {}, [22], font_of=23, loads_font=True)],
+        },
     ]
     doc = {
         "schema_version": 1,
         "spec_version": CLIENT_SPEC_VERSION,
         "description": "What a client shows when the user goes back or forward in the history, or reloads a page (SPEC.md Sections 4.4, 9.1 and 10.4).",
-        "scenarios_description": "Each one is about one tab. `receives` lists the events of the engine that belong together: a commit and the navigation event. `texts` is what the text fields of the page show after them. `must_keep_their_view` lists the elements in the <body> that have a view already and keep it, by their node ID in the new page. `client_drops_covered_views` says that the client drops the views of a page as soon as another one covers or replaces it. A client that never does that skips these scenarios, and one that always does it skips the others. `sent_edit_revision` is the number of the `edit_control` that the client sends. `carries_out` lists the commands for scrolling that the client carries out, and none of them is animated. `user_scrolls` moves a view with a finger, a wheel or a key until it comes to rest, a list with the row `comes_to_rest_at_row` at the top. `reports` are the calls that the client then makes, `update_scroll` also for the steps before: `crane_geometry_update_scroll`, `crane_geometry_update_first_row` and `crane_mock_host_notify_layout_updated`.",
+        "scenarios_description": "Each one is about one tab. `receives` lists the events of the engine that belong together: a commit, the fonts of the page and the navigation event. `texts` is what the text fields of the page show after them. `must_keep_their_view` lists the elements in the <body> that have a view already and keep it, by their node ID in the new page. `client_drops_covered_views` says that the client drops the views of a page as soon as another one covers or replaces it. A client that never does that skips these scenarios, and one that always does it skips the others. `sent_edit_revision` is the number of the `edit_control` that the client sends. `carries_out` lists the commands for scrolling that the client carries out, and none of them is animated. `user_scrolls` moves a view with a finger, a wheel or a key until it comes to rest, a list with the row `comes_to_rest_at_row` at the top. `reports` are the calls that the client then makes, `update_scroll` also for the steps before: `crane_geometry_update_scroll`, `crane_geometry_update_first_row` and `crane_mock_host_notify_layout_updated`. `sends` lists the `custom_event`s for fonts. The file of a font is there at once.",
         "scenarios": scenarios,
     }
     write_json(out_dir / "navigation" / "back_and_forward.json", doc)
@@ -5114,6 +5213,136 @@ def generate_hover_suite(out_dir: Path) -> dict[str, Any]:
     return doc
 
 
+def generate_fonts_suite(out_dir: Path) -> dict[str, Any]:
+    app = "https://app.example/"
+    brand, light, wrong = app + "brand.ttf", app + "light.ttf", app + "brand.png"
+
+    def page(*children: dict[str, Any]) -> dict[str, Any]:
+        reset = {
+            "op": "reset_document",
+            "url": app,
+            "title": None,
+            "is_from_cache": False,
+            "clears_saved_templates": False,
+            "templates": [],
+            "root": body(1, [*children, element(3, "Text")]),
+        }
+        return {"event_kind": 1, "ops": [reset]}
+
+    def face(**attributes: str) -> dict[str, Any]:
+        return element(2, "FontFace", attributes=[{"key": name, "value": value} for name, value in attributes.items()])
+
+    def changes(*ops: dict[str, Any]) -> dict[str, Any]:
+        return {"event_kind": 1, "ops": list(ops)}
+
+    def sets(name: str, value: str) -> dict[str, Any]:
+        return changes({"op": "set_attribute", "node_id": 2, "name": name, "value": value})
+
+    def step(
+        receives: list[dict[str, Any]],
+        arrives: list[str],
+        sends: list[tuple[int, str]],
+        fonts: dict[str, str],
+    ) -> dict[str, Any]:
+        return {
+            "receives": receives,
+            "arrives": [{"url": url, "is_font": url != wrong} for url in arrives],
+            "expected": {"sends": [{"node_id": node_id, "event_name": name} for node_id, name in sends], "fonts": fonts},
+        }
+
+    written = face(family="Brand", src="brand.ttf")
+    loaded = step([page(written), font_event(2, "Brand", brand)], [brand], [(2, "load")], {"Brand": brand})
+    remove = {"op": "remove_node", "node_id": 2}
+    insert = {"op": "insert_subtree", "parent_id": 1, "previous_sibling_id": 3, "node": written}
+    scenarios = [
+        {
+            "id": "a_font_loads",
+            "description": "The element hears `load` when the font is there, whether or not it has the attribute `onload`.",
+            "steps": [step([page(written), font_event(2, "Brand", brand)], [], [], {}), step([], [brand], [(2, "load")], {"Brand": brand})],
+        },
+        {
+            "id": "a_font_in_the_head",
+            "description": "The client does not have this element in its tree, but a script can wait for its font, too.",
+            "steps": [step([page(), font_event(90, "Brand", brand)], [brand], [(90, "load")], {"Brand": brand})],
+        },
+        {
+            "id": "a_font_of_a_stylesheet",
+            "description": "It belongs to no element, so nobody hears of it.",
+            "steps": [step([page(), font_event(0, "Brand", brand)], [brand], [], {"Brand": brand})],
+        },
+        {
+            "id": "a_file_that_is_no_font",
+            "description": "The element hears `error`.",
+            "steps": [step([page(face(family="Brand", src="brand.png")), font_event(2, "Brand", wrong)], [wrong], [(2, "error")], {})],
+        },
+        {
+            "id": "no_address",
+            "description": "The page has written none, or one that is not valid. The element hears `error` at once.",
+            "steps": [step([page(face(family="Brand")), font_event(2, "Brand", None)], [], [(2, "error")], {})],
+        },
+        {
+            "id": "no_name",
+            "description": "Nobody could use this font, so the client does not load it.",
+            "steps": [step([page(face(src="brand.ttf")), font_event(2, "", brand)], [], [(2, "error")], {})],
+        },
+        {
+            "id": "a_new_address",
+            "description": "The new font replaces the one that the element had.",
+            "steps": [loaded, step([sets("src", "light.ttf"), font_event(2, "Brand", light)], [light], [(2, "load")], {"Brand": light})],
+        },
+        {
+            "id": "the_address_goes",
+            "description": "The element has no font any more, and hears `error`.",
+            "steps": [loaded, step([sets("src", ""), font_event(2, "Brand", None)], [], [(2, "error")], {})],
+        },
+        {
+            "id": "a_new_name",
+            "description": "The font has only the new name from now on. The client may already have the file.",
+            "steps": [
+                loaded,
+                step([sets("family", "Headline"), font_event(2, "Headline", brand)], [brand], [(2, "load")], {"Headline": brand}),
+            ],
+        },
+        {
+            "id": "a_file_that_comes_too_late",
+            "description": "The page has changed the address while the first file was on its way. That file does not count any more, and nobody hears of it.",
+            "steps": [
+                step([page(written), font_event(2, "Brand", brand)], [], [], {}),
+                step([sets("src", "light.ttf"), font_event(2, "Brand", light)], [light], [(2, "load")], {"Brand": light}),
+                step([], [brand], [], {"Brand": light}),
+            ],
+        },
+        {
+            "id": "an_element_that_is_moved",
+            "description": "One commit takes the element out and puts it somewhere else. It keeps its font, and no event comes.",
+            "steps": [loaded, step([changes(remove, insert)], [], [], {"Brand": brand})],
+        },
+        {
+            "id": "an_element_that_goes",
+            "description": "A commit takes the element out, and its font goes with it. No event says so. If a script puts the element back later, the font loads again.",
+            "steps": [
+                loaded,
+                step([changes(remove)], [], [], {}),
+                step([changes(insert), font_event(2, "Brand", brand)], [brand], [(2, "load")], {"Brand": brand}),
+            ],
+        },
+        {
+            "id": "a_full_copy",
+            "description": "After a full copy of the same page, the client still has all fonts. The engine does not repeat them.",
+            "steps": [loaded, step([page(written)], [], [], {"Brand": brand})],
+        },
+    ]
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "What a client does with CRANE_EVENT_FONT_FACE (SPEC.md Sections 4.2 and 10.1).",
+        "scenarios_description": "Each one is about one page. `receives` lists the events of the engine, and `arrives` the files that the client has asked for and that are there now, from the server or from a cache. `is_font` is false for a file that is something else. `sends` lists the `custom_event`s of the client in this step. `fonts` says which file the client uses for the name of a font after it. A name that is missing there is no font of this page.",
+        "scenarios": scenarios,
+    }
+    write_json(out_dir / "events" / "fonts.json", doc)
+    return doc
+
+
 # ---------------------------------------------------------------------------
 # Suite 10: Markup (fixtures/vml/)
 # ---------------------------------------------------------------------------
@@ -5171,7 +5400,7 @@ def generate_vml_suite(out_dir: Path) -> dict[str, Any]:
     write_json(out_dir / "vml" / "boolean_attributes.json", {
         "schema_version": 1,
         "vml_spec_version": VML_SPEC_VERSION,
-        "description": "Boolean attributes (VML SPEC.md Section 3.4). The client reports a wrong value, and the engine says nothing about it. `value` is null if the attribute is missing. `default` is the value that the element has without an attribute of the kind `explicit`.",
+        "description": "Boolean attributes (VML SPEC.md Section 3.4). The client reports a wrong value, unless the attribute holds the value of a control: the engine reports that one (see control_values.json). `value` is null if the attribute is missing. `default` is the value that the element has without an attribute of the kind `explicit`.",
         "cases": booleans,
     })
 
@@ -5347,6 +5576,284 @@ def generate_vml_suite(out_dir: Path) -> dict[str, Any]:
     return {"booleans": booleans, "raw_text": raw_cases, "pages": pages}
 
 
+def generate_control_values(out_dir: Path) -> dict[str, Any]:
+    elements = [
+        {
+            "tag_name": "Toggle",
+            "control_state_schema": 2,
+            "value_attributes": ["isOn", "checked"],
+            "presence_attributes": ["checked"],
+        },
+        {"tag_name": "CheckBox", "control_state_schema": 2, "value_attributes": ["IsChecked"]},
+        {"tag_name": "Section", "control_state_schema": 2, "value_attributes": ["isExpanded"], "default_value": "true"},
+        {"tag_name": "TextField", "control_state_schema": 1, "value_attributes": ["value", "text"]},
+        {
+            "tag_name": "List",
+            "control_state_schema": 3,
+            "value_attributes": ["selection"],
+            "state_attributes": [state_attribute("multiple", "multiple")],
+        },
+        {
+            "tag_name": "Slider",
+            "control_state_schema": 4,
+            "value_attributes": ["value"],
+            "min_attributes": ["min", "lowerBound"],
+            "max_attributes": ["max", "upperBound"],
+            "step_attributes": ["step"],
+        },
+        {"tag_name": "RatingControl", "control_state_schema": 4, "value_attributes": ["Value"], "default_value": "3"},
+        {"tag_name": "PinField", "control_state_schema": 4, "value_attributes": ["value"], "value_is_secret": True},
+        {"tag_name": "DatePicker", "control_state_schema": 5, "value_attributes": ["selection"]},
+        {"tag_name": "MultiDatePicker", "control_state_schema": 6, "value_attributes": ["selection"]},
+        {"tag_name": "ColorPicker", "control_state_schema": 7, "value_attributes": ["selection"]},
+    ]
+
+    def warning(*contains: str, hides: str | None = None) -> dict[str, Any]:
+        return {"contains": list(contains), "hides": [hides] if hides else []}
+
+    def gives(state: dict[str, Any], *warnings: dict[str, Any]) -> dict[str, Any]:
+        return {"control_state": state, "warnings": list(warnings)}
+
+    def typed(value: str) -> dict[str, Any]:
+        return {"kind": "text", "value": value, "selection_start": None, "selection_end": None}
+
+    def number(value: float, low: float | None = None, high: float | None = None, step: float | None = None) -> dict[str, Any]:
+        return {"kind": "numeric", "value": value, "min": low, "max": high, "step": step}
+
+    def chosen(*values: str) -> dict[str, Any]:
+        return {"kind": "selection", "values": list(values)}
+
+    def dates(*values: str) -> dict[str, Any]:
+        return {"kind": "multi_date", "values": list(values)}
+
+    def date(value: str) -> dict[str, Any]:
+        return {"kind": "date", "value": value}
+
+    def color(value: str) -> dict[str, Any]:
+        return {"kind": "color", "value": value}
+
+    on, off = {"kind": "checked", "value": True}, {"kind": "checked", "value": False}
+
+    values: list[tuple[str, dict[str, Any]]] = [
+        # A boolean says `true` or `false`, unless the manifest says that it only has to be there.
+        ("<Toggle/>", gives(off)),
+        ('<Toggle isOn="true"/>', gives(on)),
+        ('<Toggle isOn="1"/>', gives(on)),
+        ('<Toggle isOn="True"/>', gives(on)),
+        ('<Toggle isOn="false"/>', gives(off)),
+        ('<Toggle isOn="0"/>', gives(off)),
+        ('<Toggle isOn="False"/>', gives(off)),
+        ('<Toggle isOn=""/>', gives(off, warning("Toggle", "isOn", "", "false"))),
+        ('<Toggle isOn="isOn"/>', gives(off, warning("Toggle", "isOn", "isOn", "false"))),
+        ('<Toggle isOn="TRUE"/>', gives(off, warning("Toggle", "isOn", "TRUE", "false"))),
+        ('<Toggle id="wifi" isOn="yes"/>', gives(off, warning("Toggle", "wifi", "isOn", "yes", "false"))),
+        ('<Toggle checked=""/>', gives(on)),
+        ('<Toggle checked="checked"/>', gives(on)),
+        ('<Toggle checked="true"/>', gives(on)),
+        ('<Toggle checked="false"/>', gives(off)),
+        ('<Toggle checked="yes"/>', gives(off, warning("Toggle", "checked", "yes", "false"))),
+        ('<CheckBox IsChecked=""/>', gives(off, warning("CheckBox", "IsChecked", "", "false"))),
+        # The first attribute counts, also if it cannot be read.
+        ('<Toggle isOn="false" checked=""/>', gives(off)),
+        ('<Toggle isOn="yes" checked=""/>', gives(off, warning("Toggle", "isOn", "yes", "false"))),
+        # The default counts without a value, and instead of one that cannot be read.
+        ("<Section/>", gives(on)),
+        ('<Section isExpanded="false"/>', gives(off)),
+        ('<Section isExpanded="no"/>', gives(on, warning("Section", "isExpanded", "no", "true"))),
+        ('<Section isExpanded=""/>', gives(on, warning("Section", "isExpanded", "", "true"))),
+        # Everything can be a text.
+        ("<TextField/>", gives(typed(""))),
+        ('<TextField text="Ada"/>', gives(typed("Ada"))),
+        ('<TextField value="" text="Ada"/>', gives(typed(""))),
+        ('<TextField value=" NaN "/>', gives(typed(" NaN "))),
+        ("<TextField value='[\"a\"]'/>", gives(typed('["a"]'))),
+        # A JSON list of texts is a list. Everything else is one text, or texts between commas if several can be chosen.
+        ("<List/>", gives(chosen())),
+        ('<List selection=""/>', gives(chosen())),
+        ('<List selection="inbox"/>', gives(chosen("inbox"))),
+        ('<List selection="inbox, archive"/>', gives(chosen("inbox, archive"))),
+        ('<List selection="inbox, archive" multiple=""/>', gives(chosen("inbox", "archive"))),
+        ("<List selection='[\"inbox\", \"archive\"]'/>", gives(chosen("inbox", "archive"))),
+        ("<List selection=' [\"a, b\", \"\"] ' multiple=\"\"/>", gives(chosen("a, b", ""))),
+        ('<List selection="[]"/>', gives(chosen())),
+        ('<List selection="[1, 2]"/>', gives(chosen("[1, 2]"))),
+        ('<List selection="[draft]"/>', gives(chosen("[draft]"))),
+        ("<List selection='[\"inbox\"'/>", gives(chosen('["inbox"'))),
+        # Without a value and a default, a number is the lowest one of its range, or 0.
+        ("<Slider/>", gives(number(0.0))),
+        ('<Slider min="-2" max="2" step="0.5"/>', gives(number(-2.0, -2.0, 2.0, 0.5))),
+        ('<Slider value="" min="1"/>', gives(number(1.0, 1.0))),
+        ('<Slider value=" 42.5 " lowerBound="1" upperBound="1e2"/>', gives(number(42.5, 1.0, 100.0))),
+        ('<Slider value="loud" min="1"/>', gives(number(1.0, 1.0), warning("Slider", "value", "loud", "1"))),
+        ('<Slider value="NaN"/>', gives(number(0.0), warning("Slider", "value", "NaN", "0"))),
+        ('<Slider value="Infinity"/>', gives(number(0.0), warning("Slider", "value", "Infinity", "0"))),
+        ('<Slider value="0x10"/>', gives(number(0.0), warning("Slider", "value", "0x10", "0"))),
+        ('<Slider value="1e999"/>', gives(number(0.0), warning("Slider", "value", "1e999", "0"))),
+        ('<Slider value="1,5"/>', gives(number(0.0), warning("Slider", "value", "1,5", "0"))),
+        (
+            '<Slider id="volume" value="5" min="NaN" max="loud" step="a"/>',
+            gives(
+                number(5.0),
+                warning("Slider", "volume", "min", "NaN"),
+                warning("Slider", "volume", "max", "loud"),
+                warning("Slider", "volume", "step", "a"),
+            ),
+        ),
+        ('<Slider value="5" min="1" lowerBound="NaN" max=""/>', gives(number(5.0, 1.0))),
+        ("<RatingControl/>", gives(number(3.0))),
+        ('<RatingControl Value="0"/>', gives(number(0.0))),
+        ('<RatingControl Value="good"/>', gives(number(3.0), warning("RatingControl", "Value", "good", "3"))),
+        # A date is a day, with or without a time.
+        ("<DatePicker/>", gives(date(""))),
+        ('<DatePicker selection=""/>', gives(date(""))),
+        ('<DatePicker selection=" 2026-12-24 "/>', gives(date("2026-12-24"))),
+        ('<DatePicker selection="2026-12-24T18:30:00Z"/>', gives(date("2026-12-24T18:30:00Z"))),
+        ('<DatePicker selection="2026-12-24T18:30:00.5+01:00"/>', gives(date("2026-12-24T18:30:00.5+01:00"))),
+        ('<DatePicker selection="2026-12-24 18:30"/>', gives(date("2026-12-24 18:30"))),
+        ('<DatePicker selection="tomorrow"/>', gives(date(""), warning("DatePicker", "selection", "tomorrow"))),
+        ('<DatePicker selection="24.12.2026"/>', gives(date(""), warning("DatePicker", "selection", "24.12.2026"))),
+        ('<DatePicker selection="2026-02-29"/>', gives(date(""), warning("DatePicker", "selection", "2026-02-29"))),
+        ('<DatePicker selection="2026-12-24T24:30"/>', gives(date(""), warning("DatePicker", "selection", "2026-12-24T24:30"))),
+        # Of several dates, only the wrong ones are left out.
+        ("<MultiDatePicker/>", gives(dates())),
+        ('<MultiDatePicker selection="2026-12-24, 2026-12-31"/>', gives(dates("2026-12-24", "2026-12-31"))),
+        ("<MultiDatePicker selection='[\"2026-12-24\", \"2026-12-31\"]'/>", gives(dates("2026-12-24", "2026-12-31"))),
+        (
+            '<MultiDatePicker selection="2026-12-24, tomorrow"/>',
+            gives(dates("2026-12-24"), warning("MultiDatePicker", "selection", "2026-12-24, tomorrow")),
+        ),
+        ('<MultiDatePicker selection="tomorrow"/>', gives(dates(), warning("MultiDatePicker", "selection", "tomorrow"))),
+        # A color is one that CSS knows.
+        ("<ColorPicker/>", gives(color(""))),
+        ('<ColorPicker selection="#FF9500"/>', gives(color("#FF9500"))),
+        ('<ColorPicker selection=" RebeccaPurple "/>', gives(color("RebeccaPurple"))),
+        ('<ColorPicker selection="rgb(255 149 0 / 50%)"/>', gives(color("rgb(255 149 0 / 50%)"))),
+        ('<ColorPicker selection="FF9500"/>', gives(color(""), warning("ColorPicker", "selection", "FF9500"))),
+        ('<ColorPicker selection="reddish"/>', gives(color(""), warning("ColorPicker", "selection", "reddish"))),
+        # A secret is in no message.
+        ('<PinField id="pin" value="12a4"/>', gives(number(0.0), warning("PinField", "pin", "value", "0", hides="12a4"))),
+        ('<Toggle isOn="t0ken" hidden=""/>', gives(off, warning("Toggle", "isOn", "false", hides="t0ken"))),
+        ('<Toggle isOn="t0ken" hidden="false"/>', gives(off, warning("Toggle", "isOn", "t0ken", "false"))),
+        # These are not the value of the control. The client reports them.
+        ('<Toggle isOn="true" disabled="yes" animate="yes"/>', gives(on)),
+    ]
+    cases = [{"vml": vml, "expected": expected} for vml, expected in values]
+
+    def loads(vml: str, expected: dict[str, Any]) -> dict[str, Any]:
+        return {"loads": vml, "expected": expected}
+
+    def page_sets(name: str, value: str, expected: dict[str, Any]) -> dict[str, Any]:
+        return {"page_sets": {"name": name, "value": value}, "expected": expected}
+
+    def page_removes(name: str, expected: dict[str, Any]) -> dict[str, Any]:
+        return {"page_removes": name, "expected": expected}
+
+    def user_changes(state: dict[str, Any]) -> dict[str, Any]:
+        return {"user_changes": state, "expected": gives(state)}
+
+    def script_changes(state: dict[str, Any]) -> dict[str, Any]:
+        return {"script_changes": state, "expected": gives(state)}
+
+    says_yes = warning("Toggle", "isOn", "yes", "false")
+    scenarios = [
+        {
+            "id": "the_page_takes_the_value_away",
+            "description": "The default counts again.",
+            "steps": [loads('<Section isExpanded="false"/>', gives(off)), page_removes("isExpanded", gives(on))],
+        },
+        {
+            "id": "the_user_has_changed_the_value",
+            "description": "It stays, as an edit in a browser does when a script removes the attribute `value`.",
+            "steps": [
+                loads('<Section isExpanded="true"/>', gives(on)),
+                user_changes(off),
+                page_removes("isExpanded", gives(off)),
+            ],
+        },
+        {
+            "id": "a_script_has_changed_the_value",
+            "description": "It has set the property of the element and no attribute. This value stays, too.",
+            "steps": [
+                loads('<TextField value="Ada"/>', gives(typed("Ada"))),
+                script_changes(typed("Grace")),
+                page_removes("value", gives(typed("Grace"))),
+            ],
+        },
+        {
+            "id": "the_page_sets_the_value_after_an_edit",
+            "description": "What the page sets always counts. From then on, nobody has changed the value.",
+            "steps": [
+                loads("<Section/>", gives(on)),
+                user_changes(off),
+                page_sets("isExpanded", "true", gives(on)),
+                user_changes(off),
+                page_sets("isExpanded", "false", gives(off)),
+                page_removes("isExpanded", gives(on)),
+            ],
+        },
+        {
+            "id": "other_attributes_after_an_edit",
+            "description": "They do not take the value of the user away.",
+            "steps": [
+                loads('<Slider value="2"/>', gives(number(2.0))),
+                user_changes(number(7.0)),
+                page_sets("min", "3", gives(number(7.0, 3.0))),
+            ],
+        },
+        {
+            "id": "other_attributes_without_an_edit",
+            "description": "Without a value, the number follows the lowest one, and `multiple` makes a list of the text.",
+            "steps": [
+                loads("<Slider/>", gives(number(0.0))),
+                page_sets("min", "3", gives(number(3.0, 3.0))),
+                loads('<List selection="inbox, archive"/>', gives(chosen("inbox, archive"))),
+                page_sets("multiple", "", gives(chosen("inbox", "archive"))),
+            ],
+        },
+        {
+            "id": "one_message_for_each_value",
+            "description": "The engine does not repeat it, also not when the client asks for a full copy.",
+            "steps": [
+                loads("<Toggle/>", gives(off)),
+                page_sets("isOn", "yes", gives(off, says_yes)),
+                page_sets("isOn", "true", gives(on)),
+                page_sets("isOn", "yes", gives(off)),
+                page_sets("isOn", "no", gives(off, warning("Toggle", "isOn", "no", "false"))),
+                {"asks_for_a_copy": True, "expected": gives(off)},
+            ],
+        },
+        {
+            "id": "a_new_page_says_it_again",
+            "description": "After a reload, the page starts anew.",
+            "steps": [
+                loads('<Toggle isOn="yes"/>', gives(off, says_yes)),
+                page_sets("isOn", "true", gives(on)),
+                {"reloads": True, "expected": gives(off, says_yes)},
+            ],
+        },
+        {
+            "id": "the_next_attribute_holds_the_value",
+            "description": "A wrong attribute only matters while it counts.",
+            "steps": [
+                loads('<Toggle isOn="true" checked="yes"/>', gives(on)),
+                page_removes("isOn", gives(off, warning("Toggle", "checked", "yes", "false"))),
+                page_sets("isOn", "true", gives(on)),
+            ],
+        },
+    ]
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "What the engine reads as the value of a control, and what it says about one that it cannot read (client SPEC.md Section 3.4). `elements` is what the manifest says about the elements. A field that is missing there is empty. `vml` is all that the page has in its <body>. `control_state` is the state that the client gets. `warnings` lists the messages of CRANE_EVENT_CONSOLE with the level 3, in this order. Each one has every text of `contains` and none of `hides`.",
+        "elements": elements,
+        "cases": cases,
+        "scenarios_description": "Each step changes the control or its page. `expected` has the state after it, and the messages that come with it. `loads` opens a page with this element. `page_sets` and `page_removes` change an attribute, `script_changes` sets the value without one, and `user_changes` is an edit that the client sends. `asks_for_a_copy` asks for a full copy of the page, and `reloads` opens the page again.",
+        "scenarios": scenarios,
+    }
+    write_json(out_dir / "vml" / "control_values.json", doc)
+    return doc
+
+
 # ---------------------------------------------------------------------------
 # Entrypoint
 # ---------------------------------------------------------------------------
@@ -5369,7 +5876,9 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
     cancelled_requests_doc = generate_cancelled_requests_suite(out_dir)
     style_event_names_doc = generate_style_event_names_suite(out_dir)
     hover_doc = generate_hover_suite(out_dir)
+    fonts_doc = generate_fonts_suite(out_dir)
     vml_docs = generate_vml_suite(out_dir)
+    control_values_doc = generate_control_values(out_dir)
 
     return {
         "wire_valid": len(wire_manifest["valid"]),
@@ -5390,9 +5899,12 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "cancelled_request_scenarios": len(cancelled_requests_doc["scenarios"]),
         "style_event_name_cases": len(style_event_names_doc["cases"]),
         "hover_scenarios": len(hover_doc["scenarios"]),
+        "font_scenarios": len(fonts_doc["scenarios"]),
         "boolean_cases": len(vml_docs["booleans"]),
         "raw_text_cases": len(vml_docs["raw_text"]),
         "page_body_cases": len(vml_docs["pages"]),
+        "control_value_cases": len(control_values_doc["cases"]),
+        "control_value_scenarios": len(control_values_doc["scenarios"]),
     }
 
 

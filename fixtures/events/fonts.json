@@ -1,0 +1,1637 @@
+{
+  "schema_version": 1,
+  "spec_version": "2.0.0",
+  "description": "What a client does with CRANE_EVENT_FONT_FACE (SPEC.md Sections 4.2 and 10.1).",
+  "scenarios_description": "Each one is about one page. `receives` lists the events of the engine, and `arrives` the files that the client has asked for and that are there now, from the server or from a cache. `is_font` is false for a file that is something else. `sends` lists the `custom_event`s of the client in this step. `fonts` says which file the client uses for the name of a font after it. A name that is missing there is no font of this page.",
+  "scenarios": [
+    {
+      "id": "a_font_loads",
+      "description": "The element hears `load` when the font is there, whether or not it has the attribute `onload`.",
+      "steps": [
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/",
+                  "title": null,
+                  "is_from_cache": false,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 1,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 2,
+                        "kind": 1,
+                        "tag_name": "FontFace",
+                        "text_value": "",
+                        "attributes": [
+                          {
+                            "key": "family",
+                            "value": "Brand"
+                          },
+                          {
+                            "key": "src",
+                            "value": "brand.ttf"
+                          }
+                        ],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      },
+                      {
+                        "id": 3,
+                        "kind": 1,
+                        "tag_name": "Text",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 7,
+              "node_id": 2,
+              "family": "Brand",
+              "weight": 400,
+              "style": 0,
+              "display": 2,
+              "src_url": "https://app.example/brand.ttf",
+              "font_bytes_hex": null
+            }
+          ],
+          "arrives": [],
+          "expected": {
+            "sends": [],
+            "fonts": {}
+          }
+        },
+        {
+          "receives": [],
+          "arrives": [
+            {
+              "url": "https://app.example/brand.ttf",
+              "is_font": true
+            }
+          ],
+          "expected": {
+            "sends": [
+              {
+                "node_id": 2,
+                "event_name": "load"
+              }
+            ],
+            "fonts": {
+              "Brand": "https://app.example/brand.ttf"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a_font_in_the_head",
+      "description": "The client does not have this element in its tree, but a script can wait for its font, too.",
+      "steps": [
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/",
+                  "title": null,
+                  "is_from_cache": false,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 1,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 3,
+                        "kind": 1,
+                        "tag_name": "Text",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 7,
+              "node_id": 90,
+              "family": "Brand",
+              "weight": 400,
+              "style": 0,
+              "display": 2,
+              "src_url": "https://app.example/brand.ttf",
+              "font_bytes_hex": null
+            }
+          ],
+          "arrives": [
+            {
+              "url": "https://app.example/brand.ttf",
+              "is_font": true
+            }
+          ],
+          "expected": {
+            "sends": [
+              {
+                "node_id": 90,
+                "event_name": "load"
+              }
+            ],
+            "fonts": {
+              "Brand": "https://app.example/brand.ttf"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a_font_of_a_stylesheet",
+      "description": "It belongs to no element, so nobody hears of it.",
+      "steps": [
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/",
+                  "title": null,
+                  "is_from_cache": false,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 1,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 3,
+                        "kind": 1,
+                        "tag_name": "Text",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 7,
+              "node_id": 0,
+              "family": "Brand",
+              "weight": 400,
+              "style": 0,
+              "display": 2,
+              "src_url": "https://app.example/brand.ttf",
+              "font_bytes_hex": null
+            }
+          ],
+          "arrives": [
+            {
+              "url": "https://app.example/brand.ttf",
+              "is_font": true
+            }
+          ],
+          "expected": {
+            "sends": [],
+            "fonts": {
+              "Brand": "https://app.example/brand.ttf"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a_file_that_is_no_font",
+      "description": "The element hears `error`.",
+      "steps": [
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/",
+                  "title": null,
+                  "is_from_cache": false,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 1,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 2,
+                        "kind": 1,
+                        "tag_name": "FontFace",
+                        "text_value": "",
+                        "attributes": [
+                          {
+                            "key": "family",
+                            "value": "Brand"
+                          },
+                          {
+                            "key": "src",
+                            "value": "brand.png"
+                          }
+                        ],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      },
+                      {
+                        "id": 3,
+                        "kind": 1,
+                        "tag_name": "Text",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 7,
+              "node_id": 2,
+              "family": "Brand",
+              "weight": 400,
+              "style": 0,
+              "display": 2,
+              "src_url": "https://app.example/brand.png",
+              "font_bytes_hex": null
+            }
+          ],
+          "arrives": [
+            {
+              "url": "https://app.example/brand.png",
+              "is_font": false
+            }
+          ],
+          "expected": {
+            "sends": [
+              {
+                "node_id": 2,
+                "event_name": "error"
+              }
+            ],
+            "fonts": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": "no_address",
+      "description": "The page has written none, or one that is not valid. The element hears `error` at once.",
+      "steps": [
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/",
+                  "title": null,
+                  "is_from_cache": false,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 1,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 2,
+                        "kind": 1,
+                        "tag_name": "FontFace",
+                        "text_value": "",
+                        "attributes": [
+                          {
+                            "key": "family",
+                            "value": "Brand"
+                          }
+                        ],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      },
+                      {
+                        "id": 3,
+                        "kind": 1,
+                        "tag_name": "Text",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 7,
+              "node_id": 2,
+              "family": "Brand",
+              "weight": 400,
+              "style": 0,
+              "display": 2,
+              "src_url": null,
+              "font_bytes_hex": null
+            }
+          ],
+          "arrives": [],
+          "expected": {
+            "sends": [
+              {
+                "node_id": 2,
+                "event_name": "error"
+              }
+            ],
+            "fonts": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": "no_name",
+      "description": "Nobody could use this font, so the client does not load it.",
+      "steps": [
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/",
+                  "title": null,
+                  "is_from_cache": false,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 1,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 2,
+                        "kind": 1,
+                        "tag_name": "FontFace",
+                        "text_value": "",
+                        "attributes": [
+                          {
+                            "key": "src",
+                            "value": "brand.ttf"
+                          }
+                        ],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      },
+                      {
+                        "id": 3,
+                        "kind": 1,
+                        "tag_name": "Text",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 7,
+              "node_id": 2,
+              "family": "",
+              "weight": 400,
+              "style": 0,
+              "display": 2,
+              "src_url": "https://app.example/brand.ttf",
+              "font_bytes_hex": null
+            }
+          ],
+          "arrives": [],
+          "expected": {
+            "sends": [
+              {
+                "node_id": 2,
+                "event_name": "error"
+              }
+            ],
+            "fonts": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": "a_new_address",
+      "description": "The new font replaces the one that the element had.",
+      "steps": [
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/",
+                  "title": null,
+                  "is_from_cache": false,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 1,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 2,
+                        "kind": 1,
+                        "tag_name": "FontFace",
+                        "text_value": "",
+                        "attributes": [
+                          {
+                            "key": "family",
+                            "value": "Brand"
+                          },
+                          {
+                            "key": "src",
+                            "value": "brand.ttf"
+                          }
+                        ],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      },
+                      {
+                        "id": 3,
+                        "kind": 1,
+                        "tag_name": "Text",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 7,
+              "node_id": 2,
+              "family": "Brand",
+              "weight": 400,
+              "style": 0,
+              "display": 2,
+              "src_url": "https://app.example/brand.ttf",
+              "font_bytes_hex": null
+            }
+          ],
+          "arrives": [
+            {
+              "url": "https://app.example/brand.ttf",
+              "is_font": true
+            }
+          ],
+          "expected": {
+            "sends": [
+              {
+                "node_id": 2,
+                "event_name": "load"
+              }
+            ],
+            "fonts": {
+              "Brand": "https://app.example/brand.ttf"
+            }
+          }
+        },
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "set_attribute",
+                  "node_id": 2,
+                  "name": "src",
+                  "value": "light.ttf"
+                }
+              ]
+            },
+            {
+              "event_kind": 7,
+              "node_id": 2,
+              "family": "Brand",
+              "weight": 400,
+              "style": 0,
+              "display": 2,
+              "src_url": "https://app.example/light.ttf",
+              "font_bytes_hex": null
+            }
+          ],
+          "arrives": [
+            {
+              "url": "https://app.example/light.ttf",
+              "is_font": true
+            }
+          ],
+          "expected": {
+            "sends": [
+              {
+                "node_id": 2,
+                "event_name": "load"
+              }
+            ],
+            "fonts": {
+              "Brand": "https://app.example/light.ttf"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the_address_goes",
+      "description": "The element has no font any more, and hears `error`.",
+      "steps": [
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/",
+                  "title": null,
+                  "is_from_cache": false,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 1,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 2,
+                        "kind": 1,
+                        "tag_name": "FontFace",
+                        "text_value": "",
+                        "attributes": [
+                          {
+                            "key": "family",
+                            "value": "Brand"
+                          },
+                          {
+                            "key": "src",
+                            "value": "brand.ttf"
+                          }
+                        ],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      },
+                      {
+                        "id": 3,
+                        "kind": 1,
+                        "tag_name": "Text",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 7,
+              "node_id": 2,
+              "family": "Brand",
+              "weight": 400,
+              "style": 0,
+              "display": 2,
+              "src_url": "https://app.example/brand.ttf",
+              "font_bytes_hex": null
+            }
+          ],
+          "arrives": [
+            {
+              "url": "https://app.example/brand.ttf",
+              "is_font": true
+            }
+          ],
+          "expected": {
+            "sends": [
+              {
+                "node_id": 2,
+                "event_name": "load"
+              }
+            ],
+            "fonts": {
+              "Brand": "https://app.example/brand.ttf"
+            }
+          }
+        },
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "set_attribute",
+                  "node_id": 2,
+                  "name": "src",
+                  "value": ""
+                }
+              ]
+            },
+            {
+              "event_kind": 7,
+              "node_id": 2,
+              "family": "Brand",
+              "weight": 400,
+              "style": 0,
+              "display": 2,
+              "src_url": null,
+              "font_bytes_hex": null
+            }
+          ],
+          "arrives": [],
+          "expected": {
+            "sends": [
+              {
+                "node_id": 2,
+                "event_name": "error"
+              }
+            ],
+            "fonts": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": "a_new_name",
+      "description": "The font has only the new name from now on. The client may already have the file.",
+      "steps": [
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/",
+                  "title": null,
+                  "is_from_cache": false,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 1,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 2,
+                        "kind": 1,
+                        "tag_name": "FontFace",
+                        "text_value": "",
+                        "attributes": [
+                          {
+                            "key": "family",
+                            "value": "Brand"
+                          },
+                          {
+                            "key": "src",
+                            "value": "brand.ttf"
+                          }
+                        ],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      },
+                      {
+                        "id": 3,
+                        "kind": 1,
+                        "tag_name": "Text",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 7,
+              "node_id": 2,
+              "family": "Brand",
+              "weight": 400,
+              "style": 0,
+              "display": 2,
+              "src_url": "https://app.example/brand.ttf",
+              "font_bytes_hex": null
+            }
+          ],
+          "arrives": [
+            {
+              "url": "https://app.example/brand.ttf",
+              "is_font": true
+            }
+          ],
+          "expected": {
+            "sends": [
+              {
+                "node_id": 2,
+                "event_name": "load"
+              }
+            ],
+            "fonts": {
+              "Brand": "https://app.example/brand.ttf"
+            }
+          }
+        },
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "set_attribute",
+                  "node_id": 2,
+                  "name": "family",
+                  "value": "Headline"
+                }
+              ]
+            },
+            {
+              "event_kind": 7,
+              "node_id": 2,
+              "family": "Headline",
+              "weight": 400,
+              "style": 0,
+              "display": 2,
+              "src_url": "https://app.example/brand.ttf",
+              "font_bytes_hex": null
+            }
+          ],
+          "arrives": [
+            {
+              "url": "https://app.example/brand.ttf",
+              "is_font": true
+            }
+          ],
+          "expected": {
+            "sends": [
+              {
+                "node_id": 2,
+                "event_name": "load"
+              }
+            ],
+            "fonts": {
+              "Headline": "https://app.example/brand.ttf"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a_file_that_comes_too_late",
+      "description": "The page has changed the address while the first file was on its way. That file does not count any more, and nobody hears of it.",
+      "steps": [
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/",
+                  "title": null,
+                  "is_from_cache": false,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 1,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 2,
+                        "kind": 1,
+                        "tag_name": "FontFace",
+                        "text_value": "",
+                        "attributes": [
+                          {
+                            "key": "family",
+                            "value": "Brand"
+                          },
+                          {
+                            "key": "src",
+                            "value": "brand.ttf"
+                          }
+                        ],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      },
+                      {
+                        "id": 3,
+                        "kind": 1,
+                        "tag_name": "Text",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 7,
+              "node_id": 2,
+              "family": "Brand",
+              "weight": 400,
+              "style": 0,
+              "display": 2,
+              "src_url": "https://app.example/brand.ttf",
+              "font_bytes_hex": null
+            }
+          ],
+          "arrives": [],
+          "expected": {
+            "sends": [],
+            "fonts": {}
+          }
+        },
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "set_attribute",
+                  "node_id": 2,
+                  "name": "src",
+                  "value": "light.ttf"
+                }
+              ]
+            },
+            {
+              "event_kind": 7,
+              "node_id": 2,
+              "family": "Brand",
+              "weight": 400,
+              "style": 0,
+              "display": 2,
+              "src_url": "https://app.example/light.ttf",
+              "font_bytes_hex": null
+            }
+          ],
+          "arrives": [
+            {
+              "url": "https://app.example/light.ttf",
+              "is_font": true
+            }
+          ],
+          "expected": {
+            "sends": [
+              {
+                "node_id": 2,
+                "event_name": "load"
+              }
+            ],
+            "fonts": {
+              "Brand": "https://app.example/light.ttf"
+            }
+          }
+        },
+        {
+          "receives": [],
+          "arrives": [
+            {
+              "url": "https://app.example/brand.ttf",
+              "is_font": true
+            }
+          ],
+          "expected": {
+            "sends": [],
+            "fonts": {
+              "Brand": "https://app.example/light.ttf"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "an_element_that_is_moved",
+      "description": "One commit takes the element out and puts it somewhere else. It keeps its font, and no event comes.",
+      "steps": [
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/",
+                  "title": null,
+                  "is_from_cache": false,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 1,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 2,
+                        "kind": 1,
+                        "tag_name": "FontFace",
+                        "text_value": "",
+                        "attributes": [
+                          {
+                            "key": "family",
+                            "value": "Brand"
+                          },
+                          {
+                            "key": "src",
+                            "value": "brand.ttf"
+                          }
+                        ],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      },
+                      {
+                        "id": 3,
+                        "kind": 1,
+                        "tag_name": "Text",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 7,
+              "node_id": 2,
+              "family": "Brand",
+              "weight": 400,
+              "style": 0,
+              "display": 2,
+              "src_url": "https://app.example/brand.ttf",
+              "font_bytes_hex": null
+            }
+          ],
+          "arrives": [
+            {
+              "url": "https://app.example/brand.ttf",
+              "is_font": true
+            }
+          ],
+          "expected": {
+            "sends": [
+              {
+                "node_id": 2,
+                "event_name": "load"
+              }
+            ],
+            "fonts": {
+              "Brand": "https://app.example/brand.ttf"
+            }
+          }
+        },
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "remove_node",
+                  "node_id": 2
+                },
+                {
+                  "op": "insert_subtree",
+                  "parent_id": 1,
+                  "previous_sibling_id": 3,
+                  "node": {
+                    "id": 2,
+                    "kind": 1,
+                    "tag_name": "FontFace",
+                    "text_value": "",
+                    "attributes": [
+                      {
+                        "key": "family",
+                        "value": "Brand"
+                      },
+                      {
+                        "key": "src",
+                        "value": "brand.ttf"
+                      }
+                    ],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": []
+                  }
+                }
+              ]
+            }
+          ],
+          "arrives": [],
+          "expected": {
+            "sends": [],
+            "fonts": {
+              "Brand": "https://app.example/brand.ttf"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "an_element_that_goes",
+      "description": "A commit takes the element out, and its font goes with it. No event says so. If a script puts the element back later, the font loads again.",
+      "steps": [
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/",
+                  "title": null,
+                  "is_from_cache": false,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 1,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 2,
+                        "kind": 1,
+                        "tag_name": "FontFace",
+                        "text_value": "",
+                        "attributes": [
+                          {
+                            "key": "family",
+                            "value": "Brand"
+                          },
+                          {
+                            "key": "src",
+                            "value": "brand.ttf"
+                          }
+                        ],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      },
+                      {
+                        "id": 3,
+                        "kind": 1,
+                        "tag_name": "Text",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 7,
+              "node_id": 2,
+              "family": "Brand",
+              "weight": 400,
+              "style": 0,
+              "display": 2,
+              "src_url": "https://app.example/brand.ttf",
+              "font_bytes_hex": null
+            }
+          ],
+          "arrives": [
+            {
+              "url": "https://app.example/brand.ttf",
+              "is_font": true
+            }
+          ],
+          "expected": {
+            "sends": [
+              {
+                "node_id": 2,
+                "event_name": "load"
+              }
+            ],
+            "fonts": {
+              "Brand": "https://app.example/brand.ttf"
+            }
+          }
+        },
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "remove_node",
+                  "node_id": 2
+                }
+              ]
+            }
+          ],
+          "arrives": [],
+          "expected": {
+            "sends": [],
+            "fonts": {}
+          }
+        },
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "insert_subtree",
+                  "parent_id": 1,
+                  "previous_sibling_id": 3,
+                  "node": {
+                    "id": 2,
+                    "kind": 1,
+                    "tag_name": "FontFace",
+                    "text_value": "",
+                    "attributes": [
+                      {
+                        "key": "family",
+                        "value": "Brand"
+                      },
+                      {
+                        "key": "src",
+                        "value": "brand.ttf"
+                      }
+                    ],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": []
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 7,
+              "node_id": 2,
+              "family": "Brand",
+              "weight": 400,
+              "style": 0,
+              "display": 2,
+              "src_url": "https://app.example/brand.ttf",
+              "font_bytes_hex": null
+            }
+          ],
+          "arrives": [
+            {
+              "url": "https://app.example/brand.ttf",
+              "is_font": true
+            }
+          ],
+          "expected": {
+            "sends": [
+              {
+                "node_id": 2,
+                "event_name": "load"
+              }
+            ],
+            "fonts": {
+              "Brand": "https://app.example/brand.ttf"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a_full_copy",
+      "description": "After a full copy of the same page, the client still has all fonts. The engine does not repeat them.",
+      "steps": [
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/",
+                  "title": null,
+                  "is_from_cache": false,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 1,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 2,
+                        "kind": 1,
+                        "tag_name": "FontFace",
+                        "text_value": "",
+                        "attributes": [
+                          {
+                            "key": "family",
+                            "value": "Brand"
+                          },
+                          {
+                            "key": "src",
+                            "value": "brand.ttf"
+                          }
+                        ],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      },
+                      {
+                        "id": 3,
+                        "kind": 1,
+                        "tag_name": "Text",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 7,
+              "node_id": 2,
+              "family": "Brand",
+              "weight": 400,
+              "style": 0,
+              "display": 2,
+              "src_url": "https://app.example/brand.ttf",
+              "font_bytes_hex": null
+            }
+          ],
+          "arrives": [
+            {
+              "url": "https://app.example/brand.ttf",
+              "is_font": true
+            }
+          ],
+          "expected": {
+            "sends": [
+              {
+                "node_id": 2,
+                "event_name": "load"
+              }
+            ],
+            "fonts": {
+              "Brand": "https://app.example/brand.ttf"
+            }
+          }
+        },
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/",
+                  "title": null,
+                  "is_from_cache": false,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 1,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 2,
+                        "kind": 1,
+                        "tag_name": "FontFace",
+                        "text_value": "",
+                        "attributes": [
+                          {
+                            "key": "family",
+                            "value": "Brand"
+                          },
+                          {
+                            "key": "src",
+                            "value": "brand.ttf"
+                          }
+                        ],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      },
+                      {
+                        "id": 3,
+                        "kind": 1,
+                        "tag_name": "Text",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "arrives": [],
+          "expected": {
+            "sends": [],
+            "fonts": {
+              "Brand": "https://app.example/brand.ttf"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

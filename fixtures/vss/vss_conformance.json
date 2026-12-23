@@ -774,7 +774,7 @@
     },
     {
       "id": "states_of_any_dialect",
-      "description": "The manifest says which attributes mean that an element is disabled, checked, required and so on. With a `value`, the attribute counts if it has this value, in upper or lower case. Without one, it is a boolean attribute (VML 3.4), and `True` counts, too. A placeholder is a text. `disabled` means the same for every element. A name that the manifest does not have means nothing.",
+      "description": "The manifest says which attributes mean that an element is disabled, checked, required and so on. With a `value`, the attribute counts if it has this value, in upper or lower case. Without one, it only has to be there (VML 3.4), and `True` counts, too. A placeholder is a text. `disabled` means the same for every element. A name that the manifest does not have means nothing.",
       "elements": [
         {
           "tag_name": "Button",
@@ -874,6 +874,52 @@
           "read_only": [],
           "invalid": [
             "opacity(0.3)"
+          ]
+        }
+      }
+    },
+    {
+      "id": "checked_follows_the_value",
+      "description": "`:checked` matches a control whose value is true. The manifest says which value counts without an attribute, and instead of one that cannot be read. It also says that `checked` only has to be there.",
+      "elements": [
+        {
+          "tag_name": "Section",
+          "control_state_schema": 2,
+          "value_attributes": [
+            "isExpanded"
+          ],
+          "default_value": "true"
+        },
+        {
+          "tag_name": "Toggle",
+          "control_state_schema": 2,
+          "value_attributes": [
+            "isOn",
+            "checked"
+          ],
+          "presence_attributes": [
+            "checked"
+          ]
+        }
+      ],
+      "vml": "<VStack>\n  <Section id=\"open\"/>\n  <Section id=\"closed\" isExpanded=\"false\"/>\n  <Section id=\"unknown_value\" isExpanded=\"maybe\"/>\n  <Toggle id=\"off\"/>\n  <Toggle id=\"on\" isOn=\"true\"/>\n  <Toggle id=\"empty\" isOn=\"\"/>\n  <Toggle id=\"present\" checked=\"\"/>\n</VStack>\n",
+      "vss": ":checked { opacity(0.2); }",
+      "expected": {
+        "resolved_styles_by_id": {
+          "open": [
+            "opacity(0.2)"
+          ],
+          "closed": [],
+          "unknown_value": [
+            "opacity(0.2)"
+          ],
+          "off": [],
+          "on": [
+            "opacity(0.2)"
+          ],
+          "empty": [],
+          "present": [
+            "opacity(0.2)"
           ]
         }
       }

@@ -4386,7 +4386,7 @@ def generate_vml_suite(out_dir: Path) -> dict[str, Any]:
     write_json(out_dir / "vml" / "boolean_attributes.json", {
         "schema_version": 1,
         "vml_spec_version": VML_SPEC_VERSION,
-        "description": "Boolean attributes (VML SPEC.md Section 3.4). `value` is null if the attribute is missing. `default` is the value that the element has without an attribute of the kind `explicit`.",
+        "description": "Boolean attributes (VML SPEC.md Section 3.4). The client reports a wrong value, and the engine says nothing about it. `value` is null if the attribute is missing. `default` is the value that the element has without an attribute of the kind `explicit`.",
         "cases": booleans,
     })
 

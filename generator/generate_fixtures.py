@@ -409,6 +409,8 @@ class WireEncoder:
         self.write_str_list(spec.get("observed_attributes", []))
         self.write_bool(bool(spec.get("form_associated", False)))
         self.write_u8(spec.get("control_state_schema", 0))
+        self.write_str_list(spec.get("value_attributes", []))
+        self.write_bool(bool(spec.get("value_is_secret", False)))
         self.write_str(spec.get("default_aria_role", ""))
         self.write_str_list(spec.get("template_slots", []))
         self.write_bool(bool(spec.get("context_specific_modifiers", False)))
@@ -1105,6 +1107,8 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             "observed_attributes": [],
             "form_associated": False,
             "control_state_schema": 0,
+            "value_attributes": [],
+            "value_is_secret": False,
             "default_aria_role": "",
             "template_slots": [],
             "context_specific_modifiers": False,
@@ -1140,12 +1144,25 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 observed_attributes=["placeholder", "disabled"],
                 form_associated=True,
                 control_state_schema=1,
+                value_attributes=["value", "text"],
                 default_aria_role="textbox",
                 template_slots=["label"],
                 js_properties=["value", "disabled"],
                 js_methods=["focus", "blur"],
                 dispatched_events=["input", "change", "submit"],
             ),
+            definition(
+                "SecureField",
+                observed_attributes=["placeholder", "disabled"],
+                form_associated=True,
+                control_state_schema=1,
+                value_attributes=["value", "text"],
+                value_is_secret=True,
+                default_aria_role="textbox",
+                js_properties=["value"],
+            ),
+            # An element that the app adds
+            definition("RatingControl", control_state_schema=4, value_attributes=["Value"]),
         ],
         "modifiers": ["padding", "foregroundStyle", "cornerRadius", "font", "sheet", "digitalCrownRotation"],
         "attribute_references": ["sheet.isPresented", "digitalCrownRotation.0"],
@@ -2209,15 +2226,27 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
         vss: str | None,
         resolved: dict[str, list[str]],
         attribute_references: list[str] | None = None,
+        elements: list[dict[str, Any]] | None = None,
         **expected: Any,
     ) -> dict[str, Any]:
         doc: dict[str, Any] = {"id": case_id, "description": description}
+        if elements is not None:
+            doc["elements"] = elements
         if attribute_references is not None:
             doc["attribute_references"] = attribute_references
         doc["vml"] = "<VStack>\n" + "".join(f"  {child}\n" for child in children) + "</VStack>\n"
         doc["vss"] = vss
         doc["expected"] = {"resolved_styles_by_id": resolved, **expected}
         return doc
+
+    def text_control(tag_name: str, value_attributes: list[str], is_secret: bool) -> dict[str, Any]:
+        """What the manifest says about an element whose value is a text."""
+        return {
+            "tag_name": tag_name,
+            "control_state_schema": 1,
+            "value_attributes": value_attributes,
+            "value_is_secret": is_secret,
+        }
 
     # The value of the attribute as XML, and what `attr()` inserts without a type
     without_type = {
@@ -2484,7 +2513,7 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
         ),
         case(
             "secrets_are_hidden",
-            "To attr() and to selectors, the value and the text of a <SecureField> and a nonce do not exist.",
+            "To attr() and to selectors, the value and the text of a <SecureField> and a nonce do not exist. `elements` is what the manifest says about elements with a value.",
             [
                 '<SecureField id="secret" value="swordfish" text="swordfish"/>',
                 '<TextField id="public" value="swordfish"/>',
@@ -2505,7 +2534,28 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
                 "public": ['tag("swordfish")', "opacity(0.1)"],
                 "nonce": ['tag("none")'],
             },
+            elements=[text_control("SecureField", ["value", "text"], True), text_control("TextField", ["value", "text"], False)],
             expects_diagnostic=True,
+        ),
+        case(
+            "secrets_of_any_dialect_are_hidden",
+            "Only the manifest says which attributes hold a password. The engine knows no element by its name.",
+            [
+                '<PasswordBox id="secret" Password="swordfish" value="shown"/>',
+                '<TextBox id="public" Text="swordfish" Password="shown"/>',
+                '<SecureField id="unknown" value="shown"/>',
+            ],
+            'PasswordBox { tag(attr(Password, "none")); tag(attr(value, "none")); }\n'
+            "PasswordBox[Password] { opacity(0.1); }\n"
+            "PasswordBox:not([Password]) { opacity(0.3); }\n"
+            'TextBox { tag(attr(Text, "none")); tag(attr(Password, "none")); }\n'
+            'SecureField { tag(attr(value, "none")); }\n',
+            {
+                "secret": ['tag("none")', 'tag("shown")', "opacity(0.3)"],
+                "public": ['tag("swordfish")', 'tag("shown")'],
+                "unknown": ['tag("shown")'],
+            },
+            elements=[text_control("PasswordBox", ["Password"], True), text_control("TextBox", ["Text"], False)],
         ),
         {
             "id": "content_of_a_meta_element_is_hidden",

@@ -503,7 +503,7 @@ class IndependentWireDecoder:
         content_type = self.utf8_str()
         vss_media_type = self.utf8_str()
         ecount = self.u32()
-        self._check_prealloc(ecount, MAX_LIST_ITEMS, 31)
+        self._check_prealloc(ecount, MAX_LIST_ITEMS, 36)
         elements = []
         for _ in range(ecount):
             tag_name = self.utf8_str()
@@ -517,6 +517,8 @@ class IndependentWireDecoder:
                 "observed_attributes": obs,
                 "form_associated": fa,
                 "control_state_schema": schema,
+                "value_attributes": self.str_list(),
+                "value_is_secret": self.flag(),
                 "default_aria_role": self.utf8_str(),
                 "template_slots": self.str_list(),
                 "context_specific_modifiers": self.flag(),
@@ -826,6 +828,12 @@ class StyleModel:
         self.root = ElementTree.fromstring(case["vml"])
         self.rules = re.findall(r"([^{}]+)\{([^{}]*)\}", case["vss"] or "")
         self.references = case.get("attribute_references", [])
+        self.secrets = {("meta", "content")} | {
+            (spec["tag_name"], name)
+            for spec in case.get("elements", [])
+            if spec["value_is_secret"]
+            for name in spec["value_attributes"]
+        }
         self.has_warnings = False
 
     @staticmethod
@@ -846,13 +854,8 @@ class StyleModel:
             parts[-1] += character
         return [part.strip() for part in parts if part.strip()]
 
-    @staticmethod
-    def attribute(element: ElementTree.Element, name: str) -> str | None:
-        is_secret = name == "nonce" or (element.tag, name) in (
-            ("SecureField", "value"),
-            ("SecureField", "text"),
-            ("meta", "content"),
-        )
+    def attribute(self, element: ElementTree.Element, name: str) -> str | None:
+        is_secret = name == "nonce" or (element.tag, name) in self.secrets
         return None if is_secret else element.get(name)
 
     def matches(self, element: ElementTree.Element, selector: str) -> bool:
@@ -1323,6 +1326,15 @@ class TestWireGoldenFixtures(unittest.TestCase):
         self.assertEqual(decoded["ops"][1]["acknowledged_edit_revision"], U64_MAX)
         self.assertEqual(str(decoded["sequence"]), expected["sequence_str"])
 
+    def test_manifest_names_the_value(self) -> None:
+        raw, _ = self.load("dialect_manifest_basic")
+        elements = {spec["tag_name"]: spec for spec in decode_record("DialectManifest", raw)["elements"]}
+        for spec in elements.values():
+            self.assertEqual(spec["control_state_schema"] > 0, len(spec["value_attributes"]) > 0, spec["tag_name"])
+        self.assertEqual(elements["TextField"]["value_attributes"], ["value", "text"])
+        self.assertEqual(elements["RatingControl"]["value_attributes"], ["Value"])
+        self.assertEqual([name for name, spec in elements.items() if spec["value_is_secret"]], ["SecureField"])
+
     def test_input_events_text_editing(self) -> None:
         raw, _ = self.load("input_events_text_editing")
         events = [decode_record("InputEvent", frame) for frame in split_bundle(raw)]
@@ -1624,6 +1636,7 @@ class TestStyles(unittest.TestCase):
                 "arguments_that_take_a_name",
                 "attr_in_an_address",
                 "secrets_are_hidden",
+                "secrets_of_any_dialect_are_hidden",
                 "context_modifiers_run_first",
                 "modifier_for_another_element",
             },

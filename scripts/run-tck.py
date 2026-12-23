@@ -578,6 +578,8 @@ class StrictWireDecoder:
         schema = self.read_u8()
         if schema > 7:
             raise WireDecodeError("InvalidTag", f"Invalid ControlStateSchema {schema}")
+        value_attributes = self.read_str_list()
+        value_is_secret = self.read_bool()
         role = self.read_str()
         slots = self.read_str_list()
         ctx_mods = self.read_bool()
@@ -589,6 +591,8 @@ class StrictWireDecoder:
             "observed_attributes": observed,
             "form_associated": form_assoc,
             "control_state_schema": schema,
+            "value_attributes": value_attributes,
+            "value_is_secret": value_is_secret,
             "default_aria_role": role,
             "template_slots": slots,
             "context_specific_modifiers": ctx_mods,
@@ -606,7 +610,7 @@ class StrictWireDecoder:
         content_type = self.read_str()
         vss_media_type = self.read_str()
         elem_count = self.read_u32()
-        self.check_list_prealloc(elem_count, MAX_LIST_ITEMS, 31)
+        self.check_list_prealloc(elem_count, MAX_LIST_ITEMS, 36)
         elements = [self.read_element_definition_spec() for _ in range(elem_count)]
         modifiers = self.read_str_list()
         attribute_references = self.read_str_list()
@@ -839,6 +843,17 @@ test "fyre-tck fields arrive where crane-mock expects them" {
         try expectEqualStrings("https://app.example/orders/5", call.url);
         try expectEqualStrings("fyre.clipboard", call.target);
         try expectEqualStrings("write", call.method);
+    }
+    {
+        var dec = wire.Decoder.init(@embedFile("dialect_manifest_basic.bin"));
+        var manifest = try read("DialectManifest", &dec);
+        defer deinit("DialectManifest", &manifest);
+        const field = manifest.elements[4];
+        try expectEqualStrings("SecureField", field.tag_name);
+        try expectEqual(2, field.value_attributes.len);
+        try expectEqualStrings("value", field.value_attributes[0]);
+        try expectEqual(true, field.value_is_secret);
+        try expectEqual(false, field.context_specific_modifiers);
     }
     {
         var dec = wire.Decoder.init(@embedFile("css_env_physical.bin"));

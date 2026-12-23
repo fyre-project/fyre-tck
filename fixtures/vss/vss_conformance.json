@@ -568,7 +568,27 @@
     },
     {
       "id": "secrets_are_hidden",
-      "description": "To attr() and to selectors, the value and the text of a <SecureField> and a nonce do not exist.",
+      "description": "To attr() and to selectors, the value and the text of a <SecureField> and a nonce do not exist. `elements` is what the manifest says about elements with a value.",
+      "elements": [
+        {
+          "tag_name": "SecureField",
+          "control_state_schema": 1,
+          "value_attributes": [
+            "value",
+            "text"
+          ],
+          "value_is_secret": true
+        },
+        {
+          "tag_name": "TextField",
+          "control_state_schema": 1,
+          "value_attributes": [
+            "value",
+            "text"
+          ],
+          "value_is_secret": false
+        }
+      ],
       "vml": "<VStack>\n  <SecureField id=\"secret\" value=\"swordfish\" text=\"swordfish\"/>\n  <TextField id=\"public\" value=\"swordfish\"/>\n  <Text id=\"nonce\" nonce=\"r4nd0m\">A</Text>\n</VStack>\n",
       "vss": "SecureField { tag(attr(value, \"none\")); tag(attr(value)); tag(attr(text, \"none\")); tag(attr(text)); }\nSecureField[value^=\"s\"] { opacity(0.1); }\nSecureField[value] { opacity(0.2); }\nSecureField[text^=\"s\"] { opacity(0.1); }\nSecureField[text] { opacity(0.2); }\nSecureField:not([value]) { opacity(0.3); }\nTextField { tag(attr(value, \"none\")); }\nTextField[value^=\"s\"] { opacity(0.1); }\nText { tag(attr(nonce, \"none\")); }\nText[nonce] { opacity(0.2); }\n",
       "expected": {
@@ -587,6 +607,46 @@
           ]
         },
         "expects_diagnostic": true
+      }
+    },
+    {
+      "id": "secrets_of_any_dialect_are_hidden",
+      "description": "Only the manifest says which attributes hold a password. The engine knows no element by its name.",
+      "elements": [
+        {
+          "tag_name": "PasswordBox",
+          "control_state_schema": 1,
+          "value_attributes": [
+            "Password"
+          ],
+          "value_is_secret": true
+        },
+        {
+          "tag_name": "TextBox",
+          "control_state_schema": 1,
+          "value_attributes": [
+            "Text"
+          ],
+          "value_is_secret": false
+        }
+      ],
+      "vml": "<VStack>\n  <PasswordBox id=\"secret\" Password=\"swordfish\" value=\"shown\"/>\n  <TextBox id=\"public\" Text=\"swordfish\" Password=\"shown\"/>\n  <SecureField id=\"unknown\" value=\"shown\"/>\n</VStack>\n",
+      "vss": "PasswordBox { tag(attr(Password, \"none\")); tag(attr(value, \"none\")); }\nPasswordBox[Password] { opacity(0.1); }\nPasswordBox:not([Password]) { opacity(0.3); }\nTextBox { tag(attr(Text, \"none\")); tag(attr(Password, \"none\")); }\nSecureField { tag(attr(value, \"none\")); }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "secret": [
+            "tag(\"none\")",
+            "tag(\"shown\")",
+            "opacity(0.3)"
+          ],
+          "public": [
+            "tag(\"swordfish\")",
+            "tag(\"shown\")"
+          ],
+          "unknown": [
+            "tag(\"shown\")"
+          ]
+        }
       }
     },
     {

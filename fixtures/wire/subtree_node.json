@@ -12,6 +12,7 @@
   },
   "interaction_states": 0,
   "resolved_style_statements": null,
+  "prepared_modifiers": 0,
   "children": [
     {
       "id": 2,
@@ -24,6 +25,7 @@
       },
       "interaction_states": 0,
       "resolved_style_statements": null,
+      "prepared_modifiers": 0,
       "children": []
     },
     {
@@ -37,6 +39,7 @@
       },
       "interaction_states": 0,
       "resolved_style_statements": null,
+      "prepared_modifiers": 0,
       "children": []
     },
     {
@@ -62,6 +65,7 @@
         "padding(16)",
         "font(.headline)"
       ],
+      "prepared_modifiers": 2,
       "children": [
         {
           "id": 5,
@@ -74,6 +78,7 @@
           },
           "interaction_states": 0,
           "resolved_style_statements": null,
+          "prepared_modifiers": 0,
           "children": []
         }
       ]
@@ -89,6 +94,7 @@
       },
       "interaction_states": 0,
       "resolved_style_statements": null,
+      "prepared_modifiers": 0,
       "children": [
         {
           "id": 7,
@@ -101,6 +107,7 @@
           },
           "interaction_states": 0,
           "resolved_style_statements": null,
+          "prepared_modifiers": 0,
           "children": [
             {
               "id": 8,
@@ -113,6 +120,7 @@
               },
               "interaction_states": 0,
               "resolved_style_statements": [],
+              "prepared_modifiers": 0,
               "children": []
             }
           ]
@@ -120,6 +128,6 @@
       ]
     }
   ],
-  "byte_length": 387,
-  "sha256": "18a7f6f6b050cd582a7421eb248d44404fc3aad5a9296a54e217fce97af43810"
+  "byte_length": 395,
+  "sha256": "15be9e3ec876af3d47cb9128f92444fe17968e2c5106fcffda1e4eb2676f9e53"
 }

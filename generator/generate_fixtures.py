@@ -177,6 +177,7 @@ class WireEncoder:
             self.write_control_state(node.get("control_state", {"kind": "none"}))
             self.write_u32(node.get("interaction_states", 0))
             self.write_opt_str_list(node.get("resolved_style_statements"))
+            self.write_u8(node["prepared_modifiers"])
             children = node.get("children", [])
             self.write_u32(len(children))
             for child in reversed(children):
@@ -251,6 +252,10 @@ class WireEncoder:
             self.write_u32(len(indices))
             for idx in indices:
                 self.write_u32(idx)
+        elif op_type == "set_prepared_modifiers":
+            self.write_u8(13)
+            self.write_u64(op["node_id"])
+            self.write_u8(op["prepared_modifiers"])
         else:
             raise ValueError(f"Unknown RenderOp type: {op_type}")
 
@@ -442,6 +447,7 @@ class WireEncoder:
             self.write_element_definition_spec(el)
         self.write_str_list(manifest["modifiers"])
         self.write_str_list(manifest["attribute_references"])
+        self.write_str_list(manifest["prepared_modifiers"])
         self.write_str_list(manifest["native_functions"])
         self.write_str_list(manifest["capability_ids"])
 
@@ -478,6 +484,7 @@ def element(node_id: int, tag_name: str, children: list[dict[str, Any]] | None =
         "control_state": {"kind": "none"},
         "interaction_states": 0,
         "resolved_style_statements": None,
+        "prepared_modifiers": 0,
         "children": children or [],
         **fields,
     }
@@ -571,6 +578,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             attributes=[{"key": "showSheet", "value": ""}, {"key": "aria-label", "value": "Größer 🚀"}],
             interaction_states=0x3F,
             resolved_style_statements=["padding(16)", "font(.headline)"],
+            prepared_modifiers=2,
             children=[text(5, "Bigger")],
         ),
         element(6, "template", kind=6, children=[
@@ -618,7 +626,13 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                     attributes=[{"key": "class", "value": "home"}],
                     resolved_style_statements=["padding(16)"],
                     children=[
-                        element(2, "Text", [text(3, "Hello Fyre")], resolved_style_statements=["font(.headline)"]),
+                        element(
+                            2,
+                            "Text",
+                            [text(3, "Hello Fyre")],
+                            resolved_style_statements=["font(.headline)"],
+                            prepared_modifiers=1,
+                        ),
                         element(
                             4,
                             "TextField",
@@ -672,7 +686,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
     })
 
     # Every operation once, and those with an optional field also without it. A client can apply this commit.
-    add_commit("render_commit_all_13_ops", {
+    add_commit("render_commit_all_14_ops", {
         "tab_id": 3,
         "sequence": 1,
         "timestamp_ns": 1,
@@ -730,6 +744,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             {"op": "set_resolved_styles", "tag": 11, "node_id": 2, "statements": ["font(.title)"]},
             {"op": "set_resolved_styles", "tag": 11, "node_id": 7, "statements": None},
             {"op": "set_interned_styles", "tag": 12, "node_id": 1, "indices": [1, 0]},
+            {"op": "set_prepared_modifiers", "tag": 13, "node_id": 1, "prepared_modifiers": 3},
         ],
     })
 
@@ -1229,8 +1244,18 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 max_attributes=["MaxRating"],
             ),
         ],
-        "modifiers": ["padding", "foregroundStyle", "cornerRadius", "font", "sheet", "digitalCrownRotation"],
+        "modifiers": [
+            "padding",
+            "foregroundStyle",
+            "cornerRadius",
+            "font",
+            "sheet",
+            "digitalCrownRotation",
+            "scaleEffect",
+            "rotationEffect",
+        ],
         "attribute_references": ["sheet.isPresented", "digitalCrownRotation.0"],
+        "prepared_modifiers": ["scaleEffect", "rotationEffect"],
         "native_functions": ["hapticFeedback"],
         "capability_ids": ["fyre.clipboard", "fyre.filePicker", "fyre.files", "fyre.share", "fyre.haptics"],
     }
@@ -1648,6 +1673,7 @@ def generate_store_scenarios() -> list[dict[str, Any]]:
         {"op": "scroll_into_view", "node_id": unknown, "anchor": 0, "animated": False},
         {"op": "set_resolved_styles", "node_id": unknown, "statements": ["bold()"]},
         {"op": "set_interned_styles", "node_id": unknown, "indices": [0]},
+        {"op": "set_prepared_modifiers", "node_id": unknown, "prepared_modifiers": 1},
     ]
     bad_ops = [
         (f"unknown_node_in_{op['op']}", "The operation names a node that the client does not have.", [op])
@@ -2964,6 +2990,135 @@ def generate_media_features(out_dir: Path) -> dict[str, Any]:
         ],
     }
     write_json(out_dir / "vss" / "media_features.json", doc)
+    return doc
+
+
+def generate_prepared_modifiers(out_dir: Path) -> dict[str, Any]:
+    names = ["scaleEffect", "rotationEffect"]
+    scale, rotation = names
+
+    def step(ops: list[dict[str, Any]], keep: list[int], **prepared: list[str]) -> dict[str, Any]:
+        prepared_for = {node_id.removeprefix("n"): modifiers for node_id, modifiers in prepared.items()}
+        return {
+            "style_table": ["padding(8)", "scaleEffect(1.05)"],
+            "ops": ops,
+            "expected": {"prepared_for": prepared_for, "must_keep_their_view": keep},
+        }
+
+    def page(photo: int = 1, **photo_fields: Any) -> dict[str, Any]:
+        card = element(
+            2,
+            "VStack",
+            [
+                element(3, "Image", **{"resolved_style_statements": ["padding(8)"], **photo_fields}, prepared_modifiers=photo),
+                element(4, "TextField", resolved_style_statements=[]),
+            ],
+            resolved_style_statements=[],
+        )
+        return {
+            "op": "reset_document",
+            "url": "https://app.example/",
+            "title": None,
+            "is_from_cache": False,
+            "clears_saved_templates": False,
+            "templates": [],
+            "root": body(1, [card], resolved_style_statements=[]),
+        }
+
+    def styles(node_id: int, *indices: int) -> dict[str, Any]:
+        return {"op": "set_interned_styles", "node_id": node_id, "indices": list(indices)}
+
+    def prepare(node_id: int, modifiers: int) -> dict[str, Any]:
+        return {"op": "set_prepared_modifiers", "node_id": node_id, "prepared_modifiers": modifiers}
+
+    first = step([page()], [], n2=[], n3=[scale], n4=[])
+    scenarios = [
+        {
+            "id": "a_rule_for_another_state",
+            "description": "`.card:hover Image { scaleEffect(1.05); }` can scale the image. The client prepares only this element. So the effect can come and go smoothly.",
+            "steps": [
+                first,
+                step([styles(3, 0, 1)], [2, 3, 4], n2=[], n3=[scale], n4=[]),
+                step([styles(3, 0)], [2, 3, 4], n2=[], n3=[scale], n4=[]),
+            ],
+        },
+        {
+            "id": "both_modifiers",
+            "description": "Bit 0 stands for the first name in the list, and bit 1 for the second one.",
+            "steps": [
+                step([page(3)], [], n2=[], n3=[scale, rotation], n4=[]),
+                step([prepare(3, 2)], [2, 4], n2=[], n3=[rotation], n4=[]),
+            ],
+        },
+        {
+            "id": "the_answer_changes",
+            "description": "A class of the card has changed. The client prepares the image anew, and may build it anew for that. The field next to it keeps its view, and with it the focus and the text.",
+            "steps": [
+                first,
+                step([prepare(3, 0)], [2, 4], n2=[], n3=[], n4=[]),
+                step([prepare(3, 1), styles(3, 0, 1)], [2, 4], n2=[], n3=[scale], n4=[]),
+            ],
+        },
+        {
+            "id": "a_new_element",
+            "description": "An element that comes later brings its byte along, or gets it with the styles that follow.",
+            "steps": [
+                first,
+                step(
+                    [
+                        {"op": "insert_subtree", "parent_id": 2, "previous_sibling_id": 4, "node": element(5, "Image", prepared_modifiers=1)},
+                        {"op": "insert_subtree", "parent_id": 2, "previous_sibling_id": 5, "node": element(6, "Image")},
+                    ],
+                    [2, 3, 4],
+                    n2=[],
+                    n3=[scale],
+                    n4=[],
+                    n5=[scale],
+                    n6=[],
+                ),
+                step([prepare(6, 2), styles(6)], [2, 3, 4, 5], n2=[], n3=[scale], n4=[], n5=[scale], n6=[rotation]),
+            ],
+        },
+        {
+            "id": "a_full_copy",
+            "description": "After a lost commit, the bytes of the copy count.",
+            "steps": [first, step([page(2)], [], n2=[], n3=[rotation], n4=[])],
+        },
+        {
+            "id": "a_style_that_the_client_reads_itself",
+            "description": "Without `resolved_styles`, the client reads the `style` attribute. The byte is 0 then, and the client prepares the element for what it finds.",
+            "steps": [
+                step(
+                    [page(0, resolved_style_statements=None, attributes=[{"key": "style", "value": "padding(8); scaleEffect(2)"}])],
+                    [],
+                    n2=[],
+                    n3=[scale],
+                    n4=[],
+                ),
+                step(
+                    [{"op": "set_attribute", "node_id": 3, "name": "style", "value": "scaleEffect(3)"}],
+                    [2, 3, 4],
+                    n2=[],
+                    n3=[scale],
+                    n4=[],
+                ),
+            ],
+        },
+        {
+            "id": "a_bit_without_a_name",
+            "description": "The list has two names. The client ignores all other bits.",
+            "steps": [step([page(0xFD)], [], n2=[], n3=[scale], n4=[])],
+        },
+    ]
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "What a client does with `prepared_modifiers` (SPEC.md Sections 3.4 and 4.2). It is only for clients that name modifiers there.",
+        "scenarios_description": "Each step is one commit. `prepared_for` says for which modifiers each element is prepared after it. `must_keep_their_view` lists the elements that the client must not build anew.",
+        "prepared_modifiers": names,
+        "scenarios": scenarios,
+    }
+    write_json(out_dir / "vss" / "prepared_modifiers.json", doc)
     return doc
 
 
@@ -4759,6 +4914,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
     store_doc = generate_store_suite(out_dir)
     vss_doc = generate_vss_suite(out_dir)
     media_doc = generate_media_features(out_dir)
+    prepared_doc = generate_prepared_modifiers(out_dir)
     security_doc = generate_security_suite(out_dir)
     capabilities_doc = generate_capabilities_suite(out_dir)
     unidirectional_doc = generate_unidirectional_suite(out_dir)
@@ -4778,6 +4934,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "typing_scenarios": len(store_doc["typing_scenarios"]),
         "vss_cases": len(vss_doc["cases"]),
         "media_feature_cases": len(media_doc["cases"]),
+        "prepared_modifier_scenarios": len(prepared_doc["scenarios"]),
         "address_cases": len(security_doc["address_cases"]),
         "capabilities": len(capabilities_doc["canonical_ids"]),
         "unidirectional_rules": len(unidirectional_doc["rules"]),

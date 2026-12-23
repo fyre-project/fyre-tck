@@ -31,8 +31,8 @@ MAX_COMMIT_OPS = 100_000
 MAX_LIST_ITEMS = 500_000
 MAX_STRING_BYTES = 32 * 1024 * 1024
 MAX_FRAME_BYTES = 64 * 1024 * 1024
-MIN_SUBTREE_NODE_WIRE_BYTES = 31
-MIN_LIFECYCLE_TEMPLATE_WIRE_BYTES = 33
+MIN_SUBTREE_NODE_WIRE_BYTES = 32
+MIN_LIFECYCLE_TEMPLATE_WIRE_BYTES = 34
 
 
 # ---------------------------------------------------------------------------
@@ -244,6 +244,7 @@ class StrictWireDecoder:
                 "control_state": self.read_control_state(),
                 "interaction_states": self.read_u32(),
                 "resolved_style_statements": self.read_opt_str_list(),
+                "prepared_modifiers": self.read_u8(),
                 "children": [],
             }
 
@@ -373,6 +374,13 @@ class StrictWireDecoder:
             self.check_list_prealloc(count, MAX_LIST_ITEMS, 4)
             indices = [self.read_u32() for _ in range(count)]
             return {"op": "set_interned_styles", "tag": 12, "node_id": node_id, "indices": indices}
+        if tag == 13:
+            return {
+                "op": "set_prepared_modifiers",
+                "tag": 13,
+                "node_id": self.read_u64(),
+                "prepared_modifiers": self.read_u8(),
+            }
         raise WireDecodeError("InvalidTag", f"Invalid RenderOp tag {tag}")
 
     def read_render_commit(self) -> dict[str, Any]:
@@ -627,6 +635,7 @@ class StrictWireDecoder:
         elements = [self.read_element_definition_spec() for _ in range(elem_count)]
         modifiers = self.read_str_list()
         attribute_references = self.read_str_list()
+        prepared_modifiers = self.read_str_list()
         native_functions = self.read_str_list()
         capability_ids = self.read_str_list()
         return {
@@ -636,6 +645,7 @@ class StrictWireDecoder:
             "elements": elements,
             "modifiers": modifiers,
             "attribute_references": attribute_references,
+            "prepared_modifiers": prepared_modifiers,
             "native_functions": native_functions,
             "capability_ids": capability_ids,
         }
@@ -877,6 +887,9 @@ test "fyre-tck fields arrive where crane-mock expects them" {
         try expectEqualStrings("max", slider.max_attributes[0]);
         try expectEqualStrings("step", slider.step_attributes[0]);
         try expectEqualStrings("slider", slider.default_aria_role);
+        try expectEqualStrings("sheet.isPresented", manifest.attribute_references[0]);
+        try expectEqualStrings("scaleEffect", manifest.prepared_modifiers[0]);
+        try expectEqualStrings("hapticFeedback", manifest.native_functions[0]);
     }
     {
         var dec = wire.Decoder.init(@embedFile("css_env_physical.bin"));
@@ -1042,6 +1055,7 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
         "vml/page_body.json",
         "vss/vss_conformance.json",
         "vss/media_features.json",
+        "vss/prepared_modifiers.json",
         "security/url_and_injection.json",
         "capabilities/schemas.json",
         "unidirectional/banned_patterns.json",

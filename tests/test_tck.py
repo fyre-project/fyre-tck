@@ -36,7 +36,7 @@ MAX_TREE_NODES = 500_000
 MAX_COMMIT_OPS = 100_000
 MAX_LIST_ITEMS = 500_000
 MAX_STRING_BYTES = 32 * 1024 * 1024
-MIN_NODE_BYTES = 31
+MIN_NODE_BYTES = 32
 MIN_TEMPLATE_BYTES = 2 + MIN_NODE_BYTES
 U64_MAX = (1 << 64) - 1
 
@@ -193,6 +193,7 @@ class IndependentWireDecoder:
                 "control_state": self.control_state(),
                 "interaction_states": self.u32(),
                 "resolved_style_statements": self.opt_str_list(),
+                "prepared_modifiers": self.u8(),
                 "children": [],
             }
             c_count = self.u32()
@@ -299,6 +300,8 @@ class IndependentWireDecoder:
             cnt = self.u32()
             self._check_prealloc(cnt, MAX_LIST_ITEMS, 4)
             return {"op": "set_interned_styles", "tag": 12, "node_id": nid, "indices": [self.u32() for _ in range(cnt)]}
+        if tag == 13:
+            return {"op": "set_prepared_modifiers", "tag": 13, "node_id": self.u64(), "prepared_modifiers": self.u8()}
         raise IndependentWireError("InvalidTag", f"RenderOp tag={tag}")
 
     def finish(self) -> None:
@@ -539,6 +542,7 @@ class IndependentWireDecoder:
             })
         modifiers = self.str_list()
         attribute_references = self.str_list()
+        prepared_modifiers = self.str_list()
         native_functions = self.str_list()
         capability_ids = self.str_list()
         return {
@@ -548,6 +552,7 @@ class IndependentWireDecoder:
             "elements": elements,
             "modifiers": modifiers,
             "attribute_references": attribute_references,
+            "prepared_modifiers": prepared_modifiers,
             "native_functions": native_functions,
             "capability_ids": capability_ids,
         }
@@ -672,6 +677,7 @@ class ReferenceClient:
                 "attributes": {kv["key"]: kv["value"] for kv in node.get("attributes", [])},
                 "text": node.get("text_value", ""),
                 "styles": node.get("resolved_style_statements"),
+                "prepared_modifiers": node.get("prepared_modifiers", 0),
                 "children": [child["id"] for child in children],
             }
             pending += [(child, node["id"]) for child in children]
@@ -714,6 +720,8 @@ class ReferenceClient:
                 if any(index >= len(style_table) for index in op["indices"]):
                     raise OperationRefused("an index is outside of the style table")
                 node["styles"] = [style_table[index] for index in op["indices"]]
+            elif name == "set_prepared_modifiers":
+                node["prepared_modifiers"] = op["prepared_modifiers"]
 
     def visible_nodes(self) -> dict[str, Any]:
         return {
@@ -1282,6 +1290,33 @@ class OpenRequests:
         return {"dialog_shown": self.dialogs[0] if self.dialogs else None, "open_calls": self.calls, "sends": sends}
 
 
+class PreparedElements:
+    """For which modifiers a client has prepared each element (3.4 and 4.2)."""
+
+    def __init__(self, names: list[str]) -> None:
+        self.names = names
+        self.client = ReferenceClient()
+        self.prepared: dict[int, list[str]] = {}
+
+    def needed(self, node: dict[str, Any]) -> list[str]:
+        styles = StyleModel.split(node["attributes"].get("style", ""), ";") if node["styles"] is None else node["styles"]
+        applied = {style.split("(")[0] for style in styles}
+        return [name for bit, name in enumerate(self.names) if node["prepared_modifiers"] >> bit & 1 or name in applied]
+
+    def run(self, step: dict[str, Any]) -> dict[str, Any]:
+        commit = {"sequence": self.client.last_sequence + 1, "ops": step["ops"], "style_table": step["style_table"]}
+        assert self.client.receive(commit) == "applied"
+        before = self.prepared
+        elements = {node_id: node for node_id, node in self.client.nodes.items() if node["kind"] == 1 and node["parent"]}
+        self.prepared = {node_id: self.needed(node) for node_id, node in elements.items()}
+        is_copy = step["ops"][0]["op"] == "reset_document"
+        unchanged = [node_id for node_id, names in sorted(self.prepared.items()) if before.get(node_id) == names]
+        return {
+            "prepared_for": {str(node_id): names for node_id, names in sorted(self.prepared.items())},
+            "must_keep_their_view": [] if is_copy else unchanged,
+        }
+
+
 class PointerReports:
     """Which elements a client reports to the engine when the pointer moves (4.2)."""
 
@@ -1408,10 +1443,10 @@ class TestWireGoldenFixtures(unittest.TestCase):
         raw, _ = self.load("render_commit_animation")
         self.assertEqual(decode_record("RenderCommit", raw)["animation"], ".bouncy")
 
-    def test_render_commit_all_13_ops(self) -> None:
-        raw, _ = self.load("render_commit_all_13_ops")
+    def test_render_commit_all_14_ops(self) -> None:
+        raw, _ = self.load("render_commit_all_14_ops")
         decoded = decode_record("RenderCommit", raw)
-        self.assertEqual({op["tag"] for op in decoded["ops"]}, set(range(13)))
+        self.assertEqual({op["tag"] for op in decoded["ops"]}, set(range(14)))
         client = ReferenceClient()
         self.assertEqual(client.receive(decoded), "applied")
 
@@ -1461,6 +1496,12 @@ class TestWireGoldenFixtures(unittest.TestCase):
             {"Slider": (["min", "lowerBound"], ["max", "upperBound"], ["step"]), "RatingControl": ([], ["MaxRating"], [])},
         )
         self.assertEqual([name for name, spec in elements.items() if spec["value_is_secret"]], ["SecureField"])
+
+    def test_manifest_names_the_modifiers_to_prepare_for(self) -> None:
+        raw, _ = self.load("dialect_manifest_basic")
+        manifest = decode_record("DialectManifest", raw)
+        self.assertEqual(manifest["prepared_modifiers"], ["scaleEffect", "rotationEffect"])
+        self.assertLessEqual(set(manifest["prepared_modifiers"]), set(manifest["modifiers"]))
 
     def test_input_events_text_editing(self) -> None:
         raw, _ = self.load("input_events_text_editing")
@@ -1593,6 +1634,7 @@ class TestStoreScenarios(unittest.TestCase):
             "scroll_into_view",
             "set_resolved_styles",
             "set_interned_styles",
+            "set_prepared_modifiers",
         ):
             self.assertIn(f"unknown_node_in_{op}", self.scenarios)
 
@@ -1805,6 +1847,22 @@ class TestStyles(unittest.TestCase):
                 "modifier_for_another_element",
             },
             set(self.cases),
+        )
+
+
+class TestPreparedModifiers(unittest.TestCase):
+    def test_scenarios_follow_the_rules(self) -> None:
+        doc = load_json("vss", "prepared_modifiers.json")
+        operations = set()
+        for scenario in doc["scenarios"]:
+            with self.subTest(scenario["id"]):
+                model = PreparedElements(doc["prepared_modifiers"])
+                for step in scenario["steps"]:
+                    self.assertEqual(model.run(step), step["expected"])
+                    operations.update(op["op"] for op in step["ops"])
+        self.assertLessEqual(
+            {"reset_document", "insert_subtree", "set_attribute", "set_interned_styles", "set_prepared_modifiers"},
+            operations,
         )
 
 

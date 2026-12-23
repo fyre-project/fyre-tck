@@ -17,6 +17,7 @@
         },
         "interaction_states": 0,
         "resolved_style_statements": null,
+        "prepared_modifiers": 0,
         "children": [
           {
             "id": 2,
@@ -29,6 +30,7 @@
             },
             "interaction_states": 0,
             "resolved_style_statements": null,
+            "prepared_modifiers": 0,
             "children": []
           }
         ]
@@ -56,6 +58,7 @@
         },
         "interaction_states": 0,
         "resolved_style_statements": null,
+        "prepared_modifiers": 0,
         "children": [
           {
             "id": 2,
@@ -68,6 +71,7 @@
             },
             "interaction_states": 0,
             "resolved_style_statements": null,
+            "prepared_modifiers": 0,
             "children": [
               {
                 "id": 3,
@@ -80,6 +84,7 @@
                 },
                 "interaction_states": 0,
                 "resolved_style_statements": null,
+                "prepared_modifiers": 0,
                 "children": []
               }
             ]
@@ -95,6 +100,7 @@
             },
             "interaction_states": 0,
             "resolved_style_statements": null,
+            "prepared_modifiers": 0,
             "children": []
           }
         ]
@@ -123,6 +129,7 @@
         },
         "interaction_states": 0,
         "resolved_style_statements": null,
+        "prepared_modifiers": 0,
         "children": []
       },
       "ops": [],
@@ -146,6 +153,7 @@
         },
         "interaction_states": 0,
         "resolved_style_statements": null,
+        "prepared_modifiers": 0,
         "children": [
           {
             "id": 5,
@@ -158,6 +166,7 @@
             },
             "interaction_states": 0,
             "resolved_style_statements": null,
+            "prepared_modifiers": 0,
             "children": []
           },
           {
@@ -171,6 +180,7 @@
             },
             "interaction_states": 0,
             "resolved_style_statements": null,
+            "prepared_modifiers": 0,
             "children": [
               {
                 "id": 3,
@@ -183,6 +193,7 @@
                 },
                 "interaction_states": 0,
                 "resolved_style_statements": null,
+                "prepared_modifiers": 0,
                 "children": []
               }
             ]
@@ -198,6 +209,7 @@
             },
             "interaction_states": 0,
             "resolved_style_statements": null,
+            "prepared_modifiers": 0,
             "children": []
           }
         ]
@@ -234,6 +246,7 @@
           "bold()",
           "padding(8)"
         ],
+        "prepared_modifiers": 0,
         "children": [
           {
             "id": 2,
@@ -246,6 +259,7 @@
             },
             "interaction_states": 0,
             "resolved_style_statements": null,
+            "prepared_modifiers": 0,
             "children": [
               {
                 "id": 3,
@@ -258,6 +272,7 @@
                 },
                 "interaction_states": 0,
                 "resolved_style_statements": null,
+                "prepared_modifiers": 0,
                 "children": []
               }
             ]
@@ -273,6 +288,7 @@
             },
             "interaction_states": 0,
             "resolved_style_statements": null,
+            "prepared_modifiers": 0,
             "children": []
           }
         ]
@@ -304,6 +320,7 @@
         },
         "interaction_states": 0,
         "resolved_style_statements": null,
+        "prepared_modifiers": 0,
         "children": [
           {
             "id": 2,
@@ -316,6 +333,7 @@
             },
             "interaction_states": 0,
             "resolved_style_statements": null,
+            "prepared_modifiers": 0,
             "children": [
               {
                 "id": 3,
@@ -328,6 +346,7 @@
                 },
                 "interaction_states": 0,
                 "resolved_style_statements": null,
+                "prepared_modifiers": 0,
                 "children": []
               }
             ]
@@ -343,6 +362,7 @@
             },
             "interaction_states": 0,
             "resolved_style_statements": null,
+            "prepared_modifiers": 0,
             "children": []
           }
         ]
@@ -363,6 +383,7 @@
             },
             "interaction_states": 0,
             "resolved_style_statements": null,
+            "prepared_modifiers": 0,
             "children": []
           }
         },
@@ -381,6 +402,7 @@
             },
             "interaction_states": 0,
             "resolved_style_statements": null,
+            "prepared_modifiers": 0,
             "children": []
           }
         },

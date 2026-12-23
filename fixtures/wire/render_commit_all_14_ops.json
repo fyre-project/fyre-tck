@@ -32,6 +32,7 @@
         },
         "interaction_states": 0,
         "resolved_style_statements": null,
+        "prepared_modifiers": 0,
         "children": [
           {
             "id": 1,
@@ -49,6 +50,7 @@
             },
             "interaction_states": 0,
             "resolved_style_statements": null,
+            "prepared_modifiers": 0,
             "children": [
               {
                 "id": 2,
@@ -61,6 +63,7 @@
                 },
                 "interaction_states": 0,
                 "resolved_style_statements": null,
+                "prepared_modifiers": 0,
                 "children": [
                   {
                     "id": 3,
@@ -73,6 +76,7 @@
                     },
                     "interaction_states": 0,
                     "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
                     "children": []
                   }
                 ]
@@ -92,6 +96,7 @@
                 },
                 "interaction_states": 0,
                 "resolved_style_statements": null,
+                "prepared_modifiers": 0,
                 "children": []
               },
               {
@@ -105,6 +110,7 @@
                 },
                 "interaction_states": 0,
                 "resolved_style_statements": null,
+                "prepared_modifiers": 0,
                 "children": [
                   {
                     "id": 6,
@@ -117,6 +123,7 @@
                     },
                     "interaction_states": 0,
                     "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
                     "children": []
                   }
                 ]
@@ -144,6 +151,7 @@
         "resolved_style_statements": [
           "italic()"
         ],
+        "prepared_modifiers": 0,
         "children": []
       }
     },
@@ -163,6 +171,7 @@
         },
         "interaction_states": 0,
         "resolved_style_statements": null,
+        "prepared_modifiers": 0,
         "children": []
       }
     },
@@ -256,8 +265,14 @@
         1,
         0
       ]
+    },
+    {
+      "op": "set_prepared_modifiers",
+      "tag": 13,
+      "node_id": 1,
+      "prepared_modifiers": 3
     }
   ],
-  "byte_length": 773,
-  "sha256": "5c8008eb749e641925e69f52b849836eb3fe2cc9a5a6eac7975f5dec819e33d9"
+  "byte_length": 792,
+  "sha256": "3eef1baecd4cdbc847f13d66819cca82b4300a9b64670cdcec0896ccc8e79b61"
 }

@@ -12,6 +12,7 @@
   "entry_key": "entry-2",
   "presentation_hint": 3,
   "presentation_hint_name": "sheet",
-  "byte_length": 75,
-  "sha256": "66a146563efc4c947905a3293868e4cecf70bf5ebd66bbab8ffd515ad1f3a7e6"
+  "is_restored": false,
+  "byte_length": 76,
+  "sha256": "e801b0aafe771e1aab9c3ed96a8acca692c1ac12ef0fdec42a1b989d46d22813"
 }

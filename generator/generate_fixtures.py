@@ -312,6 +312,7 @@ class WireEncoder:
         self.write_i32(ev["entry_index"])
         self.write_str(ev["entry_key"])
         self.write_u8(ev["presentation_hint"])
+        self.write_bool(ev["is_restored"])
 
     def write_dialog_request(self, request: dict[str, Any]) -> None:
         self.write_u64(request["id"])
@@ -429,6 +430,14 @@ class WireEncoder:
         self.write_str_list(spec.get("min_attributes", []))
         self.write_str_list(spec.get("max_attributes", []))
         self.write_str_list(spec.get("step_attributes", []))
+        state_attributes = spec.get("state_attributes", [])
+        self.write_u32(len(state_attributes))
+        for item in state_attributes:
+            self.write_u8(item["state"])
+            self.write_str(item["name"])
+            self.write_opt_str(item["value"])
+        self.write_str(spec.get("selection_start_attribute", ""))
+        self.write_str(spec.get("selection_end_attribute", ""))
         self.write_str(spec.get("default_aria_role", ""))
         self.write_str_list(spec.get("template_slots", []))
         self.write_bool(bool(spec.get("context_specific_modifiers", False)))
@@ -488,6 +497,12 @@ def element(node_id: int, tag_name: str, children: list[dict[str, Any]] | None =
         "children": children or [],
         **fields,
     }
+
+
+def state_attribute(state: str, name: str, value: str | None = None) -> dict[str, Any]:
+    """An attribute that says something about its element (client-spec 3.4)."""
+    names = ["disabled", "required", "invalid", "checked", "selected", "multiple", "read_only", "placeholder"]
+    return {"state": names.index(state), "state_name": state, "name": name, "value": value}
 
 
 def body(node_id: int, children: list[dict[str, Any]], **fields: Any) -> dict[str, Any]:
@@ -956,12 +971,32 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         "entry_key": "entry-2",
         "presentation_hint": 3,
         "presentation_hint_name": "sheet",
+        "is_restored": False,
     }
     add_valid(
         "host_event_navigation",
         "NavigationEvent",
         encode(WireEncoder.write_navigation_event, navigation),
         navigation,
+        event_kind=2,
+    )
+    back = {
+        "tab_id": 1,
+        "kind": 0,
+        "kind_name": "committed",
+        "url": "https://app.example/orders",
+        "title": "Orders",
+        "entry_index": 1,
+        "entry_key": "entry-1",
+        "presentation_hint": 0,
+        "presentation_hint_name": "none",
+        "is_restored": True,
+    }
+    add_valid(
+        "host_event_navigation_restored",
+        "NavigationEvent",
+        encode(WireEncoder.write_navigation_event, back),
+        back,
         event_kind=2,
     )
 
@@ -1171,6 +1206,9 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             "min_attributes": [],
             "max_attributes": [],
             "step_attributes": [],
+            "state_attributes": [],
+            "selection_start_attribute": "",
+            "selection_end_attribute": "",
             "default_aria_role": "",
             "template_slots": [],
             "context_specific_modifiers": False,
@@ -1207,6 +1245,15 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 form_associated=True,
                 control_state_schema=1,
                 value_attributes=["value", "text"],
+                state_attributes=[
+                    state_attribute("required", "required"),
+                    state_attribute("invalid", "invalid"),
+                    state_attribute("read_only", "readonly"),
+                    state_attribute("placeholder", "placeholder"),
+                    state_attribute("placeholder", "prompt"),
+                ],
+                selection_start_attribute="selectionStart",
+                selection_end_attribute="selectionEnd",
                 default_aria_role="textbox",
                 template_slots=["label"],
                 js_properties=["value", "disabled"],
@@ -1242,6 +1289,19 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 control_state_schema=4,
                 value_attributes=["Value"],
                 max_attributes=["MaxRating"],
+            ),
+            # Another one, which speaks like WinUI. `IsEnabled` is the opposite of `disabled`, and two words mean `multiple`
+            definition(
+                "OrderList",
+                control_state_schema=3,
+                value_attributes=["SelectedItems"],
+                state_attributes=[
+                    state_attribute("disabled", "IsEnabled", "False"),
+                    state_attribute("multiple", "SelectionMode", "Multiple"),
+                    state_attribute("multiple", "SelectionMode", "Extended"),
+                    state_attribute("checked", "IsChecked"),
+                    state_attribute("selected", "IsSelected"),
+                ],
             ),
         ],
         "modifiers": [
@@ -1338,6 +1398,18 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         encode(WireEncoder.write_request_cancelled, {**call_cancelled, "kind": 2}),
         ["InvalidTag"],
         "RequestCancelled kind 2 is unknown; only 0 (dialog) and 1 (call) are valid.",
+    )
+
+    unknown_state = {**state_attribute("placeholder", "PlaceholderText"), "state": 8}
+    add_invalid(
+        "invalid_element_state",
+        "DialectManifest",
+        encode(
+            WireEncoder.write_dialect_manifest,
+            {**manifest_record, "elements": [definition("TextBox", state_attributes=[unknown_state])]},
+        ),
+        ["InvalidTag"],
+        "The state 8 of an attribute is unknown; only 0 (disabled) to 7 (placeholder) are valid.",
     )
 
     enc = WireEncoder()
@@ -1728,11 +1800,13 @@ def generate_typing_scenarios() -> list[dict[str, Any]]:
     def types(text: str, sent: int) -> dict[str, Any]:
         return {"user_types": text, "expected": showing(text, sent)}
 
-    def answer(revision: int, value: str, expected: dict[str, Any], cursor: int | None = None) -> dict[str, Any]:
+    def answer(
+        revision: int, value: str, expected: dict[str, Any], cursor: int | None = None, node_id: int = 4
+    ) -> dict[str, Any]:
         return {
             "receives": {
                 "op": "set_control_state",
-                "node_id": 4,
+                "node_id": node_id,
                 "state": state(value, cursor),
                 "acknowledged_edit_revision": revision,
             },
@@ -1894,6 +1968,18 @@ def generate_typing_scenarios() -> list[dict[str, Any]]:
             "id": "full_copy_with_another_element",
             "description": "Another node ID is another element, with its own text and its own numbers.",
             "steps": [types("a", 1), full_copy("new", showing("new"), node_id=9), types("news", 1)],
+        },
+        {
+            "id": "number_of_an_element_that_comes_back",
+            "description": "The page has waited in the engine, but the client has dropped its elements. So element 9 is new to the client, and the engine knows its edit 7. The client goes on counting from there.",
+            "steps": [
+                types("a", 1),
+                full_copy("tea", showing("tea"), node_id=9),
+                answer(7, "tea", showing("tea"), node_id=9),
+                types("teapot", 8),
+                answer(7, "tea", showing("teapot"), node_id=9),
+                answer(8, "Teapot", showing("Teapot"), node_id=9),
+            ],
         },
         {
             "id": "answer_waits_for_the_composed_word",
@@ -2690,6 +2776,87 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
             | {"no_value": ['tag("shown")']},
             elements=[text_control("TextField", ["value", "text"], False)],
         ),
+        case(
+            "aria_disabled_disables",
+            "`aria-disabled` disables an element exactly as `disabled` does (client-spec 10.4), so it looks the same. One of the two is enough. `aria-disabled` needs `true` or `1` (VML 3.4).",
+            [
+                '<Button id="true" aria-disabled="true"/>',
+                '<Button id="one" aria-disabled="1"/>',
+                '<Button id="false" aria-disabled="false"/>',
+                '<Button id="empty" aria-disabled=""/>',
+                '<Button id="only_aria" disabled="false" aria-disabled="true"/>',
+                '<Button id="only_disabled" disabled="" aria-disabled="false"/>',
+            ],
+            "Button:disabled { opacity(0.4); }\nButton:enabled { opacity(1.0); }\n",
+            {
+                "true": ["opacity(0.4)"],
+                "one": ["opacity(0.4)"],
+                "false": ["opacity(1.0)"],
+                "empty": ["opacity(1.0)"],
+                "only_aria": ["opacity(0.4)"],
+                "only_disabled": ["opacity(0.4)"],
+            },
+        ),
+        case(
+            "states_of_any_dialect",
+            "The manifest says which attributes mean that an element is disabled, checked, required and so on. With a `value`, the attribute counts if it has this value, in upper or lower case. Without one, it is a boolean attribute (VML 3.4), and `True` counts, too. A placeholder is a text. `disabled` means the same for every element. A name that the manifest does not have means nothing.",
+            [
+                '<Button id="xaml_disabled" IsEnabled="False"/>',
+                '<Button id="xaml_lower_case" IsEnabled="false"/>',
+                '<Button id="xaml_enabled" IsEnabled="True"/>',
+                '<Button id="disabled" disabled=""/>',
+                '<Text id="unknown_name" IsEnabled="False">A</Text>',
+                '<ToggleMenuItem id="checked" IsChecked="True"/>',
+                '<ToggleMenuItem id="unchecked" IsChecked="False"/>',
+                '<ToggleMenuItem id="selected" IsSelected="1"/>',
+                '<ToggleMenuItem id="unknown_checked" checked=""/>',
+                '<TextBox id="placeholder" PlaceholderText="0"/>',
+                '<TextBox id="typed" PlaceholderText="Name" Text="Ada"/>',
+                '<TextBox id="empty_placeholder" PlaceholderText=""/>',
+                '<TextBox id="required" IsRequired="True"/>',
+                '<TextBox id="not_required" IsRequired="maybe"/>',
+                '<TextBox id="read_only" IsRequired="True" IsReadOnly="True"/>',
+                '<TextBox id="invalid" HasError="True" IsReadOnly="True"/>',
+            ],
+            ":disabled { opacity(0.1); }\n"
+            ":checked { opacity(0.2); }\n"
+            ":invalid { opacity(0.3); }\n"
+            ":placeholder-shown { opacity(0.4); }\n",
+            {
+                "xaml_disabled": ["opacity(0.1)"],
+                "xaml_lower_case": ["opacity(0.1)"],
+                "xaml_enabled": [],
+                "disabled": ["opacity(0.1)"],
+                "unknown_name": [],
+                "checked": ["opacity(0.2)"],
+                "unchecked": [],
+                "selected": ["opacity(0.2)"],
+                "unknown_checked": [],
+                "placeholder": ["opacity(0.4)"],
+                "typed": [],
+                "empty_placeholder": [],
+                "required": ["opacity(0.3)"],
+                "not_required": [],
+                "read_only": [],
+                "invalid": ["opacity(0.3)"],
+            },
+            elements=[
+                {"tag_name": "Button", "state_attributes": [state_attribute("disabled", "IsEnabled", "False")]},
+                {
+                    "tag_name": "ToggleMenuItem",
+                    "state_attributes": [state_attribute("checked", "IsChecked"), state_attribute("selected", "IsSelected")],
+                },
+                {
+                    **text_control("TextBox", ["Text"], False),
+                    "state_attributes": [
+                        state_attribute("placeholder", "PlaceholderText"),
+                        state_attribute("required", "IsRequired"),
+                        state_attribute("read_only", "IsReadOnly"),
+                        state_attribute("invalid", "HasError"),
+                    ],
+                },
+            ],
+        ),
         {
             "id": "content_of_a_meta_element_is_hidden",
             "description": "A selector cannot find out what a <meta> element holds.",
@@ -2697,6 +2864,49 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
             "vss": ':root:has(meta[content^="s"]) Text { opacity(0.1); }\n'
             ':root:has(meta[name="csrf-token"]) Text { padding(4); }\n',
             "expected": {"resolved_styles_by_id": {"text": ["padding(4)"]}},
+        },
+        {
+            "id": "media_of_a_style_element",
+            "description": "`media` of a <style> says for which screens its rules are, in the <head> and in the <body>.",
+            "vml": "<vml><head>\n"
+            '<style media="print">Text { opacity(0.1); }</style>\n'
+            '<style media="screen">Text { opacity(0.2); }</style>\n'
+            '<style media="">Text { opacity(0.3); }</style>\n'
+            '</head><body><Text id="text">A</Text>\n'
+            '<style media="print, not screen">Text { opacity(0.4); }</style>\n'
+            '<style media="print, screen">Text { opacity(0.5); }</style>\n'
+            "</body></vml>",
+            "vss": None,
+            "expected": {"resolved_styles_by_id": {"text": ["opacity(0.2)", "opacity(0.3)", "opacity(0.5)"]}},
+        },
+        {
+            "id": "order_of_the_stylesheets",
+            "description": "A <link> and a <style> count in the order in which they are written, in the <head> and in the <body>.",
+            "vml": "<vml><head>\n"
+            "<style>Text { opacity(0.1); }</style>\n"
+            '<link rel="stylesheet" type="text/swiftui+vss" href="/styles/app.vss"/>\n'
+            "<style>Text { opacity(0.3); }</style>\n"
+            '</head><body><Text id="text">A</Text>\n'
+            "<style>Text { opacity(0.4); }</style>\n"
+            "</body></vml>",
+            "vss": "Text { opacity(0.2); }\n",
+            "expected": {
+                "resolved_styles_by_id": {"text": ["opacity(0.1)", "opacity(0.2)", "opacity(0.3)", "opacity(0.4)"]}
+            },
+        },
+        {
+            "id": "disabled_stylesheets",
+            "description": "A <link> or a <style> with `disabled` styles nothing. `disabled` is read like every other boolean attribute (VML 3.4).",
+            "vml": "<vml><head>\n"
+            '<link rel="stylesheet" type="text/swiftui+vss" href="/styles/app.vss" disabled=""/>\n'
+            '<style disabled="disabled">Text { opacity(0.2); }</style>\n'
+            '<style disabled="false">Text { opacity(0.3); }</style>\n'
+            '</head><body><Text id="text">A</Text>\n'
+            '<style disabled="true">Text { opacity(0.4); }</style>\n'
+            '<style disabled="0">Text { opacity(0.5); }</style>\n'
+            "</body></vml>",
+            "vss": "Text { opacity(0.1); }\n",
+            "expected": {"resolved_styles_by_id": {"text": ["opacity(0.3)", "opacity(0.5)"]}},
         },
         case(
             "style_attribute_without_a_stylesheet",
@@ -4178,6 +4388,240 @@ def generate_saved_screens_suite(out_dir: Path) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
+    app = "https://app.example"
+
+    def reset(url: str, root: dict[str, Any], is_from_cache: bool = False) -> dict[str, Any]:
+        return {
+            "op": "reset_document",
+            "url": app + url,
+            "title": None,
+            "is_from_cache": is_from_cache,
+            "clears_saved_templates": False,
+            "templates": [],
+            "root": root,
+        }
+
+    def answer(node_id: int, text: str, revision: int) -> dict[str, Any]:
+        state = {"kind": "text", "value": text, "selection_start": None, "selection_end": None}
+        return {"op": "set_control_state", "node_id": node_id, "state": state, "acknowledged_edit_revision": revision}
+
+    def shows(
+        entry: int,
+        ops: list[dict[str, Any]],
+        texts: dict[int, str],
+        keep: list[int],
+        is_restored: bool = False,
+        carries_out: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        navigation = {
+            "event_kind": 2,
+            "kind": 0,
+            "url": ops[0]["url"],
+            "title": None,
+            "entry_index": entry,
+            "entry_key": f"entry-{entry}",
+            "presentation_hint": 0,
+            "is_restored": is_restored,
+        }
+        return {
+            "receives": [{"event_kind": 1, "ops": ops}, navigation],
+            "expected": {
+                "texts": {str(node_id): text for node_id, text in texts.items()},
+                "must_keep_their_view": keep,
+                "carries_out": carries_out or [],
+            },
+        }
+
+    def types(node_id: int, text: str, revision: int) -> dict[str, Any]:
+        return {"user_types": {"node_id": node_id, "text": text}, "expected": {"sent_edit_revision": revision}}
+
+    def form(first_id: int, text: str = "") -> dict[str, Any]:
+        """A page with a text field. Its elements have the IDs from `first_id` on, as after a new parse of the source."""
+        state = {"kind": "text", "value": text, "selection_start": None, "selection_end": None}
+        field = element(first_id + 2, "TextField", control_state=state)
+        return body(first_id, [element(first_id + 1, "VStack", [field, element(first_id + 3, "Button")])])
+
+    def orders(first_id: int, rows: int) -> dict[str, Any]:
+        """A page with a scroll view (`first_id` + 1) and a list (`first_id` + 2), whose rows come right after it."""
+        items = [element(first_id + 3 + row, "HStack") for row in range(rows)]
+        return body(first_id, [element(first_id + 1, "ScrollView"), element(first_id + 2, "List", items)])
+
+    def scroll_to(node_id: int, y: float) -> dict[str, Any]:
+        return {"op": "scroll_to", "node_id": node_id, "x": 0.0, "y": y, "animated": False}
+
+    def row_to_top(node_id: int) -> dict[str, Any]:
+        return {"op": "scroll_into_view", "node_id": node_id, "anchor": 0, "animated": False}
+
+    def user_scrolls(node_id: int, y: float, row: int | None = None) -> dict[str, Any]:
+        """`row` is the first one on the screen when a list has come to rest."""
+        reports: list[dict[str, Any]] = [{"update_scroll": {"node_id": node_id, "offset_y": y, "is_from_user": True}}]
+        if row is not None:
+            reports.append({"update_first_row": {"scroll_view": node_id, "row": row}})
+        return {
+            "user_scrolls": {"node_id": node_id, "offset_y": y, "comes_to_rest_at_row": row},
+            "expected": {"reports": [*reports, "notify_layout_updated"]},
+        }
+
+    def changes(ops: list[dict[str, Any]], carries_out: list[dict[str, Any]]) -> dict[str, Any]:
+        return {"receives": [{"event_kind": 1, "ops": ops}], "expected": {"carries_out": carries_out}}
+
+    def add_row(node_id: int, parent_id: int) -> dict[str, Any]:
+        return {
+            "op": "insert_subtree",
+            "parent_id": parent_id,
+            "previous_sibling_id": node_id - 1,
+            "node": element(node_id, "HStack"),
+        }
+
+    form_page = shows(0, [reset("/form", form(1))], {3: ""}, [])
+    help_page = shows(1, [reset("/help", body(11, [element(12, "Text")]))], {}, [])
+    typed = [form_page, types(3, "te", 1), types(3, "tea", 2)]
+    # The engine has kept the page, or it has built it again from its source.
+    restored = [reset("/form", form(1, "tea"), is_from_cache=True), answer(3, "tea", 2)]
+    rebuilt = [reset("/form", form(21), is_from_cache=True)]
+
+    # The third of four rows is at the top when the user leaves the page.
+    scrolled = [shows(0, [reset("/orders", orders(1, 4))], {}, []), user_scrolls(2, 300.0), user_scrolls(3, 900.0, 6), help_page]
+    same_place = [row_to_top(6), scroll_to(2, 300.0)]
+    new_place = [row_to_top(26), scroll_to(22, 300.0)]
+    orders_again = [reset("/orders", orders(1, 4), is_from_cache=True), *same_place]
+    orders_rebuilt = [reset("/orders", orders(21, 4), is_from_cache=True), *new_place]
+    orders_reloaded = [reset("/orders", orders(21, 4)), *new_place]
+    # The other rows come later, for example from a script.
+    orders_shorter = [reset("/orders", orders(21, 2), is_from_cache=True), scroll_to(22, 300.0)]
+    third_row = [add_row(26, 23), row_to_top(26)]
+
+    scenarios = [
+        {
+            "id": "back_to_a_page_that_has_waited",
+            "description": "The page comes back with the same node IDs and the text that the user has typed. The client still has its views, and changes nothing. The numbers of the edits go on.",
+            "client_drops_covered_views": False,
+            "steps": [
+                *typed,
+                help_page,
+                shows(0, restored, {3: "tea"}, [2, 3, 4], is_restored=True),
+                types(3, "teapot", 3),
+            ],
+        },
+        {
+            "id": "back_to_a_page_that_has_waited_without_its_views",
+            "description": "The client has dropped the views, for example because memory was short. It builds them again with what the engine sends. The next edit has the number after the one that the engine knows.",
+            "client_drops_covered_views": True,
+            "steps": [
+                *typed,
+                help_page,
+                shows(0, restored, {3: "tea"}, [], is_restored=True),
+                types(3, "teapot", 3),
+            ],
+        },
+        {
+            "id": "back_to_a_page_that_was_built_again",
+            "description": "The engine does not have the page any more. Its elements have new node IDs. The same elements at the same place keep their views (SPEC.md Section 9.1), but the text comes from the new page, and the numbers of the edits start again.",
+            "client_drops_covered_views": False,
+            "steps": [*typed, help_page, shows(0, rebuilt, {23: ""}, [22, 23, 24]), types(23, "t", 1)],
+        },
+        {
+            "id": "back_to_a_page_that_was_built_again_without_its_views",
+            "description": "Neither the engine nor the client has the page any more. Everything starts again.",
+            "client_drops_covered_views": True,
+            "steps": [*typed, help_page, shows(0, rebuilt, {23: ""}, []), types(23, "t", 1)],
+        },
+        {
+            "id": "forward_to_a_page_that_has_waited",
+            "description": "\"Forward\" brings a page back in the same way.",
+            "client_drops_covered_views": False,
+            "steps": [
+                help_page,
+                shows(2, [reset("/form", form(1))], {3: ""}, []),
+                types(3, "tea", 1),
+                shows(1, [reset("/help", body(11, [element(12, "Text")]), is_from_cache=True)], {}, [12], is_restored=True),
+                shows(
+                    2, [reset("/form", form(1, "tea"), is_from_cache=True), answer(3, "tea", 1)], {3: "tea"}, [2, 3, 4], is_restored=True
+                ),
+                types(3, "teapot", 2),
+            ],
+        },
+        {
+            "id": "a_new_page_with_the_same_address",
+            "description": "The user opens the form again, not with \"back\". It is another entry of the history, so nothing is taken over.",
+            "client_drops_covered_views": False,
+            "steps": [*typed, shows(1, [reset("/form", form(21))], {23: ""}, []), types(23, "t", 1)],
+        },
+        {
+            "id": "positions_of_a_page_that_has_waited",
+            "description": "The views are where the user has left them. The client leaves out the commands in the commit with `reset_document`.",
+            "client_drops_covered_views": False,
+            "steps": [*scrolled, shows(0, orders_again, {}, [2, 3, 4, 5, 6, 7], is_restored=True)],
+        },
+        {
+            "id": "positions_of_a_page_that_has_waited_without_its_views",
+            "description": "New views start at the top. The commands bring them back.",
+            "client_drops_covered_views": True,
+            "steps": [*scrolled, shows(0, orders_again, {}, [], is_restored=True, carries_out=same_place)],
+        },
+        {
+            "id": "positions_of_a_page_that_was_built_again",
+            "description": "The elements have new node IDs, but they keep their views, and with them their positions.",
+            "client_drops_covered_views": False,
+            "steps": [*scrolled, shows(0, orders_rebuilt, {}, [22, 23, 24, 25, 26, 27])],
+        },
+        {
+            "id": "positions_of_a_page_that_was_built_again_without_its_views",
+            "description": "The commands name the new elements.",
+            "client_drops_covered_views": True,
+            "steps": [*scrolled, shows(0, orders_rebuilt, {}, [], carries_out=new_place)],
+        },
+        {
+            "id": "positions_after_a_reload",
+            "description": "A reload builds the page again from what the server sends now, with new node IDs. The entry of the history stays the same, so this is like \"back\" to a page that was built again: the same elements keep their views, and with them their positions.",
+            "client_drops_covered_views": False,
+            "steps": [*scrolled[:-1], shows(0, orders_reloaded, {}, [22, 23, 24, 25, 26, 27])],
+        },
+        {
+            "id": "positions_after_a_reload_without_the_views",
+            "description": "A client that builds every view again carries out the commands.",
+            "client_drops_covered_views": True,
+            "steps": [*scrolled[:-1], shows(0, orders_reloaded, {}, [], carries_out=new_place)],
+        },
+        {
+            "id": "a_list_that_grows_later",
+            "description": "The new page only has two rows. The row that was at the top comes later, and the command for it comes in the same commit.",
+            "client_drops_covered_views": True,
+            "steps": [
+                *scrolled,
+                shows(0, orders_shorter, {}, [], carries_out=[scroll_to(22, 300.0)]),
+                changes(third_row, [row_to_top(26)]),
+            ],
+        },
+        {
+            "id": "a_list_that_grows_later_in_a_view_of_before",
+            "description": "The list keeps its view, but the rows below the second one are gone. So it cannot stay where it was. A command that comes later always counts.",
+            "client_drops_covered_views": False,
+            "steps": [*scrolled, shows(0, orders_shorter, {}, [22, 23, 24, 25]), changes(third_row, [row_to_top(26)])],
+        },
+        {
+            "id": "a_scroll_view_that_grows_later",
+            "description": "The content was too short for the first command. The client has reported that it is longer now, and the engine repeats the command.",
+            "client_drops_covered_views": True,
+            "steps": [
+                *scrolled,
+                shows(0, orders_rebuilt, {}, [], carries_out=new_place),
+                changes([scroll_to(22, 300.0)], [scroll_to(22, 300.0)]),
+            ],
+        },
+    ]
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "What a client shows when the user goes back or forward in the history, or reloads a page (SPEC.md Sections 4.4, 9.1 and 10.4).",
+        "scenarios_description": "Each one is about one tab. `receives` lists the events of the engine that belong together: a commit and the navigation event. `texts` is what the text fields of the page show after them. `must_keep_their_view` lists the elements in the <body> that have a view already and keep it, by their node ID in the new page. `client_drops_covered_views` says that the client drops the views of a page as soon as another one covers or replaces it. A client that never does that skips these scenarios, and one that always does it skips the others. `sent_edit_revision` is the number of the `edit_control` that the client sends. `carries_out` lists the commands for scrolling that the client carries out, and none of them is animated. `user_scrolls` moves a view with a finger, a wheel or a key until it comes to rest, a list with the row `comes_to_rest_at_row` at the top. `reports` are the calls that the client then makes, `update_scroll` also for the steps before: `crane_geometry_update_scroll`, `crane_geometry_update_first_row` and `crane_mock_host_notify_layout_updated`.",
+        "scenarios": scenarios,
+    }
+    write_json(out_dir / "navigation" / "back_and_forward.json", doc)
+    return doc
+
+
 def generate_page_calls_suite(out_dir: Path) -> dict[str, Any]:
     app = "https://app.example"
 
@@ -4920,6 +5364,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
     unidirectional_doc = generate_unidirectional_suite(out_dir)
     own_sites_doc = generate_own_sites_suite(out_dir)
     saved_screens_doc = generate_saved_screens_suite(out_dir)
+    back_and_forward_doc = generate_back_and_forward_suite(out_dir)
     page_calls_doc = generate_page_calls_suite(out_dir)
     cancelled_requests_doc = generate_cancelled_requests_suite(out_dir)
     style_event_names_doc = generate_style_event_names_suite(out_dir)
@@ -4940,6 +5385,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "unidirectional_rules": len(unidirectional_doc["rules"]),
         "own_site_cases": len(own_sites_doc["cases"]),
         "saved_screen_scenarios": len(saved_screens_doc["scenarios"]),
+        "back_and_forward_scenarios": len(back_and_forward_doc["scenarios"]),
         "page_call_cases": len(page_calls_doc["cases"]),
         "cancelled_request_scenarios": len(cancelled_requests_doc["scenarios"]),
         "style_event_name_cases": len(style_event_names_doc["cases"]),

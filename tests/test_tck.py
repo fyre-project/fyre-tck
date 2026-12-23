@@ -389,6 +389,7 @@ class IndependentWireDecoder:
             "entry_index": self.i32(),
             "entry_key": self.utf8_str(),
             "presentation_hint": self.choice("PresentationHint", 5),
+            "is_restored": self.flag(),
         }
 
     def dialog_request(self) -> dict[str, Any]:
@@ -508,13 +509,21 @@ class IndependentWireDecoder:
             return {"tag": 1, "kind": "error", "name": self.utf8_str(), "message": self.utf8_str()}
         return {"tag": 2, "kind": "bytes", "data_hex": self.raw_bytes().hex()}
 
+    def state_attributes(self) -> list[dict[str, Any]]:
+        count = self.u32()
+        self._check_prealloc(count, MAX_LIST_ITEMS, 6)
+        return [
+            {"state": self.choice("ElementState", 7), "name": self.utf8_str(), "value": self.opt_str()}
+            for _ in range(count)
+        ]
+
     def dialect_manifest(self) -> dict[str, Any]:
         self.magic()
         dialect = self.utf8_str()
         content_type = self.utf8_str()
         vss_media_type = self.utf8_str()
         ecount = self.u32()
-        self._check_prealloc(ecount, MAX_LIST_ITEMS, 48)
+        self._check_prealloc(ecount, MAX_LIST_ITEMS, 60)
         elements = []
         for _ in range(ecount):
             tag_name = self.utf8_str()
@@ -533,6 +542,9 @@ class IndependentWireDecoder:
                 "min_attributes": self.str_list(),
                 "max_attributes": self.str_list(),
                 "step_attributes": self.str_list(),
+                "state_attributes": self.state_attributes(),
+                "selection_start_attribute": self.utf8_str(),
+                "selection_end_attribute": self.utf8_str(),
                 "default_aria_role": self.utf8_str(),
                 "template_slots": self.str_list(),
                 "context_specific_modifiers": self.flag(),
@@ -782,6 +794,7 @@ class TextControlModel:
         acknowledged = op["acknowledged_edit_revision"]
         if 0 < acknowledged < self.revision:
             return
+        self.revision = max(self.revision, acknowledged)
         self.answered = max(self.answered, acknowledged)
         if self.before_word is None:
             self.show(op["state"], is_from_page=acknowledged == 0)
@@ -854,10 +867,22 @@ class StyleModel:
 
     def __init__(self, case: dict[str, Any]) -> None:
         self.root = ElementTree.fromstring(case["vml"])
-        self.rules = re.findall(r"([^{}]+)\{([^{}]*)\}", case["vss"] or "")
+        device = MediaModel({"profile": {}, "window": None})
+        # Without a <link> of its own, the page has the stylesheet of the case at its start.
+        sheets = [case["vss"] or ""] if self.root.find(".//link") is None else []
+        for element in self.root.iter():
+            if element.tag not in ("link", "style"):
+                continue
+            if self.is_enabled(element) and device.matches(element.get("media") or "all"):
+                sheets.append(case["vss"] if element.tag == "link" else element.text)
+        self.rules = re.findall(r"([^{}]+)\{([^{}]*)\}", "".join(sheets))
         self.references = case.get("attribute_references", [])
         self.elements = {spec["tag_name"]: spec for spec in case.get("elements", [])}
         self.has_warnings = False
+
+    @staticmethod
+    def is_enabled(element: ElementTree.Element) -> bool:
+        return not read_boolean({"kind": "presence", "attribute": "disabled", "value": element.get("disabled")})[0]
 
     @staticmethod
     def split(source: str, separator: str) -> list[str]:
@@ -878,7 +903,7 @@ class StyleModel:
         return [part.strip() for part in parts if part.strip()]
 
     def attribute(self, element: ElementTree.Element, name: str) -> str | None:
-        spec = self.elements.get(element.tag, {"value_attributes": [], "value_is_secret": False})
+        spec = {"value_attributes": [], "value_is_secret": False, **self.elements.get(element.tag, {})}
         is_hidden, _ = read_boolean({"kind": "presence", "attribute": "hidden", "value": element.get("hidden")})
         has_secret_value = spec["value_is_secret"] or is_hidden
         is_secret = (
@@ -888,10 +913,42 @@ class StyleModel:
         )
         return None if is_secret else element.get(name)
 
+    def has_state(self, element: ElementTree.Element, state: str) -> bool:
+        """Whether an attribute says it, as the manifest describes it (client-spec 3.4)."""
+        for item in self.elements.get(element.tag, {}).get("state_attributes", []):
+            value = element.get(item["name"])
+            if item["state_name"] != state or value is None:
+                continue
+            is_on, _ = read_boolean({"kind": "presence", "attribute": item["name"], "value": value})
+            if item["value"] is not None:
+                is_on = value.lower() == item["value"].lower()
+            elif state == "placeholder":
+                is_on = value != ""
+            if is_on or (item["value"] is None and value == "True"):
+                return True
+        return False
+
+    def matches_pseudo_class(self, element: ElementTree.Element, name: str) -> bool:
+        spec = self.elements.get(element.tag, {})
+        value = next((element.get(key) for key in spec.get("value_attributes", []) if element.get(key)), "")
+        if name in ("disabled", "enabled"):
+            aria = {"kind": "explicit", "attribute": "aria-disabled", "value": element.get("aria-disabled"), "default": False}
+            is_disabled = not self.is_enabled(element) or read_boolean(aria)[0] or self.has_state(element, "disabled")
+            return is_disabled == (name == "disabled")
+        if name == "checked":
+            return self.has_state(element, "checked") or self.has_state(element, "selected")
+        if name == "placeholder-shown":
+            return value == "" and self.has_state(element, "placeholder")
+        assert name == "invalid"
+        is_missing = self.has_state(element, "required") and value == "" and not self.has_state(element, "read_only")
+        return self.has_state(element, "invalid") or is_missing
+
     def matches(self, element: ElementTree.Element, selector: str) -> bool:
         tag, conditions = re.fullmatch(r"([A-Za-z]*)(.*)", selector.strip()).groups()
         if tag and tag != element.tag:
             return False
+        if re.match(r":(?!not\()", conditions):
+            return self.matches_pseudo_class(element, conditions[1:])
         for css_class, negation, name, prefix in re.findall(
             r"""\.([\w-]+)|(:not\()?\[([\w-]+)(?:\^="([^"]*)")?\]\)?""", conditions
         ):
@@ -1213,6 +1270,108 @@ class SavedScreens:
         return result
 
 
+class History:
+    """The views of a tab and what its text fields show, also after "back", "forward" and a reload (4.4, 9.1 and 10.4)."""
+
+    SCROLL_VIEWS = {"ScrollView", "List"}
+
+    def __init__(self, drops_covered_views: bool) -> None:
+        self.drops_covered_views = drops_covered_views
+        self.root: dict[str, Any] | None = None
+        self.entry_key = ""
+        self.fields: dict[int, TextControlModel] = {}
+        self.covered: dict[str, tuple[dict[str, Any], dict[int, TextControlModel]]] = {}
+
+    @staticmethod
+    def places(root: dict[str, Any]) -> dict[tuple[Any, ...], int]:
+        """The node ID of each element by its place, its tag and its `id`."""
+        places, pending = {}, [((), root)]
+        while pending:
+            place, node = pending.pop()
+            for index, child in enumerate(node["children"]):
+                explicit_id = next((kv["value"] for kv in child["attributes"] if kv["key"] == "id"), None)
+                child_place = (*place, (index, child["kind"], child["tag_name"], explicit_id))
+                places[child_place] = child["id"]
+                pending.append((child_place, child))
+        return places
+
+    def nodes(self) -> list[dict[str, Any]]:
+        nodes = [self.root]
+        for node in nodes:
+            nodes += node["children"]
+        return nodes
+
+    def scroll_view_of(self, command: dict[str, Any]) -> int:
+        """The view that a command moves: the element itself, or the one around a row."""
+        if command["op"] == "scroll_to":
+            return command["node_id"]
+        parents = {child["id"]: node for node in self.nodes() for child in node["children"]}
+        around = parents[command["node_id"]]
+        while around["tag_name"] not in self.SCROLL_VIEWS:
+            around = parents[around["id"]]
+        return around["id"]
+
+    def change(self, commit: dict[str, Any]) -> dict[str, Any]:
+        commands = []
+        for op in commit["ops"]:
+            if op["op"] == "insert_subtree":
+                (parent,) = (node for node in self.nodes() if node["id"] == op["parent_id"])
+                siblings = [child["id"] for child in parent["children"]]
+                parent["children"].insert(siblings.index(op["previous_sibling_id"]) + 1, op["node"])
+            else:
+                self.scroll_view_of(op)
+                commands.append(op)
+        return {"carries_out": commands}
+
+    def show(self, commit: dict[str, Any], navigation: dict[str, Any]) -> dict[str, Any]:
+        reset, *others = copy.deepcopy(commit["ops"])
+        answers = [op for op in others if op["op"] == "set_control_state"]
+        commands = [op for op in others if op["op"].startswith("scroll_")]
+        if self.root is not None and not self.drops_covered_views:
+            self.covered[self.entry_key] = (self.root, self.fields)
+        old_root, old_fields = self.covered.pop(navigation["entry_key"], ({"children": []}, {}))
+        self.root, self.entry_key = reset["root"], navigation["entry_key"]
+        old, new = self.places(old_root), self.places(self.root)
+        if navigation["is_restored"]:
+            assert not old or old == new
+
+        self.fields = {}
+        for node in self.nodes():
+            if node["tag_name"] != "TextField":
+                continue
+            field = old_fields.get(node["id"])
+            if field is None:
+                field = TextControlModel()
+                field.start(node["id"], node["control_state"])
+            else:
+                field.show(node["control_state"])
+            self.fields[node["id"]] = field
+        for op in answers:
+            self.fields[op["node_id"]].receive(op)
+        kept = {new[place] for place in old.keys() & new.keys()}
+        return {
+            "texts": {str(node_id): field.text for node_id, field in self.fields.items()},
+            "must_keep_their_view": sorted(kept),
+            "carries_out": [command for command in commands if self.scroll_view_of(command) not in kept],
+        }
+
+    def scroll(self, node_id: int, offset_y: float, comes_to_rest_at_row: int | None) -> dict[str, Any]:
+        (view,) = (node for node in self.nodes() if node["id"] == node_id)
+        reports: list[Any] = [{"update_scroll": {"node_id": node_id, "offset_y": offset_y, "is_from_user": True}}]
+        if view["tag_name"] != "ScrollView":
+            assert comes_to_rest_at_row in [row["id"] for row in view["children"]]
+            reports.append({"update_first_row": {"scroll_view": node_id, "row": comes_to_rest_at_row}})
+        return {"reports": [*reports, "notify_layout_updated"]}
+
+    def run(self, step: dict[str, Any]) -> dict[str, Any]:
+        if "receives" in step:
+            return self.show(*step["receives"]) if len(step["receives"]) == 2 else self.change(*step["receives"])
+        if "user_scrolls" in step:
+            return self.scroll(**step["user_scrolls"])
+        edit = step["user_types"]
+        return {"sent_edit_revision": self.fields[edit["node_id"]].edit(edit["text"])}
+
+
 def answer_call(app: dict[str, Any], needs_tap: set[tuple[str, str]], case: dict[str, Any]) -> dict[str, Any]:
     """Who may call, and which error the page gets (7.4, 8.2)."""
 
@@ -1497,6 +1656,15 @@ class TestWireGoldenFixtures(unittest.TestCase):
         )
         self.assertEqual([name for name, spec in elements.items() if spec["value_is_secret"]], ["SecureField"])
 
+    def test_manifest_names_the_states(self) -> None:
+        raw, _ = self.load("dialect_manifest_basic")
+        elements = {spec["tag_name"]: spec for spec in decode_record("DialectManifest", raw)["elements"]}
+        states = [item for spec in elements.values() for item in spec["state_attributes"]]
+        self.assertEqual({item["state"] for item in states}, set(range(8)))
+        self.assertEqual({item["value"] is None for item in states}, {True, False})
+        selection = [(spec["selection_start_attribute"], spec["selection_end_attribute"]) for spec in elements.values()]
+        self.assertEqual({names for names in selection if any(names)}, {("selectionStart", "selectionEnd")})
+
     def test_manifest_names_the_modifiers_to_prepare_for(self) -> None:
         raw, _ = self.load("dialect_manifest_basic")
         manifest = decode_record("DialectManifest", raw)
@@ -1554,6 +1722,7 @@ class TestWireNegativeFixtures(unittest.TestCase):
         "invalid_input_tag_7_attribute_mutation": "InvalidTag",
         "invalid_open_url_target": "InvalidTag",
         "invalid_request_cancelled_kind": "InvalidTag",
+        "invalid_element_state": "InvalidTag",
         "invalid_call_response_tag_3": "InvalidTag",
         "invalid_utf8_in_string": "InvalidUtf8",
         "oom_prealloc_bomb_str_list": "LimitExceeded",
@@ -1680,6 +1849,7 @@ class TestTyping(unittest.TestCase):
                 "lost_answer_comes_with_the_full_copy",
                 "full_copy_without_the_lost_answer",
                 "full_copy_with_an_older_answer",
+                "number_of_an_element_that_comes_back",
             },
             set(scenarios),
         )
@@ -1785,10 +1955,9 @@ class TestMarkup(unittest.TestCase):
 
 
 class TestStyles(unittest.TestCase):
-    # Cases about :disabled, :has(), <link>, @supports and the budgets of var(), which the model does not know
+    # Cases about :has(), <link>, @supports and the budgets of var(), which the model does not know
     NOT_MODELLED = {
         "pascal_case_link_and_title_styled",
-        "boolean_attr_false_and_zero",
         "var_cycle_and_bomb_cap",
         "supports_modifier_probe",
         "supports_modifier_with_dots_in_its_name",
@@ -1843,6 +2012,11 @@ class TestStyles(unittest.TestCase):
                 "secrets_are_hidden",
                 "secrets_of_any_dialect_are_hidden",
                 "hidden_values_are_secrets",
+                "aria_disabled_disables",
+                "states_of_any_dialect",
+                "media_of_a_style_element",
+                "order_of_the_stylesheets",
+                "disabled_stylesheets",
                 "context_modifiers_run_first",
                 "modifier_for_another_element",
             },
@@ -1999,6 +2173,24 @@ class TestSavedScreens(unittest.TestCase):
             for document in received
         }
         self.assertEqual(covered, set(itertools.product((True, False), repeat=3)))
+
+
+class TestBackAndForward(unittest.TestCase):
+    def test_scenarios_follow_the_rules(self) -> None:
+        covered, commands = set(), set()
+        for scenario in load_json("navigation", "back_and_forward.json")["scenarios"]:
+            with self.subTest(scenario["id"]):
+                drops_views = scenario["client_drops_covered_views"]
+                history = History(drops_views)
+                for step in scenario["steps"]:
+                    self.assertEqual(history.run(step), step["expected"])
+                    if len(step.get("receives", [])) == 2:
+                        covered.add((drops_views, step["receives"][1]["is_restored"]))
+                    scrolls = [op["op"] for event in step.get("receives", []) for op in event.get("ops", [])]
+                    commands |= {(drops_views, op) for op in scrolls if op.startswith("scroll_")}
+        every = set(itertools.product((True, False), repeat=2))
+        self.assertEqual(covered, every)
+        self.assertEqual(commands, set(itertools.product((True, False), ("scroll_to", "scroll_into_view"))))
 
 
 class TestPageCalls(unittest.TestCase):

@@ -745,6 +745,140 @@
       }
     },
     {
+      "id": "aria_disabled_disables",
+      "description": "`aria-disabled` disables an element exactly as `disabled` does (client-spec 10.4), so it looks the same. One of the two is enough. `aria-disabled` needs `true` or `1` (VML 3.4).",
+      "vml": "<VStack>\n  <Button id=\"true\" aria-disabled=\"true\"/>\n  <Button id=\"one\" aria-disabled=\"1\"/>\n  <Button id=\"false\" aria-disabled=\"false\"/>\n  <Button id=\"empty\" aria-disabled=\"\"/>\n  <Button id=\"only_aria\" disabled=\"false\" aria-disabled=\"true\"/>\n  <Button id=\"only_disabled\" disabled=\"\" aria-disabled=\"false\"/>\n</VStack>\n",
+      "vss": "Button:disabled { opacity(0.4); }\nButton:enabled { opacity(1.0); }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "true": [
+            "opacity(0.4)"
+          ],
+          "one": [
+            "opacity(0.4)"
+          ],
+          "false": [
+            "opacity(1.0)"
+          ],
+          "empty": [
+            "opacity(1.0)"
+          ],
+          "only_aria": [
+            "opacity(0.4)"
+          ],
+          "only_disabled": [
+            "opacity(0.4)"
+          ]
+        }
+      }
+    },
+    {
+      "id": "states_of_any_dialect",
+      "description": "The manifest says which attributes mean that an element is disabled, checked, required and so on. With a `value`, the attribute counts if it has this value, in upper or lower case. Without one, it is a boolean attribute (VML 3.4), and `True` counts, too. A placeholder is a text. `disabled` means the same for every element. A name that the manifest does not have means nothing.",
+      "elements": [
+        {
+          "tag_name": "Button",
+          "state_attributes": [
+            {
+              "state": 0,
+              "state_name": "disabled",
+              "name": "IsEnabled",
+              "value": "False"
+            }
+          ]
+        },
+        {
+          "tag_name": "ToggleMenuItem",
+          "state_attributes": [
+            {
+              "state": 3,
+              "state_name": "checked",
+              "name": "IsChecked",
+              "value": null
+            },
+            {
+              "state": 4,
+              "state_name": "selected",
+              "name": "IsSelected",
+              "value": null
+            }
+          ]
+        },
+        {
+          "tag_name": "TextBox",
+          "control_state_schema": 1,
+          "value_attributes": [
+            "Text"
+          ],
+          "value_is_secret": false,
+          "state_attributes": [
+            {
+              "state": 7,
+              "state_name": "placeholder",
+              "name": "PlaceholderText",
+              "value": null
+            },
+            {
+              "state": 1,
+              "state_name": "required",
+              "name": "IsRequired",
+              "value": null
+            },
+            {
+              "state": 6,
+              "state_name": "read_only",
+              "name": "IsReadOnly",
+              "value": null
+            },
+            {
+              "state": 2,
+              "state_name": "invalid",
+              "name": "HasError",
+              "value": null
+            }
+          ]
+        }
+      ],
+      "vml": "<VStack>\n  <Button id=\"xaml_disabled\" IsEnabled=\"False\"/>\n  <Button id=\"xaml_lower_case\" IsEnabled=\"false\"/>\n  <Button id=\"xaml_enabled\" IsEnabled=\"True\"/>\n  <Button id=\"disabled\" disabled=\"\"/>\n  <Text id=\"unknown_name\" IsEnabled=\"False\">A</Text>\n  <ToggleMenuItem id=\"checked\" IsChecked=\"True\"/>\n  <ToggleMenuItem id=\"unchecked\" IsChecked=\"False\"/>\n  <ToggleMenuItem id=\"selected\" IsSelected=\"1\"/>\n  <ToggleMenuItem id=\"unknown_checked\" checked=\"\"/>\n  <TextBox id=\"placeholder\" PlaceholderText=\"0\"/>\n  <TextBox id=\"typed\" PlaceholderText=\"Name\" Text=\"Ada\"/>\n  <TextBox id=\"empty_placeholder\" PlaceholderText=\"\"/>\n  <TextBox id=\"required\" IsRequired=\"True\"/>\n  <TextBox id=\"not_required\" IsRequired=\"maybe\"/>\n  <TextBox id=\"read_only\" IsRequired=\"True\" IsReadOnly=\"True\"/>\n  <TextBox id=\"invalid\" HasError=\"True\" IsReadOnly=\"True\"/>\n</VStack>\n",
+      "vss": ":disabled { opacity(0.1); }\n:checked { opacity(0.2); }\n:invalid { opacity(0.3); }\n:placeholder-shown { opacity(0.4); }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "xaml_disabled": [
+            "opacity(0.1)"
+          ],
+          "xaml_lower_case": [
+            "opacity(0.1)"
+          ],
+          "xaml_enabled": [],
+          "disabled": [
+            "opacity(0.1)"
+          ],
+          "unknown_name": [],
+          "checked": [
+            "opacity(0.2)"
+          ],
+          "unchecked": [],
+          "selected": [
+            "opacity(0.2)"
+          ],
+          "unknown_checked": [],
+          "placeholder": [
+            "opacity(0.4)"
+          ],
+          "typed": [],
+          "empty_placeholder": [],
+          "required": [
+            "opacity(0.3)"
+          ],
+          "not_required": [],
+          "read_only": [],
+          "invalid": [
+            "opacity(0.3)"
+          ]
+        }
+      }
+    },
+    {
       "id": "content_of_a_meta_element_is_hidden",
       "description": "A selector cannot find out what a <meta> element holds.",
       "vml": "<vml><head><meta name=\"csrf-token\" content=\"s3cret\"/></head><body><Text id=\"text\">A</Text></body></vml>",
@@ -753,6 +887,51 @@
         "resolved_styles_by_id": {
           "text": [
             "padding(4)"
+          ]
+        }
+      }
+    },
+    {
+      "id": "media_of_a_style_element",
+      "description": "`media` of a <style> says for which screens its rules are, in the <head> and in the <body>.",
+      "vml": "<vml><head>\n<style media=\"print\">Text { opacity(0.1); }</style>\n<style media=\"screen\">Text { opacity(0.2); }</style>\n<style media=\"\">Text { opacity(0.3); }</style>\n</head><body><Text id=\"text\">A</Text>\n<style media=\"print, not screen\">Text { opacity(0.4); }</style>\n<style media=\"print, screen\">Text { opacity(0.5); }</style>\n</body></vml>",
+      "vss": null,
+      "expected": {
+        "resolved_styles_by_id": {
+          "text": [
+            "opacity(0.2)",
+            "opacity(0.3)",
+            "opacity(0.5)"
+          ]
+        }
+      }
+    },
+    {
+      "id": "order_of_the_stylesheets",
+      "description": "A <link> and a <style> count in the order in which they are written, in the <head> and in the <body>.",
+      "vml": "<vml><head>\n<style>Text { opacity(0.1); }</style>\n<link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"/styles/app.vss\"/>\n<style>Text { opacity(0.3); }</style>\n</head><body><Text id=\"text\">A</Text>\n<style>Text { opacity(0.4); }</style>\n</body></vml>",
+      "vss": "Text { opacity(0.2); }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "text": [
+            "opacity(0.1)",
+            "opacity(0.2)",
+            "opacity(0.3)",
+            "opacity(0.4)"
+          ]
+        }
+      }
+    },
+    {
+      "id": "disabled_stylesheets",
+      "description": "A <link> or a <style> with `disabled` styles nothing. `disabled` is read like every other boolean attribute (VML 3.4).",
+      "vml": "<vml><head>\n<link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"/styles/app.vss\" disabled=\"\"/>\n<style disabled=\"disabled\">Text { opacity(0.2); }</style>\n<style disabled=\"false\">Text { opacity(0.3); }</style>\n</head><body><Text id=\"text\">A</Text>\n<style disabled=\"true\">Text { opacity(0.4); }</style>\n<style disabled=\"0\">Text { opacity(0.5); }</style>\n</body></vml>",
+      "vss": "Text { opacity(0.1); }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "text": [
+            "opacity(0.3)",
+            "opacity(0.5)"
           ]
         }
       }

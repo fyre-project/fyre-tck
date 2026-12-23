@@ -1,0 +1,1020 @@
+{
+  "schema_version": 1,
+  "spec_version": "2.0.0",
+  "description": "What a client does with `prepared_modifiers` (SPEC.md Sections 3.4 and 4.2). It is only for clients that name modifiers there.",
+  "scenarios_description": "Each step is one commit. `prepared_for` says for which modifiers each element is prepared after it. `must_keep_their_view` lists the elements that the client must not build anew.",
+  "prepared_modifiers": [
+    "scaleEffect",
+    "rotationEffect"
+  ],
+  "scenarios": [
+    {
+      "id": "a_rule_for_another_state",
+      "description": "`.card:hover Image { scaleEffect(1.05); }` can scale the image. The client prepares only this element. So the effect can come and go smoothly.",
+      "steps": [
+        {
+          "style_table": [
+            "padding(8)",
+            "scaleEffect(1.05)"
+          ],
+          "ops": [
+            {
+              "op": "reset_document",
+              "url": "https://app.example/",
+              "title": null,
+              "is_from_cache": false,
+              "clears_saved_templates": false,
+              "templates": [],
+              "root": {
+                "id": 1,
+                "kind": 1,
+                "tag_name": "body",
+                "text_value": "",
+                "attributes": [],
+                "control_state": {
+                  "kind": "none"
+                },
+                "interaction_states": 0,
+                "resolved_style_statements": [],
+                "prepared_modifiers": 0,
+                "children": [
+                  {
+                    "id": 2,
+                    "kind": 1,
+                    "tag_name": "VStack",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": [],
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 3,
+                        "kind": 1,
+                        "tag_name": "Image",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": [
+                          "padding(8)"
+                        ],
+                        "prepared_modifiers": 1,
+                        "children": []
+                      },
+                      {
+                        "id": 4,
+                        "kind": 1,
+                        "tag_name": "TextField",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": [],
+                        "prepared_modifiers": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ],
+          "expected": {
+            "prepared_for": {
+              "2": [],
+              "3": [
+                "scaleEffect"
+              ],
+              "4": []
+            },
+            "must_keep_their_view": []
+          }
+        },
+        {
+          "style_table": [
+            "padding(8)",
+            "scaleEffect(1.05)"
+          ],
+          "ops": [
+            {
+              "op": "set_interned_styles",
+              "node_id": 3,
+              "indices": [
+                0,
+                1
+              ]
+            }
+          ],
+          "expected": {
+            "prepared_for": {
+              "2": [],
+              "3": [
+                "scaleEffect"
+              ],
+              "4": []
+            },
+            "must_keep_their_view": [
+              2,
+              3,
+              4
+            ]
+          }
+        },
+        {
+          "style_table": [
+            "padding(8)",
+            "scaleEffect(1.05)"
+          ],
+          "ops": [
+            {
+              "op": "set_interned_styles",
+              "node_id": 3,
+              "indices": [
+                0
+              ]
+            }
+          ],
+          "expected": {
+            "prepared_for": {
+              "2": [],
+              "3": [
+                "scaleEffect"
+              ],
+              "4": []
+            },
+            "must_keep_their_view": [
+              2,
+              3,
+              4
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "both_modifiers",
+      "description": "Bit 0 stands for the first name in the list, and bit 1 for the second one.",
+      "steps": [
+        {
+          "style_table": [
+            "padding(8)",
+            "scaleEffect(1.05)"
+          ],
+          "ops": [
+            {
+              "op": "reset_document",
+              "url": "https://app.example/",
+              "title": null,
+              "is_from_cache": false,
+              "clears_saved_templates": false,
+              "templates": [],
+              "root": {
+                "id": 1,
+                "kind": 1,
+                "tag_name": "body",
+                "text_value": "",
+                "attributes": [],
+                "control_state": {
+                  "kind": "none"
+                },
+                "interaction_states": 0,
+                "resolved_style_statements": [],
+                "prepared_modifiers": 0,
+                "children": [
+                  {
+                    "id": 2,
+                    "kind": 1,
+                    "tag_name": "VStack",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": [],
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 3,
+                        "kind": 1,
+                        "tag_name": "Image",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": [
+                          "padding(8)"
+                        ],
+                        "prepared_modifiers": 3,
+                        "children": []
+                      },
+                      {
+                        "id": 4,
+                        "kind": 1,
+                        "tag_name": "TextField",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": [],
+                        "prepared_modifiers": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ],
+          "expected": {
+            "prepared_for": {
+              "2": [],
+              "3": [
+                "scaleEffect",
+                "rotationEffect"
+              ],
+              "4": []
+            },
+            "must_keep_their_view": []
+          }
+        },
+        {
+          "style_table": [
+            "padding(8)",
+            "scaleEffect(1.05)"
+          ],
+          "ops": [
+            {
+              "op": "set_prepared_modifiers",
+              "node_id": 3,
+              "prepared_modifiers": 2
+            }
+          ],
+          "expected": {
+            "prepared_for": {
+              "2": [],
+              "3": [
+                "rotationEffect"
+              ],
+              "4": []
+            },
+            "must_keep_their_view": [
+              2,
+              4
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the_answer_changes",
+      "description": "A class of the card has changed. The client prepares the image anew, and may build it anew for that. The field next to it keeps its view, and with it the focus and the text.",
+      "steps": [
+        {
+          "style_table": [
+            "padding(8)",
+            "scaleEffect(1.05)"
+          ],
+          "ops": [
+            {
+              "op": "reset_document",
+              "url": "https://app.example/",
+              "title": null,
+              "is_from_cache": false,
+              "clears_saved_templates": false,
+              "templates": [],
+              "root": {
+                "id": 1,
+                "kind": 1,
+                "tag_name": "body",
+                "text_value": "",
+                "attributes": [],
+                "control_state": {
+                  "kind": "none"
+                },
+                "interaction_states": 0,
+                "resolved_style_statements": [],
+                "prepared_modifiers": 0,
+                "children": [
+                  {
+                    "id": 2,
+                    "kind": 1,
+                    "tag_name": "VStack",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": [],
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 3,
+                        "kind": 1,
+                        "tag_name": "Image",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": [
+                          "padding(8)"
+                        ],
+                        "prepared_modifiers": 1,
+                        "children": []
+                      },
+                      {
+                        "id": 4,
+                        "kind": 1,
+                        "tag_name": "TextField",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": [],
+                        "prepared_modifiers": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ],
+          "expected": {
+            "prepared_for": {
+              "2": [],
+              "3": [
+                "scaleEffect"
+              ],
+              "4": []
+            },
+            "must_keep_their_view": []
+          }
+        },
+        {
+          "style_table": [
+            "padding(8)",
+            "scaleEffect(1.05)"
+          ],
+          "ops": [
+            {
+              "op": "set_prepared_modifiers",
+              "node_id": 3,
+              "prepared_modifiers": 0
+            }
+          ],
+          "expected": {
+            "prepared_for": {
+              "2": [],
+              "3": [],
+              "4": []
+            },
+            "must_keep_their_view": [
+              2,
+              4
+            ]
+          }
+        },
+        {
+          "style_table": [
+            "padding(8)",
+            "scaleEffect(1.05)"
+          ],
+          "ops": [
+            {
+              "op": "set_prepared_modifiers",
+              "node_id": 3,
+              "prepared_modifiers": 1
+            },
+            {
+              "op": "set_interned_styles",
+              "node_id": 3,
+              "indices": [
+                0,
+                1
+              ]
+            }
+          ],
+          "expected": {
+            "prepared_for": {
+              "2": [],
+              "3": [
+                "scaleEffect"
+              ],
+              "4": []
+            },
+            "must_keep_their_view": [
+              2,
+              4
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a_new_element",
+      "description": "An element that comes later brings its byte along, or gets it with the styles that follow.",
+      "steps": [
+        {
+          "style_table": [
+            "padding(8)",
+            "scaleEffect(1.05)"
+          ],
+          "ops": [
+            {
+              "op": "reset_document",
+              "url": "https://app.example/",
+              "title": null,
+              "is_from_cache": false,
+              "clears_saved_templates": false,
+              "templates": [],
+              "root": {
+                "id": 1,
+                "kind": 1,
+                "tag_name": "body",
+                "text_value": "",
+                "attributes": [],
+                "control_state": {
+                  "kind": "none"
+                },
+                "interaction_states": 0,
+                "resolved_style_statements": [],
+                "prepared_modifiers": 0,
+                "children": [
+                  {
+                    "id": 2,
+                    "kind": 1,
+                    "tag_name": "VStack",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": [],
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 3,
+                        "kind": 1,
+                        "tag_name": "Image",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": [
+                          "padding(8)"
+                        ],
+                        "prepared_modifiers": 1,
+                        "children": []
+                      },
+                      {
+                        "id": 4,
+                        "kind": 1,
+                        "tag_name": "TextField",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": [],
+                        "prepared_modifiers": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ],
+          "expected": {
+            "prepared_for": {
+              "2": [],
+              "3": [
+                "scaleEffect"
+              ],
+              "4": []
+            },
+            "must_keep_their_view": []
+          }
+        },
+        {
+          "style_table": [
+            "padding(8)",
+            "scaleEffect(1.05)"
+          ],
+          "ops": [
+            {
+              "op": "insert_subtree",
+              "parent_id": 2,
+              "previous_sibling_id": 4,
+              "node": {
+                "id": 5,
+                "kind": 1,
+                "tag_name": "Image",
+                "text_value": "",
+                "attributes": [],
+                "control_state": {
+                  "kind": "none"
+                },
+                "interaction_states": 0,
+                "resolved_style_statements": null,
+                "prepared_modifiers": 1,
+                "children": []
+              }
+            },
+            {
+              "op": "insert_subtree",
+              "parent_id": 2,
+              "previous_sibling_id": 5,
+              "node": {
+                "id": 6,
+                "kind": 1,
+                "tag_name": "Image",
+                "text_value": "",
+                "attributes": [],
+                "control_state": {
+                  "kind": "none"
+                },
+                "interaction_states": 0,
+                "resolved_style_statements": null,
+                "prepared_modifiers": 0,
+                "children": []
+              }
+            }
+          ],
+          "expected": {
+            "prepared_for": {
+              "2": [],
+              "3": [
+                "scaleEffect"
+              ],
+              "4": [],
+              "5": [
+                "scaleEffect"
+              ],
+              "6": []
+            },
+            "must_keep_their_view": [
+              2,
+              3,
+              4
+            ]
+          }
+        },
+        {
+          "style_table": [
+            "padding(8)",
+            "scaleEffect(1.05)"
+          ],
+          "ops": [
+            {
+              "op": "set_prepared_modifiers",
+              "node_id": 6,
+              "prepared_modifiers": 2
+            },
+            {
+              "op": "set_interned_styles",
+              "node_id": 6,
+              "indices": []
+            }
+          ],
+          "expected": {
+            "prepared_for": {
+              "2": [],
+              "3": [
+                "scaleEffect"
+              ],
+              "4": [],
+              "5": [
+                "scaleEffect"
+              ],
+              "6": [
+                "rotationEffect"
+              ]
+            },
+            "must_keep_their_view": [
+              2,
+              3,
+              4,
+              5
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a_full_copy",
+      "description": "After a lost commit, the bytes of the copy count.",
+      "steps": [
+        {
+          "style_table": [
+            "padding(8)",
+            "scaleEffect(1.05)"
+          ],
+          "ops": [
+            {
+              "op": "reset_document",
+              "url": "https://app.example/",
+              "title": null,
+              "is_from_cache": false,
+              "clears_saved_templates": false,
+              "templates": [],
+              "root": {
+                "id": 1,
+                "kind": 1,
+                "tag_name": "body",
+                "text_value": "",
+                "attributes": [],
+                "control_state": {
+                  "kind": "none"
+                },
+                "interaction_states": 0,
+                "resolved_style_statements": [],
+                "prepared_modifiers": 0,
+                "children": [
+                  {
+                    "id": 2,
+                    "kind": 1,
+                    "tag_name": "VStack",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": [],
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 3,
+                        "kind": 1,
+                        "tag_name": "Image",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": [
+                          "padding(8)"
+                        ],
+                        "prepared_modifiers": 1,
+                        "children": []
+                      },
+                      {
+                        "id": 4,
+                        "kind": 1,
+                        "tag_name": "TextField",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": [],
+                        "prepared_modifiers": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ],
+          "expected": {
+            "prepared_for": {
+              "2": [],
+              "3": [
+                "scaleEffect"
+              ],
+              "4": []
+            },
+            "must_keep_their_view": []
+          }
+        },
+        {
+          "style_table": [
+            "padding(8)",
+            "scaleEffect(1.05)"
+          ],
+          "ops": [
+            {
+              "op": "reset_document",
+              "url": "https://app.example/",
+              "title": null,
+              "is_from_cache": false,
+              "clears_saved_templates": false,
+              "templates": [],
+              "root": {
+                "id": 1,
+                "kind": 1,
+                "tag_name": "body",
+                "text_value": "",
+                "attributes": [],
+                "control_state": {
+                  "kind": "none"
+                },
+                "interaction_states": 0,
+                "resolved_style_statements": [],
+                "prepared_modifiers": 0,
+                "children": [
+                  {
+                    "id": 2,
+                    "kind": 1,
+                    "tag_name": "VStack",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": [],
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 3,
+                        "kind": 1,
+                        "tag_name": "Image",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": [
+                          "padding(8)"
+                        ],
+                        "prepared_modifiers": 2,
+                        "children": []
+                      },
+                      {
+                        "id": 4,
+                        "kind": 1,
+                        "tag_name": "TextField",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": [],
+                        "prepared_modifiers": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ],
+          "expected": {
+            "prepared_for": {
+              "2": [],
+              "3": [
+                "rotationEffect"
+              ],
+              "4": []
+            },
+            "must_keep_their_view": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "a_style_that_the_client_reads_itself",
+      "description": "Without `resolved_styles`, the client reads the `style` attribute. The byte is 0 then, and the client prepares the element for what it finds.",
+      "steps": [
+        {
+          "style_table": [
+            "padding(8)",
+            "scaleEffect(1.05)"
+          ],
+          "ops": [
+            {
+              "op": "reset_document",
+              "url": "https://app.example/",
+              "title": null,
+              "is_from_cache": false,
+              "clears_saved_templates": false,
+              "templates": [],
+              "root": {
+                "id": 1,
+                "kind": 1,
+                "tag_name": "body",
+                "text_value": "",
+                "attributes": [],
+                "control_state": {
+                  "kind": "none"
+                },
+                "interaction_states": 0,
+                "resolved_style_statements": [],
+                "prepared_modifiers": 0,
+                "children": [
+                  {
+                    "id": 2,
+                    "kind": 1,
+                    "tag_name": "VStack",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": [],
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 3,
+                        "kind": 1,
+                        "tag_name": "Image",
+                        "text_value": "",
+                        "attributes": [
+                          {
+                            "key": "style",
+                            "value": "padding(8); scaleEffect(2)"
+                          }
+                        ],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      },
+                      {
+                        "id": 4,
+                        "kind": 1,
+                        "tag_name": "TextField",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": [],
+                        "prepared_modifiers": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ],
+          "expected": {
+            "prepared_for": {
+              "2": [],
+              "3": [
+                "scaleEffect"
+              ],
+              "4": []
+            },
+            "must_keep_their_view": []
+          }
+        },
+        {
+          "style_table": [
+            "padding(8)",
+            "scaleEffect(1.05)"
+          ],
+          "ops": [
+            {
+              "op": "set_attribute",
+              "node_id": 3,
+              "name": "style",
+              "value": "scaleEffect(3)"
+            }
+          ],
+          "expected": {
+            "prepared_for": {
+              "2": [],
+              "3": [
+                "scaleEffect"
+              ],
+              "4": []
+            },
+            "must_keep_their_view": [
+              2,
+              3,
+              4
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a_bit_without_a_name",
+      "description": "The list has two names. The client ignores all other bits.",
+      "steps": [
+        {
+          "style_table": [
+            "padding(8)",
+            "scaleEffect(1.05)"
+          ],
+          "ops": [
+            {
+              "op": "reset_document",
+              "url": "https://app.example/",
+              "title": null,
+              "is_from_cache": false,
+              "clears_saved_templates": false,
+              "templates": [],
+              "root": {
+                "id": 1,
+                "kind": 1,
+                "tag_name": "body",
+                "text_value": "",
+                "attributes": [],
+                "control_state": {
+                  "kind": "none"
+                },
+                "interaction_states": 0,
+                "resolved_style_statements": [],
+                "prepared_modifiers": 0,
+                "children": [
+                  {
+                    "id": 2,
+                    "kind": 1,
+                    "tag_name": "VStack",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": [],
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 3,
+                        "kind": 1,
+                        "tag_name": "Image",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": [
+                          "padding(8)"
+                        ],
+                        "prepared_modifiers": 253,
+                        "children": []
+                      },
+                      {
+                        "id": 4,
+                        "kind": 1,
+                        "tag_name": "TextField",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": [],
+                        "prepared_modifiers": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ],
+          "expected": {
+            "prepared_for": {
+              "2": [],
+              "3": [
+                "scaleEffect"
+              ],
+              "4": []
+            },
+            "must_keep_their_view": []
+          }
+        }
+      ]
+    }
+  ]
+}

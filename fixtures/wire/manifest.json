@@ -10,8 +10,8 @@
       "bin": "subtree_node.bin",
       "json": "subtree_node.json",
       "record_kind": "SubtreeNode",
-      "byte_length": 387,
-      "sha256": "18a7f6f6b050cd582a7421eb248d44404fc3aad5a9296a54e217fce97af43810"
+      "byte_length": 395,
+      "sha256": "15be9e3ec876af3d47cb9128f92444fe17968e2c5106fcffda1e4eb2676f9e53"
     },
     {
       "name": "control_states_all_8_tags",
@@ -27,8 +27,8 @@
       "json": "render_commit_basic.json",
       "record_kind": "RenderCommit",
       "event_kind": 1,
-      "byte_length": 547,
-      "sha256": "607f0287fdd1df4eaf8d8415d3da4b80d5eabae100be0e1ed915d75813ae6dac"
+      "byte_length": 552,
+      "sha256": "9d3252d357a9233885a9e2fc9fea63f135ed0b7925005687a3abee70c7335f80"
     },
     {
       "name": "render_commit_animation",
@@ -36,17 +36,17 @@
       "json": "render_commit_animation.json",
       "record_kind": "RenderCommit",
       "event_kind": 1,
-      "byte_length": 161,
-      "sha256": "936fa38d6443087a8dbb898e5d5f16aeef33f1529a94569b4f83cf8692cc8864"
+      "byte_length": 163,
+      "sha256": "21be2badab67aaa41f53d82432fe525efd5ac3225704cc1c9f7811c16e66db23"
     },
     {
-      "name": "render_commit_all_13_ops",
-      "bin": "render_commit_all_13_ops.bin",
-      "json": "render_commit_all_13_ops.json",
+      "name": "render_commit_all_14_ops",
+      "bin": "render_commit_all_14_ops.bin",
+      "json": "render_commit_all_14_ops.json",
       "record_kind": "RenderCommit",
       "event_kind": 1,
-      "byte_length": 773,
-      "sha256": "5c8008eb749e641925e69f52b849836eb3fe2cc9a5a6eac7975f5dec819e33d9"
+      "byte_length": 792,
+      "sha256": "3eef1baecd4cdbc847f13d66819cca82b4300a9b64670cdcec0896ccc8e79b61"
     },
     {
       "name": "render_commit_lifecycle_templates",
@@ -54,8 +54,8 @@
       "json": "render_commit_lifecycle_templates.json",
       "record_kind": "RenderCommit",
       "event_kind": 1,
-      "byte_length": 686,
-      "sha256": "5b329217bcf29ea4bc36c4565f98ede6b95072d9c6a6d90927a0556998636f61"
+      "byte_length": 700,
+      "sha256": "36879bdae0d242f3e195e10963359fbc37950275909c98dbf0b8f3ad3f7142a0"
     },
     {
       "name": "render_commit_u64_max",
@@ -63,8 +63,8 @@
       "json": "render_commit_u64_max.json",
       "record_kind": "RenderCommit",
       "event_kind": 1,
-      "byte_length": 194,
-      "sha256": "d353235ffb1660192bd59cde0c5fa29f64af5d34d0639797b006ae8da6a6a26e"
+      "byte_length": 196,
+      "sha256": "6fbdc197aeac17c3229b20c1c4b0ad652c6801ce2da42bac2b1cadeb79b811a4"
     },
     {
       "name": "deep_tree_2000",
@@ -72,8 +72,8 @@
       "json": "deep_tree_2000.json",
       "record_kind": "RenderCommit",
       "event_kind": 1,
-      "byte_length": 74116,
-      "sha256": "e2a34efe57da5924395802dc2e6097c920b858ceaeaade892e599c65edb6774c"
+      "byte_length": 76117,
+      "sha256": "f668af852309386dc3eab1d0834cb0fcc7e7dfd6dd49d35a2abd45da02276415"
     },
     {
       "name": "input_events_all_7_tags",
@@ -182,6 +182,15 @@
       "sha256": "d1614c6760de0f9c24b513d2dd91a201b5eeeaa36b3e16ed509bfdca1572ef95"
     },
     {
+      "name": "host_event_hover",
+      "bin": "host_event_hover.bin",
+      "json": "host_event_hover.json",
+      "record_kind": "HoverBundle",
+      "event_kind": 12,
+      "byte_length": 30,
+      "sha256": "63158abcce73fefa072a45e4c4c5e38ddc5232945fcf34dde79b2f7b314da272"
+    },
+    {
       "name": "client_profile",
       "bin": "client_profile.bin",
       "json": "client_profile.json",
@@ -234,8 +243,8 @@
       "bin": "dialect_manifest_basic.bin",
       "json": "dialect_manifest_basic.json",
       "record_kind": "DialectManifest",
-      "byte_length": 1156,
-      "sha256": "d46774d520ac842ec780c7a2dd915fed3beb48d48907bdb0bfc1bbed2fdb147f"
+      "byte_length": 1226,
+      "sha256": "cf78576fd4eef51317df68335960e7a4e0b9e5c32905f444d6dfe52fdd17ebf9"
     }
   ],
   "invalid": [
@@ -349,8 +358,8 @@
         "UnexpectedEof"
       ],
       "reason": "Tiny frame declaring SubtreeNode child_count=0xFFFFFFFF.",
-      "byte_length": 104,
-      "sha256": "3a58b2ccd76190526a6e02da952c109b3968b5e829df6fc6aa3677e6b2372b1d"
+      "byte_length": 105,
+      "sha256": "e9b0cc9d2a8e91806d9f878935dba93fe0189636afbffc95816d1cee37c91541"
     },
     {
       "name": "oom_prealloc_bomb_templates",
@@ -372,8 +381,8 @@
         "TrailingBytes"
       ],
       "reason": "Valid RenderCommit followed by 1 unconsumed trailing byte (0xFF).",
-      "byte_length": 105,
-      "sha256": "ef9b05d4906cc2dc9a9882fd0e9d7426ea245fa2ecf841e615ec86b949cbcd70"
+      "byte_length": 106,
+      "sha256": "b6368293c1372bb37aa6b78543f453b6dd078fbbef911f9fe0605a605567f607"
     },
     {
       "name": "truncated_frame",

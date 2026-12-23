@@ -28,6 +28,7 @@
         "resolved_style_statements": [
           "transition(.slide)"
         ],
+        "prepared_modifiers": 0,
         "children": [
           {
             "id": 10,
@@ -40,12 +41,13 @@
             },
             "interaction_states": 0,
             "resolved_style_statements": null,
+            "prepared_modifiers": 0,
             "children": []
           }
         ]
       }
     }
   ],
-  "byte_length": 161,
-  "sha256": "936fa38d6443087a8dbb898e5d5f16aeef33f1529a94569b4f83cf8692cc8864"
+  "byte_length": 163,
+  "sha256": "21be2badab67aaa41f53d82432fe525efd5ac3225704cc1c9f7811c16e66db23"
 }

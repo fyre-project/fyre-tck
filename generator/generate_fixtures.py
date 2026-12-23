@@ -177,6 +177,7 @@ class WireEncoder:
             self.write_control_state(node.get("control_state", {"kind": "none"}))
             self.write_u32(node.get("interaction_states", 0))
             self.write_opt_str_list(node.get("resolved_style_statements"))
+            self.write_u8(node["prepared_modifiers"])
             children = node.get("children", [])
             self.write_u32(len(children))
             for child in reversed(children):
@@ -251,6 +252,10 @@ class WireEncoder:
             self.write_u32(len(indices))
             for idx in indices:
                 self.write_u32(idx)
+        elif op_type == "set_prepared_modifiers":
+            self.write_u8(13)
+            self.write_u64(op["node_id"])
+            self.write_u8(op["prepared_modifiers"])
         else:
             raise ValueError(f"Unknown RenderOp type: {op_type}")
 
@@ -361,6 +366,10 @@ class WireEncoder:
         self.write_u8(cancelled["kind"])
         self.write_u64(cancelled["id"])
 
+    def write_hover(self, hover: dict[str, Any]) -> None:
+        self.write_u64(hover["tab_id"])
+        self.write_bool(hover["is_wanted"])
+
     def write_client_profile(self, profile: dict[str, Any]) -> None:
         self.write_str(profile["dialect"])
         self.write_str(profile["media_type"])
@@ -438,6 +447,7 @@ class WireEncoder:
             self.write_element_definition_spec(el)
         self.write_str_list(manifest["modifiers"])
         self.write_str_list(manifest["attribute_references"])
+        self.write_str_list(manifest["prepared_modifiers"])
         self.write_str_list(manifest["native_functions"])
         self.write_str_list(manifest["capability_ids"])
 
@@ -474,6 +484,7 @@ def element(node_id: int, tag_name: str, children: list[dict[str, Any]] | None =
         "control_state": {"kind": "none"},
         "interaction_states": 0,
         "resolved_style_statements": None,
+        "prepared_modifiers": 0,
         "children": children or [],
         **fields,
     }
@@ -567,6 +578,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             attributes=[{"key": "showSheet", "value": ""}, {"key": "aria-label", "value": "Größer 🚀"}],
             interaction_states=0x3F,
             resolved_style_statements=["padding(16)", "font(.headline)"],
+            prepared_modifiers=2,
             children=[text(5, "Bigger")],
         ),
         element(6, "template", kind=6, children=[
@@ -614,7 +626,13 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                     attributes=[{"key": "class", "value": "home"}],
                     resolved_style_statements=["padding(16)"],
                     children=[
-                        element(2, "Text", [text(3, "Hello Fyre")], resolved_style_statements=["font(.headline)"]),
+                        element(
+                            2,
+                            "Text",
+                            [text(3, "Hello Fyre")],
+                            resolved_style_statements=["font(.headline)"],
+                            prepared_modifiers=1,
+                        ),
                         element(
                             4,
                             "TextField",
@@ -668,7 +686,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
     })
 
     # Every operation once, and those with an optional field also without it. A client can apply this commit.
-    add_commit("render_commit_all_13_ops", {
+    add_commit("render_commit_all_14_ops", {
         "tab_id": 3,
         "sequence": 1,
         "timestamp_ns": 1,
@@ -726,6 +744,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             {"op": "set_resolved_styles", "tag": 11, "node_id": 2, "statements": ["font(.title)"]},
             {"op": "set_resolved_styles", "tag": 11, "node_id": 7, "statements": None},
             {"op": "set_interned_styles", "tag": 12, "node_id": 1, "indices": [1, 0]},
+            {"op": "set_prepared_modifiers", "tag": 13, "node_id": 1, "prepared_modifiers": 3},
         ],
     })
 
@@ -1067,6 +1086,9 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         event_kind=11,
     )
 
+    hovers = [{"tab_id": 1, "is_wanted": True}, {"tab_id": 2, "is_wanted": False}]
+    add_bundle("host_event_hover", "Hover", WireEncoder.write_hover, hovers, event_kind=12)
+
     # -----------------------------------------------------------------------
     # Everything else that a client sends
     # -----------------------------------------------------------------------
@@ -1222,8 +1244,18 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 max_attributes=["MaxRating"],
             ),
         ],
-        "modifiers": ["padding", "foregroundStyle", "cornerRadius", "font", "sheet", "digitalCrownRotation"],
+        "modifiers": [
+            "padding",
+            "foregroundStyle",
+            "cornerRadius",
+            "font",
+            "sheet",
+            "digitalCrownRotation",
+            "scaleEffect",
+            "rotationEffect",
+        ],
         "attribute_references": ["sheet.isPresented", "digitalCrownRotation.0"],
+        "prepared_modifiers": ["scaleEffect", "rotationEffect"],
         "native_functions": ["hapticFeedback"],
         "capability_ids": ["fyre.clipboard", "fyre.filePicker", "fyre.files", "fyre.share", "fyre.haptics"],
     }
@@ -1641,6 +1673,7 @@ def generate_store_scenarios() -> list[dict[str, Any]]:
         {"op": "scroll_into_view", "node_id": unknown, "anchor": 0, "animated": False},
         {"op": "set_resolved_styles", "node_id": unknown, "statements": ["bold()"]},
         {"op": "set_interned_styles", "node_id": unknown, "indices": [0]},
+        {"op": "set_prepared_modifiers", "node_id": unknown, "prepared_modifiers": 1},
     ]
     bad_ops = [
         (f"unknown_node_in_{op['op']}", "The operation names a node that the client does not have.", [op])
@@ -2957,6 +2990,135 @@ def generate_media_features(out_dir: Path) -> dict[str, Any]:
         ],
     }
     write_json(out_dir / "vss" / "media_features.json", doc)
+    return doc
+
+
+def generate_prepared_modifiers(out_dir: Path) -> dict[str, Any]:
+    names = ["scaleEffect", "rotationEffect"]
+    scale, rotation = names
+
+    def step(ops: list[dict[str, Any]], keep: list[int], **prepared: list[str]) -> dict[str, Any]:
+        prepared_for = {node_id.removeprefix("n"): modifiers for node_id, modifiers in prepared.items()}
+        return {
+            "style_table": ["padding(8)", "scaleEffect(1.05)"],
+            "ops": ops,
+            "expected": {"prepared_for": prepared_for, "must_keep_their_view": keep},
+        }
+
+    def page(photo: int = 1, **photo_fields: Any) -> dict[str, Any]:
+        card = element(
+            2,
+            "VStack",
+            [
+                element(3, "Image", **{"resolved_style_statements": ["padding(8)"], **photo_fields}, prepared_modifiers=photo),
+                element(4, "TextField", resolved_style_statements=[]),
+            ],
+            resolved_style_statements=[],
+        )
+        return {
+            "op": "reset_document",
+            "url": "https://app.example/",
+            "title": None,
+            "is_from_cache": False,
+            "clears_saved_templates": False,
+            "templates": [],
+            "root": body(1, [card], resolved_style_statements=[]),
+        }
+
+    def styles(node_id: int, *indices: int) -> dict[str, Any]:
+        return {"op": "set_interned_styles", "node_id": node_id, "indices": list(indices)}
+
+    def prepare(node_id: int, modifiers: int) -> dict[str, Any]:
+        return {"op": "set_prepared_modifiers", "node_id": node_id, "prepared_modifiers": modifiers}
+
+    first = step([page()], [], n2=[], n3=[scale], n4=[])
+    scenarios = [
+        {
+            "id": "a_rule_for_another_state",
+            "description": "`.card:hover Image { scaleEffect(1.05); }` can scale the image. The client prepares only this element. So the effect can come and go smoothly.",
+            "steps": [
+                first,
+                step([styles(3, 0, 1)], [2, 3, 4], n2=[], n3=[scale], n4=[]),
+                step([styles(3, 0)], [2, 3, 4], n2=[], n3=[scale], n4=[]),
+            ],
+        },
+        {
+            "id": "both_modifiers",
+            "description": "Bit 0 stands for the first name in the list, and bit 1 for the second one.",
+            "steps": [
+                step([page(3)], [], n2=[], n3=[scale, rotation], n4=[]),
+                step([prepare(3, 2)], [2, 4], n2=[], n3=[rotation], n4=[]),
+            ],
+        },
+        {
+            "id": "the_answer_changes",
+            "description": "A class of the card has changed. The client prepares the image anew, and may build it anew for that. The field next to it keeps its view, and with it the focus and the text.",
+            "steps": [
+                first,
+                step([prepare(3, 0)], [2, 4], n2=[], n3=[], n4=[]),
+                step([prepare(3, 1), styles(3, 0, 1)], [2, 4], n2=[], n3=[scale], n4=[]),
+            ],
+        },
+        {
+            "id": "a_new_element",
+            "description": "An element that comes later brings its byte along, or gets it with the styles that follow.",
+            "steps": [
+                first,
+                step(
+                    [
+                        {"op": "insert_subtree", "parent_id": 2, "previous_sibling_id": 4, "node": element(5, "Image", prepared_modifiers=1)},
+                        {"op": "insert_subtree", "parent_id": 2, "previous_sibling_id": 5, "node": element(6, "Image")},
+                    ],
+                    [2, 3, 4],
+                    n2=[],
+                    n3=[scale],
+                    n4=[],
+                    n5=[scale],
+                    n6=[],
+                ),
+                step([prepare(6, 2), styles(6)], [2, 3, 4, 5], n2=[], n3=[scale], n4=[], n5=[scale], n6=[rotation]),
+            ],
+        },
+        {
+            "id": "a_full_copy",
+            "description": "After a lost commit, the bytes of the copy count.",
+            "steps": [first, step([page(2)], [], n2=[], n3=[rotation], n4=[])],
+        },
+        {
+            "id": "a_style_that_the_client_reads_itself",
+            "description": "Without `resolved_styles`, the client reads the `style` attribute. The byte is 0 then, and the client prepares the element for what it finds.",
+            "steps": [
+                step(
+                    [page(0, resolved_style_statements=None, attributes=[{"key": "style", "value": "padding(8); scaleEffect(2)"}])],
+                    [],
+                    n2=[],
+                    n3=[scale],
+                    n4=[],
+                ),
+                step(
+                    [{"op": "set_attribute", "node_id": 3, "name": "style", "value": "scaleEffect(3)"}],
+                    [2, 3, 4],
+                    n2=[],
+                    n3=[scale],
+                    n4=[],
+                ),
+            ],
+        },
+        {
+            "id": "a_bit_without_a_name",
+            "description": "The list has two names. The client ignores all other bits.",
+            "steps": [step([page(0xFD)], [], n2=[], n3=[scale], n4=[])],
+        },
+    ]
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "What a client does with `prepared_modifiers` (SPEC.md Sections 3.4 and 4.2). It is only for clients that name modifiers there.",
+        "scenarios_description": "Each step is one commit. `prepared_for` says for which modifiers each element is prepared after it. `must_keep_their_view` lists the elements that the client must not build anew.",
+        "prepared_modifiers": names,
+        "scenarios": scenarios,
+    }
+    write_json(out_dir / "vss" / "prepared_modifiers.json", doc)
     return doc
 
 
@@ -4413,6 +4575,101 @@ def generate_style_event_names_suite(out_dir: Path) -> dict[str, Any]:
     return doc
 
 
+def generate_hover_suite(out_dir: Path) -> dict[str, Any]:
+    def page(is_copy: bool = False) -> dict[str, Any]:
+        return {"receives": {"event_kind": 1, "is_copy_of_the_same_page": is_copy}, "expected_hover_events": []}
+
+    def wanted(is_wanted: bool) -> dict[str, Any]:
+        return {"receives": {"event_kind": 12, "is_wanted": is_wanted}, "expected_hover_events": []}
+
+    def over(*node_ids: int, enters: tuple[int, ...] = (), leaves: tuple[int, ...] = ()) -> dict[str, Any]:
+        events = {**dict.fromkeys(enters, True), **dict.fromkeys(leaves, False)}
+        expected = [{"node_id": node_id, "is_hovering": events[node_id]} for node_id in sorted(events)]
+        return {"pointer_is_over": list(node_ids), "expected_hover_events": expected}
+
+    scenarios = [
+        {
+            "id": "not_wanted",
+            "description": "Most pages do not need the pointer. The client reports nothing.",
+            "always_reports": [],
+            "steps": [page(), over(4), over()],
+        },
+        {
+            "id": "wanted",
+            "description": "The client reports each element that the pointer enters or leaves. It does not leave a row when it moves to the text in the row.",
+            "always_reports": [],
+            "steps": [
+                page(),
+                wanted(True),
+                over(4, enters=(4,)),
+                over(4, 5, enters=(5,)),
+                over(4, leaves=(5,)),
+                over(6, enters=(6,), leaves=(4,)),
+                over(leaves=(6,)),
+            ],
+        },
+        {
+            "id": "not_wanted_any_more",
+            "description": "The page has removed its last rule with `:hover`. The client says nothing more, also not when the pointer leaves the element.",
+            "always_reports": [],
+            "steps": [page(), wanted(True), over(4, enters=(4,)), wanted(False), over(), over(4)],
+        },
+        {
+            "id": "a_new_page",
+            "description": "Every page starts with \"not wanted\", also after one that needed the pointer.",
+            "always_reports": [],
+            "steps": [
+                page(),
+                wanted(True),
+                over(4, enters=(4,)),
+                over(leaves=(4,)),
+                page(),
+                over(14),
+                over(),
+                wanted(True),
+                over(14, enters=(14,)),
+            ],
+        },
+        {
+            "id": "a_copy_of_the_same_page",
+            "description": "After a full copy of the page, the engine sends the event again.",
+            "always_reports": [],
+            "steps": [
+                page(),
+                wanted(True),
+                page(is_copy=True),
+                wanted(True),
+                over(4, enters=(4,)),
+                over(leaves=(4,)),
+            ],
+        },
+        {
+            "id": "an_element_with_a_modifier_of_its_own",
+            "description": "Element 7 has a modifier that reports the pointer on every page, such as `onHover`. It sends one event and not two when the page needs the pointer, too.",
+            "always_reports": [7],
+            "steps": [
+                page(),
+                over(4, 7, enters=(7,)),
+                over(leaves=(7,)),
+                wanted(True),
+                over(4, 7, enters=(4, 7)),
+                over(leaves=(4, 7)),
+                wanted(False),
+                over(4, 7, enters=(7,)),
+            ],
+        },
+    ]
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "When a client reports the pointer to the engine, and what it does with CRANE_EVENT_HOVER (SPEC.md Section 4.2).",
+        "scenarios_description": "Each one is about one tab, and starts with the pointer outside of it. `receives` is an event of the engine. `pointer_is_over` lists all elements that the pointer is over from now on, so a row and the text in it. `expected_hover_events` are the `hover` events that the client sends in this step, in any order. `always_reports` lists the elements with a modifier of their own for it.",
+        "scenarios": scenarios,
+    }
+    write_json(out_dir / "events" / "hover.json", doc)
+    return doc
+
+
 # ---------------------------------------------------------------------------
 # Suite 10: Markup (fixtures/vml/)
 # ---------------------------------------------------------------------------
@@ -4657,6 +4914,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
     store_doc = generate_store_suite(out_dir)
     vss_doc = generate_vss_suite(out_dir)
     media_doc = generate_media_features(out_dir)
+    prepared_doc = generate_prepared_modifiers(out_dir)
     security_doc = generate_security_suite(out_dir)
     capabilities_doc = generate_capabilities_suite(out_dir)
     unidirectional_doc = generate_unidirectional_suite(out_dir)
@@ -4665,6 +4923,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
     page_calls_doc = generate_page_calls_suite(out_dir)
     cancelled_requests_doc = generate_cancelled_requests_suite(out_dir)
     style_event_names_doc = generate_style_event_names_suite(out_dir)
+    hover_doc = generate_hover_suite(out_dir)
     vml_docs = generate_vml_suite(out_dir)
 
     return {
@@ -4675,6 +4934,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "typing_scenarios": len(store_doc["typing_scenarios"]),
         "vss_cases": len(vss_doc["cases"]),
         "media_feature_cases": len(media_doc["cases"]),
+        "prepared_modifier_scenarios": len(prepared_doc["scenarios"]),
         "address_cases": len(security_doc["address_cases"]),
         "capabilities": len(capabilities_doc["canonical_ids"]),
         "unidirectional_rules": len(unidirectional_doc["rules"]),
@@ -4683,6 +4943,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "page_call_cases": len(page_calls_doc["cases"]),
         "cancelled_request_scenarios": len(cancelled_requests_doc["scenarios"]),
         "style_event_name_cases": len(style_event_names_doc["cases"]),
+        "hover_scenarios": len(hover_doc["scenarios"]),
         "boolean_cases": len(vml_docs["booleans"]),
         "raw_text_cases": len(vml_docs["raw_text"]),
         "page_body_cases": len(vml_docs["pages"]),

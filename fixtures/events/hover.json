@@ -1,0 +1,383 @@
+{
+  "schema_version": 1,
+  "spec_version": "2.0.0",
+  "description": "When a client reports the pointer to the engine, and what it does with CRANE_EVENT_HOVER (SPEC.md Section 4.2).",
+  "scenarios_description": "Each one is about one tab, and starts with the pointer outside of it. `receives` is an event of the engine. `pointer_is_over` lists all elements that the pointer is over from now on, so a row and the text in it. `expected_hover_events` are the `hover` events that the client sends in this step, in any order. `always_reports` lists the elements with a modifier of their own for it.",
+  "scenarios": [
+    {
+      "id": "not_wanted",
+      "description": "Most pages do not need the pointer. The client reports nothing.",
+      "always_reports": [],
+      "steps": [
+        {
+          "receives": {
+            "event_kind": 1,
+            "is_copy_of_the_same_page": false
+          },
+          "expected_hover_events": []
+        },
+        {
+          "pointer_is_over": [
+            4
+          ],
+          "expected_hover_events": []
+        },
+        {
+          "pointer_is_over": [],
+          "expected_hover_events": []
+        }
+      ]
+    },
+    {
+      "id": "wanted",
+      "description": "The client reports each element that the pointer enters or leaves. It does not leave a row when it moves to the text in the row.",
+      "always_reports": [],
+      "steps": [
+        {
+          "receives": {
+            "event_kind": 1,
+            "is_copy_of_the_same_page": false
+          },
+          "expected_hover_events": []
+        },
+        {
+          "receives": {
+            "event_kind": 12,
+            "is_wanted": true
+          },
+          "expected_hover_events": []
+        },
+        {
+          "pointer_is_over": [
+            4
+          ],
+          "expected_hover_events": [
+            {
+              "node_id": 4,
+              "is_hovering": true
+            }
+          ]
+        },
+        {
+          "pointer_is_over": [
+            4,
+            5
+          ],
+          "expected_hover_events": [
+            {
+              "node_id": 5,
+              "is_hovering": true
+            }
+          ]
+        },
+        {
+          "pointer_is_over": [
+            4
+          ],
+          "expected_hover_events": [
+            {
+              "node_id": 5,
+              "is_hovering": false
+            }
+          ]
+        },
+        {
+          "pointer_is_over": [
+            6
+          ],
+          "expected_hover_events": [
+            {
+              "node_id": 4,
+              "is_hovering": false
+            },
+            {
+              "node_id": 6,
+              "is_hovering": true
+            }
+          ]
+        },
+        {
+          "pointer_is_over": [],
+          "expected_hover_events": [
+            {
+              "node_id": 6,
+              "is_hovering": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "not_wanted_any_more",
+      "description": "The page has removed its last rule with `:hover`. The client says nothing more, also not when the pointer leaves the element.",
+      "always_reports": [],
+      "steps": [
+        {
+          "receives": {
+            "event_kind": 1,
+            "is_copy_of_the_same_page": false
+          },
+          "expected_hover_events": []
+        },
+        {
+          "receives": {
+            "event_kind": 12,
+            "is_wanted": true
+          },
+          "expected_hover_events": []
+        },
+        {
+          "pointer_is_over": [
+            4
+          ],
+          "expected_hover_events": [
+            {
+              "node_id": 4,
+              "is_hovering": true
+            }
+          ]
+        },
+        {
+          "receives": {
+            "event_kind": 12,
+            "is_wanted": false
+          },
+          "expected_hover_events": []
+        },
+        {
+          "pointer_is_over": [],
+          "expected_hover_events": []
+        },
+        {
+          "pointer_is_over": [
+            4
+          ],
+          "expected_hover_events": []
+        }
+      ]
+    },
+    {
+      "id": "a_new_page",
+      "description": "Every page starts with \"not wanted\", also after one that needed the pointer.",
+      "always_reports": [],
+      "steps": [
+        {
+          "receives": {
+            "event_kind": 1,
+            "is_copy_of_the_same_page": false
+          },
+          "expected_hover_events": []
+        },
+        {
+          "receives": {
+            "event_kind": 12,
+            "is_wanted": true
+          },
+          "expected_hover_events": []
+        },
+        {
+          "pointer_is_over": [
+            4
+          ],
+          "expected_hover_events": [
+            {
+              "node_id": 4,
+              "is_hovering": true
+            }
+          ]
+        },
+        {
+          "pointer_is_over": [],
+          "expected_hover_events": [
+            {
+              "node_id": 4,
+              "is_hovering": false
+            }
+          ]
+        },
+        {
+          "receives": {
+            "event_kind": 1,
+            "is_copy_of_the_same_page": false
+          },
+          "expected_hover_events": []
+        },
+        {
+          "pointer_is_over": [
+            14
+          ],
+          "expected_hover_events": []
+        },
+        {
+          "pointer_is_over": [],
+          "expected_hover_events": []
+        },
+        {
+          "receives": {
+            "event_kind": 12,
+            "is_wanted": true
+          },
+          "expected_hover_events": []
+        },
+        {
+          "pointer_is_over": [
+            14
+          ],
+          "expected_hover_events": [
+            {
+              "node_id": 14,
+              "is_hovering": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_copy_of_the_same_page",
+      "description": "After a full copy of the page, the engine sends the event again.",
+      "always_reports": [],
+      "steps": [
+        {
+          "receives": {
+            "event_kind": 1,
+            "is_copy_of_the_same_page": false
+          },
+          "expected_hover_events": []
+        },
+        {
+          "receives": {
+            "event_kind": 12,
+            "is_wanted": true
+          },
+          "expected_hover_events": []
+        },
+        {
+          "receives": {
+            "event_kind": 1,
+            "is_copy_of_the_same_page": true
+          },
+          "expected_hover_events": []
+        },
+        {
+          "receives": {
+            "event_kind": 12,
+            "is_wanted": true
+          },
+          "expected_hover_events": []
+        },
+        {
+          "pointer_is_over": [
+            4
+          ],
+          "expected_hover_events": [
+            {
+              "node_id": 4,
+              "is_hovering": true
+            }
+          ]
+        },
+        {
+          "pointer_is_over": [],
+          "expected_hover_events": [
+            {
+              "node_id": 4,
+              "is_hovering": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "an_element_with_a_modifier_of_its_own",
+      "description": "Element 7 has a modifier that reports the pointer on every page, such as `onHover`. It sends one event and not two when the page needs the pointer, too.",
+      "always_reports": [
+        7
+      ],
+      "steps": [
+        {
+          "receives": {
+            "event_kind": 1,
+            "is_copy_of_the_same_page": false
+          },
+          "expected_hover_events": []
+        },
+        {
+          "pointer_is_over": [
+            4,
+            7
+          ],
+          "expected_hover_events": [
+            {
+              "node_id": 7,
+              "is_hovering": true
+            }
+          ]
+        },
+        {
+          "pointer_is_over": [],
+          "expected_hover_events": [
+            {
+              "node_id": 7,
+              "is_hovering": false
+            }
+          ]
+        },
+        {
+          "receives": {
+            "event_kind": 12,
+            "is_wanted": true
+          },
+          "expected_hover_events": []
+        },
+        {
+          "pointer_is_over": [
+            4,
+            7
+          ],
+          "expected_hover_events": [
+            {
+              "node_id": 4,
+              "is_hovering": true
+            },
+            {
+              "node_id": 7,
+              "is_hovering": true
+            }
+          ]
+        },
+        {
+          "pointer_is_over": [],
+          "expected_hover_events": [
+            {
+              "node_id": 4,
+              "is_hovering": false
+            },
+            {
+              "node_id": 7,
+              "is_hovering": false
+            }
+          ]
+        },
+        {
+          "receives": {
+            "event_kind": 12,
+            "is_wanted": false
+          },
+          "expected_hover_events": []
+        },
+        {
+          "pointer_is_over": [
+            4,
+            7
+          ],
+          "expected_hover_events": [
+            {
+              "node_id": 7,
+              "is_hovering": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -426,6 +426,8 @@ class WireEncoder:
         self.write_bool(bool(spec.get("form_associated", False)))
         self.write_u8(spec.get("control_state_schema", 0))
         self.write_str_list(spec.get("value_attributes", []))
+        self.write_str_list(spec.get("presence_attributes", []))
+        self.write_opt_str(spec.get("default_value"))
         self.write_bool(bool(spec.get("value_is_secret", False)))
         self.write_str_list(spec.get("min_attributes", []))
         self.write_str_list(spec.get("max_attributes", []))
@@ -1202,6 +1204,8 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             "form_associated": False,
             "control_state_schema": 0,
             "value_attributes": [],
+            "presence_attributes": [],
+            "default_value": None,
             "value_is_secret": False,
             "min_attributes": [],
             "max_attributes": [],
@@ -1303,6 +1307,17 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                     state_attribute("selected", "IsSelected"),
                 ],
             ),
+            # `isOn` has to say `true`, but `checked` only has to be there
+            definition(
+                "Toggle",
+                form_associated=True,
+                control_state_schema=2,
+                value_attributes=["isOn", "checked"],
+                presence_attributes=["checked"],
+                default_aria_role="switch",
+            ),
+            # It is open as long as the page does not say anything else
+            definition("Section", control_state_schema=2, value_attributes=["isExpanded"], default_value="true"),
         ],
         "modifiers": [
             "padding",
@@ -2799,7 +2814,7 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
         ),
         case(
             "states_of_any_dialect",
-            "The manifest says which attributes mean that an element is disabled, checked, required and so on. With a `value`, the attribute counts if it has this value, in upper or lower case. Without one, it is a boolean attribute (VML 3.4), and `True` counts, too. A placeholder is a text. `disabled` means the same for every element. A name that the manifest does not have means nothing.",
+            "The manifest says which attributes mean that an element is disabled, checked, required and so on. With a `value`, the attribute counts if it has this value, in upper or lower case. Without one, it only has to be there (VML 3.4), and `True` counts, too. A placeholder is a text. `disabled` means the same for every element. A name that the manifest does not have means nothing.",
             [
                 '<Button id="xaml_disabled" IsEnabled="False"/>',
                 '<Button id="xaml_lower_case" IsEnabled="false"/>',
@@ -2854,6 +2869,38 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
                         state_attribute("read_only", "IsReadOnly"),
                         state_attribute("invalid", "HasError"),
                     ],
+                },
+            ],
+        ),
+        case(
+            "checked_follows_the_value",
+            "`:checked` matches a control whose value is true. The manifest says which value counts without an attribute, and instead of one that cannot be read. It also says that `checked` only has to be there.",
+            [
+                '<Section id="open"/>',
+                '<Section id="closed" isExpanded="false"/>',
+                '<Section id="unknown_value" isExpanded="maybe"/>',
+                '<Toggle id="off"/>',
+                '<Toggle id="on" isOn="true"/>',
+                '<Toggle id="empty" isOn=""/>',
+                '<Toggle id="present" checked=""/>',
+            ],
+            ":checked { opacity(0.2); }",
+            {
+                "open": ["opacity(0.2)"],
+                "closed": [],
+                "unknown_value": ["opacity(0.2)"],
+                "off": [],
+                "on": ["opacity(0.2)"],
+                "empty": [],
+                "present": ["opacity(0.2)"],
+            },
+            elements=[
+                {"tag_name": "Section", "control_state_schema": 2, "value_attributes": ["isExpanded"], "default_value": "true"},
+                {
+                    "tag_name": "Toggle",
+                    "control_state_schema": 2,
+                    "value_attributes": ["isOn", "checked"],
+                    "presence_attributes": ["checked"],
                 },
             ],
         ),
@@ -5171,7 +5218,7 @@ def generate_vml_suite(out_dir: Path) -> dict[str, Any]:
     write_json(out_dir / "vml" / "boolean_attributes.json", {
         "schema_version": 1,
         "vml_spec_version": VML_SPEC_VERSION,
-        "description": "Boolean attributes (VML SPEC.md Section 3.4). The client reports a wrong value, and the engine says nothing about it. `value` is null if the attribute is missing. `default` is the value that the element has without an attribute of the kind `explicit`.",
+        "description": "Boolean attributes (VML SPEC.md Section 3.4). The client reports a wrong value, unless the attribute holds the value of a control: the engine reports that one (see control_values.json). `value` is null if the attribute is missing. `default` is the value that the element has without an attribute of the kind `explicit`.",
         "cases": booleans,
     })
 
@@ -5347,6 +5394,284 @@ def generate_vml_suite(out_dir: Path) -> dict[str, Any]:
     return {"booleans": booleans, "raw_text": raw_cases, "pages": pages}
 
 
+def generate_control_values(out_dir: Path) -> dict[str, Any]:
+    elements = [
+        {
+            "tag_name": "Toggle",
+            "control_state_schema": 2,
+            "value_attributes": ["isOn", "checked"],
+            "presence_attributes": ["checked"],
+        },
+        {"tag_name": "CheckBox", "control_state_schema": 2, "value_attributes": ["IsChecked"]},
+        {"tag_name": "Section", "control_state_schema": 2, "value_attributes": ["isExpanded"], "default_value": "true"},
+        {"tag_name": "TextField", "control_state_schema": 1, "value_attributes": ["value", "text"]},
+        {
+            "tag_name": "List",
+            "control_state_schema": 3,
+            "value_attributes": ["selection"],
+            "state_attributes": [state_attribute("multiple", "multiple")],
+        },
+        {
+            "tag_name": "Slider",
+            "control_state_schema": 4,
+            "value_attributes": ["value"],
+            "min_attributes": ["min", "lowerBound"],
+            "max_attributes": ["max", "upperBound"],
+            "step_attributes": ["step"],
+        },
+        {"tag_name": "RatingControl", "control_state_schema": 4, "value_attributes": ["Value"], "default_value": "3"},
+        {"tag_name": "PinField", "control_state_schema": 4, "value_attributes": ["value"], "value_is_secret": True},
+        {"tag_name": "DatePicker", "control_state_schema": 5, "value_attributes": ["selection"]},
+        {"tag_name": "MultiDatePicker", "control_state_schema": 6, "value_attributes": ["selection"]},
+        {"tag_name": "ColorPicker", "control_state_schema": 7, "value_attributes": ["selection"]},
+    ]
+
+    def warning(*contains: str, hides: str | None = None) -> dict[str, Any]:
+        return {"contains": list(contains), "hides": [hides] if hides else []}
+
+    def gives(state: dict[str, Any], *warnings: dict[str, Any]) -> dict[str, Any]:
+        return {"control_state": state, "warnings": list(warnings)}
+
+    def typed(value: str) -> dict[str, Any]:
+        return {"kind": "text", "value": value, "selection_start": None, "selection_end": None}
+
+    def number(value: float, low: float | None = None, high: float | None = None, step: float | None = None) -> dict[str, Any]:
+        return {"kind": "numeric", "value": value, "min": low, "max": high, "step": step}
+
+    def chosen(*values: str) -> dict[str, Any]:
+        return {"kind": "selection", "values": list(values)}
+
+    def dates(*values: str) -> dict[str, Any]:
+        return {"kind": "multi_date", "values": list(values)}
+
+    def date(value: str) -> dict[str, Any]:
+        return {"kind": "date", "value": value}
+
+    def color(value: str) -> dict[str, Any]:
+        return {"kind": "color", "value": value}
+
+    on, off = {"kind": "checked", "value": True}, {"kind": "checked", "value": False}
+
+    values: list[tuple[str, dict[str, Any]]] = [
+        # A boolean says `true` or `false`, unless the manifest says that it only has to be there.
+        ("<Toggle/>", gives(off)),
+        ('<Toggle isOn="true"/>', gives(on)),
+        ('<Toggle isOn="1"/>', gives(on)),
+        ('<Toggle isOn="True"/>', gives(on)),
+        ('<Toggle isOn="false"/>', gives(off)),
+        ('<Toggle isOn="0"/>', gives(off)),
+        ('<Toggle isOn="False"/>', gives(off)),
+        ('<Toggle isOn=""/>', gives(off, warning("Toggle", "isOn", "", "false"))),
+        ('<Toggle isOn="isOn"/>', gives(off, warning("Toggle", "isOn", "isOn", "false"))),
+        ('<Toggle isOn="TRUE"/>', gives(off, warning("Toggle", "isOn", "TRUE", "false"))),
+        ('<Toggle id="wifi" isOn="yes"/>', gives(off, warning("Toggle", "wifi", "isOn", "yes", "false"))),
+        ('<Toggle checked=""/>', gives(on)),
+        ('<Toggle checked="checked"/>', gives(on)),
+        ('<Toggle checked="true"/>', gives(on)),
+        ('<Toggle checked="false"/>', gives(off)),
+        ('<Toggle checked="yes"/>', gives(off, warning("Toggle", "checked", "yes", "false"))),
+        ('<CheckBox IsChecked=""/>', gives(off, warning("CheckBox", "IsChecked", "", "false"))),
+        # The first attribute counts, also if it cannot be read.
+        ('<Toggle isOn="false" checked=""/>', gives(off)),
+        ('<Toggle isOn="yes" checked=""/>', gives(off, warning("Toggle", "isOn", "yes", "false"))),
+        # The default counts without a value, and instead of one that cannot be read.
+        ("<Section/>", gives(on)),
+        ('<Section isExpanded="false"/>', gives(off)),
+        ('<Section isExpanded="no"/>', gives(on, warning("Section", "isExpanded", "no", "true"))),
+        ('<Section isExpanded=""/>', gives(on, warning("Section", "isExpanded", "", "true"))),
+        # Everything can be a text.
+        ("<TextField/>", gives(typed(""))),
+        ('<TextField text="Ada"/>', gives(typed("Ada"))),
+        ('<TextField value="" text="Ada"/>', gives(typed(""))),
+        ('<TextField value=" NaN "/>', gives(typed(" NaN "))),
+        ("<TextField value='[\"a\"]'/>", gives(typed('["a"]'))),
+        # A JSON list of texts is a list. Everything else is one text, or texts between commas if several can be chosen.
+        ("<List/>", gives(chosen())),
+        ('<List selection=""/>', gives(chosen())),
+        ('<List selection="inbox"/>', gives(chosen("inbox"))),
+        ('<List selection="inbox, archive"/>', gives(chosen("inbox, archive"))),
+        ('<List selection="inbox, archive" multiple=""/>', gives(chosen("inbox", "archive"))),
+        ("<List selection='[\"inbox\", \"archive\"]'/>", gives(chosen("inbox", "archive"))),
+        ("<List selection=' [\"a, b\", \"\"] ' multiple=\"\"/>", gives(chosen("a, b", ""))),
+        ('<List selection="[]"/>', gives(chosen())),
+        ('<List selection="[1, 2]"/>', gives(chosen("[1, 2]"))),
+        ('<List selection="[draft]"/>', gives(chosen("[draft]"))),
+        ("<List selection='[\"inbox\"'/>", gives(chosen('["inbox"'))),
+        # Without a value and a default, a number is the lowest one of its range, or 0.
+        ("<Slider/>", gives(number(0.0))),
+        ('<Slider min="-2" max="2" step="0.5"/>', gives(number(-2.0, -2.0, 2.0, 0.5))),
+        ('<Slider value="" min="1"/>', gives(number(1.0, 1.0))),
+        ('<Slider value=" 42.5 " lowerBound="1" upperBound="1e2"/>', gives(number(42.5, 1.0, 100.0))),
+        ('<Slider value="loud" min="1"/>', gives(number(1.0, 1.0), warning("Slider", "value", "loud", "1"))),
+        ('<Slider value="NaN"/>', gives(number(0.0), warning("Slider", "value", "NaN", "0"))),
+        ('<Slider value="Infinity"/>', gives(number(0.0), warning("Slider", "value", "Infinity", "0"))),
+        ('<Slider value="0x10"/>', gives(number(0.0), warning("Slider", "value", "0x10", "0"))),
+        ('<Slider value="1e999"/>', gives(number(0.0), warning("Slider", "value", "1e999", "0"))),
+        ('<Slider value="1,5"/>', gives(number(0.0), warning("Slider", "value", "1,5", "0"))),
+        (
+            '<Slider id="volume" value="5" min="NaN" max="loud" step="a"/>',
+            gives(
+                number(5.0),
+                warning("Slider", "volume", "min", "NaN"),
+                warning("Slider", "volume", "max", "loud"),
+                warning("Slider", "volume", "step", "a"),
+            ),
+        ),
+        ('<Slider value="5" min="1" lowerBound="NaN" max=""/>', gives(number(5.0, 1.0))),
+        ("<RatingControl/>", gives(number(3.0))),
+        ('<RatingControl Value="0"/>', gives(number(0.0))),
+        ('<RatingControl Value="good"/>', gives(number(3.0), warning("RatingControl", "Value", "good", "3"))),
+        # A date is a day, with or without a time.
+        ("<DatePicker/>", gives(date(""))),
+        ('<DatePicker selection=""/>', gives(date(""))),
+        ('<DatePicker selection=" 2026-12-24 "/>', gives(date("2026-12-24"))),
+        ('<DatePicker selection="2026-12-24T18:30:00Z"/>', gives(date("2026-12-24T18:30:00Z"))),
+        ('<DatePicker selection="2026-12-24T18:30:00.5+01:00"/>', gives(date("2026-12-24T18:30:00.5+01:00"))),
+        ('<DatePicker selection="2026-12-24 18:30"/>', gives(date("2026-12-24 18:30"))),
+        ('<DatePicker selection="tomorrow"/>', gives(date(""), warning("DatePicker", "selection", "tomorrow"))),
+        ('<DatePicker selection="24.12.2026"/>', gives(date(""), warning("DatePicker", "selection", "24.12.2026"))),
+        ('<DatePicker selection="2026-02-29"/>', gives(date(""), warning("DatePicker", "selection", "2026-02-29"))),
+        ('<DatePicker selection="2026-12-24T24:30"/>', gives(date(""), warning("DatePicker", "selection", "2026-12-24T24:30"))),
+        # Of several dates, only the wrong ones are left out.
+        ("<MultiDatePicker/>", gives(dates())),
+        ('<MultiDatePicker selection="2026-12-24, 2026-12-31"/>', gives(dates("2026-12-24", "2026-12-31"))),
+        ("<MultiDatePicker selection='[\"2026-12-24\", \"2026-12-31\"]'/>", gives(dates("2026-12-24", "2026-12-31"))),
+        (
+            '<MultiDatePicker selection="2026-12-24, tomorrow"/>',
+            gives(dates("2026-12-24"), warning("MultiDatePicker", "selection", "2026-12-24, tomorrow")),
+        ),
+        ('<MultiDatePicker selection="tomorrow"/>', gives(dates(), warning("MultiDatePicker", "selection", "tomorrow"))),
+        # A color is one that CSS knows.
+        ("<ColorPicker/>", gives(color(""))),
+        ('<ColorPicker selection="#FF9500"/>', gives(color("#FF9500"))),
+        ('<ColorPicker selection=" RebeccaPurple "/>', gives(color("RebeccaPurple"))),
+        ('<ColorPicker selection="rgb(255 149 0 / 50%)"/>', gives(color("rgb(255 149 0 / 50%)"))),
+        ('<ColorPicker selection="FF9500"/>', gives(color(""), warning("ColorPicker", "selection", "FF9500"))),
+        ('<ColorPicker selection="reddish"/>', gives(color(""), warning("ColorPicker", "selection", "reddish"))),
+        # A secret is in no message.
+        ('<PinField id="pin" value="12a4"/>', gives(number(0.0), warning("PinField", "pin", "value", "0", hides="12a4"))),
+        ('<Toggle isOn="t0ken" hidden=""/>', gives(off, warning("Toggle", "isOn", "false", hides="t0ken"))),
+        ('<Toggle isOn="t0ken" hidden="false"/>', gives(off, warning("Toggle", "isOn", "t0ken", "false"))),
+        # These are not the value of the control. The client reports them.
+        ('<Toggle isOn="true" disabled="yes" animate="yes"/>', gives(on)),
+    ]
+    cases = [{"vml": vml, "expected": expected} for vml, expected in values]
+
+    def loads(vml: str, expected: dict[str, Any]) -> dict[str, Any]:
+        return {"loads": vml, "expected": expected}
+
+    def page_sets(name: str, value: str, expected: dict[str, Any]) -> dict[str, Any]:
+        return {"page_sets": {"name": name, "value": value}, "expected": expected}
+
+    def page_removes(name: str, expected: dict[str, Any]) -> dict[str, Any]:
+        return {"page_removes": name, "expected": expected}
+
+    def user_changes(state: dict[str, Any]) -> dict[str, Any]:
+        return {"user_changes": state, "expected": gives(state)}
+
+    def script_changes(state: dict[str, Any]) -> dict[str, Any]:
+        return {"script_changes": state, "expected": gives(state)}
+
+    says_yes = warning("Toggle", "isOn", "yes", "false")
+    scenarios = [
+        {
+            "id": "the_page_takes_the_value_away",
+            "description": "The default counts again.",
+            "steps": [loads('<Section isExpanded="false"/>', gives(off)), page_removes("isExpanded", gives(on))],
+        },
+        {
+            "id": "the_user_has_changed_the_value",
+            "description": "It stays, as an edit in a browser does when a script removes the attribute `value`.",
+            "steps": [
+                loads('<Section isExpanded="true"/>', gives(on)),
+                user_changes(off),
+                page_removes("isExpanded", gives(off)),
+            ],
+        },
+        {
+            "id": "a_script_has_changed_the_value",
+            "description": "It has set the property of the element and no attribute. This value stays, too.",
+            "steps": [
+                loads('<TextField value="Ada"/>', gives(typed("Ada"))),
+                script_changes(typed("Grace")),
+                page_removes("value", gives(typed("Grace"))),
+            ],
+        },
+        {
+            "id": "the_page_sets_the_value_after_an_edit",
+            "description": "What the page sets always counts. From then on, nobody has changed the value.",
+            "steps": [
+                loads("<Section/>", gives(on)),
+                user_changes(off),
+                page_sets("isExpanded", "true", gives(on)),
+                user_changes(off),
+                page_sets("isExpanded", "false", gives(off)),
+                page_removes("isExpanded", gives(on)),
+            ],
+        },
+        {
+            "id": "other_attributes_after_an_edit",
+            "description": "They do not take the value of the user away.",
+            "steps": [
+                loads('<Slider value="2"/>', gives(number(2.0))),
+                user_changes(number(7.0)),
+                page_sets("min", "3", gives(number(7.0, 3.0))),
+            ],
+        },
+        {
+            "id": "other_attributes_without_an_edit",
+            "description": "Without a value, the number follows the lowest one, and `multiple` makes a list of the text.",
+            "steps": [
+                loads("<Slider/>", gives(number(0.0))),
+                page_sets("min", "3", gives(number(3.0, 3.0))),
+                loads('<List selection="inbox, archive"/>', gives(chosen("inbox, archive"))),
+                page_sets("multiple", "", gives(chosen("inbox", "archive"))),
+            ],
+        },
+        {
+            "id": "one_message_for_each_value",
+            "description": "The engine does not repeat it, also not when the client asks for a full copy.",
+            "steps": [
+                loads("<Toggle/>", gives(off)),
+                page_sets("isOn", "yes", gives(off, says_yes)),
+                page_sets("isOn", "true", gives(on)),
+                page_sets("isOn", "yes", gives(off)),
+                page_sets("isOn", "no", gives(off, warning("Toggle", "isOn", "no", "false"))),
+                {"asks_for_a_copy": True, "expected": gives(off)},
+            ],
+        },
+        {
+            "id": "a_new_page_says_it_again",
+            "description": "After a reload, the page starts anew.",
+            "steps": [
+                loads('<Toggle isOn="yes"/>', gives(off, says_yes)),
+                page_sets("isOn", "true", gives(on)),
+                {"reloads": True, "expected": gives(off, says_yes)},
+            ],
+        },
+        {
+            "id": "the_next_attribute_holds_the_value",
+            "description": "A wrong attribute only matters while it counts.",
+            "steps": [
+                loads('<Toggle isOn="true" checked="yes"/>', gives(on)),
+                page_removes("isOn", gives(off, warning("Toggle", "checked", "yes", "false"))),
+                page_sets("isOn", "true", gives(on)),
+            ],
+        },
+    ]
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "What the engine reads as the value of a control, and what it says about one that it cannot read (client SPEC.md Section 3.4). `elements` is what the manifest says about the elements. A field that is missing there is empty. `vml` is all that the page has in its <body>. `control_state` is the state that the client gets. `warnings` lists the messages of CRANE_EVENT_CONSOLE with the level 3, in this order. Each one has every text of `contains` and none of `hides`.",
+        "elements": elements,
+        "cases": cases,
+        "scenarios_description": "Each step changes the control or its page. `expected` has the state after it, and the messages that come with it. `loads` opens a page with this element. `page_sets` and `page_removes` change an attribute, `script_changes` sets the value without one, and `user_changes` is an edit that the client sends. `asks_for_a_copy` asks for a full copy of the page, and `reloads` opens the page again.",
+        "scenarios": scenarios,
+    }
+    write_json(out_dir / "vml" / "control_values.json", doc)
+    return doc
+
+
 # ---------------------------------------------------------------------------
 # Entrypoint
 # ---------------------------------------------------------------------------
@@ -5370,6 +5695,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
     style_event_names_doc = generate_style_event_names_suite(out_dir)
     hover_doc = generate_hover_suite(out_dir)
     vml_docs = generate_vml_suite(out_dir)
+    control_values_doc = generate_control_values(out_dir)
 
     return {
         "wire_valid": len(wire_manifest["valid"]),
@@ -5393,6 +5719,8 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "boolean_cases": len(vml_docs["booleans"]),
         "raw_text_cases": len(vml_docs["raw_text"]),
         "page_body_cases": len(vml_docs["pages"]),
+        "control_value_cases": len(control_values_doc["cases"]),
+        "control_value_scenarios": len(control_values_doc["scenarios"]),
     }
 
 

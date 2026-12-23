@@ -252,8 +252,8 @@
       "bin": "dialect_manifest_basic.bin",
       "json": "dialect_manifest_basic.json",
       "record_kind": "DialectManifest",
-      "byte_length": 1609,
-      "sha256": "41b06667da68d49326a726fe33bfb154595866a5912b922706b5de6b8c725ead"
+      "byte_length": 1850,
+      "sha256": "799f783726713cbbdf01bea52eec418d5937732349d6f1e0baee7307803a92bb"
     }
   ],
   "invalid": [
@@ -320,8 +320,8 @@
         "InvalidTag"
       ],
       "reason": "The state 8 of an attribute is unknown; only 0 (disabled) to 7 (placeholder) are valid.",
-      "byte_length": 466,
-      "sha256": "affe12b9e0db14c1f39d981ea48f1fcb437958ac632ab136bd3bc752076a6231"
+      "byte_length": 471,
+      "sha256": "aa5acd0ce43ca750181d993c03cad5144b345311e371a404d6a0ace2b9c96fbf"
     },
     {
       "name": "invalid_call_response_tag_3",

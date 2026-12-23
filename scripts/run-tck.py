@@ -595,6 +595,8 @@ class StrictWireDecoder:
         if schema > 7:
             raise WireDecodeError("InvalidTag", f"Invalid ControlStateSchema {schema}")
         value_attributes = self.read_str_list()
+        presence_attributes = self.read_str_list()
+        default_value = self.read_opt_str()
         value_is_secret = self.read_bool()
         min_attributes = self.read_str_list()
         max_attributes = self.read_str_list()
@@ -619,6 +621,8 @@ class StrictWireDecoder:
             "form_associated": form_assoc,
             "control_state_schema": schema,
             "value_attributes": value_attributes,
+            "presence_attributes": presence_attributes,
+            "default_value": default_value,
             "value_is_secret": value_is_secret,
             "min_attributes": min_attributes,
             "max_attributes": max_attributes,
@@ -643,7 +647,7 @@ class StrictWireDecoder:
         content_type = self.read_str()
         vss_media_type = self.read_str()
         elem_count = self.read_u32()
-        self.check_list_prealloc(elem_count, MAX_LIST_ITEMS, 60)
+        self.check_list_prealloc(elem_count, MAX_LIST_ITEMS, 65)
         elements = [self.read_element_definition_spec() for _ in range(elem_count)]
         modifiers = self.read_str_list()
         attribute_references = self.read_str_list()
@@ -911,6 +915,12 @@ test "fyre-tck fields arrive where crane-mock expects them" {
         try expectEqualStrings("max", slider.max_attributes[0]);
         try expectEqualStrings("step", slider.step_attributes[0]);
         try expectEqualStrings("slider", slider.default_aria_role);
+        const toggle = manifest.elements[8];
+        try expectEqualStrings("Toggle", toggle.tag_name);
+        try expectEqualStrings("isOn", toggle.value_attributes[0]);
+        try expectEqualStrings("checked", toggle.presence_attributes[0]);
+        try expectEqual(null, toggle.default_value);
+        try expectEqualStrings("true", manifest.elements[9].default_value.?);
         try expectEqualStrings("sheet.isPresented", manifest.attribute_references[0]);
         try expectEqualStrings("scaleEffect", manifest.prepared_modifiers[0]);
         try expectEqualStrings("hapticFeedback", manifest.native_functions[0]);
@@ -979,6 +989,134 @@ test "fyre-tck addresses lead where crane_resolve_url says" {
 """
 
 
+ZIG_CONTROL_VALUES_VERIFY = r"""
+const std = @import("std");
+const mock_host = @import("mock_host.zig");
+const types = @import("types.zig");
+const wire = @import("wire.zig");
+
+const State = struct {
+    kind: std.meta.Tag(types.ControlState),
+    value: std.json.Value = .null,
+    values: []const []const u8 = &.{},
+    min: ?f64 = null,
+    max: ?f64 = null,
+    step: ?f64 = null,
+
+    fn read(self: State) types.ControlState {
+        return switch (self.kind) {
+            .none => .none,
+            .text => .{ .text = .{ .value = self.value.string } },
+            .checked => .{ .checked = self.value.bool },
+            .selection => .{ .selection = self.values },
+            .numeric => .{ .numeric = .{ .value = self.value.float, .min = self.min, .max = self.max, .step = self.step } },
+            .date => .{ .date = self.value.string },
+            .multi_date => .{ .multi_date = self.values },
+            .color => .{ .color = self.value.string },
+        };
+    }
+};
+const Expected = struct {
+    control_state: State,
+    warnings: []const struct { contains: []const []const u8, hides: []const []const u8 },
+};
+const Step = struct {
+    loads: ?[]const u8 = null,
+    page_sets: ?struct { name: []const u8, value: []const u8 } = null,
+    page_removes: ?[]const u8 = null,
+    user_changes: ?State = null,
+    script_changes: ?State = null,
+    asks_for_a_copy: bool = false,
+    reloads: bool = false,
+    expected: Expected,
+};
+const Suite = struct {
+    elements: []types.ElementDefinitionSpec,
+    cases: []const struct { vml: []const u8, expected: Expected },
+    scenarios: []const struct { id: []const u8, steps: []const Step },
+};
+
+const Client = struct {
+    arena: std.mem.Allocator,
+    host: *mock_host.MockHost = undefined,
+    tab_id: types.TabID = undefined,
+    last_edit: u64 = 0,
+    messages: std.ArrayList([]const u8) = .empty,
+
+    fn onEvent(ctx: ?*anyopaque, kind: mock_host.EventKind, _: types.TabID, payload: []const u8) void {
+        const self: *Client = @ptrCast(@alignCast(ctx.?));
+        if (kind != .console) return;
+        const message = self.arena.dupe(u8, payload) catch @panic("out of memory");
+        self.messages.append(self.arena, message) catch @panic("out of memory");
+    }
+
+    /// The only element of the page
+    fn control(self: *Client) !types.SubtreeNode {
+        var dec = wire.Decoder.init(try self.host.query(self.arena, .tab_tree, self.tab_id));
+        return (try dec.readSubtreeNode(self.arena)).children[0];
+    }
+
+    fn emit(self: *Client, op: types.RenderOp) !void {
+        _ = try self.host.emitOpsSlice(self.tab_id, &.{op}, null, null, false);
+    }
+
+    fn run(self: *Client, step: Step) !void {
+        self.messages.clearRetainingCapacity();
+        if (step.loads) |vml| _ = try self.host.loadVML(self.tab_id, "https://app.example/", vml, false);
+        const id = (try self.control()).id;
+        if (step.page_sets) |attribute| try self.emit(.{ .set_attribute = .{ .node_id = id, .name = attribute.name, .value = attribute.value } });
+        if (step.page_removes) |name| try self.emit(.{ .remove_attribute = .{ .node_id = id, .name = name } });
+        if (step.script_changes) |state| try self.emit(.{ .set_control_state = .{ .node_id = id, .state = state.read() } });
+        if (step.user_changes) |state| {
+            self.last_edit += 1;
+            const edit = types.InputEvent{ .edit_control = .{ .node_id = id, .state = state.read(), .edit_revision = self.last_edit } };
+            self.host.dispatchInput(self.tab_id, &edit, null);
+        }
+        if (step.asks_for_a_copy) self.host.requestResync(self.tab_id);
+        if (step.reloads) self.host.reload(self.tab_id);
+
+        const state = (try self.control()).control_state;
+        errdefer {
+            std.debug.print("found {f}\n", .{std.json.fmt(state, .{})});
+            for (self.messages.items) |payload| std.debug.print("message: {s}\n", .{payload[13..]});
+        }
+        try std.testing.expect(step.expected.control_state.read().eql(state));
+        try std.testing.expectEqual(step.expected.warnings.len, self.messages.items.len);
+        for (step.expected.warnings, self.messages.items) |warning, payload| {
+            var dec = wire.Decoder.init(payload);
+            try std.testing.expectEqual(self.tab_id, try dec.readU64());
+            try std.testing.expectEqual(@intFromEnum(types.ConsoleLevel.warning), try dec.readU8());
+            const message = try dec.readStrBorrowed();
+            for (warning.contains) |text| try std.testing.expect(std.mem.indexOf(u8, message, text) != null);
+            for (warning.hides) |text| try std.testing.expect(std.mem.indexOf(u8, message, text) == null);
+        }
+    }
+};
+
+test "fyre-tck values of controls are read as the kit says" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const options = std.json.ParseOptions{ .ignore_unknown_fields = true };
+    const suite = try std.json.parseFromSliceLeaky(Suite, arena.allocator(), @embedFile("control_values.json"), options);
+
+    var client = Client{ .arena = arena.allocator() };
+    client.host = try .create(std.testing.allocator, .local_vml, "swiftui", .{ .zig = .{ .func = Client.onEvent, .ctx = &client } });
+    defer client.host.destroy();
+    client.host.start();
+    try client.host.registerDialectManifest(&.{ .dialect = "swiftui", .elements = suite.elements });
+    client.tab_id = try client.host.createTab(null, null);
+    for (suite.cases) |case| {
+        errdefer std.debug.print("in {s}\n", .{case.vml});
+        try client.run(.{ .loads = case.vml, .expected = case.expected });
+    }
+    for (suite.scenarios) |scenario| for (scenario.steps, 1..) |step, number| {
+        errdefer std.debug.print("in step {d} of {s}\n", .{ number, scenario.id });
+        try client.run(step);
+    };
+}
+"""
+
+
 def zig_string(text: str) -> str:
     return '"' + "".join(f"\\x{byte:02x}" for byte in text.encode("utf-8")) + '"'
 
@@ -1035,26 +1173,31 @@ def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str
         wire_dir = repo_root / "fixtures" / "wire"
         for bin_file in wire_dir.glob("*.bin"):
             shutil.copy2(bin_file, tmp_path / bin_file.name)
+        shutil.copy2(repo_root / "fixtures" / "vml" / "control_values.json", tmp_path)
         manifest = json.loads((wire_dir / "manifest.json").read_text(encoding="utf-8"))
         security = json.loads((repo_root / "fixtures" / "security" / "url_and_injection.json").read_text(encoding="utf-8"))
         checks = {
             "tck_verify.zig": zig_wire_verify_source(manifest),
             "tck_addresses.zig": zig_address_verify_source(security["address_cases"]),
+            "tck_control_values.zig": ZIG_CONTROL_VALUES_VERIFY,
         }
         for name, source_text in checks.items():
             (tmp_path / name).write_text(source_text, encoding="utf-8")
-            proc = subprocess.run(
-                [zig_bin, "test", "--test-filter", "fyre-tck", name],
-                cwd=tmp_path,
-                capture_output=True,
-                text=True,
-            )
-            if proc.returncode != 0:
-                return {
-                    "status": "FAIL",
-                    "returncode": proc.returncode,
-                    "stderr": (proc.stderr or proc.stdout).strip(),
-                }
+        # One file for all of them, because the engine takes long to compile.
+        imports = "".join(f'    _ = @import("{name}");\n' for name in checks)
+        (tmp_path / "tck_all.zig").write_text(f"test {{\n{imports}}}\n", encoding="utf-8")
+        proc = subprocess.run(
+            [zig_bin, "test", "--test-filter", "fyre-tck", "tck_all.zig"],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+        )
+        if proc.returncode != 0:
+            return {
+                "status": "FAIL",
+                "returncode": proc.returncode,
+                "stderr": (proc.stderr or proc.stdout).strip(),
+            }
         return {"status": "PASS", "zig_version": _zig_version(zig_bin)}
 
 
@@ -1078,6 +1221,7 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
         "vml/boolean_attributes.json",
         "vml/raw_text.json",
         "vml/page_body.json",
+        "vml/control_values.json",
         "vss/vss_conformance.json",
         "vss/media_features.json",
         "vss/prepared_modifiers.json",
@@ -1168,7 +1312,7 @@ def run_self_test(repo_root: Path, crane_mock_dir: Path) -> tuple[int, dict[str,
         "errors": wire_errors,
     }
 
-    # 4. The engine itself: the records of wire.zig, and the addresses of crane_resolve_url
+    # 4. The engine itself: the records of wire.zig, the addresses of crane_resolve_url, and the values of controls
     zig_res = run_zig_crane_mock_verify(repo_root, crane_mock_dir)
     results["checks"]["zig_crane_mock"] = zig_res
 

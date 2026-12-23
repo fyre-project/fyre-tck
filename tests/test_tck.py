@@ -8,6 +8,7 @@ Run via:
 from __future__ import annotations
 
 import copy
+import datetime
 import hashlib
 import ipaddress
 import itertools
@@ -523,7 +524,7 @@ class IndependentWireDecoder:
         content_type = self.utf8_str()
         vss_media_type = self.utf8_str()
         ecount = self.u32()
-        self._check_prealloc(ecount, MAX_LIST_ITEMS, 60)
+        self._check_prealloc(ecount, MAX_LIST_ITEMS, 65)
         elements = []
         for _ in range(ecount):
             tag_name = self.utf8_str()
@@ -538,6 +539,8 @@ class IndependentWireDecoder:
                 "form_associated": fa,
                 "control_state_schema": schema,
                 "value_attributes": self.str_list(),
+                "presence_attributes": self.str_list(),
+                "default_value": self.opt_str(),
                 "value_is_secret": self.flag(),
                 "min_attributes": self.str_list(),
                 "max_attributes": self.str_list(),
@@ -928,6 +931,14 @@ class StyleModel:
                 return True
         return False
 
+    def is_on(self, element: ElementTree.Element) -> bool:
+        """Whether the value of a control says it."""
+        if element.tag not in self.elements:
+            return False
+        model = ControlModel(self.elements.values())
+        model.load(element)
+        return model.read() == {"kind": "checked", "value": True}
+
     def matches_pseudo_class(self, element: ElementTree.Element, name: str) -> bool:
         spec = self.elements.get(element.tag, {})
         value = next((element.get(key) for key in spec.get("value_attributes", []) if element.get(key)), "")
@@ -936,7 +947,7 @@ class StyleModel:
             is_disabled = not self.is_enabled(element) or read_boolean(aria)[0] or self.has_state(element, "disabled")
             return is_disabled == (name == "disabled")
         if name == "checked":
-            return self.has_state(element, "checked") or self.has_state(element, "selected")
+            return self.is_on(element) or self.has_state(element, "checked") or self.has_state(element, "selected")
         if name == "placeholder-shown":
             return value == "" and self.has_state(element, "placeholder")
         assert name == "invalid"
@@ -1149,6 +1160,145 @@ def read_boolean(case: dict[str, Any]) -> tuple[bool, str | None]:
     if value in ("false", "0"):
         return False, None
     return fallback, "FYRE-ATTR-001"
+
+
+def read_text_list(text: str) -> list[str] | None:
+    """The items of a JSON list of texts, or None if this is something else."""
+    try:
+        items = json.loads(text)
+    except ValueError:
+        return None
+    return items if isinstance(items, list) and all(isinstance(item, str) for item in items) else None
+
+
+class ControlModel:
+    """What the engine reads as the value of a control, and what it says about one that it cannot read (3.4)."""
+
+    KINDS = ["none", "text", "checked", "selection", "numeric", "date", "multi_date", "color"]
+    TIME = r"([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?(z|[+-]([01]\d|2[0-3]):?[0-5]\d)?"
+    COLOR = r"#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|rgb\([^()]+\)|red|rebeccapurple"
+
+    def __init__(self, elements: list[dict[str, Any]]) -> None:
+        self.elements = {spec["tag_name"]: spec for spec in elements}
+
+    def load(self, element: ElementTree.Element) -> None:
+        self.spec, self.first_attributes = self.elements[element.tag], element.attrib
+        self.kind = self.KINDS[self.spec.get("control_state_schema", 0)]
+        self.attributes, self.reported = dict(self.first_attributes), []
+        self.has_been_changed = False
+
+    def attribute(self, field: str) -> tuple[str, str] | None:
+        """The first one that the element has."""
+        names = [name for name in self.spec.get(field, []) if name in self.attributes]
+        return (names[0], self.attributes[names[0]]) if names else None
+
+    def is_there(self, name: str) -> bool:
+        return read_boolean({"kind": "presence", "attribute": name, "value": self.attributes.get(name)})[0]
+
+    def number(self, text: str) -> float | None:
+        is_number = re.fullmatch(r"[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?", text.strip(), re.IGNORECASE)
+        return float(text) if is_number and math.isfinite(float(text)) else None
+
+    def is_date(self, text: str) -> bool:
+        try:
+            datetime.date(*map(int, re.fullmatch(r"(\d{4})-(\d\d)-(\d\d)", text[:10]).groups()))
+        except (AttributeError, ValueError):
+            return False
+        return len(text) == 10 or re.fullmatch(f"[t ]{self.TIME}", text[10:], re.IGNORECASE) is not None
+
+    def boolean(self, name: str, text: str) -> bool | None:
+        kind = "presence" if name in self.spec.get("presence_attributes", []) else "explicit"
+        value = {"True": "true", "False": "false"}.get(text, text)
+        result, diagnostic = read_boolean({"kind": kind, "attribute": name, "value": value, "default": False})
+        return None if diagnostic else result
+
+    def items(self, text: str) -> list[str]:
+        items = read_text_list(text)
+        return items if items is not None else [item.strip() for item in text.split(",") if item.strip()]
+
+    def parse(self, name: str, text: str) -> Any:
+        """What an attribute says, or None if it cannot be read."""
+        if self.kind == "text":
+            return text
+        if self.kind == "checked":
+            return self.boolean(name, text)
+        if self.kind == "selection":
+            is_list = self.is_there("multiple") or read_text_list(text) is not None
+            return self.items(text) if is_list else [text] if text else []
+        if self.kind == "numeric":
+            return self.number(text)
+        text = text.strip()
+        if self.kind == "multi_date":
+            return [item for item in self.items(text) if self.is_date(item)] or (None if text else [])
+        is_known = self.is_date(text) if self.kind == "date" else re.fullmatch(self.COLOR, text, re.IGNORECASE)
+        return text if is_known or not text else None
+
+    def read(self) -> dict[str, Any]:
+        found, value = self.attribute("value_attributes"), None
+        if found is not None:
+            value = self.parse(*found)
+        if value is None and "default_value" in self.spec:
+            value = self.parse(self.spec["value_attributes"][0], self.spec["default_value"])
+        if self.kind in ("selection", "multi_date"):
+            return {"kind": self.kind, "values": value or []}
+        if self.kind == "numeric":
+            found = {limit: self.attribute(f"{limit}_attributes") for limit in ("min", "max", "step")}
+            limits = {limit: attribute and self.number(attribute[1]) for limit, attribute in found.items()}
+            return {"kind": self.kind, "value": (limits["min"] or 0.0) if value is None else value, **limits}
+        state = {"kind": self.kind, "value": value or (False if self.kind == "checked" else "")}
+        return {**state, "selection_start": None, "selection_end": None} if self.kind == "text" else state
+
+    def warnings(self) -> list[dict[str, Any]]:
+        """One for each attribute that cannot be read, but only once for each value."""
+        value, wrong = self.attribute("value_attributes"), []
+        if value is not None and (value[1].strip() or self.kind == "checked"):
+            result = self.parse(*value)
+            if result is None or (self.kind == "multi_date" and len(result) < len(self.items(value[1]))):
+                wrong.append(value)
+        if self.kind == "numeric":
+            limits = [self.attribute(f"{limit}_attributes") for limit in ("min", "max", "step")]
+            wrong += [limit for limit in limits if limit and limit[1].strip() and self.number(limit[1]) is None]
+        new = [attribute for attribute in wrong if attribute not in self.reported]
+        self.reported += new
+
+        is_secret = self.is_there("hidden") or self.spec.get("value_is_secret", False)
+        element = [self.spec["tag_name"], self.attributes.get("id")]
+        messages = []
+        for name, text in new:
+            contains = [*element, name, None if is_secret else text, self.instead() if (name, text) == value else None]
+            hides = [text] if is_secret else []
+            messages.append({"contains": [part for part in contains if part is not None], "hides": hides})
+        return messages
+
+    def instead(self) -> str | None:
+        """What counts instead of a wrong value, if a message can name it."""
+        value = self.read().get("value")
+        if self.kind == "checked":
+            return json.dumps(value)
+        return f"{value:g}" if self.kind == "numeric" else None
+
+    def run(self, step: dict[str, Any]) -> dict[str, Any]:
+        (action, change), *_ = step.items()
+        if action == "loads":
+            self.load(ElementTree.fromstring(change))
+        elif action == "reloads":
+            self.load(ElementTree.Element(self.spec["tag_name"], self.first_attributes))
+        elif action in ("user_changes", "script_changes"):
+            self.state, self.has_been_changed = change, True
+        elif action == "page_sets":
+            self.attributes[change["name"]] = change["value"]
+            if self.attribute("value_attributes") == (change["name"], change["value"]):
+                self.has_been_changed = False
+        elif action == "page_removes":
+            self.attributes.pop(change, None)
+        else:
+            assert action == "asks_for_a_copy"
+        state = self.read()
+        if self.has_been_changed:
+            # The value stays, but its range can change.
+            state |= {key: self.state[key] for key in ("value", "values") if key in state}
+        self.state = state
+        return {"control_state": state, "warnings": self.warnings()}
 
 
 def read_head(markup: str) -> list[dict[str, str]] | None:
@@ -1655,6 +1805,11 @@ class TestWireGoldenFixtures(unittest.TestCase):
             {"Slider": (["min", "lowerBound"], ["max", "upperBound"], ["step"]), "RatingControl": ([], ["MaxRating"], [])},
         )
         self.assertEqual([name for name, spec in elements.items() if spec["value_is_secret"]], ["SecureField"])
+        presence = {name: spec["presence_attributes"] for name, spec in elements.items() if spec["presence_attributes"]}
+        self.assertEqual(presence, {"Toggle": ["checked"]})
+        self.assertEqual(elements["Toggle"]["value_attributes"], ["isOn", "checked"])
+        defaults = {name: spec["default_value"] for name, spec in elements.items() if spec["default_value"] is not None}
+        self.assertEqual(defaults, {"Section": "true"})
 
     def test_manifest_names_the_states(self) -> None:
         raw, _ = self.load("dialect_manifest_basic")
@@ -1930,6 +2085,30 @@ class TestMarkup(unittest.TestCase):
         aria = {case["attribute"] for case in doc["cases"] if case["attribute"].startswith("aria-")}
         self.assertEqual(aria, {"aria-hidden", "aria-disabled", "aria-selected", "aria-expanded"})
 
+    def test_control_values(self) -> None:
+        doc = load_json("vml", "control_values.json")
+        kinds, changes = set(), set()
+        for case in doc["cases"]:
+            with self.subTest(case["vml"]):
+                model = ControlModel(doc["elements"])
+                self.assertEqual(model.run({"loads": case["vml"]}), case["expected"])
+                value = model.attribute("value_attributes")
+                kinds.add((model.kind, value is not None, bool(case["expected"]["warnings"])))
+        for scenario in doc["scenarios"]:
+            with self.subTest(scenario["id"]):
+                model = ControlModel(doc["elements"])
+                for step in scenario["steps"]:
+                    self.assertEqual(model.run(step), step["expected"])
+                    changes.add(next(iter(step)))
+        # Each kind of value: missing, as it should be, and wrong. Every text and every selection can be read.
+        every = set(itertools.product(ControlModel.KINDS[1:], (False,), (False,)))
+        every |= set(itertools.product(ControlModel.KINDS[1:], (True,), (False, True)))
+        self.assertEqual(kinds, every - {("text", True, True), ("selection", True, True)})
+        every_change = {"loads", "reloads", "page_sets", "page_removes", "user_changes", "script_changes", "asks_for_a_copy"}
+        self.assertEqual(changes, every_change)
+        warnings = [warning for case in doc["cases"] for warning in case["expected"]["warnings"]]
+        self.assertEqual({bool(warning["hides"]) for warning in warnings}, {True, False})
+
     def test_raw_text(self) -> None:
         for case in load_json("vml", "raw_text.json")["cases"]:
             with self.subTest(case["id"]):
@@ -2014,6 +2193,7 @@ class TestStyles(unittest.TestCase):
                 "hidden_values_are_secrets",
                 "aria_disabled_disables",
                 "states_of_any_dialect",
+                "checked_follows_the_value",
                 "media_of_a_style_element",
                 "order_of_the_stylesheets",
                 "disabled_stylesheets",

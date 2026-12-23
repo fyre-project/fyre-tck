@@ -1,0 +1,390 @@
+{
+  "schema_version": 1,
+  "spec_version": "2.0.0",
+  "description": "Which lifecycle screens of its own sites a client keeps, and for how long (SPEC.md Section 9.3, Tiers 1 and 2).",
+  "scenarios_description": "Each one starts without saved screens. `day` counts from the start. In `receives_document`, `templates` maps the kind of each screen to its text; the other fields are those of reset_document. `expected` lists the screens that count on this day for each site. A site that is not there has none, so the client goes on with Tier 3.",
+  "sites": [
+    "https://app.example",
+    "https://shop.example:8443"
+  ],
+  "scenarios": [
+    {
+      "id": "a_screen_counts_for_30_days",
+      "description": "The site sends the screen once and never again.",
+      "steps": [
+        {
+          "day": 0,
+          "receives_document": {
+            "url": "https://app.example/orders",
+            "is_from_cache": false,
+            "clears_saved_templates": false,
+            "templates": {
+              "disconnected": "Offline"
+            }
+          },
+          "expected": {
+            "https://app.example": {
+              "disconnected": "Offline"
+            }
+          }
+        },
+        {
+          "day": 29,
+          "expected": {
+            "https://app.example": {
+              "disconnected": "Offline"
+            }
+          }
+        },
+        {
+          "day": 31,
+          "expected": {}
+        }
+      ]
+    },
+    {
+      "id": "a_page_from_the_server_renews_its_screens",
+      "description": "The 30 days start again.",
+      "steps": [
+        {
+          "day": 0,
+          "receives_document": {
+            "url": "https://app.example/orders",
+            "is_from_cache": false,
+            "clears_saved_templates": false,
+            "templates": {
+              "disconnected": "Offline"
+            }
+          },
+          "expected": {
+            "https://app.example": {
+              "disconnected": "Offline"
+            }
+          }
+        },
+        {
+          "day": 20,
+          "receives_document": {
+            "url": "https://app.example/orders",
+            "is_from_cache": false,
+            "clears_saved_templates": false,
+            "templates": {
+              "disconnected": "Offline"
+            }
+          },
+          "expected": {
+            "https://app.example": {
+              "disconnected": "Offline"
+            }
+          }
+        },
+        {
+          "day": 49,
+          "expected": {
+            "https://app.example": {
+              "disconnected": "Offline"
+            }
+          }
+        },
+        {
+          "day": 51,
+          "expected": {}
+        }
+      ]
+    },
+    {
+      "id": "a_page_from_a_cache_renews_nothing",
+      "description": "The site has not sent anything. Otherwise a screen that somebody has smuggled into a page once would stay forever.",
+      "steps": [
+        {
+          "day": 0,
+          "receives_document": {
+            "url": "https://app.example/orders",
+            "is_from_cache": false,
+            "clears_saved_templates": false,
+            "templates": {
+              "disconnected": "Offline"
+            }
+          },
+          "expected": {
+            "https://app.example": {
+              "disconnected": "Offline"
+            }
+          }
+        },
+        {
+          "day": 20,
+          "receives_document": {
+            "url": "https://app.example/orders",
+            "is_from_cache": true,
+            "clears_saved_templates": false,
+            "templates": {
+              "disconnected": "Offline"
+            }
+          },
+          "expected": {
+            "https://app.example": {
+              "disconnected": "Offline"
+            }
+          }
+        },
+        {
+          "day": 29,
+          "expected": {
+            "https://app.example": {
+              "disconnected": "Offline"
+            }
+          }
+        },
+        {
+          "day": 31,
+          "expected": {}
+        }
+      ]
+    },
+    {
+      "id": "a_page_from_a_cache_brings_no_screen_back",
+      "description": "After 30 days, only the site itself can send the screen again.",
+      "steps": [
+        {
+          "day": 0,
+          "receives_document": {
+            "url": "https://app.example/orders",
+            "is_from_cache": false,
+            "clears_saved_templates": false,
+            "templates": {
+              "disconnected": "Offline"
+            }
+          },
+          "expected": {
+            "https://app.example": {
+              "disconnected": "Offline"
+            }
+          }
+        },
+        {
+          "day": 31,
+          "receives_document": {
+            "url": "https://app.example/orders",
+            "is_from_cache": true,
+            "clears_saved_templates": false,
+            "templates": {
+              "disconnected": "Offline"
+            }
+          },
+          "expected": {}
+        },
+        {
+          "day": 32,
+          "receives_document": {
+            "url": "https://app.example/orders",
+            "is_from_cache": false,
+            "clears_saved_templates": false,
+            "templates": {
+              "disconnected": "Offline"
+            }
+          },
+          "expected": {
+            "https://app.example": {
+              "disconnected": "Offline"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "each_screen_has_a_date_of_its_own",
+      "description": "A site that sends only one of its screens does not renew the others.",
+      "steps": [
+        {
+          "day": 0,
+          "receives_document": {
+            "url": "https://app.example/orders",
+            "is_from_cache": false,
+            "clears_saved_templates": false,
+            "templates": {
+              "disconnected": "Offline",
+              "error": "Sorry"
+            }
+          },
+          "expected": {
+            "https://app.example": {
+              "disconnected": "Offline",
+              "error": "Sorry"
+            }
+          }
+        },
+        {
+          "day": 20,
+          "receives_document": {
+            "url": "https://app.example/orders",
+            "is_from_cache": false,
+            "clears_saved_templates": false,
+            "templates": {
+              "error": "Try again"
+            }
+          },
+          "expected": {
+            "https://app.example": {
+              "disconnected": "Offline",
+              "error": "Try again"
+            }
+          }
+        },
+        {
+          "day": 31,
+          "expected": {
+            "https://app.example": {
+              "error": "Try again"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a_page_without_screens_changes_nothing",
+      "description": "It neither removes nor renews what the site has sent before.",
+      "steps": [
+        {
+          "day": 0,
+          "receives_document": {
+            "url": "https://app.example/orders",
+            "is_from_cache": false,
+            "clears_saved_templates": false,
+            "templates": {
+              "disconnected": "Offline"
+            }
+          },
+          "expected": {
+            "https://app.example": {
+              "disconnected": "Offline"
+            }
+          }
+        },
+        {
+          "day": 20,
+          "receives_document": {
+            "url": "https://app.example/orders",
+            "is_from_cache": false,
+            "clears_saved_templates": false,
+            "templates": {}
+          },
+          "expected": {
+            "https://app.example": {
+              "disconnected": "Offline"
+            }
+          }
+        },
+        {
+          "day": 31,
+          "expected": {}
+        }
+      ]
+    },
+    {
+      "id": "a_site_removes_its_screens",
+      "description": "`clears_saved_templates` removes them all. Those of the same page are saved after that.",
+      "steps": [
+        {
+          "day": 0,
+          "receives_document": {
+            "url": "https://app.example/orders",
+            "is_from_cache": false,
+            "clears_saved_templates": false,
+            "templates": {
+              "disconnected": "Offline",
+              "error": "Sorry"
+            }
+          },
+          "expected": {
+            "https://app.example": {
+              "disconnected": "Offline",
+              "error": "Sorry"
+            }
+          }
+        },
+        {
+          "day": 1,
+          "receives_document": {
+            "url": "https://app.example/orders",
+            "is_from_cache": false,
+            "clears_saved_templates": true,
+            "templates": {
+              "launch": "Hello"
+            }
+          },
+          "expected": {
+            "https://app.example": {
+              "launch": "Hello"
+            }
+          }
+        },
+        {
+          "day": 2,
+          "receives_document": {
+            "url": "https://app.example/orders",
+            "is_from_cache": false,
+            "clears_saved_templates": true,
+            "templates": {}
+          },
+          "expected": {}
+        }
+      ]
+    },
+    {
+      "id": "each_site_has_its_own_screens",
+      "description": "A site is a scheme, a host and a port.",
+      "steps": [
+        {
+          "day": 0,
+          "receives_document": {
+            "url": "https://app.example/orders",
+            "is_from_cache": false,
+            "clears_saved_templates": false,
+            "templates": {
+              "disconnected": "Offline"
+            }
+          },
+          "expected": {
+            "https://app.example": {
+              "disconnected": "Offline"
+            }
+          }
+        },
+        {
+          "day": 1,
+          "receives_document": {
+            "url": "https://shop.example:8443/cart",
+            "is_from_cache": false,
+            "clears_saved_templates": false,
+            "templates": {
+              "error": "Closed"
+            }
+          },
+          "expected": {
+            "https://app.example": {
+              "disconnected": "Offline"
+            },
+            "https://shop.example:8443": {
+              "error": "Closed"
+            }
+          }
+        },
+        {
+          "day": 2,
+          "receives_document": {
+            "url": "https://app.example/orders",
+            "is_from_cache": false,
+            "clears_saved_templates": true,
+            "templates": {}
+          },
+          "expected": {
+            "https://shop.example:8443": {
+              "error": "Closed"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

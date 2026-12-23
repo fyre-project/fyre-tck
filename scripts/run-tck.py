@@ -287,6 +287,7 @@ class StrictWireDecoder:
                 "tag": 0,
                 "url": self.read_str(),
                 "title": self.read_opt_str(),
+                "is_from_cache": self.read_bool(),
                 "clears_saved_templates": self.read_bool(),
                 "templates": self.read_lifecycle_templates(),
                 "root": self.read_subtree_node(),
@@ -813,6 +814,8 @@ test "fyre-tck fields arrive where crane-mock expects them" {
         try expectEqual(5, commit.sequence);
         try expectEqualStrings("https://app.example/orders", commit.ops[0].reset_document.url);
         try expectEqualStrings("Orders", commit.ops[0].reset_document.title.?);
+        try expectEqual(false, commit.ops[0].reset_document.is_from_cache);
+        try expectEqual(true, commit.ops[0].reset_document.clears_saved_templates);
         try expectEqual(4, commit.ops[0].reset_document.templates.len);
     }
     {
@@ -953,6 +956,7 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
         "wire/manifest.json",
         "store/sequence_and_atomicity.json",
         "navigation/own_sites.json",
+        "navigation/saved_screens.json",
         "calls/page_calls.json",
         "events/style_event_names.json",
         "vml/boolean_attributes.json",

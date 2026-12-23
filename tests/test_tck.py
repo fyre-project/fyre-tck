@@ -239,6 +239,7 @@ class IndependentWireDecoder:
                 "tag": 0,
                 "url": self.utf8_str(),
                 "title": self.opt_str(),
+                "is_from_cache": self.flag(),
                 "clears_saved_templates": self.flag(),
                 "templates": self.lifecycle_templates(),
                 "root": self.subtree_node(),
@@ -1162,6 +1163,29 @@ def follow_address(case: dict[str, Any]) -> dict[str, Any]:
     return {**result, "result": "open_window" if target == 1 else outside}
 
 
+class SavedScreens:
+    """The lifecycle screens that a client keeps (9.3, Tiers 1 and 2)."""
+
+    def __init__(self, sites: list[str]) -> None:
+        self.sites = sites
+        self.saved: dict[tuple[str, str], tuple[str, int]] = {}  # (site, kind) to (text, day)
+
+    def receive(self, document: dict[str, Any], day: int) -> None:
+        site = own_site_origin(document["url"])
+        if site not in self.sites or document["is_from_cache"]:
+            return
+        if document["clears_saved_templates"]:
+            self.saved = {key: screen for key, screen in self.saved.items() if key[0] != site}
+        self.saved |= {(site, kind): (screen, day) for kind, screen in document["templates"].items()}
+
+    def counting_on(self, day: int) -> dict[str, dict[str, str]]:
+        result: dict[str, dict[str, str]] = {}
+        for (site, kind), (screen, sent) in self.saved.items():
+            if day - sent <= 30:
+                result.setdefault(site, {})[kind] = screen
+        return result
+
+
 def answer_call(app: dict[str, Any], needs_tap: set[tuple[str, str]], case: dict[str, Any]) -> dict[str, Any]:
     """Who may call, and which error the page gets (7.4, 8.2)."""
 
@@ -1327,6 +1351,9 @@ class TestWireGoldenFixtures(unittest.TestCase):
         self.assertEqual(reset["url"], "https://app.example/orders")
         self.assertEqual(reset["title"], "Orders")
         self.assertTrue(reset["clears_saved_templates"])
+        self.assertFalse(reset["is_from_cache"])
+        raw, _ = self.load("render_commit_basic")
+        self.assertTrue(decode_record("RenderCommit", raw)["ops"][0]["is_from_cache"])
         self.assertEqual([t["kind"] for t in reset["templates"]], [0, 1, 2, 3])
         self.assertEqual({t["presentation"] for t in reset["templates"]}, {0, 1, 2})
         for template in reset["templates"]:
@@ -1782,6 +1809,25 @@ class TestOwnSites(unittest.TestCase):
         self.assertEqual(with_user_name, {0, 1})
         results = {case["expected"]["result"] for case in self.doc["cases"]}
         self.assertEqual(results, set(self.doc["results"]))
+
+
+class TestSavedScreens(unittest.TestCase):
+    def test_scenarios_follow_the_rules(self) -> None:
+        doc = load_json("navigation", "saved_screens.json")
+        for scenario in doc["scenarios"]:
+            with self.subTest(scenario["id"]):
+                screens, days = SavedScreens(doc["sites"]), []
+                for step in scenario["steps"]:
+                    days.append(step["day"])
+                    if "receives_document" in step:
+                        screens.receive(step["receives_document"], step["day"])
+                    self.assertEqual(screens.counting_on(step["day"]), step["expected"])
+                self.assertEqual(days, sorted(days))
+        received = [
+            step["receives_document"] for s in doc["scenarios"] for step in s["steps"] if "receives_document" in step
+        ]
+        for field in ("is_from_cache", "clears_saved_templates"):
+            self.assertEqual({document[field] for document in received}, {True, False})
 
 
 class TestPageCalls(unittest.TestCase):

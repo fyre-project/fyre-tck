@@ -188,6 +188,7 @@ class WireEncoder:
             self.write_u8(0)
             self.write_str(op["url"])
             self.write_opt_str(op["title"])
+            self.write_bool(op["is_from_cache"])
             self.write_bool(op["clears_saved_templates"])
             self.write_u32(len(op["templates"]))
             for template in op["templates"]:
@@ -597,6 +598,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 "tag": 0,
                 "url": "https://app.example/",
                 "title": None,
+                "is_from_cache": True,
                 "clears_saved_templates": False,
                 "templates": [],
                 "root": body(
@@ -670,6 +672,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 "tag": 0,
                 "url": "https://app.example/ops",
                 "title": "All operations",
+                "is_from_cache": False,
                 "clears_saved_templates": False,
                 "templates": [],
                 "root": body(9, [
@@ -734,6 +737,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 "tag": 0,
                 "url": "https://app.example/orders",
                 "title": "Orders",
+                "is_from_cache": False,
                 "clears_saved_templates": True,
                 "templates": [
                     {"kind": 0, "kind_name": "launch", "presentation": 0, "root": screen(100, "Welcome")},
@@ -761,6 +765,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 "tag": 0,
                 "url": "https://app.example/",
                 "title": None,
+                "is_from_cache": False,
                 "clears_saved_templates": False,
                 "templates": [],
                 "root": body(1, [element(U64_MAX, "Slider", id_str=str(U64_MAX))]),
@@ -795,6 +800,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 "op": "reset_document",
                 "url": deep_url,
                 "title": None,
+                "is_from_cache": False,
                 "clears_saved_templates": False,
                 "templates": [],
                 "root": chain,
@@ -1211,6 +1217,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         enc.write_u8(0)  # reset_document
         enc.write_str("https://app.example/")
         enc.write_opt_str(None)  # title
+        enc.write_bool(False)  # is_from_cache
         enc.write_bool(False)  # clears_saved_templates
         enc.write_u32(template_count)
         return enc
@@ -1378,6 +1385,7 @@ def generate_store_scenarios() -> list[dict[str, Any]]:
             "op": "reset_document",
             "url": "https://app.example/",
             "title": None,
+            "is_from_cache": False,
             "clears_saved_templates": False,
             "templates": [],
             "root": root,
@@ -1667,6 +1675,7 @@ def generate_typing_scenarios() -> list[dict[str, Any]]:
             "op": "reset_document",
             "url": "https://app.example/",
             "title": None,
+            "is_from_cache": False,
             "clears_saved_templates": False,
             "templates": [],
             "root": body(1, [field]),
@@ -3763,6 +3772,114 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
     return doc
 
 
+def generate_saved_screens_suite(out_dir: Path) -> dict[str, Any]:
+    app, shop = "https://app.example", "https://shop.example:8443"
+
+    def receives(
+        day: int,
+        templates: dict[str, str],
+        expected: dict[str, dict[str, str]],
+        url: str = f"{app}/orders",
+        is_from_cache: bool = False,
+        clears: bool = False,
+    ) -> dict[str, Any]:
+        document = {
+            "url": url,
+            "is_from_cache": is_from_cache,
+            "clears_saved_templates": clears,
+            "templates": templates,
+        }
+        return {"day": day, "receives_document": document, "expected": expected}
+
+    def wait(day: int, expected: dict[str, dict[str, str]]) -> dict[str, Any]:
+        return {"day": day, "expected": expected}
+
+    offline = {"disconnected": "Offline"}
+    both = {**offline, "error": "Sorry"}
+    scenarios = [
+        {
+            "id": "a_screen_counts_for_30_days",
+            "description": "The site sends the screen once and never again.",
+            "steps": [receives(0, offline, {app: offline}), wait(29, {app: offline}), wait(31, {})],
+        },
+        {
+            "id": "a_page_from_the_server_renews_its_screens",
+            "description": "The 30 days start again.",
+            "steps": [
+                receives(0, offline, {app: offline}),
+                receives(20, offline, {app: offline}),
+                wait(49, {app: offline}),
+                wait(51, {}),
+            ],
+        },
+        {
+            "id": "a_page_from_a_cache_renews_nothing",
+            "description": "The site has not sent anything. Otherwise a screen that somebody has smuggled into a page once would stay forever.",
+            "steps": [
+                receives(0, offline, {app: offline}),
+                receives(20, offline, {app: offline}, is_from_cache=True),
+                wait(29, {app: offline}),
+                wait(31, {}),
+            ],
+        },
+        {
+            "id": "a_page_from_a_cache_brings_no_screen_back",
+            "description": "After 30 days, only the site itself can send the screen again.",
+            "steps": [
+                receives(0, offline, {app: offline}),
+                receives(31, offline, {}, is_from_cache=True),
+                receives(32, offline, {app: offline}),
+            ],
+        },
+        {
+            "id": "each_screen_has_a_date_of_its_own",
+            "description": "A site that sends only one of its screens does not renew the others.",
+            "steps": [
+                receives(0, both, {app: both}),
+                receives(20, {"error": "Try again"}, {app: {**offline, "error": "Try again"}}),
+                wait(31, {app: {"error": "Try again"}}),
+            ],
+        },
+        {
+            "id": "a_page_without_screens_changes_nothing",
+            "description": "It neither removes nor renews what the site has sent before.",
+            "steps": [
+                receives(0, offline, {app: offline}),
+                receives(20, {}, {app: offline}),
+                wait(31, {}),
+            ],
+        },
+        {
+            "id": "a_site_removes_its_screens",
+            "description": "`clears_saved_templates` removes them all. Those of the same page are saved after that.",
+            "steps": [
+                receives(0, both, {app: both}),
+                receives(1, {"launch": "Hello"}, {app: {"launch": "Hello"}}, clears=True),
+                receives(2, {}, {}, clears=True),
+            ],
+        },
+        {
+            "id": "each_site_has_its_own_screens",
+            "description": "A site is a scheme, a host and a port.",
+            "steps": [
+                receives(0, offline, {app: offline}),
+                receives(1, {"error": "Closed"}, {app: offline, shop: {"error": "Closed"}}, url=f"{shop}/cart"),
+                receives(2, {}, {shop: {"error": "Closed"}}, clears=True),
+            ],
+        },
+    ]
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "Which lifecycle screens of its own sites a client keeps, and for how long (SPEC.md Section 9.3, Tiers 1 and 2).",
+        "scenarios_description": "Each one starts without saved screens. `day` counts from the start. In `receives_document`, `templates` maps the kind of each screen to its text; the other fields are those of reset_document. `expected` lists the screens that count on this day for each site. A site that is not there has none, so the client goes on with Tier 3.",
+        "sites": [app, shop],
+        "scenarios": scenarios,
+    }
+    write_json(out_dir / "navigation" / "saved_screens.json", doc)
+    return doc
+
+
 # ---------------------------------------------------------------------------
 # Suite 8: Calls From a Page to the App (fixtures/calls/)
 # ---------------------------------------------------------------------------
@@ -4305,6 +4422,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
     capabilities_doc = generate_capabilities_suite(out_dir)
     unidirectional_doc = generate_unidirectional_suite(out_dir)
     own_sites_doc = generate_own_sites_suite(out_dir)
+    saved_screens_doc = generate_saved_screens_suite(out_dir)
     page_calls_doc = generate_page_calls_suite(out_dir)
     style_event_names_doc = generate_style_event_names_suite(out_dir)
     vml_docs = generate_vml_suite(out_dir)
@@ -4321,6 +4439,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "capabilities": len(capabilities_doc["canonical_ids"]),
         "unidirectional_rules": len(unidirectional_doc["rules"]),
         "own_site_cases": len(own_sites_doc["cases"]),
+        "saved_screen_scenarios": len(saved_screens_doc["scenarios"]),
         "page_call_cases": len(page_calls_doc["cases"]),
         "style_event_name_cases": len(style_event_names_doc["cases"]),
         "boolean_cases": len(vml_docs["booleans"]),

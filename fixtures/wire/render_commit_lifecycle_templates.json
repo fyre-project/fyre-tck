@@ -15,6 +15,7 @@
       "tag": 0,
       "url": "https://app.example/orders",
       "title": "Orders",
+      "is_from_cache": false,
       "clears_saved_templates": true,
       "templates": [
         {
@@ -239,6 +240,6 @@
       }
     }
   ],
-  "byte_length": 685,
-  "sha256": "8f273845482c708dae84ca2dd58502f4fb7897ea670724b52cc7717f8a2db54f"
+  "byte_length": 686,
+  "sha256": "5b329217bcf29ea4bc36c4565f98ede6b95072d9c6a6d90927a0556998636f61"
 }

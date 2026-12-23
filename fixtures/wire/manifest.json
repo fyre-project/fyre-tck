@@ -182,6 +182,15 @@
       "sha256": "d1614c6760de0f9c24b513d2dd91a201b5eeeaa36b3e16ed509bfdca1572ef95"
     },
     {
+      "name": "host_event_hover",
+      "bin": "host_event_hover.bin",
+      "json": "host_event_hover.json",
+      "record_kind": "HoverBundle",
+      "event_kind": 12,
+      "byte_length": 30,
+      "sha256": "63158abcce73fefa072a45e4c4c5e38ddc5232945fcf34dde79b2f7b314da272"
+    },
+    {
       "name": "client_profile",
       "bin": "client_profile.bin",
       "json": "client_profile.json",

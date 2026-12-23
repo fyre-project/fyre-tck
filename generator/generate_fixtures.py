@@ -361,6 +361,10 @@ class WireEncoder:
         self.write_u8(cancelled["kind"])
         self.write_u64(cancelled["id"])
 
+    def write_hover(self, hover: dict[str, Any]) -> None:
+        self.write_u64(hover["tab_id"])
+        self.write_bool(hover["is_wanted"])
+
     def write_client_profile(self, profile: dict[str, Any]) -> None:
         self.write_str(profile["dialect"])
         self.write_str(profile["media_type"])
@@ -1066,6 +1070,9 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         [dialog_cancelled, call_cancelled],
         event_kind=11,
     )
+
+    hovers = [{"tab_id": 1, "is_wanted": True}, {"tab_id": 2, "is_wanted": False}]
+    add_bundle("host_event_hover", "Hover", WireEncoder.write_hover, hovers, event_kind=12)
 
     # -----------------------------------------------------------------------
     # Everything else that a client sends
@@ -4413,6 +4420,101 @@ def generate_style_event_names_suite(out_dir: Path) -> dict[str, Any]:
     return doc
 
 
+def generate_hover_suite(out_dir: Path) -> dict[str, Any]:
+    def page(is_copy: bool = False) -> dict[str, Any]:
+        return {"receives": {"event_kind": 1, "is_copy_of_the_same_page": is_copy}, "expected_hover_events": []}
+
+    def wanted(is_wanted: bool) -> dict[str, Any]:
+        return {"receives": {"event_kind": 12, "is_wanted": is_wanted}, "expected_hover_events": []}
+
+    def over(*node_ids: int, enters: tuple[int, ...] = (), leaves: tuple[int, ...] = ()) -> dict[str, Any]:
+        events = {**dict.fromkeys(enters, True), **dict.fromkeys(leaves, False)}
+        expected = [{"node_id": node_id, "is_hovering": events[node_id]} for node_id in sorted(events)]
+        return {"pointer_is_over": list(node_ids), "expected_hover_events": expected}
+
+    scenarios = [
+        {
+            "id": "not_wanted",
+            "description": "Most pages do not need the pointer. The client reports nothing.",
+            "always_reports": [],
+            "steps": [page(), over(4), over()],
+        },
+        {
+            "id": "wanted",
+            "description": "The client reports each element that the pointer enters or leaves. It does not leave a row when it moves to the text in the row.",
+            "always_reports": [],
+            "steps": [
+                page(),
+                wanted(True),
+                over(4, enters=(4,)),
+                over(4, 5, enters=(5,)),
+                over(4, leaves=(5,)),
+                over(6, enters=(6,), leaves=(4,)),
+                over(leaves=(6,)),
+            ],
+        },
+        {
+            "id": "not_wanted_any_more",
+            "description": "The page has removed its last rule with `:hover`. The client says nothing more, also not when the pointer leaves the element.",
+            "always_reports": [],
+            "steps": [page(), wanted(True), over(4, enters=(4,)), wanted(False), over(), over(4)],
+        },
+        {
+            "id": "a_new_page",
+            "description": "Every page starts with \"not wanted\", also after one that needed the pointer.",
+            "always_reports": [],
+            "steps": [
+                page(),
+                wanted(True),
+                over(4, enters=(4,)),
+                over(leaves=(4,)),
+                page(),
+                over(14),
+                over(),
+                wanted(True),
+                over(14, enters=(14,)),
+            ],
+        },
+        {
+            "id": "a_copy_of_the_same_page",
+            "description": "After a full copy of the page, the engine sends the event again.",
+            "always_reports": [],
+            "steps": [
+                page(),
+                wanted(True),
+                page(is_copy=True),
+                wanted(True),
+                over(4, enters=(4,)),
+                over(leaves=(4,)),
+            ],
+        },
+        {
+            "id": "an_element_with_a_modifier_of_its_own",
+            "description": "Element 7 has a modifier that reports the pointer on every page, such as `onHover`. It sends one event and not two when the page needs the pointer, too.",
+            "always_reports": [7],
+            "steps": [
+                page(),
+                over(4, 7, enters=(7,)),
+                over(leaves=(7,)),
+                wanted(True),
+                over(4, 7, enters=(4, 7)),
+                over(leaves=(4, 7)),
+                wanted(False),
+                over(4, 7, enters=(7,)),
+            ],
+        },
+    ]
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "When a client reports the pointer to the engine, and what it does with CRANE_EVENT_HOVER (SPEC.md Section 4.2).",
+        "scenarios_description": "Each one is about one tab, and starts with the pointer outside of it. `receives` is an event of the engine. `pointer_is_over` lists all elements that the pointer is over from now on, so a row and the text in it. `expected_hover_events` are the `hover` events that the client sends in this step, in any order. `always_reports` lists the elements with a modifier of their own for it.",
+        "scenarios": scenarios,
+    }
+    write_json(out_dir / "events" / "hover.json", doc)
+    return doc
+
+
 # ---------------------------------------------------------------------------
 # Suite 10: Markup (fixtures/vml/)
 # ---------------------------------------------------------------------------
@@ -4665,6 +4767,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
     page_calls_doc = generate_page_calls_suite(out_dir)
     cancelled_requests_doc = generate_cancelled_requests_suite(out_dir)
     style_event_names_doc = generate_style_event_names_suite(out_dir)
+    hover_doc = generate_hover_suite(out_dir)
     vml_docs = generate_vml_suite(out_dir)
 
     return {
@@ -4683,6 +4786,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "page_call_cases": len(page_calls_doc["cases"]),
         "cancelled_request_scenarios": len(cancelled_requests_doc["scenarios"]),
         "style_event_name_cases": len(style_event_names_doc["cases"]),
+        "hover_scenarios": len(hover_doc["scenarios"]),
         "boolean_cases": len(vml_docs["booleans"]),
         "raw_text_cases": len(vml_docs["raw_text"]),
         "page_body_cases": len(vml_docs["pages"]),

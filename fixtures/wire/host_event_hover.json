@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "HoverBundle",
+  "event_kind": 12,
+  "framing": "u32_count_plus_u32_len_prefixed_frames",
+  "count": 2,
+  "records": [
+    {
+      "tab_id": 1,
+      "is_wanted": true,
+      "byte_length": 9,
+      "hex": "010000000000000001"
+    },
+    {
+      "tab_id": 2,
+      "is_wanted": false,
+      "byte_length": 9,
+      "hex": "020000000000000000"
+    }
+  ],
+  "byte_length": 30,
+  "sha256": "63158abcce73fefa072a45e4c4c5e38ddc5232945fcf34dde79b2f7b314da272"
+}

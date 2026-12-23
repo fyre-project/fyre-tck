@@ -460,6 +460,9 @@ class IndependentWireDecoder:
     def measure(self) -> dict[str, Any]:
         return {"tab_id": self.u64(), "mode": self.choice("MeasureMode", 2)}
 
+    def hover(self) -> dict[str, Any]:
+        return {"tab_id": self.u64(), "is_wanted": self.flag()}
+
     def request_cancelled(self) -> dict[str, Any]:
         return {"tab_id": self.u64(), "kind": self.choice("RequestKind", 1), "id": self.u64()}
 
@@ -565,6 +568,7 @@ RECORD_READERS = {
     "Call": IndependentWireDecoder.call,
     "Measure": IndependentWireDecoder.measure,
     "RequestCancelled": IndependentWireDecoder.request_cancelled,
+    "Hover": IndependentWireDecoder.hover,
     "ClientProfile": IndependentWireDecoder.client_profile,
     "DialectCapabilities": IndependentWireDecoder.dialect_capabilities,
     "CSSEnv": IndependentWireDecoder.css_env,
@@ -1278,6 +1282,29 @@ class OpenRequests:
         return {"dialog_shown": self.dialogs[0] if self.dialogs else None, "open_calls": self.calls, "sends": sends}
 
 
+class PointerReports:
+    """Which elements a client reports to the engine when the pointer moves (4.2)."""
+
+    def __init__(self, always: list[int]) -> None:
+        self.always = always
+        self.is_wanted = False
+        self.under_pointer: set[int] = set()
+
+    def run(self, step: dict[str, Any]) -> list[dict[str, Any]]:
+        event = step.get("receives", {})
+        if event.get("event_kind") == 1:
+            self.is_wanted = False
+        elif event.get("event_kind") == 12:
+            self.is_wanted = event["is_wanted"]
+        before = self.under_pointer
+        self.under_pointer = set(step.get("pointer_is_over", before))
+        return [
+            {"node_id": node_id, "is_hovering": node_id in self.under_pointer}
+            for node_id in sorted(before ^ self.under_pointer)
+            if self.is_wanted or node_id in self.always
+        ]
+
+
 def has_only_file_records(answer: dict[str, Any]) -> bool:
     """A page gets file records and never learns where a file is (client-spec 8.2)."""
 
@@ -1342,7 +1369,7 @@ class TestWireGoldenFixtures(unittest.TestCase):
         kinds = {entry["record_kind"].removesuffix("Bundle") for entry in valid}
         self.assertEqual(kinds, set(RECORD_READERS))
         event_kinds = {entry["event_kind"] for entry in valid if "event_kind" in entry}
-        self.assertEqual(event_kinds, set(range(1, 12)))
+        self.assertEqual(event_kinds, set(range(1, 13)))
 
     def test_the_root_of_every_page_is_its_body(self) -> None:
         def roots(value: Any) -> list[str]:
@@ -1659,6 +1686,22 @@ class TestStyleEventNames(unittest.TestCase):
             self.assertTrue(any(name.startswith(prefix) for name in refused), prefix)
             self.assertTrue(any(name.startswith(prefix.upper()) for name in refused), prefix)
         self.assertTrue(any(not case["refused"] for case in self.doc["cases"]))
+
+
+class TestPointer(unittest.TestCase):
+    def test_scenarios_follow_the_rules(self) -> None:
+        received, elements = set(), set()
+        for scenario in load_json("events", "hover.json")["scenarios"]:
+            with self.subTest(scenario["id"]):
+                always = scenario["always_reports"]
+                reports = PointerReports(always)
+                for step in scenario["steps"]:
+                    self.assertEqual(reports.run(step), step["expected_hover_events"])
+                    event = step.get("receives", {})
+                    received.add((event.get("event_kind"), event.get("is_wanted", event.get("is_copy_of_the_same_page"))))
+                    elements.update((reports.is_wanted, node_id in always) for node_id in step.get("pointer_is_over", []))
+        self.assertLessEqual(set(itertools.product((1, 12), (True, False))), received)
+        self.assertEqual(elements, set(itertools.product((True, False), repeat=2)))
 
 
 class TestMarkup(unittest.TestCase):

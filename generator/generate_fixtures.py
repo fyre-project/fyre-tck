@@ -4451,6 +4451,7 @@ def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
     new_place = [row_to_top(26), scroll_to(22, 300.0)]
     orders_again = [reset("/orders", orders(1, 4), is_from_cache=True), *same_place]
     orders_rebuilt = [reset("/orders", orders(21, 4), is_from_cache=True), *new_place]
+    orders_reloaded = [reset("/orders", orders(21, 4)), *new_place]
     # The other rows come later, for example from a script.
     orders_shorter = [reset("/orders", orders(21, 2), is_from_cache=True), scroll_to(22, 300.0)]
     third_row = [add_row(26, 23), row_to_top(26)]
@@ -4536,6 +4537,18 @@ def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
             "steps": [*scrolled, shows(0, orders_rebuilt, {}, [], carries_out=new_place)],
         },
         {
+            "id": "positions_after_a_reload",
+            "description": "A reload builds the page again from what the server sends now, with new node IDs. The entry of the history stays the same, so this is like \"back\" to a page that was built again: the same elements keep their views, and with them their positions.",
+            "client_drops_covered_views": False,
+            "steps": [*scrolled[:-1], shows(0, orders_reloaded, {}, [22, 23, 24, 25, 26, 27])],
+        },
+        {
+            "id": "positions_after_a_reload_without_the_views",
+            "description": "A client that builds every view again carries out the commands.",
+            "client_drops_covered_views": True,
+            "steps": [*scrolled[:-1], shows(0, orders_reloaded, {}, [], carries_out=new_place)],
+        },
+        {
             "id": "a_list_that_grows_later",
             "description": "The new page only has two rows. The row that was at the top comes later, and the command for it comes in the same commit.",
             "client_drops_covered_views": True,
@@ -4565,8 +4578,8 @@ def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
     doc = {
         "schema_version": 1,
         "spec_version": CLIENT_SPEC_VERSION,
-        "description": "What a client shows when the user goes back or forward in the history (SPEC.md Sections 4.4, 9.1 and 10.4).",
-        "scenarios_description": "Each one is about one tab. `receives` lists the events of the engine that belong together: a commit and the navigation event. `texts` is what the text fields of the page show after them. `must_keep_their_view` lists the elements in the <body> that have a view already and keep it, by their node ID in the new page. `client_drops_covered_views` says that the client drops the views of a page as soon as another one covers it. A client that never does that skips these scenarios, and one that always does it skips the others. `sent_edit_revision` is the number of the `edit_control` that the client sends. `carries_out` lists the commands for scrolling that the client carries out, and none of them is animated. `user_scrolls` moves a view with a finger, a wheel or a key until it comes to rest, a list with the row `comes_to_rest_at_row` at the top. `reports` are the calls that the client then makes, `update_scroll` also for the steps before: `crane_geometry_update_scroll`, `crane_geometry_update_first_row` and `crane_mock_host_notify_layout_updated`.",
+        "description": "What a client shows when the user goes back or forward in the history, or reloads a page (SPEC.md Sections 4.4, 9.1 and 10.4).",
+        "scenarios_description": "Each one is about one tab. `receives` lists the events of the engine that belong together: a commit and the navigation event. `texts` is what the text fields of the page show after them. `must_keep_their_view` lists the elements in the <body> that have a view already and keep it, by their node ID in the new page. `client_drops_covered_views` says that the client drops the views of a page as soon as another one covers or replaces it. A client that never does that skips these scenarios, and one that always does it skips the others. `sent_edit_revision` is the number of the `edit_control` that the client sends. `carries_out` lists the commands for scrolling that the client carries out, and none of them is animated. `user_scrolls` moves a view with a finger, a wheel or a key until it comes to rest, a list with the row `comes_to_rest_at_row` at the top. `reports` are the calls that the client then makes, `update_scroll` also for the steps before: `crane_geometry_update_scroll`, `crane_geometry_update_first_row` and `crane_mock_host_notify_layout_updated`.",
         "scenarios": scenarios,
     }
     write_json(out_dir / "navigation" / "back_and_forward.json", doc)

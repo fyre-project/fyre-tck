@@ -1268,7 +1268,7 @@ class SavedScreens:
 
 
 class History:
-    """The views of a tab and what its text fields show, also after "back" and "forward" (4.4, 9.1 and 10.4)."""
+    """The views of a tab and what its text fields show, also after "back", "forward" and a reload (4.4, 9.1 and 10.4)."""
 
     SCROLL_VIEWS = {"ScrollView", "List"}
 

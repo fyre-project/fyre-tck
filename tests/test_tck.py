@@ -1227,7 +1227,9 @@ class SavedScreens:
 
 
 class History:
-    """The views of a tab and what its text fields show, also after "back" and "forward" (4.4 and 9.1)."""
+    """The views of a tab and what its text fields show, also after "back" and "forward" (4.4, 9.1 and 10.4)."""
+
+    SCROLL_VIEWS = {"ScrollView", "List"}
 
     def __init__(self, drops_covered_views: bool) -> None:
         self.drops_covered_views = drops_covered_views
@@ -1249,8 +1251,38 @@ class History:
                 pending.append((child_place, child))
         return places
 
-    def receive(self, commit: dict[str, Any], navigation: dict[str, Any]) -> dict[str, Any]:
-        reset, *answers = commit["ops"]
+    def nodes(self) -> list[dict[str, Any]]:
+        nodes = [self.root]
+        for node in nodes:
+            nodes += node["children"]
+        return nodes
+
+    def scroll_view_of(self, command: dict[str, Any]) -> int:
+        """The view that a command moves: the element itself, or the one around a row."""
+        if command["op"] == "scroll_to":
+            return command["node_id"]
+        parents = {child["id"]: node for node in self.nodes() for child in node["children"]}
+        around = parents[command["node_id"]]
+        while around["tag_name"] not in self.SCROLL_VIEWS:
+            around = parents[around["id"]]
+        return around["id"]
+
+    def change(self, commit: dict[str, Any]) -> dict[str, Any]:
+        commands = []
+        for op in commit["ops"]:
+            if op["op"] == "insert_subtree":
+                (parent,) = (node for node in self.nodes() if node["id"] == op["parent_id"])
+                siblings = [child["id"] for child in parent["children"]]
+                parent["children"].insert(siblings.index(op["previous_sibling_id"]) + 1, op["node"])
+            else:
+                self.scroll_view_of(op)
+                commands.append(op)
+        return {"carries_out": commands}
+
+    def show(self, commit: dict[str, Any], navigation: dict[str, Any]) -> dict[str, Any]:
+        reset, *others = copy.deepcopy(commit["ops"])
+        answers = [op for op in others if op["op"] == "set_control_state"]
+        commands = [op for op in others if op["op"].startswith("scroll_")]
         if self.root is not None and not self.drops_covered_views:
             self.covered[self.entry_key] = (self.root, self.fields)
         old_root, old_fields = self.covered.pop(navigation["entry_key"], ({"children": []}, {}))
@@ -1259,11 +1291,8 @@ class History:
         if navigation["is_restored"]:
             assert not old or old == new
 
-        nodes = [self.root]
-        for node in nodes:
-            nodes += node["children"]
         self.fields = {}
-        for node in nodes:
+        for node in self.nodes():
             if node["tag_name"] != "TextField":
                 continue
             field = old_fields.get(node["id"])
@@ -1275,14 +1304,26 @@ class History:
             self.fields[node["id"]] = field
         for op in answers:
             self.fields[op["node_id"]].receive(op)
+        kept = {new[place] for place in old.keys() & new.keys()}
         return {
             "texts": {str(node_id): field.text for node_id, field in self.fields.items()},
-            "must_keep_their_view": sorted(new[place] for place in old.keys() & new.keys()),
+            "must_keep_their_view": sorted(kept),
+            "carries_out": [command for command in commands if self.scroll_view_of(command) not in kept],
         }
+
+    def scroll(self, node_id: int, offset_y: float, comes_to_rest_at_row: int | None) -> dict[str, Any]:
+        (view,) = (node for node in self.nodes() if node["id"] == node_id)
+        reports: list[Any] = [{"update_scroll": {"node_id": node_id, "offset_y": offset_y, "is_from_user": True}}]
+        if view["tag_name"] != "ScrollView":
+            assert comes_to_rest_at_row in [row["id"] for row in view["children"]]
+            reports.append({"update_first_row": {"scroll_view": node_id, "row": comes_to_rest_at_row}})
+        return {"reports": [*reports, "notify_layout_updated"]}
 
     def run(self, step: dict[str, Any]) -> dict[str, Any]:
         if "receives" in step:
-            return self.receive(*step["receives"])
+            return self.show(*step["receives"]) if len(step["receives"]) == 2 else self.change(*step["receives"])
+        if "user_scrolls" in step:
+            return self.scroll(**step["user_scrolls"])
         edit = step["user_types"]
         return {"sent_edit_revision": self.fields[edit["node_id"]].edit(edit["text"])}
 
@@ -2080,16 +2121,20 @@ class TestSavedScreens(unittest.TestCase):
 
 class TestBackAndForward(unittest.TestCase):
     def test_scenarios_follow_the_rules(self) -> None:
-        covered = set()
+        covered, commands = set(), set()
         for scenario in load_json("navigation", "back_and_forward.json")["scenarios"]:
             with self.subTest(scenario["id"]):
                 drops_views = scenario["client_drops_covered_views"]
                 history = History(drops_views)
                 for step in scenario["steps"]:
                     self.assertEqual(history.run(step), step["expected"])
-                    if "receives" in step:
+                    if len(step.get("receives", [])) == 2:
                         covered.add((drops_views, step["receives"][1]["is_restored"]))
-        self.assertEqual(covered, set(itertools.product((True, False), repeat=2)))
+                    scrolls = [op["op"] for event in step.get("receives", []) for op in event.get("ops", [])]
+                    commands |= {(drops_views, op) for op in scrolls if op.startswith("scroll_")}
+        every = set(itertools.product((True, False), repeat=2))
+        self.assertEqual(covered, every)
+        self.assertEqual(commands, set(itertools.product((True, False), ("scroll_to", "scroll_into_view"))))
 
 
 class TestPageCalls(unittest.TestCase):

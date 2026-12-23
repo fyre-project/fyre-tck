@@ -4260,7 +4260,12 @@ def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
         return {"op": "set_control_state", "node_id": node_id, "state": state, "acknowledged_edit_revision": revision}
 
     def shows(
-        entry: int, ops: list[dict[str, Any]], texts: dict[int, str], keep: list[int], is_restored: bool = False
+        entry: int,
+        ops: list[dict[str, Any]],
+        texts: dict[int, str],
+        keep: list[int],
+        is_restored: bool = False,
+        carries_out: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         navigation = {
             "event_kind": 2,
@@ -4274,7 +4279,11 @@ def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
         }
         return {
             "receives": [{"event_kind": 1, "ops": ops}, navigation],
-            "expected": {"texts": {str(node_id): text for node_id, text in texts.items()}, "must_keep_their_view": keep},
+            "expected": {
+                "texts": {str(node_id): text for node_id, text in texts.items()},
+                "must_keep_their_view": keep,
+                "carries_out": carries_out or [],
+            },
         }
 
     def types(node_id: int, text: str, revision: int) -> dict[str, Any]:
@@ -4286,12 +4295,54 @@ def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
         field = element(first_id + 2, "TextField", control_state=state)
         return body(first_id, [element(first_id + 1, "VStack", [field, element(first_id + 3, "Button")])])
 
+    def orders(first_id: int, rows: int) -> dict[str, Any]:
+        """A page with a scroll view (`first_id` + 1) and a list (`first_id` + 2), whose rows come right after it."""
+        items = [element(first_id + 3 + row, "HStack") for row in range(rows)]
+        return body(first_id, [element(first_id + 1, "ScrollView"), element(first_id + 2, "List", items)])
+
+    def scroll_to(node_id: int, y: float) -> dict[str, Any]:
+        return {"op": "scroll_to", "node_id": node_id, "x": 0.0, "y": y, "animated": False}
+
+    def row_to_top(node_id: int) -> dict[str, Any]:
+        return {"op": "scroll_into_view", "node_id": node_id, "anchor": 0, "animated": False}
+
+    def user_scrolls(node_id: int, y: float, row: int | None = None) -> dict[str, Any]:
+        """`row` is the first one on the screen when a list has come to rest."""
+        reports: list[dict[str, Any]] = [{"update_scroll": {"node_id": node_id, "offset_y": y, "is_from_user": True}}]
+        if row is not None:
+            reports.append({"update_first_row": {"scroll_view": node_id, "row": row}})
+        return {
+            "user_scrolls": {"node_id": node_id, "offset_y": y, "comes_to_rest_at_row": row},
+            "expected": {"reports": [*reports, "notify_layout_updated"]},
+        }
+
+    def changes(ops: list[dict[str, Any]], carries_out: list[dict[str, Any]]) -> dict[str, Any]:
+        return {"receives": [{"event_kind": 1, "ops": ops}], "expected": {"carries_out": carries_out}}
+
+    def add_row(node_id: int, parent_id: int) -> dict[str, Any]:
+        return {
+            "op": "insert_subtree",
+            "parent_id": parent_id,
+            "previous_sibling_id": node_id - 1,
+            "node": element(node_id, "HStack"),
+        }
+
     form_page = shows(0, [reset("/form", form(1))], {3: ""}, [])
     help_page = shows(1, [reset("/help", body(11, [element(12, "Text")]))], {}, [])
     typed = [form_page, types(3, "te", 1), types(3, "tea", 2)]
     # The engine has kept the page, or it has built it again from its source.
     restored = [reset("/form", form(1, "tea"), is_from_cache=True), answer(3, "tea", 2)]
     rebuilt = [reset("/form", form(21), is_from_cache=True)]
+
+    # The third of four rows is at the top when the user leaves the page.
+    scrolled = [shows(0, [reset("/orders", orders(1, 4))], {}, []), user_scrolls(2, 300.0), user_scrolls(3, 900.0, 6), help_page]
+    same_place = [row_to_top(6), scroll_to(2, 300.0)]
+    new_place = [row_to_top(26), scroll_to(22, 300.0)]
+    orders_again = [reset("/orders", orders(1, 4), is_from_cache=True), *same_place]
+    orders_rebuilt = [reset("/orders", orders(21, 4), is_from_cache=True), *new_place]
+    # The other rows come later, for example from a script.
+    orders_shorter = [reset("/orders", orders(21, 2), is_from_cache=True), scroll_to(22, 300.0)]
+    third_row = [add_row(26, 23), row_to_top(26)]
 
     scenarios = [
         {
@@ -4349,12 +4400,62 @@ def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
             "client_drops_covered_views": False,
             "steps": [*typed, shows(1, [reset("/form", form(21))], {23: ""}, []), types(23, "t", 1)],
         },
+        {
+            "id": "positions_of_a_page_that_has_waited",
+            "description": "The views are where the user has left them. The client leaves out the commands in the commit with `reset_document`.",
+            "client_drops_covered_views": False,
+            "steps": [*scrolled, shows(0, orders_again, {}, [2, 3, 4, 5, 6, 7], is_restored=True)],
+        },
+        {
+            "id": "positions_of_a_page_that_has_waited_without_its_views",
+            "description": "New views start at the top. The commands bring them back.",
+            "client_drops_covered_views": True,
+            "steps": [*scrolled, shows(0, orders_again, {}, [], is_restored=True, carries_out=same_place)],
+        },
+        {
+            "id": "positions_of_a_page_that_was_built_again",
+            "description": "The elements have new node IDs, but they keep their views, and with them their positions.",
+            "client_drops_covered_views": False,
+            "steps": [*scrolled, shows(0, orders_rebuilt, {}, [22, 23, 24, 25, 26, 27])],
+        },
+        {
+            "id": "positions_of_a_page_that_was_built_again_without_its_views",
+            "description": "The commands name the new elements.",
+            "client_drops_covered_views": True,
+            "steps": [*scrolled, shows(0, orders_rebuilt, {}, [], carries_out=new_place)],
+        },
+        {
+            "id": "a_list_that_grows_later",
+            "description": "The new page only has two rows. The row that was at the top comes later, and the command for it comes in the same commit.",
+            "client_drops_covered_views": True,
+            "steps": [
+                *scrolled,
+                shows(0, orders_shorter, {}, [], carries_out=[scroll_to(22, 300.0)]),
+                changes(third_row, [row_to_top(26)]),
+            ],
+        },
+        {
+            "id": "a_list_that_grows_later_in_a_view_of_before",
+            "description": "The list keeps its view, but the rows below the second one are gone. So it cannot stay where it was. A command that comes later always counts.",
+            "client_drops_covered_views": False,
+            "steps": [*scrolled, shows(0, orders_shorter, {}, [22, 23, 24, 25]), changes(third_row, [row_to_top(26)])],
+        },
+        {
+            "id": "a_scroll_view_that_grows_later",
+            "description": "The content was too short for the first command. The client has reported that it is longer now, and the engine repeats the command.",
+            "client_drops_covered_views": True,
+            "steps": [
+                *scrolled,
+                shows(0, orders_rebuilt, {}, [], carries_out=new_place),
+                changes([scroll_to(22, 300.0)], [scroll_to(22, 300.0)]),
+            ],
+        },
     ]
     doc = {
         "schema_version": 1,
         "spec_version": CLIENT_SPEC_VERSION,
-        "description": "What a client shows when the user goes back or forward in the history (SPEC.md Sections 4.4 and 9.1).",
-        "scenarios_description": "Each one is about one tab. `receives` lists the events of the engine that belong together: a commit and the navigation event. `texts` is what the text fields of the page show after them. `must_keep_their_view` lists the elements in the <body> that have a view already and keep it, by their node ID in the new page. `client_drops_covered_views` says that the client drops the views of a page as soon as another one covers it. A client that never does that skips these scenarios, and one that always does it skips the others. `sent_edit_revision` is the number of the `edit_control` that the client sends.",
+        "description": "What a client shows when the user goes back or forward in the history (SPEC.md Sections 4.4, 9.1 and 10.4).",
+        "scenarios_description": "Each one is about one tab. `receives` lists the events of the engine that belong together: a commit and the navigation event. `texts` is what the text fields of the page show after them. `must_keep_their_view` lists the elements in the <body> that have a view already and keep it, by their node ID in the new page. `client_drops_covered_views` says that the client drops the views of a page as soon as another one covers it. A client that never does that skips these scenarios, and one that always does it skips the others. `sent_edit_revision` is the number of the `edit_control` that the client sends. `carries_out` lists the commands for scrolling that the client carries out, and none of them is animated. `user_scrolls` moves a view with a finger, a wheel or a key until it comes to rest, a list with the row `comes_to_rest_at_row` at the top. `reports` are the calls that the client then makes, `update_scroll` also for the steps before: `crane_geometry_update_scroll`, `crane_geometry_update_first_row` and `crane_mock_host_notify_layout_updated`.",
         "scenarios": scenarios,
     }
     write_json(out_dir / "navigation" / "back_and_forward.json", doc)

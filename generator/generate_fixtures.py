@@ -2356,6 +2356,18 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
         "other_name": ("disabled", None),
     }
 
+    # A hidden field, and whether its value is a secret
+    hidden_fields = {
+        "without": ("", False),
+        "empty": (' hidden=""', True),
+        "true": (' hidden="true"', True),
+        "one": (' hidden="1"', True),
+        "name": (' hidden="hidden"', True),
+        "false": (' hidden="false"', False),
+        "zero": (' hidden="0"', False),
+        "yes": (' hidden="yes"', False),
+    }
+
     inline_elements = [
         '<Text id="text" data-pad="8" title="Orders" style="padding(attr(data-pad)).bold(); accessibilityLabel(attr(title))">A</Text>',
         '<Text id="missing" style="padding(attr(data-pad)); italic()">B</Text>',
@@ -2599,6 +2611,27 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
                 "unknown": ['tag("shown")'],
             },
             elements=[text_control("PasswordBox", ["Password"], True), text_control("TextBox", ["Text"], False)],
+        ),
+        case(
+            "hidden_values_are_secrets",
+            "To attr() and to selectors, the value of an element with `hidden` does not exist, whatever the element is. `hidden` is read like every other boolean attribute (VML 3.4). All other attributes stay visible.",
+            [
+                f'<TextField id="{name}" name="token" value="s3cret"{hidden}/>'
+                for name, (hidden, _) in hidden_fields.items()
+            ]
+            + ['<Text id="no_value" value="shown" hidden="">A</Text>'],
+            'TextField { tag(attr(value, "none")); tag(attr(name)); }\n'
+            'TextField[value^="s"] { opacity(0.1); }\n'
+            "TextField:not([value]) { opacity(0.3); }\n"
+            "Text { tag(attr(value)); }\n",
+            {
+                name: ['tag("none")', 'tag("token")', "opacity(0.3)"]
+                if is_secret
+                else ['tag("s3cret")', 'tag("token")', "opacity(0.1)"]
+                for name, (_, is_secret) in hidden_fields.items()
+            }
+            | {"no_value": ['tag("shown")']},
+            elements=[text_control("TextField", ["value", "text"], False)],
         ),
         {
             "id": "content_of_a_meta_element_is_hidden",

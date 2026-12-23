@@ -840,12 +840,7 @@ class StyleModel:
         self.root = ElementTree.fromstring(case["vml"])
         self.rules = re.findall(r"([^{}]+)\{([^{}]*)\}", case["vss"] or "")
         self.references = case.get("attribute_references", [])
-        self.secrets = {("meta", "content")} | {
-            (spec["tag_name"], name)
-            for spec in case.get("elements", [])
-            if spec["value_is_secret"]
-            for name in spec["value_attributes"]
-        }
+        self.elements = {spec["tag_name"]: spec for spec in case.get("elements", [])}
         self.has_warnings = False
 
     @staticmethod
@@ -867,7 +862,14 @@ class StyleModel:
         return [part.strip() for part in parts if part.strip()]
 
     def attribute(self, element: ElementTree.Element, name: str) -> str | None:
-        is_secret = name == "nonce" or (element.tag, name) in self.secrets
+        spec = self.elements.get(element.tag, {"value_attributes": [], "value_is_secret": False})
+        is_hidden, _ = read_boolean({"kind": "presence", "attribute": "hidden", "value": element.get("hidden")})
+        has_secret_value = spec["value_is_secret"] or is_hidden
+        is_secret = (
+            name == "nonce"
+            or (element.tag, name) == ("meta", "content")
+            or (has_secret_value and name in spec["value_attributes"])
+        )
         return None if is_secret else element.get(name)
 
     def matches(self, element: ElementTree.Element, selector: str) -> bool:
@@ -1737,6 +1739,7 @@ class TestStyles(unittest.TestCase):
                 "attr_in_an_address",
                 "secrets_are_hidden",
                 "secrets_of_any_dialect_are_hidden",
+                "hidden_values_are_secrets",
                 "context_modifiers_run_first",
                 "modifier_for_another_element",
             },

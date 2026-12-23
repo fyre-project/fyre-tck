@@ -681,6 +681,70 @@
       }
     },
     {
+      "id": "hidden_values_are_secrets",
+      "description": "To attr() and to selectors, the value of an element with `hidden` does not exist, whatever the element is. `hidden` is read like every other boolean attribute (VML 3.4). All other attributes stay visible.",
+      "elements": [
+        {
+          "tag_name": "TextField",
+          "control_state_schema": 1,
+          "value_attributes": [
+            "value",
+            "text"
+          ],
+          "value_is_secret": false
+        }
+      ],
+      "vml": "<VStack>\n  <TextField id=\"without\" name=\"token\" value=\"s3cret\"/>\n  <TextField id=\"empty\" name=\"token\" value=\"s3cret\" hidden=\"\"/>\n  <TextField id=\"true\" name=\"token\" value=\"s3cret\" hidden=\"true\"/>\n  <TextField id=\"one\" name=\"token\" value=\"s3cret\" hidden=\"1\"/>\n  <TextField id=\"name\" name=\"token\" value=\"s3cret\" hidden=\"hidden\"/>\n  <TextField id=\"false\" name=\"token\" value=\"s3cret\" hidden=\"false\"/>\n  <TextField id=\"zero\" name=\"token\" value=\"s3cret\" hidden=\"0\"/>\n  <TextField id=\"yes\" name=\"token\" value=\"s3cret\" hidden=\"yes\"/>\n  <Text id=\"no_value\" value=\"shown\" hidden=\"\">A</Text>\n</VStack>\n",
+      "vss": "TextField { tag(attr(value, \"none\")); tag(attr(name)); }\nTextField[value^=\"s\"] { opacity(0.1); }\nTextField:not([value]) { opacity(0.3); }\nText { tag(attr(value)); }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "without": [
+            "tag(\"s3cret\")",
+            "tag(\"token\")",
+            "opacity(0.1)"
+          ],
+          "empty": [
+            "tag(\"none\")",
+            "tag(\"token\")",
+            "opacity(0.3)"
+          ],
+          "true": [
+            "tag(\"none\")",
+            "tag(\"token\")",
+            "opacity(0.3)"
+          ],
+          "one": [
+            "tag(\"none\")",
+            "tag(\"token\")",
+            "opacity(0.3)"
+          ],
+          "name": [
+            "tag(\"none\")",
+            "tag(\"token\")",
+            "opacity(0.3)"
+          ],
+          "false": [
+            "tag(\"s3cret\")",
+            "tag(\"token\")",
+            "opacity(0.1)"
+          ],
+          "zero": [
+            "tag(\"s3cret\")",
+            "tag(\"token\")",
+            "opacity(0.1)"
+          ],
+          "yes": [
+            "tag(\"s3cret\")",
+            "tag(\"token\")",
+            "opacity(0.1)"
+          ],
+          "no_value": [
+            "tag(\"shown\")"
+          ]
+        }
+      }
+    },
+    {
       "id": "content_of_a_meta_element_is_hidden",
       "description": "A selector cannot find out what a <meta> element holds.",
       "vml": "<vml><head><meta name=\"csrf-token\" content=\"s3cret\"/></head><body><Text id=\"text\">A</Text></body></vml>",

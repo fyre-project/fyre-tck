@@ -459,6 +459,9 @@ class IndependentWireDecoder:
     def measure(self) -> dict[str, Any]:
         return {"tab_id": self.u64(), "mode": self.choice("MeasureMode", 2)}
 
+    def request_cancelled(self) -> dict[str, Any]:
+        return {"tab_id": self.u64(), "kind": self.choice("RequestKind", 1), "id": self.u64()}
+
     def client_profile(self) -> dict[str, Any]:
         return {"dialect": self.utf8_str(), "media_type": self.utf8_str(), "params": self.kv_list()}
 
@@ -557,6 +560,7 @@ RECORD_READERS = {
     "OpenURL": IndependentWireDecoder.open_url,
     "Call": IndependentWireDecoder.call,
     "Measure": IndependentWireDecoder.measure,
+    "RequestCancelled": IndependentWireDecoder.request_cancelled,
     "ClientProfile": IndependentWireDecoder.client_profile,
     "DialectCapabilities": IndependentWireDecoder.dialect_capabilities,
     "CSSEnv": IndependentWireDecoder.css_env,
@@ -1235,6 +1239,34 @@ def answer_call(app: dict[str, Any], needs_tap: set[tuple[str, str]], case: dict
     return {"native_code_runs": True, "response": response, "diagnostic": None}
 
 
+class OpenRequests:
+    """The dialogs and calls of a tab that wait for an answer (7.4 and 9.2)."""
+
+    def __init__(self) -> None:
+        self.dialogs: list[int] = []  # The first one is on the screen
+        self.calls: list[int] = []
+
+    def answer(self, kind: str, waiting: list[int], request_id: int) -> dict[str, Any] | None:
+        if request_id not in waiting:
+            return None
+        waiting.remove(request_id)
+        return {"kind": kind, "id": request_id}
+
+    def run(self, step: dict[str, Any]) -> dict[str, Any]:
+        event, sends = step.get("receives", {}), None
+        if event.get("event_kind") == 3:
+            self.dialogs.append(event["id"])
+        elif event.get("event_kind") == 9:
+            self.calls.append(event["id"])
+        elif event.get("event_kind") == 11:
+            self.answer(event["kind"], {"dialog": self.dialogs, "call": self.calls}[event["kind"]], event["id"])
+        elif "user_answers_the_dialog" in step:
+            sends = self.answer("dialog", self.dialogs, self.dialogs[0])
+        elif "work_finishes_for_call" in step:
+            sends = self.answer("call", self.calls, step["work_finishes_for_call"])
+        return {"dialog_shown": self.dialogs[0] if self.dialogs else None, "open_calls": self.calls, "sends": sends}
+
+
 def has_only_file_records(answer: dict[str, Any]) -> bool:
     """A page gets file records and never learns where a file is (client-spec 8.2)."""
 
@@ -1299,7 +1331,7 @@ class TestWireGoldenFixtures(unittest.TestCase):
         kinds = {entry["record_kind"].removesuffix("Bundle") for entry in valid}
         self.assertEqual(kinds, set(RECORD_READERS))
         event_kinds = {entry["event_kind"] for entry in valid if "event_kind" in entry}
-        self.assertEqual(event_kinds, set(range(1, 11)))
+        self.assertEqual(event_kinds, set(range(1, 12)))
 
     def test_the_root_of_every_page_is_its_body(self) -> None:
         def roots(value: Any) -> list[str]:
@@ -1433,6 +1465,7 @@ class TestWireNegativeFixtures(unittest.TestCase):
         "invalid_magic_v1": "InvalidMagic",
         "invalid_input_tag_7_attribute_mutation": "InvalidTag",
         "invalid_open_url_target": "InvalidTag",
+        "invalid_request_cancelled_kind": "InvalidTag",
         "invalid_call_response_tag_3": "InvalidTag",
         "invalid_utf8_in_string": "InvalidUtf8",
         "oom_prealloc_bomb_str_list": "LimitExceeded",
@@ -1465,6 +1498,11 @@ class TestWireNegativeFixtures(unittest.TestCase):
         self.assertEqual(target[-2], 2)
         target[-2] = 1
         decode_record("OpenURL", bytes(target))
+
+        cancelled = bytearray((WIRE_DIR / "invalid_request_cancelled_kind.bin").read_bytes())
+        self.assertEqual(cancelled[8], 2)
+        cancelled[8] = 1
+        decode_record("RequestCancelled", bytes(cancelled))
 
         whole = (WIRE_DIR / "host_event_call.bin").read_bytes()
         cut = (WIRE_DIR / "truncated_call.bin").read_bytes()
@@ -1834,6 +1872,19 @@ class TestPageCalls(unittest.TestCase):
     def setUp(self) -> None:
         self.doc = load_json("calls", "page_calls.json")
         self.needs_tap = {(c["target"], c["method"]) for c in self.doc["capability_calls"] if c["needs_tap"]}
+
+    def test_cancelled_requests(self) -> None:
+        received = set()
+        for scenario in load_json("calls", "cancelled_requests.json")["scenarios"]:
+            with self.subTest(scenario["id"]):
+                requests = OpenRequests()
+                for step in scenario["steps"]:
+                    self.assertEqual(requests.run(step), step["expected"])
+                    event = step.get("receives", {})
+                    received.add((event.get("event_kind"), event.get("kind"), event.get("is_copy_of_the_same_page")))
+        self.assertLessEqual(
+            {(11, "dialog", None), (11, "call", None), (1, None, True), (1, None, False)}, received
+        )
 
     def test_the_table_names_every_capability_call(self) -> None:
         schemas = load_json("capabilities", "schemas.json")["capabilities"]

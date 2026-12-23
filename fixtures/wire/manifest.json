@@ -173,6 +173,15 @@
       "sha256": "9f85fc3e37e6c331b872a92844a8199d4467e717b46210e66dee85d49977aa89"
     },
     {
+      "name": "host_event_request_cancelled",
+      "bin": "host_event_request_cancelled.bin",
+      "json": "host_event_request_cancelled.json",
+      "record_kind": "RequestCancelledBundle",
+      "event_kind": 11,
+      "byte_length": 46,
+      "sha256": "d1614c6760de0f9c24b513d2dd91a201b5eeeaa36b3e16ed509bfdca1572ef95"
+    },
+    {
       "name": "client_profile",
       "bin": "client_profile.bin",
       "json": "client_profile.json",
@@ -273,6 +282,17 @@
       "reason": "OpenURL target 2 is unknown; only 0 (browser) and 1 (new window) are valid.",
       "byte_length": 40,
       "sha256": "7e9ee28eca7b1c7f5a566f08a909f5f7d280d69ac936470410b03acbc68ac49c"
+    },
+    {
+      "name": "invalid_request_cancelled_kind",
+      "bin": "invalid_request_cancelled_kind.bin",
+      "record_kind": "RequestCancelled",
+      "expected_errors": [
+        "InvalidTag"
+      ],
+      "reason": "RequestCancelled kind 2 is unknown; only 0 (dialog) and 1 (call) are valid.",
+      "byte_length": 17,
+      "sha256": "263945ae15951c368e63e5f0f2a95b575282830ac5ca7719545ac0b621847f33"
     },
     {
       "name": "invalid_call_response_tag_3",

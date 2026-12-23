@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "RequestCancelledBundle",
+  "event_kind": 11,
+  "framing": "u32_count_plus_u32_len_prefixed_frames",
+  "count": 2,
+  "records": [
+    {
+      "tab_id": 1,
+      "kind": 0,
+      "kind_name": "dialog",
+      "id": 9,
+      "byte_length": 17,
+      "hex": "0100000000000000000900000000000000"
+    },
+    {
+      "tab_id": 1,
+      "kind": 1,
+      "kind_name": "call",
+      "id": 12,
+      "byte_length": 17,
+      "hex": "0100000000000000010c00000000000000"
+    }
+  ],
+  "byte_length": 46,
+  "sha256": "d1614c6760de0f9c24b513d2dd91a201b5eeeaa36b3e16ed509bfdca1572ef95"
+}

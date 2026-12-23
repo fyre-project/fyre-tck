@@ -533,6 +533,9 @@ class StrictWireDecoder:
     def read_measure(self) -> dict[str, Any]:
         return {"tab_id": self.read_u64(), "mode": self.read_enum("MeasureMode", 2)}
 
+    def read_request_cancelled(self) -> dict[str, Any]:
+        return {"tab_id": self.read_u64(), "kind": self.read_enum("RequestKind", 1), "id": self.read_u64()}
+
     def read_client_profile(self) -> dict[str, Any]:
         return {"dialect": self.read_str(), "media_type": self.read_str(), "params": self.read_kv_list()}
 
@@ -643,6 +646,7 @@ RECORD_READERS = {
     "OpenURL": StrictWireDecoder.read_open_url,
     "Call": StrictWireDecoder.read_call,
     "Measure": StrictWireDecoder.read_measure,
+    "RequestCancelled": StrictWireDecoder.read_request_cancelled,
     "ClientProfile": StrictWireDecoder.read_client_profile,
     "DialectCapabilities": StrictWireDecoder.read_dialect_capabilities,
     "CSSEnv": StrictWireDecoder.read_css_env,
@@ -958,6 +962,7 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
         "navigation/own_sites.json",
         "navigation/saved_screens.json",
         "calls/page_calls.json",
+        "calls/cancelled_requests.json",
         "events/style_event_names.json",
         "vml/boolean_attributes.json",
         "vml/raw_text.json",

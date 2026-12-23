@@ -356,6 +356,11 @@ class WireEncoder:
         self.write_u64(measure["tab_id"])
         self.write_u8(measure["mode"])
 
+    def write_request_cancelled(self, cancelled: dict[str, Any]) -> None:
+        self.write_u64(cancelled["tab_id"])
+        self.write_u8(cancelled["kind"])
+        self.write_u64(cancelled["id"])
+
     def write_client_profile(self, profile: dict[str, Any]) -> None:
         self.write_str(profile["dialect"])
         self.write_str(profile["media_type"])
@@ -916,7 +921,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
     ])
 
     # -----------------------------------------------------------------------
-    # Host events 2 to 10
+    # Host events 2 to 11
     # -----------------------------------------------------------------------
 
     navigation = {
@@ -1048,6 +1053,16 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
 
     measure = {"tab_id": 1, "mode": 2, "mode_name": "until stopped"}
     add_valid("host_event_measure", "Measure", encode(WireEncoder.write_measure, measure), measure, event_kind=10)
+
+    dialog_cancelled = {"tab_id": 1, "kind": 0, "kind_name": "dialog", "id": 9}
+    call_cancelled = {"tab_id": 1, "kind": 1, "kind_name": "call", "id": 12}
+    add_bundle(
+        "host_event_request_cancelled",
+        "RequestCancelled",
+        WireEncoder.write_request_cancelled,
+        [dialog_cancelled, call_cancelled],
+        event_kind=11,
+    )
 
     # -----------------------------------------------------------------------
     # Everything else that a client sends
@@ -1259,6 +1274,14 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         encode(WireEncoder.write_open_url, {**open_url, "target": 2}),
         ["InvalidTag"],
         "OpenURL target 2 is unknown; only 0 (browser) and 1 (new window) are valid.",
+    )
+
+    add_invalid(
+        "invalid_request_cancelled_kind",
+        "RequestCancelled",
+        encode(WireEncoder.write_request_cancelled, {**call_cancelled, "kind": 2}),
+        ["InvalidTag"],
+        "RequestCancelled kind 2 is unknown; only 0 (dialog) and 1 (call) are valid.",
     )
 
     enc = WireEncoder()
@@ -4135,6 +4158,114 @@ def generate_page_calls_suite(out_dir: Path) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+def generate_cancelled_requests_suite(out_dir: Path) -> dict[str, Any]:
+    def after(dialog: int | None, calls: list[int], sends: dict[str, Any] | None = None) -> dict[str, Any]:
+        return {"dialog_shown": dialog, "open_calls": calls, "sends": sends}
+
+    def gets_dialog(request_id: int, expected: dict[str, Any]) -> dict[str, Any]:
+        return {"receives": {"event_kind": 3, "id": request_id, "kind": "confirm"}, "expected": expected}
+
+    def gets_call(call_id: int, expected: dict[str, Any]) -> dict[str, Any]:
+        call = {"event_kind": 9, "id": call_id, "target": "fyre.filePicker", "method": "pick"}
+        return {"receives": call, "expected": expected}
+
+    def cancels(kind: str, request_id: int, expected: dict[str, Any]) -> dict[str, Any]:
+        return {"receives": {"event_kind": 11, "kind": kind, "id": request_id}, "expected": expected}
+
+    def gets_page(is_copy: bool, expected: dict[str, Any]) -> dict[str, Any]:
+        return {"receives": {"event_kind": 1, "is_copy_of_the_same_page": is_copy}, "expected": expected}
+
+    def user_answers(expected: dict[str, Any]) -> dict[str, Any]:
+        return {"user_answers_the_dialog": True, "expected": expected}
+
+    def finishes(call_id: int, expected: dict[str, Any]) -> dict[str, Any]:
+        return {"work_finishes_for_call": call_id, "expected": expected}
+
+    dialog_answer = {"kind": "dialog", "id": 1}
+    scenarios = [
+        {
+            "id": "cancelled_call",
+            "description": "The client closes the file picker. What the work for the call still brings goes nowhere.",
+            "steps": [
+                gets_call(12, after(None, [12])),
+                cancels("call", 12, after(None, [])),
+                finishes(12, after(None, [])),
+            ],
+        },
+        {
+            "id": "cancelled_dialog",
+            "description": "The client closes the dialog without an answer, and shows the next one.",
+            "steps": [
+                gets_dialog(1, after(1, [])),
+                gets_dialog(2, after(1, [])),
+                cancels("dialog", 1, after(2, [])),
+                user_answers(after(None, [], {"kind": "dialog", "id": 2})),
+            ],
+        },
+        {
+            "id": "cancelled_dialog_that_waits",
+            "description": "The dialog on the screen stays, and the other one never appears.",
+            "steps": [
+                gets_dialog(1, after(1, [])),
+                gets_dialog(2, after(1, [])),
+                cancels("dialog", 2, after(1, [])),
+                user_answers(after(None, [], dialog_answer)),
+            ],
+        },
+        {
+            "id": "the_kind_counts_and_not_only_the_id",
+            "description": "A dialog and a call can have the same ID.",
+            "steps": [
+                gets_dialog(1, after(1, [])),
+                gets_call(1, after(1, [1])),
+                cancels("call", 1, after(1, [])),
+                user_answers(after(None, [], dialog_answer)),
+            ],
+        },
+        {
+            "id": "answered_before_it_was_cancelled",
+            "description": "The answer and the event can meet on their way. That does no harm.",
+            "steps": [
+                gets_call(12, after(None, [12])),
+                finishes(12, after(None, [], {"kind": "call", "id": 12})),
+                cancels("call", 12, after(None, [])),
+                cancels("dialog", 99, after(None, [])),
+            ],
+        },
+        {
+            "id": "a_new_page",
+            "description": "The engine cancels what the old page has left open, and sends the new page after that.",
+            "steps": [
+                gets_call(12, after(None, [12])),
+                gets_dialog(1, after(1, [12])),
+                cancels("call", 12, after(1, [])),
+                cancels("dialog", 1, after(None, [])),
+                gets_page(False, after(None, [])),
+            ],
+        },
+        {
+            "id": "a_copy_of_the_same_page",
+            "description": "After a lost commit, the client gets the same page again. It still waits for its answers, so nothing is closed.",
+            "steps": [
+                gets_call(12, after(None, [12])),
+                gets_dialog(1, after(1, [12])),
+                gets_page(True, after(1, [12])),
+                finishes(12, after(1, [], {"kind": "call", "id": 12})),
+                user_answers(after(None, [], dialog_answer)),
+            ],
+        },
+    ]
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "What a client does with CRANE_EVENT_REQUEST_CANCELLED for the dialogs and calls of a tab (SPEC.md Sections 7.4 and 9.2).",
+        "scenarios_description": "Each one starts without a dialog and a call. `receives` is an event of the engine for one tab. `open_calls` are the calls that the client works on or shows something for. `sends` is the answer that the client sends in this step, or null.",
+        "scenarios": scenarios,
+    }
+    write_json(out_dir / "calls" / "cancelled_requests.json", doc)
+    return doc
+
+
 def generate_style_event_names_suite(out_dir: Path) -> dict[str, Any]:
     refused_names = [
         "click", "dblclick", "contextmenu", "input", "beforeinput", "change", "submit", "reset",
@@ -4424,6 +4555,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
     own_sites_doc = generate_own_sites_suite(out_dir)
     saved_screens_doc = generate_saved_screens_suite(out_dir)
     page_calls_doc = generate_page_calls_suite(out_dir)
+    cancelled_requests_doc = generate_cancelled_requests_suite(out_dir)
     style_event_names_doc = generate_style_event_names_suite(out_dir)
     vml_docs = generate_vml_suite(out_dir)
 
@@ -4441,6 +4573,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "own_site_cases": len(own_sites_doc["cases"]),
         "saved_screen_scenarios": len(saved_screens_doc["scenarios"]),
         "page_call_cases": len(page_calls_doc["cases"]),
+        "cancelled_request_scenarios": len(cancelled_requests_doc["scenarios"]),
         "style_event_name_cases": len(style_event_names_doc["cases"]),
         "boolean_cases": len(vml_docs["booleans"]),
         "raw_text_cases": len(vml_docs["raw_text"]),

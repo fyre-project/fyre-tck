@@ -1,0 +1,407 @@
+{
+  "schema_version": 1,
+  "spec_version": "2.0.0",
+  "description": "What a client does with CRANE_EVENT_REQUEST_CANCELLED for the dialogs and calls of a tab (SPEC.md Sections 7.4 and 9.2).",
+  "scenarios_description": "Each one starts without a dialog and a call. `receives` is an event of the engine for one tab. `open_calls` are the calls that the client works on or shows something for. `sends` is the answer that the client sends in this step, or null.",
+  "scenarios": [
+    {
+      "id": "cancelled_call",
+      "description": "The client closes the file picker. What the work for the call still brings goes nowhere.",
+      "steps": [
+        {
+          "receives": {
+            "event_kind": 9,
+            "id": 12,
+            "target": "fyre.filePicker",
+            "method": "pick"
+          },
+          "expected": {
+            "dialog_shown": null,
+            "open_calls": [
+              12
+            ],
+            "sends": null
+          }
+        },
+        {
+          "receives": {
+            "event_kind": 11,
+            "kind": "call",
+            "id": 12
+          },
+          "expected": {
+            "dialog_shown": null,
+            "open_calls": [],
+            "sends": null
+          }
+        },
+        {
+          "work_finishes_for_call": 12,
+          "expected": {
+            "dialog_shown": null,
+            "open_calls": [],
+            "sends": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "cancelled_dialog",
+      "description": "The client closes the dialog without an answer, and shows the next one.",
+      "steps": [
+        {
+          "receives": {
+            "event_kind": 3,
+            "id": 1,
+            "kind": "confirm"
+          },
+          "expected": {
+            "dialog_shown": 1,
+            "open_calls": [],
+            "sends": null
+          }
+        },
+        {
+          "receives": {
+            "event_kind": 3,
+            "id": 2,
+            "kind": "confirm"
+          },
+          "expected": {
+            "dialog_shown": 1,
+            "open_calls": [],
+            "sends": null
+          }
+        },
+        {
+          "receives": {
+            "event_kind": 11,
+            "kind": "dialog",
+            "id": 1
+          },
+          "expected": {
+            "dialog_shown": 2,
+            "open_calls": [],
+            "sends": null
+          }
+        },
+        {
+          "user_answers_the_dialog": true,
+          "expected": {
+            "dialog_shown": null,
+            "open_calls": [],
+            "sends": {
+              "kind": "dialog",
+              "id": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "cancelled_dialog_that_waits",
+      "description": "The dialog on the screen stays, and the other one never appears.",
+      "steps": [
+        {
+          "receives": {
+            "event_kind": 3,
+            "id": 1,
+            "kind": "confirm"
+          },
+          "expected": {
+            "dialog_shown": 1,
+            "open_calls": [],
+            "sends": null
+          }
+        },
+        {
+          "receives": {
+            "event_kind": 3,
+            "id": 2,
+            "kind": "confirm"
+          },
+          "expected": {
+            "dialog_shown": 1,
+            "open_calls": [],
+            "sends": null
+          }
+        },
+        {
+          "receives": {
+            "event_kind": 11,
+            "kind": "dialog",
+            "id": 2
+          },
+          "expected": {
+            "dialog_shown": 1,
+            "open_calls": [],
+            "sends": null
+          }
+        },
+        {
+          "user_answers_the_dialog": true,
+          "expected": {
+            "dialog_shown": null,
+            "open_calls": [],
+            "sends": {
+              "kind": "dialog",
+              "id": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the_kind_counts_and_not_only_the_id",
+      "description": "A dialog and a call can have the same ID.",
+      "steps": [
+        {
+          "receives": {
+            "event_kind": 3,
+            "id": 1,
+            "kind": "confirm"
+          },
+          "expected": {
+            "dialog_shown": 1,
+            "open_calls": [],
+            "sends": null
+          }
+        },
+        {
+          "receives": {
+            "event_kind": 9,
+            "id": 1,
+            "target": "fyre.filePicker",
+            "method": "pick"
+          },
+          "expected": {
+            "dialog_shown": 1,
+            "open_calls": [
+              1
+            ],
+            "sends": null
+          }
+        },
+        {
+          "receives": {
+            "event_kind": 11,
+            "kind": "call",
+            "id": 1
+          },
+          "expected": {
+            "dialog_shown": 1,
+            "open_calls": [],
+            "sends": null
+          }
+        },
+        {
+          "user_answers_the_dialog": true,
+          "expected": {
+            "dialog_shown": null,
+            "open_calls": [],
+            "sends": {
+              "kind": "dialog",
+              "id": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "answered_before_it_was_cancelled",
+      "description": "The answer and the event can meet on their way. That does no harm.",
+      "steps": [
+        {
+          "receives": {
+            "event_kind": 9,
+            "id": 12,
+            "target": "fyre.filePicker",
+            "method": "pick"
+          },
+          "expected": {
+            "dialog_shown": null,
+            "open_calls": [
+              12
+            ],
+            "sends": null
+          }
+        },
+        {
+          "work_finishes_for_call": 12,
+          "expected": {
+            "dialog_shown": null,
+            "open_calls": [],
+            "sends": {
+              "kind": "call",
+              "id": 12
+            }
+          }
+        },
+        {
+          "receives": {
+            "event_kind": 11,
+            "kind": "call",
+            "id": 12
+          },
+          "expected": {
+            "dialog_shown": null,
+            "open_calls": [],
+            "sends": null
+          }
+        },
+        {
+          "receives": {
+            "event_kind": 11,
+            "kind": "dialog",
+            "id": 99
+          },
+          "expected": {
+            "dialog_shown": null,
+            "open_calls": [],
+            "sends": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "a_new_page",
+      "description": "The engine cancels what the old page has left open, and sends the new page after that.",
+      "steps": [
+        {
+          "receives": {
+            "event_kind": 9,
+            "id": 12,
+            "target": "fyre.filePicker",
+            "method": "pick"
+          },
+          "expected": {
+            "dialog_shown": null,
+            "open_calls": [
+              12
+            ],
+            "sends": null
+          }
+        },
+        {
+          "receives": {
+            "event_kind": 3,
+            "id": 1,
+            "kind": "confirm"
+          },
+          "expected": {
+            "dialog_shown": 1,
+            "open_calls": [
+              12
+            ],
+            "sends": null
+          }
+        },
+        {
+          "receives": {
+            "event_kind": 11,
+            "kind": "call",
+            "id": 12
+          },
+          "expected": {
+            "dialog_shown": 1,
+            "open_calls": [],
+            "sends": null
+          }
+        },
+        {
+          "receives": {
+            "event_kind": 11,
+            "kind": "dialog",
+            "id": 1
+          },
+          "expected": {
+            "dialog_shown": null,
+            "open_calls": [],
+            "sends": null
+          }
+        },
+        {
+          "receives": {
+            "event_kind": 1,
+            "is_copy_of_the_same_page": false
+          },
+          "expected": {
+            "dialog_shown": null,
+            "open_calls": [],
+            "sends": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "a_copy_of_the_same_page",
+      "description": "After a lost commit, the client gets the same page again. It still waits for its answers, so nothing is closed.",
+      "steps": [
+        {
+          "receives": {
+            "event_kind": 9,
+            "id": 12,
+            "target": "fyre.filePicker",
+            "method": "pick"
+          },
+          "expected": {
+            "dialog_shown": null,
+            "open_calls": [
+              12
+            ],
+            "sends": null
+          }
+        },
+        {
+          "receives": {
+            "event_kind": 3,
+            "id": 1,
+            "kind": "confirm"
+          },
+          "expected": {
+            "dialog_shown": 1,
+            "open_calls": [
+              12
+            ],
+            "sends": null
+          }
+        },
+        {
+          "receives": {
+            "event_kind": 1,
+            "is_copy_of_the_same_page": true
+          },
+          "expected": {
+            "dialog_shown": 1,
+            "open_calls": [
+              12
+            ],
+            "sends": null
+          }
+        },
+        {
+          "work_finishes_for_call": 12,
+          "expected": {
+            "dialog_shown": 1,
+            "open_calls": [],
+            "sends": {
+              "kind": "call",
+              "id": 12
+            }
+          }
+        },
+        {
+          "user_answers_the_dialog": true,
+          "expected": {
+            "dialog_shown": null,
+            "open_calls": [],
+            "sends": {
+              "kind": "dialog",
+              "id": 1
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -24,14 +24,14 @@ Executable conformance test vectors, golden binary wire fixtures, and static-aud
 
 | # | Suite Directory | Files | Purpose |
 |---|---|---|---|
-| 1 | `fixtures/wire/` | `manifest.json`, 26 valid `.bin`+`.json` pairs, 13 invalid `.bin` files | One golden `FYRE_WIRE_V2` fixture for every record in section 4.2 of the client spec, and 13 that a decoder must refuse. See [below](#wire-fixtures). |
+| 1 | `fixtures/wire/` | `manifest.json`, 27 valid `.bin`+`.json` pairs, 14 invalid `.bin` files | One golden `FYRE_WIRE_V2` fixture for every record in section 4.2 of the client spec, and 14 that a decoder must refuse. See [below](#wire-fixtures). |
 | 2 | `fixtures/store/` | `sequence_and_atomicity.json` | `cases`: 7 `FyreNodeStore` vectors for sequence numbers, atomic rollback, and `edit_revision`/`acknowledged_edit_revision` reconciliation without client DOM attribute writeback. `scenarios`: 29 vectors in one common format for the repair after lost commits and for commits that are applied as a whole or not at all. `typing_scenarios`: 19 vectors for what a text field shows when answers of the page are late, and which part of it is selected. |
 | 3 | `fixtures/vss/` | `vss_conformance.json`, `media_features.json` | 24 VSS vectors: PascalCase `<Link>`/`<Title>` preservation & styling, `disabled="false"`/`"0"` vs `:disabled`, one-way `attr(accent type(<color>), #007AFF)`, `var()` cycle & billion-laughs bomb caps, `@supports` modifier probing, what `attr()` inserts with and without a type, missing attributes, arguments that take a name, `attr()` in an address, secrets of any dialect, and the order of modifiers that only fit one type of element. And 127 media queries on six devices, with every parameter of the client profile. |
 | 4 | `fixtures/security/` | `url_and_injection.json` | 185 addresses, each with its page, its use (`navigation_link`, `deep_link`, `link`, `share_link`, `image`, `font`) and its redirects. The client resolves each one with the WHATWG URL algorithm and then allows or refuses it. Plus a font extension allowlist (`ttf`, `otf`, `woff2`, `ttc`). |
 | 5 | `fixtures/capabilities/` | `schemas.json` | Machine-checkable contracts for all 8 canonical capability IDs (`fyre.clipboard`, `fyre.filePicker`, `fyre.files`, `fyre.share`, `fyre.haptics`, `fyre.geolocation`, `fyre.motion`, `fyre.notifications`), forbidden aliases, forbidden `fyre.filePicker.list`, forbidden fake coordinates, strict finite-float checks, and 17 answers with files, because a page gets a file record and never a path. |
 | 6 | `fixtures/unidirectional/` | `banned_patterns.json` | Static-audit regex rules enforcing zero forbidden two-way binding identifiers across specs, `crane-mock`, bridges, and client repositories. |
 | 7 | `fixtures/navigation/` | `own_sites.json`, `saved_screens.json` | Which addresses are the app's own sites, and 35 cases for what happens to an address: `via` says what leads to it, `sites` lists the own sites, `has_user_activation` is the tap, and `expected` says what must happen. And 8 scenarios for the lifecycle screens that a client keeps for 30 days: a page from a cache does not renew them. |
-| 8 | `fixtures/calls/` | `page_calls.json` | Which capability calls need a tap, the five error names, and 54 calls from a page with the one answer that each must get. `file_reads` and `saved_names` say how many bytes `fyre.files` returns, and which file name it offers. |
+| 8 | `fixtures/calls/` | `page_calls.json`, `cancelled_requests.json` | Which capability calls need a tap, the five error names, and 54 calls from a page with the one answer that each must get. `file_reads` and `saved_names` say how many bytes `fyre.files` returns, and which file name it offers. And 7 scenarios for calls and dialogs that nobody waits for any more, because their page is gone. |
 | 9 | `fixtures/events/` | `style_event_names.json` | Event names that a modifier in a style must refuse, in other letter cases too, and names that are fine. |
 | 10 | `fixtures/vml/` | `boolean_attributes.json`, `raw_text.json`, `page_body.json` | 85 values of boolean attributes, and 15 documents with raw text in `<style>` and `<script>`, each with what the parser must return. And 6 pages with what a client shows of them: the root is always the `<body>`, and only its content is shown. |
 
@@ -48,9 +48,9 @@ A `record_kind` that ends in `Bundle` stands for several records of one kind: `u
 | `InputEvent` | `input_events_all_7_tags`, `input_events_text_editing` |
 | Host events 2 to 6 | `host_event_navigation`, `host_event_dialog_request`, `host_event_console`, `host_event_navigation_failure`, `host_event_connection_state` |
 | Host event 7 | `font_face_binary` |
-| Host events 8 to 10 | `host_event_open_url`, `host_event_call`, `host_event_measure` |
+| Host events 8 to 11 | `host_event_open_url`, `host_event_call`, `host_event_measure`, `host_event_request_cancelled` |
 | What else a client sends | `client_profile`, `dialect_capabilities`, `css_env_physical`, `reachability_state`, `dialog_response`, `call_responses_all_3_tags`, `dialect_manifest_basic` |
-| Must be refused | `invalid_magic`, `invalid_magic_v1`, `invalid_input_tag_7_attribute_mutation`, `invalid_open_url_target`, `invalid_call_response_tag_3`, `invalid_utf8_in_string`, `oom_prealloc_bomb_str_list`, `oom_prealloc_bomb_ops`, `oom_prealloc_bomb_children`, `oom_prealloc_bomb_templates`, `trailing_bytes`, `truncated_frame`, `truncated_call` |
+| Must be refused | `invalid_magic`, `invalid_magic_v1`, `invalid_input_tag_7_attribute_mutation`, `invalid_open_url_target`, `invalid_request_cancelled_kind`, `invalid_call_response_tag_3`, `invalid_utf8_in_string`, `oom_prealloc_bomb_str_list`, `oom_prealloc_bomb_ops`, `oom_prealloc_bomb_children`, `oom_prealloc_bomb_templates`, `trailing_bytes`, `truncated_frame`, `truncated_call` |
 
 ---
 
@@ -63,14 +63,14 @@ fyre-tck/
 ├── generator/
 │   └── generate_fixtures.py      # Deterministic stdlib-only Python 3 generator
 ├── fixtures/
-│   ├── wire/                     # manifest.json + 26 valid (.bin/.json) + 13 invalid (.bin)
+│   ├── wire/                     # manifest.json + 27 valid (.bin/.json) + 14 invalid (.bin)
 │   ├── store/sequence_and_atomicity.json
 │   ├── vss/                      # vss_conformance.json + media_features.json
 │   ├── security/url_and_injection.json
 │   ├── capabilities/schemas.json
 │   ├── unidirectional/banned_patterns.json
 │   ├── navigation/               # own_sites.json + saved_screens.json
-│   ├── calls/page_calls.json
+│   ├── calls/                    # page_calls.json + cancelled_requests.json
 │   ├── events/style_event_names.json
 │   └── vml/                      # boolean_attributes.json + raw_text.json + page_body.json
 ├── scripts/
@@ -136,7 +136,7 @@ When `scripts/run-tck.py` invokes the hook:
 - The adapter MUST execute the client's native conformance tests against `$FYRE_TCK_DIR/fixtures/` covering:
   1. Decoding every valid golden binary fixture in `$FYRE_TCK_DIR/fixtures/wire/` and asserting exact field equality against the companion `.json`.
   2. Rejecting every invalid binary fixture in `$FYRE_TCK_DIR/fixtures/wire/` cleanly with no panic, crash, leak, or OOM.
-  3. Verifying `$FYRE_TCK_DIR/fixtures/store/sequence_and_atomicity.json`, `vss/vss_conformance.json`, `vss/media_features.json`, `security/url_and_injection.json`, `capabilities/schemas.json`, `navigation/own_sites.json`, `navigation/saved_screens.json`, `calls/page_calls.json`, `events/style_event_names.json`, `vml/boolean_attributes.json`, `vml/raw_text.json`, and `vml/page_body.json`.
+  3. Verifying `$FYRE_TCK_DIR/fixtures/store/sequence_and_atomicity.json`, `vss/vss_conformance.json`, `vss/media_features.json`, `security/url_and_injection.json`, `capabilities/schemas.json`, `navigation/own_sites.json`, `navigation/saved_screens.json`, `calls/page_calls.json`, `calls/cancelled_requests.json`, `events/style_event_names.json`, `vml/boolean_attributes.json`, `vml/raw_text.json`, and `vml/page_body.json`.
 - Exit code `0` signals `PASS`; any non-zero exit code signals `FAIL`.
 
 ---

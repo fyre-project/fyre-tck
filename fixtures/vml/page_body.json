@@ -1,0 +1,418 @@
+{
+  "schema_version": 1,
+  "spec_version": "2.0.0",
+  "description": "The root of every page is its <body> (client SPEC.md Section 4.2). A client shows only what is in it. `root` is the one in reset_document, and `ops` follow in the next commit. `shown` lists the elements at the top of the page.",
+  "cases": [
+    {
+      "id": "one_element",
+      "description": "The page is as large as its only element.",
+      "root": {
+        "id": 1,
+        "kind": 1,
+        "tag_name": "body",
+        "text_value": "",
+        "attributes": [],
+        "control_state": {
+          "kind": "none"
+        },
+        "interaction_states": 0,
+        "resolved_style_statements": null,
+        "children": [
+          {
+            "id": 2,
+            "kind": 1,
+            "tag_name": "List",
+            "text_value": "",
+            "attributes": [],
+            "control_state": {
+              "kind": "none"
+            },
+            "interaction_states": 0,
+            "resolved_style_statements": null,
+            "children": []
+          }
+        ]
+      },
+      "ops": [],
+      "expected": {
+        "shown": [
+          "List"
+        ],
+        "styles_of_the_page": [],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "several_elements",
+      "description": "They are shown as if nothing were around them.",
+      "root": {
+        "id": 1,
+        "kind": 1,
+        "tag_name": "body",
+        "text_value": "",
+        "attributes": [],
+        "control_state": {
+          "kind": "none"
+        },
+        "interaction_states": 0,
+        "resolved_style_statements": null,
+        "children": [
+          {
+            "id": 2,
+            "kind": 1,
+            "tag_name": "Text",
+            "text_value": "",
+            "attributes": [],
+            "control_state": {
+              "kind": "none"
+            },
+            "interaction_states": 0,
+            "resolved_style_statements": null,
+            "children": [
+              {
+                "id": 3,
+                "kind": 2,
+                "tag_name": "",
+                "text_value": "One",
+                "attributes": [],
+                "control_state": {
+                  "kind": "none"
+                },
+                "interaction_states": 0,
+                "resolved_style_statements": null,
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": 4,
+            "kind": 1,
+            "tag_name": "Image",
+            "text_value": "",
+            "attributes": [],
+            "control_state": {
+              "kind": "none"
+            },
+            "interaction_states": 0,
+            "resolved_style_statements": null,
+            "children": []
+          }
+        ]
+      },
+      "ops": [],
+      "expected": {
+        "shown": [
+          "Text",
+          "Image"
+        ],
+        "styles_of_the_page": [],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "empty",
+      "description": "An empty page shows nothing, and that is no mistake.",
+      "root": {
+        "id": 1,
+        "kind": 1,
+        "tag_name": "body",
+        "text_value": "",
+        "attributes": [],
+        "control_state": {
+          "kind": "none"
+        },
+        "interaction_states": 0,
+        "resolved_style_statements": null,
+        "children": []
+      },
+      "ops": [],
+      "expected": {
+        "shown": [],
+        "styles_of_the_page": [],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "comment",
+      "description": "A comment is never shown.",
+      "root": {
+        "id": 1,
+        "kind": 1,
+        "tag_name": "body",
+        "text_value": "",
+        "attributes": [],
+        "control_state": {
+          "kind": "none"
+        },
+        "interaction_states": 0,
+        "resolved_style_statements": null,
+        "children": [
+          {
+            "id": 5,
+            "kind": 3,
+            "tag_name": "",
+            "text_value": " Orders ",
+            "attributes": [],
+            "control_state": {
+              "kind": "none"
+            },
+            "interaction_states": 0,
+            "resolved_style_statements": null,
+            "children": []
+          },
+          {
+            "id": 2,
+            "kind": 1,
+            "tag_name": "Text",
+            "text_value": "",
+            "attributes": [],
+            "control_state": {
+              "kind": "none"
+            },
+            "interaction_states": 0,
+            "resolved_style_statements": null,
+            "children": [
+              {
+                "id": 3,
+                "kind": 2,
+                "tag_name": "",
+                "text_value": "One",
+                "attributes": [],
+                "control_state": {
+                  "kind": "none"
+                },
+                "interaction_states": 0,
+                "resolved_style_statements": null,
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": 4,
+            "kind": 1,
+            "tag_name": "Image",
+            "text_value": "",
+            "attributes": [],
+            "control_state": {
+              "kind": "none"
+            },
+            "interaction_states": 0,
+            "resolved_style_statements": null,
+            "children": []
+          }
+        ]
+      },
+      "ops": [],
+      "expected": {
+        "shown": [
+          "Text",
+          "Image"
+        ],
+        "styles_of_the_page": [],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "styles",
+      "description": "The styles of <body> apply to the whole page. Its attributes are there for selectors and attr().",
+      "root": {
+        "id": 1,
+        "kind": 1,
+        "tag_name": "body",
+        "text_value": "",
+        "attributes": [
+          {
+            "key": "class",
+            "value": "dark"
+          }
+        ],
+        "control_state": {
+          "kind": "none"
+        },
+        "interaction_states": 0,
+        "resolved_style_statements": [
+          "bold()",
+          "padding(8)"
+        ],
+        "children": [
+          {
+            "id": 2,
+            "kind": 1,
+            "tag_name": "Text",
+            "text_value": "",
+            "attributes": [],
+            "control_state": {
+              "kind": "none"
+            },
+            "interaction_states": 0,
+            "resolved_style_statements": null,
+            "children": [
+              {
+                "id": 3,
+                "kind": 2,
+                "tag_name": "",
+                "text_value": "One",
+                "attributes": [],
+                "control_state": {
+                  "kind": "none"
+                },
+                "interaction_states": 0,
+                "resolved_style_statements": null,
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": 4,
+            "kind": 1,
+            "tag_name": "Image",
+            "text_value": "",
+            "attributes": [],
+            "control_state": {
+              "kind": "none"
+            },
+            "interaction_states": 0,
+            "resolved_style_statements": null,
+            "children": []
+          }
+        ]
+      },
+      "ops": [],
+      "expected": {
+        "shown": [
+          "Text",
+          "Image"
+        ],
+        "styles_of_the_page": [
+          "bold()",
+          "padding(8)"
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "changes",
+      "description": "Later commits can name <body> like every other element.",
+      "root": {
+        "id": 1,
+        "kind": 1,
+        "tag_name": "body",
+        "text_value": "",
+        "attributes": [],
+        "control_state": {
+          "kind": "none"
+        },
+        "interaction_states": 0,
+        "resolved_style_statements": null,
+        "children": [
+          {
+            "id": 2,
+            "kind": 1,
+            "tag_name": "Text",
+            "text_value": "",
+            "attributes": [],
+            "control_state": {
+              "kind": "none"
+            },
+            "interaction_states": 0,
+            "resolved_style_statements": null,
+            "children": [
+              {
+                "id": 3,
+                "kind": 2,
+                "tag_name": "",
+                "text_value": "One",
+                "attributes": [],
+                "control_state": {
+                  "kind": "none"
+                },
+                "interaction_states": 0,
+                "resolved_style_statements": null,
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": 4,
+            "kind": 1,
+            "tag_name": "Image",
+            "text_value": "",
+            "attributes": [],
+            "control_state": {
+              "kind": "none"
+            },
+            "interaction_states": 0,
+            "resolved_style_statements": null,
+            "children": []
+          }
+        ]
+      },
+      "ops": [
+        {
+          "op": "insert_subtree",
+          "parent_id": 1,
+          "previous_sibling_id": null,
+          "node": {
+            "id": 6,
+            "kind": 1,
+            "tag_name": "Divider",
+            "text_value": "",
+            "attributes": [],
+            "control_state": {
+              "kind": "none"
+            },
+            "interaction_states": 0,
+            "resolved_style_statements": null,
+            "children": []
+          }
+        },
+        {
+          "op": "insert_subtree",
+          "parent_id": 1,
+          "previous_sibling_id": 2,
+          "node": {
+            "id": 7,
+            "kind": 1,
+            "tag_name": "Label",
+            "text_value": "",
+            "attributes": [],
+            "control_state": {
+              "kind": "none"
+            },
+            "interaction_states": 0,
+            "resolved_style_statements": null,
+            "children": []
+          }
+        },
+        {
+          "op": "remove_node",
+          "node_id": 4
+        },
+        {
+          "op": "set_attribute",
+          "node_id": 1,
+          "name": "class",
+          "value": "dark"
+        },
+        {
+          "op": "set_resolved_styles",
+          "node_id": 1,
+          "statements": [
+            "italic()"
+          ]
+        }
+      ],
+      "expected": {
+        "shown": [
+          "Divider",
+          "Text",
+          "Label"
+        ],
+        "styles_of_the_page": [
+          "italic()"
+        ],
+        "diagnostics": []
+      }
+    }
+  ]
+}

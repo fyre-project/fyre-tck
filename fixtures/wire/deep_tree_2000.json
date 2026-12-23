@@ -13,10 +13,10 @@
   "depth": 2000,
   "total_nodes": 2001,
   "root_id": 1,
-  "root_tag": "VStack",
+  "root_tag": "body",
   "leaf_id": 2001,
   "leaf_kind": 2,
   "leaf_text": "deep-leaf-2000",
-  "byte_length": 74117,
-  "sha256": "6e7c1286901941c5ee3d454f9d320c9afc0d491daa283e4ac4c5a6f5234e4153"
+  "byte_length": 74115,
+  "sha256": "e25f67f3a8a8ef987fe5d86f84b063c9e40b14bc6bbea4f5e8ffe7acd02c2e55"
 }

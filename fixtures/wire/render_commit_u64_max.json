@@ -21,9 +21,9 @@
       "clears_saved_templates": false,
       "templates": [],
       "root": {
-        "id": 18446744073709551615,
+        "id": 1,
         "kind": 1,
-        "tag_name": "VStack",
+        "tag_name": "body",
         "text_value": "",
         "attributes": [],
         "control_state": {
@@ -31,8 +31,22 @@
         },
         "interaction_states": 0,
         "resolved_style_statements": null,
-        "children": [],
-        "id_str": "18446744073709551615"
+        "children": [
+          {
+            "id": 18446744073709551615,
+            "kind": 1,
+            "tag_name": "Slider",
+            "text_value": "",
+            "attributes": [],
+            "control_state": {
+              "kind": "none"
+            },
+            "interaction_states": 0,
+            "resolved_style_statements": null,
+            "children": [],
+            "id_str": "18446744073709551615"
+          }
+        ]
       }
     },
     {
@@ -51,6 +65,6 @@
       "acknowledged_edit_revision_str": "18446744073709551615"
     }
   ],
-  "byte_length": 158,
-  "sha256": "350f1ba39e5bad9c321562cb74288ec95b502f525458c249259e2e56e675da55"
+  "byte_length": 193,
+  "sha256": "6091d6f4dae8ec257c89ec32b54a3cff41ac46392cb4032471d7e5c9c6b0f4c0"
 }

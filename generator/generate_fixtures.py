@@ -470,6 +470,11 @@ def element(node_id: int, tag_name: str, children: list[dict[str, Any]] | None =
     }
 
 
+def body(node_id: int, children: list[dict[str, Any]], **fields: Any) -> dict[str, Any]:
+    """The root of every page."""
+    return element(node_id, "body", children, **fields)
+
+
 def utf16_length(value: str) -> int:
     return len(value.encode("utf-16-le")) // 2
 
@@ -594,22 +599,27 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 "title": None,
                 "clears_saved_templates": False,
                 "templates": [],
-                "root": element(1, "VStack", attributes=[{"key": "spacing", "value": "12"}], children=[
-                    element(2, "Text", [text(3, "Hello Fyre")], resolved_style_statements=["font(.headline)"]),
-                    element(
-                        4,
-                        "TextField",
-                        attributes=[{"key": "placeholder", "value": "Name"}],
-                        control_state={"kind": "text", "value": "", "selection_start": 0, "selection_end": 0},
-                        interaction_states=4,
-                    ),
-                    element(
-                        5,
-                        "Toggle",
-                        attributes=[{"key": "role", "value": "switch"}],
-                        control_state={"kind": "checked", "value": False},
-                    ),
-                ]),
+                "root": body(
+                    1,
+                    attributes=[{"key": "class", "value": "home"}],
+                    resolved_style_statements=["padding(16)"],
+                    children=[
+                        element(2, "Text", [text(3, "Hello Fyre")], resolved_style_statements=["font(.headline)"]),
+                        element(
+                            4,
+                            "TextField",
+                            attributes=[{"key": "placeholder", "value": "Name"}],
+                            control_state={"kind": "text", "value": "", "selection_start": 0, "selection_end": 0},
+                            interaction_states=4,
+                        ),
+                        element(
+                            5,
+                            "Toggle",
+                            attributes=[{"key": "role", "value": "switch"}],
+                            control_state={"kind": "checked", "value": False},
+                        ),
+                    ],
+                ),
             },
             {"op": "set_attribute", "tag": 3, "node_id": 1, "name": "data-theme", "value": "dark"},
             {
@@ -662,12 +672,14 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 "title": "All operations",
                 "clears_saved_templates": False,
                 "templates": [],
-                "root": element(1, "VStack", attributes=[{"key": "spacing", "value": "12"}], children=[
-                    element(2, "Text", [text(3, "Before")]),
-                    element(4, "Slider", control_state={
-                        "kind": "numeric", "value": 1.0, "min": 0.0, "max": 5.0, "step": 0.5,
-                    }),
-                    element(5, "ScrollView", [element(6, "Text")]),
+                "root": body(9, [
+                    element(1, "VStack", attributes=[{"key": "spacing", "value": "12"}], children=[
+                        element(2, "Text", [text(3, "Before")]),
+                        element(4, "Slider", control_state={
+                            "kind": "numeric", "value": 1.0, "min": 0.0, "max": 5.0, "step": 0.5,
+                        }),
+                        element(5, "ScrollView", [element(6, "Text")]),
+                    ]),
                 ]),
             },
             {
@@ -729,7 +741,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                     {"kind": 2, "kind_name": "disconnected", "presentation": 1, "root": screen(120, "Offline")},
                     {"kind": 3, "kind_name": "error", "presentation": 2, "root": screen(130, "Something broke")},
                 ],
-                "root": element(1, "List"),
+                "root": body(1, [element(2, "List")]),
             },
         ],
     })
@@ -751,7 +763,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 "title": None,
                 "clears_saved_templates": False,
                 "templates": [],
-                "root": element(U64_MAX, "VStack", id_str=str(U64_MAX)),
+                "root": body(1, [element(U64_MAX, "Slider", id_str=str(U64_MAX))]),
             },
             {
                 "op": "set_control_state",
@@ -768,8 +780,9 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
     # 2,000 nested elements. The JSON only describes them, because many JSON parsers refuse such a depth.
     depth = 2000
     chain = text(depth + 1, "deep-leaf-2000")
-    for level in range(depth, 0, -1):
+    for level in range(depth, 1, -1):
         chain = element(level, "VStack", [chain])
+    chain = body(1, [chain])
     deep_url = "https://app.example/deep"
     deep_commit = {
         "tab_id": 1,
@@ -802,7 +815,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             "depth": depth,
             "total_nodes": depth + 1,
             "root_id": 1,
-            "root_tag": "VStack",
+            "root_tag": "body",
             "leaf_id": depth + 1,
             "leaf_kind": 2,
             "leaf_text": "deep-leaf-2000",
@@ -1284,7 +1297,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         f"Tiny {len(raw)}-byte frame declaring op_count=0xFFFFFFFF.",
     )
 
-    leaf = encode(WireEncoder.write_subtree_node, element(1, "VStack"))
+    leaf = encode(WireEncoder.write_subtree_node, body(1, []))
     add_invalid(
         "oom_prealloc_bomb_children",
         "RenderCommit",
@@ -1312,14 +1325,14 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
     enc = reset_head()
     enc.write_u64(1)  # node id
     enc.write_u8(1)  # kind = element
-    enc.write_u32(6)  # tag_name length = 6 ("VStack")
-    enc.write_raw(b"VSt")  # Truncated mid-string!
+    enc.write_u32(4)  # tag_name length = 4 ("body")
+    enc.write_raw(b"bo")  # Truncated mid-string!
     add_invalid(
         "truncated_frame",
         "RenderCommit",
         enc.to_bytes(),
         ["UnexpectedEof"],
-        "Truncated mid-SubtreeNode tag_name field (declared 6 bytes, only 3 remain).",
+        "Truncated mid-SubtreeNode tag_name field (declared 4 bytes, only 2 remain).",
     )
 
     add_invalid(
@@ -1360,9 +1373,7 @@ def generate_store_scenarios() -> list[dict[str, Any]]:
         }
 
     def reset(state: str) -> dict[str, Any]:
-        root = element(1, "VStack", attributes=[{"key": "state", "value": state}], children=[
-            element(2, "Text", [text(3, "Hello")]),
-        ])
+        root = body(1, [element(2, "Text", [text(3, "Hello")])], attributes=[{"key": "state", "value": state}])
         return {
             "op": "reset_document",
             "url": "https://app.example/",
@@ -1658,7 +1669,7 @@ def generate_typing_scenarios() -> list[dict[str, Any]]:
             "title": None,
             "clears_saved_templates": False,
             "templates": [],
-            "root": element(1, "VStack", [field]),
+            "root": body(1, [field]),
         }
 
     def full_copy(value: str, expected: dict[str, Any], node_id: int = 4) -> dict[str, Any]:
@@ -1904,7 +1915,7 @@ def generate_store_suite(out_dir: Path) -> dict[str, Any]:
                         "ops": [
                             {
                                 "op": "reset_document",
-                                "root": {"id": 1, "kind": 1, "tag_name": "VStack", "children": []},
+                                "root": {"id": 1, "kind": 1, "tag_name": "body", "children": []},
                             }
                         ],
                     }
@@ -1932,7 +1943,7 @@ def generate_store_suite(out_dir: Path) -> dict[str, Any]:
                                 "root": {
                                     "id": 1,
                                     "kind": 1,
-                                    "tag_name": "VStack",
+                                    "tag_name": "body",
                                     "attributes": [{"key": "title", "value": "first"}],
                                     "children": [],
                                 },
@@ -1973,7 +1984,7 @@ def generate_store_suite(out_dir: Path) -> dict[str, Any]:
                                 "root": {
                                     "id": 1,
                                     "kind": 1,
-                                    "tag_name": "VStack",
+                                    "tag_name": "body",
                                     "attributes": [{"key": "state", "value": "clean"}],
                                     "children": [],
                                 },
@@ -2010,7 +2021,7 @@ def generate_store_suite(out_dir: Path) -> dict[str, Any]:
                 "initial_tree": {
                     "id": 1,
                     "kind": 1,
-                    "tag_name": "VStack",
+                    "tag_name": "body",
                     "attributes": [{"key": "step", "value": "max"}],
                     "children": [],
                 },
@@ -2039,7 +2050,7 @@ def generate_store_suite(out_dir: Path) -> dict[str, Any]:
                     "ops": [
                         {
                             "op": "reset_document",
-                            "root": {"id": 1, "kind": 1, "tag_name": "VStack", "attributes": [], "children": []},
+                            "root": {"id": 1, "kind": 1, "tag_name": "body", "attributes": [], "children": []},
                         }
                     ],
                 },
@@ -2075,7 +2086,7 @@ def generate_store_suite(out_dir: Path) -> dict[str, Any]:
                             "root": {
                                 "id": 1,
                                 "kind": 1,
-                                "tag_name": "VStack",
+                                "tag_name": "body",
                                 "attributes": [],
                                 "children": [
                                     {"id": 2, "kind": 1, "tag_name": "HStack", "attributes": [], "children": []}
@@ -4220,7 +4231,63 @@ def generate_vml_suite(out_dir: Path) -> dict[str, Any]:
         "description": "The content of <style> and <script> is raw text (VML SPEC.md Section 2.2). `head` lists the children of <head> with their text. The <body> always holds <Text>After</Text>, to show that the parser goes on correctly.",
         "cases": raw_cases,
     })
-    return {"booleans": booleans, "raw_text": raw_cases}
+
+    def page(
+        case_id: str,
+        description: str,
+        root: dict[str, Any],
+        shown: list[str],
+        styles: list[str] | None = None,
+        ops: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        return {
+            "id": case_id,
+            "description": description,
+            "root": root,
+            "ops": ops or [],
+            "expected": {"shown": shown, "styles_of_the_page": styles or [], "diagnostics": []},
+        }
+
+    two = [element(2, "Text", [text(3, "One")]), element(4, "Image")]
+    pages = [
+        page("one_element", "The page is as large as its only element.", body(1, [element(2, "List")]), ["List"]),
+        page("several_elements", "They are shown as if nothing were around them.", body(1, two), ["Text", "Image"]),
+        page("empty", "An empty page shows nothing, and that is no mistake.", body(1, []), []),
+        page(
+            "comment",
+            "A comment is never shown.",
+            body(1, [element(5, "", kind=3, text_value=" Orders "), *two]),
+            ["Text", "Image"],
+        ),
+        page(
+            "styles",
+            "The styles of <body> apply to the whole page. Its attributes are there for selectors and attr().",
+            body(1, two, attributes=[{"key": "class", "value": "dark"}], resolved_style_statements=["bold()", "padding(8)"]),
+            ["Text", "Image"],
+            ["bold()", "padding(8)"],
+        ),
+        page(
+            "changes",
+            "Later commits can name <body> like every other element.",
+            body(1, two),
+            ["Divider", "Text", "Label"],
+            ["italic()"],
+            [
+                {"op": "insert_subtree", "parent_id": 1, "previous_sibling_id": None, "node": element(6, "Divider")},
+                {"op": "insert_subtree", "parent_id": 1, "previous_sibling_id": 2, "node": element(7, "Label")},
+                {"op": "remove_node", "node_id": 4},
+                {"op": "set_attribute", "node_id": 1, "name": "class", "value": "dark"},
+                {"op": "set_resolved_styles", "node_id": 1, "statements": ["italic()"]},
+            ],
+        ),
+    ]
+    write_json(out_dir / "vml" / "page_body.json", {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "The root of every page is its <body> (client SPEC.md Section 4.2). A client shows only what is in it. `root` is the one in reset_document, and `ops` follow in the next commit. `shown` lists the elements at the top of the page.",
+        "cases": pages,
+    })
+    return {"booleans": booleans, "raw_text": raw_cases, "pages": pages}
 
 
 # ---------------------------------------------------------------------------
@@ -4258,6 +4325,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "style_event_name_cases": len(style_event_names_doc["cases"]),
         "boolean_cases": len(vml_docs["booleans"]),
         "raw_text_cases": len(vml_docs["raw_text"]),
+        "page_body_cases": len(vml_docs["pages"]),
     }
 
 

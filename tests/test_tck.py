@@ -654,6 +654,7 @@ class ReferenceClient:
             children = node.get("children", [])
             self.nodes[node["id"]] = {
                 "kind": node["kind"],
+                "tag_name": node.get("tag_name", ""),
                 "parent": parent,
                 "attributes": {kv["key"]: kv["value"] for kv in node.get("attributes", [])},
                 "text": node.get("text_value", ""),
@@ -706,6 +707,12 @@ class ReferenceClient:
             str(node_id): {key: node[key] for key in ("attributes", "text", "styles", "children")}
             for node_id, node in self.nodes.items()
         }
+
+
+    def shown(self) -> list[str]:
+        """The elements at the top of the page. The page is what is in its <body>."""
+        page = next(node for node in self.nodes.values() if node["parent"] is None)
+        return [self.nodes[child]["tag_name"] for child in page["children"] if self.nodes[child]["kind"] == 1]
 
 
 class TextControlModel:
@@ -1270,6 +1277,20 @@ class TestWireGoldenFixtures(unittest.TestCase):
         event_kinds = {entry["event_kind"] for entry in valid if "event_kind" in entry}
         self.assertEqual(event_kinds, set(range(1, 11)))
 
+    def test_the_root_of_every_page_is_its_body(self) -> None:
+        def roots(value: Any) -> list[str]:
+            if isinstance(value, list):
+                return [root for item in value for root in roots(item)]
+            if not isinstance(value, dict):
+                return []
+            own = [value["root"]["tag_name"]] if value.get("op") == "reset_document" else []
+            return own + roots(list(value.values()))
+
+        for path in FIXTURES_DIR.rglob("*.json"):
+            with self.subTest(path.name):
+                self.assertLessEqual(set(roots(json.loads(path.read_text(encoding="utf-8")))), {"body"})
+        self.assertEqual(roots(load_json("wire", "render_commit_basic.json")), ["body"])
+
     def test_bundles_hold_every_tag(self) -> None:
         for name, tags in (
             ("input_events_all_7_tags", 7),
@@ -1321,7 +1342,7 @@ class TestWireGoldenFixtures(unittest.TestCase):
         self.assertEqual(decoded["tab_id"], U64_MAX)
         self.assertEqual(decoded["sequence"], U64_MAX)
         self.assertEqual(decoded["timestamp_ns"], U64_MAX)
-        self.assertEqual(decoded["ops"][0]["root"]["id"], U64_MAX)
+        self.assertEqual(decoded["ops"][0]["root"]["children"][0]["id"], U64_MAX)
         self.assertEqual(decoded["ops"][1]["node_id"], U64_MAX)
         self.assertEqual(decoded["ops"][1]["acknowledged_edit_revision"], U64_MAX)
         self.assertEqual(str(decoded["sequence"]), expected["sequence_str"])
@@ -1578,6 +1599,19 @@ class TestMarkup(unittest.TestCase):
                 expected = case["expected"]
                 self.assertEqual(head, expected.get("head"))
                 self.assertEqual("error" in expected, head is None)
+
+
+    def test_page_body(self) -> None:
+        for case in load_json("vml", "page_body.json")["cases"]:
+            with self.subTest(case["id"]):
+                client = ReferenceClient()
+                reset = {"op": "reset_document", "root": case["root"]}
+                self.assertEqual(client.receive({"sequence": 1, "ops": [reset]}), "applied")
+                self.assertEqual(client.receive({"sequence": 2, "ops": case["ops"]}), "applied")
+                self.assertEqual(client.nodes[case["root"]["id"]]["tag_name"], "body")
+                styles = client.nodes[case["root"]["id"]]["styles"] or []
+                expected = {"shown": client.shown(), "styles_of_the_page": styles, "diagnostics": []}
+                self.assertEqual(expected, case["expected"])
 
 
 class TestStyles(unittest.TestCase):

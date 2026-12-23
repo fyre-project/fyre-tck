@@ -21,16 +21,11 @@
       "clears_saved_templates": false,
       "templates": [],
       "root": {
-        "id": 1,
+        "id": 9,
         "kind": 1,
-        "tag_name": "VStack",
+        "tag_name": "body",
         "text_value": "",
-        "attributes": [
-          {
-            "key": "spacing",
-            "value": "12"
-          }
-        ],
+        "attributes": [],
         "control_state": {
           "kind": "none"
         },
@@ -38,55 +33,16 @@
         "resolved_style_statements": null,
         "children": [
           {
-            "id": 2,
+            "id": 1,
             "kind": 1,
-            "tag_name": "Text",
+            "tag_name": "VStack",
             "text_value": "",
-            "attributes": [],
-            "control_state": {
-              "kind": "none"
-            },
-            "interaction_states": 0,
-            "resolved_style_statements": null,
-            "children": [
+            "attributes": [
               {
-                "id": 3,
-                "kind": 2,
-                "tag_name": "",
-                "text_value": "Before",
-                "attributes": [],
-                "control_state": {
-                  "kind": "none"
-                },
-                "interaction_states": 0,
-                "resolved_style_statements": null,
-                "children": []
+                "key": "spacing",
+                "value": "12"
               }
-            ]
-          },
-          {
-            "id": 4,
-            "kind": 1,
-            "tag_name": "Slider",
-            "text_value": "",
-            "attributes": [],
-            "control_state": {
-              "kind": "numeric",
-              "value": 1.0,
-              "min": 0.0,
-              "max": 5.0,
-              "step": 0.5
-            },
-            "interaction_states": 0,
-            "resolved_style_statements": null,
-            "children": []
-          },
-          {
-            "id": 5,
-            "kind": 1,
-            "tag_name": "ScrollView",
-            "text_value": "",
-            "attributes": [],
+            ],
             "control_state": {
               "kind": "none"
             },
@@ -94,7 +50,7 @@
             "resolved_style_statements": null,
             "children": [
               {
-                "id": 6,
+                "id": 2,
                 "kind": 1,
                 "tag_name": "Text",
                 "text_value": "",
@@ -104,7 +60,65 @@
                 },
                 "interaction_states": 0,
                 "resolved_style_statements": null,
+                "children": [
+                  {
+                    "id": 3,
+                    "kind": 2,
+                    "tag_name": "",
+                    "text_value": "Before",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": 4,
+                "kind": 1,
+                "tag_name": "Slider",
+                "text_value": "",
+                "attributes": [],
+                "control_state": {
+                  "kind": "numeric",
+                  "value": 1.0,
+                  "min": 0.0,
+                  "max": 5.0,
+                  "step": 0.5
+                },
+                "interaction_states": 0,
+                "resolved_style_statements": null,
                 "children": []
+              },
+              {
+                "id": 5,
+                "kind": 1,
+                "tag_name": "ScrollView",
+                "text_value": "",
+                "attributes": [],
+                "control_state": {
+                  "kind": "none"
+                },
+                "interaction_states": 0,
+                "resolved_style_statements": null,
+                "children": [
+                  {
+                    "id": 6,
+                    "kind": 1,
+                    "tag_name": "Text",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "children": []
+                  }
+                ]
               }
             ]
           }
@@ -243,6 +257,6 @@
       ]
     }
   ],
-  "byte_length": 737,
-  "sha256": "285888b37faa39eed87b09463a1a17494c68a11e29b8fe220c78bc0b801ed36a"
+  "byte_length": 772,
+  "sha256": "138a84e90e33f1bcb6d1cd741448bcad1cdfb958338b80ad5fe7ff35d49bc414"
 }

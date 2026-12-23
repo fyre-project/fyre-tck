@@ -13,6 +13,7 @@ Executable conformance test vectors, golden binary wire fixtures, and static-aud
 - **Binary Font Payloads:** `CRANE_EVENT_FONT_FACE` (kind `7`) encodes `tab_id: u64`, `node_id: u64`, `family: str`, `weight: u16`, `style: u8`, `display: u8`, `src_url: opt_str`, `font_bytes: opt_bytes` (raw binary SFNT bytes — **not** UTF-8 `str`).
 - **Physical `CSSEnv` Order:** Encodes 5 little-endian IEEE-754 `f64` values in CSS Env Level 1 clockwise order: `safe_area_top`, `safe_area_right`, `safe_area_bottom`, `safe_area_left`, `keyboard_height`.
 - **One Way to Repair:** A client that misses a commit, or cannot decode or apply one, keeps its tree and calls `requestResync` once. It then drops everything until a full copy arrives (a commit that starts with `reset_document`), and accepts that copy with any newer number.
+- **The Root Is the `<body>`:** The root of every page is its `<body>`. A client shows only what is in it.
 - **All or Nothing:** An operation that names an unknown node, an unknown parent or an index outside of `style_table` undoes its whole commit.
 - **Own Sites Only:** Only the app's own sites are shown in the app and can call native code.
 - **Defensive Wire Decoding:** Pre-allocation bounds checking against remaining bytes and `MAX_LIST_ITEMS`, strict UTF-8 validation on `str`, iterative 2,000+-depth decoding without call-stack recursion, and exact-consumption trailing-byte rejection.
@@ -32,7 +33,7 @@ Executable conformance test vectors, golden binary wire fixtures, and static-aud
 | 7 | `fixtures/navigation/` | `own_sites.json` | Which addresses are the app's own sites, and 35 cases for what happens to an address: `via` says what leads to it, `sites` lists the own sites, `has_user_activation` is the tap, and `expected` says what must happen. |
 | 8 | `fixtures/calls/` | `page_calls.json` | Which capability calls need a tap, the five error names, and 54 calls from a page with the one answer that each must get. `file_reads` and `saved_names` say how many bytes `fyre.files` returns, and which file name it offers. |
 | 9 | `fixtures/events/` | `style_event_names.json` | Event names that a modifier in a style must refuse, in other letter cases too, and names that are fine. |
-| 10 | `fixtures/vml/` | `boolean_attributes.json`, `raw_text.json` | 85 values of boolean attributes, and 15 documents with raw text in `<style>` and `<script>`, each with what the parser must return. |
+| 10 | `fixtures/vml/` | `boolean_attributes.json`, `raw_text.json`, `page_body.json` | 85 values of boolean attributes, and 15 documents with raw text in `<style>` and `<script>`, each with what the parser must return. And 6 pages with what a client shows of them: the root is always the `<body>`, and only its content is shown. |
 
 ### Wire Fixtures
 
@@ -71,7 +72,7 @@ fyre-tck/
 │   ├── navigation/own_sites.json
 │   ├── calls/page_calls.json
 │   ├── events/style_event_names.json
-│   └── vml/                      # boolean_attributes.json + raw_text.json
+│   └── vml/                      # boolean_attributes.json + raw_text.json + page_body.json
 ├── scripts/
 │   └── run-tck.py                # Conformance runner & static auditor (stdlib-only)
 └── tests/
@@ -135,7 +136,7 @@ When `scripts/run-tck.py` invokes the hook:
 - The adapter MUST execute the client's native conformance tests against `$FYRE_TCK_DIR/fixtures/` covering:
   1. Decoding every valid golden binary fixture in `$FYRE_TCK_DIR/fixtures/wire/` and asserting exact field equality against the companion `.json`.
   2. Rejecting every invalid binary fixture in `$FYRE_TCK_DIR/fixtures/wire/` cleanly with no panic, crash, leak, or OOM.
-  3. Verifying `$FYRE_TCK_DIR/fixtures/store/sequence_and_atomicity.json`, `vss/vss_conformance.json`, `vss/media_features.json`, `security/url_and_injection.json`, `capabilities/schemas.json`, `navigation/own_sites.json`, `calls/page_calls.json`, `events/style_event_names.json`, `vml/boolean_attributes.json`, and `vml/raw_text.json`.
+  3. Verifying `$FYRE_TCK_DIR/fixtures/store/sequence_and_atomicity.json`, `vss/vss_conformance.json`, `vss/media_features.json`, `security/url_and_injection.json`, `capabilities/schemas.json`, `navigation/own_sites.json`, `calls/page_calls.json`, `events/style_event_names.json`, `vml/boolean_attributes.json`, `vml/raw_text.json`, and `vml/page_body.json`.
 - Exit code `0` signals `PASS`; any non-zero exit code signals `FAIL`.
 
 ---

@@ -213,7 +213,7 @@
       "root": {
         "id": 1,
         "kind": 1,
-        "tag_name": "List",
+        "tag_name": "body",
         "text_value": "",
         "attributes": [],
         "control_state": {
@@ -221,10 +221,24 @@
         },
         "interaction_states": 0,
         "resolved_style_statements": null,
-        "children": []
+        "children": [
+          {
+            "id": 2,
+            "kind": 1,
+            "tag_name": "List",
+            "text_value": "",
+            "attributes": [],
+            "control_state": {
+              "kind": "none"
+            },
+            "interaction_states": 0,
+            "resolved_style_statements": null,
+            "children": []
+          }
+        ]
       }
     }
   ],
-  "byte_length": 650,
-  "sha256": "84adab4bfdf4f76a48050f40bd030e08bb4a2c12f85e08380a6a2735b341006a"
+  "byte_length": 685,
+  "sha256": "8f273845482c708dae84ca2dd58502f4fb7897ea670724b52cc7717f8a2db54f"
 }

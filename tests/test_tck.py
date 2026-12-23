@@ -10,6 +10,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import ipaddress
+import itertools
 import json
 import math
 import re
@@ -1892,8 +1893,11 @@ class TestSavedScreens(unittest.TestCase):
         received = [
             step["receives_document"] for s in doc["scenarios"] for step in s["steps"] if "receives_document" in step
         ]
-        for field in ("is_from_cache", "clears_saved_templates"):
-            self.assertEqual({document[field] for document in received}, {True, False})
+        covered = {
+            (document["is_from_cache"], document["clears_saved_templates"], bool(document["templates"]))
+            for document in received
+        }
+        self.assertEqual(covered, set(itertools.product((True, False), repeat=3)))
 
 
 class TestPageCalls(unittest.TestCase):

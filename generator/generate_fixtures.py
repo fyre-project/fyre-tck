@@ -3944,6 +3944,25 @@ def generate_saved_screens_suite(out_dir: Path) -> dict[str, Any]:
             ],
         },
         {
+            "id": "a_page_from_a_cache_changes_nothing",
+            "description": "It neither replaces a screen nor adds one. Its screens may be older than the saved ones.",
+            "steps": [
+                receives(0, offline, {app: offline}),
+                receives(1, {"disconnected": "Old", "error": "Old"}, {app: offline}, is_from_cache=True),
+                receives(2, {}, {app: offline}, is_from_cache=True),
+            ],
+        },
+        {
+            "id": "a_page_from_a_cache_removes_nothing",
+            "description": "`clears_saved_templates` only counts on a page from the server, with and without screens on the page.",
+            "steps": [
+                receives(0, both, {app: both}),
+                receives(1, {}, {app: both}, is_from_cache=True, clears=True),
+                receives(2, {"launch": "Hello"}, {app: both}, is_from_cache=True, clears=True),
+                receives(3, {}, {}, clears=True),
+            ],
+        },
+        {
             "id": "each_screen_has_a_date_of_its_own",
             "description": "A site that sends only one of its screens does not renew the others.",
             "steps": [
@@ -3984,7 +4003,7 @@ def generate_saved_screens_suite(out_dir: Path) -> dict[str, Any]:
         "schema_version": 1,
         "spec_version": CLIENT_SPEC_VERSION,
         "description": "Which lifecycle screens of its own sites a client keeps, and for how long (SPEC.md Section 9.3, Tiers 1 and 2).",
-        "scenarios_description": "Each one starts without saved screens. `day` counts from the start. In `receives_document`, `templates` maps the kind of each screen to its text; the other fields are those of reset_document. `expected` lists the screens that count on this day for each site. A site that is not there has none, so the client goes on with Tier 3.",
+        "scenarios_description": "Each one starts without saved screens. `day` counts from the start. In `receives_document`, `templates` maps the kind of each screen to its text; the other fields are those of reset_document. A page from a cache changes nothing in the saved screens. `expected` lists the screens that count on this day for each site. A site that is not there has none, so the client goes on with Tier 3.",
         "sites": [app, shop],
         "scenarios": scenarios,
     }

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "spec_version": "2.0.0",
   "description": "Which lifecycle screens of its own sites a client keeps, and for how long (SPEC.md Section 9.3, Tiers 1 and 2).",
-  "scenarios_description": "Each one starts without saved screens. `day` counts from the start. In `receives_document`, `templates` maps the kind of each screen to its text; the other fields are those of reset_document. `expected` lists the screens that count on this day for each site. A site that is not there has none, so the client goes on with Tier 3.",
+  "scenarios_description": "Each one starts without saved screens. `day` counts from the start. In `receives_document`, `templates` maps the kind of each screen to its text; the other fields are those of reset_document. A page from a cache changes nothing in the saved screens. `expected` lists the screens that count on this day for each site. A site that is not there has none, so the client goes on with Tier 3.",
   "sites": [
     "https://app.example",
     "https://shop.example:8443"
@@ -189,6 +189,125 @@
               "disconnected": "Offline"
             }
           }
+        }
+      ]
+    },
+    {
+      "id": "a_page_from_a_cache_changes_nothing",
+      "description": "It neither replaces a screen nor adds one. Its screens may be older than the saved ones.",
+      "steps": [
+        {
+          "day": 0,
+          "receives_document": {
+            "url": "https://app.example/orders",
+            "is_from_cache": false,
+            "clears_saved_templates": false,
+            "templates": {
+              "disconnected": "Offline"
+            }
+          },
+          "expected": {
+            "https://app.example": {
+              "disconnected": "Offline"
+            }
+          }
+        },
+        {
+          "day": 1,
+          "receives_document": {
+            "url": "https://app.example/orders",
+            "is_from_cache": true,
+            "clears_saved_templates": false,
+            "templates": {
+              "disconnected": "Old",
+              "error": "Old"
+            }
+          },
+          "expected": {
+            "https://app.example": {
+              "disconnected": "Offline"
+            }
+          }
+        },
+        {
+          "day": 2,
+          "receives_document": {
+            "url": "https://app.example/orders",
+            "is_from_cache": true,
+            "clears_saved_templates": false,
+            "templates": {}
+          },
+          "expected": {
+            "https://app.example": {
+              "disconnected": "Offline"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a_page_from_a_cache_removes_nothing",
+      "description": "`clears_saved_templates` only counts on a page from the server, with and without screens on the page.",
+      "steps": [
+        {
+          "day": 0,
+          "receives_document": {
+            "url": "https://app.example/orders",
+            "is_from_cache": false,
+            "clears_saved_templates": false,
+            "templates": {
+              "disconnected": "Offline",
+              "error": "Sorry"
+            }
+          },
+          "expected": {
+            "https://app.example": {
+              "disconnected": "Offline",
+              "error": "Sorry"
+            }
+          }
+        },
+        {
+          "day": 1,
+          "receives_document": {
+            "url": "https://app.example/orders",
+            "is_from_cache": true,
+            "clears_saved_templates": true,
+            "templates": {}
+          },
+          "expected": {
+            "https://app.example": {
+              "disconnected": "Offline",
+              "error": "Sorry"
+            }
+          }
+        },
+        {
+          "day": 2,
+          "receives_document": {
+            "url": "https://app.example/orders",
+            "is_from_cache": true,
+            "clears_saved_templates": true,
+            "templates": {
+              "launch": "Hello"
+            }
+          },
+          "expected": {
+            "https://app.example": {
+              "disconnected": "Offline",
+              "error": "Sorry"
+            }
+          }
+        },
+        {
+          "day": 3,
+          "receives_document": {
+            "url": "https://app.example/orders",
+            "is_from_cache": false,
+            "clears_saved_templates": true,
+            "templates": {}
+          },
+          "expected": {}
         }
       ]
     },

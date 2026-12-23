@@ -2859,6 +2859,21 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
             "expected": {"resolved_styles_by_id": {"text": ["opacity(0.2)", "opacity(0.3)", "opacity(0.5)"]}},
         },
         {
+            "id": "order_of_the_stylesheets",
+            "description": "A <link> and a <style> count in the order in which they are written, in the <head> and in the <body>.",
+            "vml": "<vml><head>\n"
+            "<style>Text { opacity(0.1); }</style>\n"
+            '<link rel="stylesheet" type="text/swiftui+vss" href="/styles/app.vss"/>\n'
+            "<style>Text { opacity(0.3); }</style>\n"
+            '</head><body><Text id="text">A</Text>\n'
+            "<style>Text { opacity(0.4); }</style>\n"
+            "</body></vml>",
+            "vss": "Text { opacity(0.2); }\n",
+            "expected": {
+                "resolved_styles_by_id": {"text": ["opacity(0.1)", "opacity(0.2)", "opacity(0.3)", "opacity(0.4)"]}
+            },
+        },
+        {
             "id": "disabled_stylesheets",
             "description": "A <link> or a <style> with `disabled` styles nothing. `disabled` is read like every other boolean attribute (VML 3.4).",
             "vml": "<vml><head>\n"

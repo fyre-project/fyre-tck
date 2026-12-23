@@ -868,13 +868,14 @@ class StyleModel:
     def __init__(self, case: dict[str, Any]) -> None:
         self.root = ElementTree.fromstring(case["vml"])
         device = MediaModel({"profile": {}, "window": None})
-        linked = [case["vss"] or ""] if all(self.is_enabled(link) for link in self.root.iter("link")) else []
-        sheets = [
-            style.text
-            for style in self.root.iter("style")
-            if self.is_enabled(style) and device.matches(style.get("media") or "all")
-        ]
-        self.rules = re.findall(r"([^{}]+)\{([^{}]*)\}", "".join(linked + sheets))
+        # Without a <link> of its own, the page has the stylesheet of the case at its start.
+        sheets = [case["vss"] or ""] if self.root.find(".//link") is None else []
+        for element in self.root.iter():
+            if element.tag not in ("link", "style"):
+                continue
+            if self.is_enabled(element) and device.matches(element.get("media") or "all"):
+                sheets.append(case["vss"] if element.tag == "link" else element.text)
+        self.rules = re.findall(r"([^{}]+)\{([^{}]*)\}", "".join(sheets))
         self.references = case.get("attribute_references", [])
         self.elements = {spec["tag_name"]: spec for spec in case.get("elements", [])}
         self.has_warnings = False
@@ -2011,6 +2012,7 @@ class TestStyles(unittest.TestCase):
                 "hidden_values_are_secrets",
                 "states_of_any_dialect",
                 "media_of_a_style_element",
+                "order_of_the_stylesheets",
                 "disabled_stylesheets",
                 "context_modifiers_run_first",
                 "modifier_for_another_element",

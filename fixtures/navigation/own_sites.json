@@ -62,7 +62,8 @@
     "navigation_link": "A tap on <NavigationLink>",
     "script": "A script of the page navigates",
     "redirect": "The server or the page redirects",
-    "window_open": "window.open"
+    "window_open": "window.open",
+    "app": "The app itself opens the address, for example after the user has chosen a menu item of the app"
   },
   "results": {
     "navigate_tab": "The tab shows the address",
@@ -71,7 +72,7 @@
     "show_address": "The user sees the address, because the system has no browser",
     "nothing": "Nothing opens"
   },
-  "expected_description": "engine_sends: the CRANE_EVENT_OPEN_URL for the client, or null. error_screen: the client also shows the lifecycle screen `error`.",
+  "expected_description": "engine_sends: the CRANE_EVENT_OPEN_URL for the client, or null. Its has_user_activation is true for five seconds after a tap, and false for the first address of a tab. error_screen: the client also shows the lifecycle screen `error`.",
   "cases": [
     {
       "id": "link_to_an_own_site",
@@ -464,29 +465,6 @@
       }
     },
     {
-      "id": "first_address_after_a_tap_redirects_to_another_site",
-      "sites": [
-        "https://app.example",
-        "https://shop.example:8443"
-      ],
-      "address": "https://news.example/today",
-      "via": "redirect",
-      "has_user_activation": true,
-      "tab_has_shown_a_document": false,
-      "system_has_browser": true,
-      "expected": {
-        "engine_sends": {
-          "event_kind": 8,
-          "url": "https://news.example/today",
-          "target": 0,
-          "has_user_activation": true
-        },
-        "result": "open_outside",
-        "diagnostic": null,
-        "error_screen": true
-      }
-    },
-    {
       "id": "window_open_of_an_own_site",
       "sites": [
         "https://app.example",
@@ -575,6 +553,60 @@
         },
         "result": "nothing",
         "diagnostic": "FYRE-NAV-004",
+        "error_screen": false
+      }
+    },
+    {
+      "id": "app_opens_an_own_site",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example/orders",
+      "via": "app",
+      "has_user_activation": false,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": null,
+        "result": "navigate_tab",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "app_opens_another_site",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://news.example/today",
+      "via": "app",
+      "has_user_activation": false,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": null,
+        "result": "open_outside",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "app_opens_another_site_without_a_browser",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://news.example/today",
+      "via": "app",
+      "has_user_activation": false,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": false,
+      "expected": {
+        "engine_sends": null,
+        "result": "show_address",
+        "diagnostic": null,
         "error_screen": false
       }
     },

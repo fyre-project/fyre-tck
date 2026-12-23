@@ -3702,18 +3702,14 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
             first_document=True,
             **no_tap,
         ),
-        case(
-            "first_address_after_a_tap_redirects_to_another_site",
-            "redirect",
-            elsewhere,
-            "open_outside",
-            target=0,
-            first_document=True,
-        ),
         case("window_open_of_an_own_site", "window_open", f"{app}/help", "open_window", target=1),
         case("window_open_of_an_own_site_without_a_tap", "window_open", f"{app}/help", "nothing", target=1, **no_tap),
         case("window_open_of_another_site", "window_open", elsewhere, "open_outside", target=0),
         case("window_open_of_another_site_without_a_tap", "window_open", elsewhere, "nothing", target=0, **no_tap),
+        # The app decides by itself, so nobody has to tap, and the engine never hears of another site
+        case("app_opens_an_own_site", "app", f"{app}/orders", "navigate_tab", tap=False),
+        case("app_opens_another_site", "app", elsewhere, "open_outside", tap=False),
+        case("app_opens_another_site_without_a_browser", "app", elsewhere, "show_address", tap=False, system_has_browser=False),
         # The check for a link in 5.3
         case(
             "script_to_an_address_with_a_user_name",
@@ -3780,6 +3776,7 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
             "script": "A script of the page navigates",
             "redirect": "The server or the page redirects",
             "window_open": "window.open",
+            "app": "The app itself opens the address, for example after the user has chosen a menu item of the app",
         },
         "results": {
             "navigate_tab": "The tab shows the address",
@@ -3788,7 +3785,7 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
             "show_address": "The user sees the address, because the system has no browser",
             "nothing": "Nothing opens",
         },
-        "expected_description": "engine_sends: the CRANE_EVENT_OPEN_URL for the client, or null. error_screen: the client also shows the lifecycle screen `error`.",
+        "expected_description": "engine_sends: the CRANE_EVENT_OPEN_URL for the client, or null. Its has_user_activation is true for five seconds after a tap, and false for the first address of a tab. error_screen: the client also shows the lifecycle screen `error`.",
         "cases": cases,
     }
     write_json(out_dir / "navigation" / "own_sites.json", doc)

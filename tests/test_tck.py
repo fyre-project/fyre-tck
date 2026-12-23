@@ -1148,7 +1148,7 @@ def follow_address(case: dict[str, Any]) -> dict[str, Any]:
     is_own = own_site_origin(case["address"]) in case["sites"]
     outside = "open_outside" if case["system_has_browser"] else "show_address"
     result = {"engine_sends": None, "result": outside, "diagnostic": None, "error_screen": False}
-    if via == "link" or (via == "navigation_link" and not is_own):
+    if via == "link" or (via in ("navigation_link", "app") and not is_own):
         return result
     if (is_own and via != "window_open") or case["address"] == "about:blank":
         return {**result, "result": "navigate_tab"}
@@ -1839,6 +1839,7 @@ class TestOwnSites(unittest.TestCase):
             for via in ("script", "redirect", "window_open"):
                 self.assertIn((via, is_own, True), covered)
                 self.assertIn((via, is_own, False), covered)
+            self.assertIn(("app", is_own, False), covered)
         with_user_name = {
             case["expected"]["engine_sends"]["target"]
             for case in self.doc["cases"]

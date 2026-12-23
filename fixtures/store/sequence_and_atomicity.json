@@ -18,7 +18,7 @@
               "root": {
                 "id": 1,
                 "kind": 1,
-                "tag_name": "VStack",
+                "tag_name": "body",
                 "children": []
               }
             }
@@ -48,7 +48,7 @@
               "root": {
                 "id": 1,
                 "kind": 1,
-                "tag_name": "VStack",
+                "tag_name": "body",
                 "attributes": [
                   {
                     "key": "title",
@@ -98,7 +98,7 @@
               "root": {
                 "id": 1,
                 "kind": 1,
-                "tag_name": "VStack",
+                "tag_name": "body",
                 "attributes": [
                   {
                     "key": "state",
@@ -144,7 +144,7 @@
       "initial_tree": {
         "id": 1,
         "kind": 1,
-        "tag_name": "VStack",
+        "tag_name": "body",
         "attributes": [
           {
             "key": "step",
@@ -186,7 +186,7 @@
             "root": {
               "id": 1,
               "kind": 1,
-              "tag_name": "VStack",
+              "tag_name": "body",
               "attributes": [],
               "children": []
             }
@@ -235,7 +235,7 @@
             "root": {
               "id": 1,
               "kind": 1,
-              "tag_name": "VStack",
+              "tag_name": "body",
               "attributes": [],
               "children": [
                 {
@@ -453,12 +453,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -622,12 +623,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -722,12 +724,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -816,12 +819,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -963,12 +967,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -1057,12 +1062,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -1151,12 +1157,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -1298,12 +1305,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -1586,12 +1594,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -1821,12 +1830,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -2015,12 +2025,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -2156,12 +2167,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -2303,12 +2315,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -2403,12 +2416,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -2503,12 +2517,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -2759,12 +2774,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -2881,7 +2897,7 @@
     },
     {
       "id": "undecodable_commit_leads_to_one_request",
-      "description": "A commit that cannot be decoded is like a missing one. `undecodable_commit` names a file in fixtures/wire/, which is made for tab 1.",
+      "description": "A commit that cannot be decoded is like a missing one. `undecodable_commit` names a file in fixtures/wire/, which is made for tab 1. A test sends its bytes with crane_mock_host_emit_event, because crane_mock_host_emit_commit drops them.",
       "steps": [
         {
           "commit": {
@@ -2893,12 +2909,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -3069,12 +3086,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -3169,12 +3187,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -3310,12 +3329,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -3410,12 +3430,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -3587,12 +3608,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -3787,12 +3809,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -3887,12 +3910,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -4089,12 +4113,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -4189,12 +4214,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -4390,12 +4416,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -4490,12 +4517,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -4691,12 +4719,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -4791,12 +4820,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -4996,12 +5026,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -5096,12 +5127,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -5296,12 +5328,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -5396,12 +5429,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -5597,12 +5631,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -5697,12 +5732,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -5900,12 +5936,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -6000,12 +6037,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -6202,12 +6240,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -6302,12 +6341,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -6505,12 +6545,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -6605,12 +6646,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -6808,12 +6850,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -6908,12 +6951,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -7122,12 +7166,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -7222,12 +7267,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -7436,12 +7482,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -7536,12 +7583,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -7750,12 +7798,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -7850,12 +7899,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -8064,12 +8114,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -8164,12 +8215,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -8368,12 +8420,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -8468,12 +8521,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -8673,12 +8727,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [
                     {
@@ -9282,12 +9337,13 @@
             "op": "reset_document",
             "url": "https://app.example/",
             "title": null,
+            "is_from_cache": false,
             "clears_saved_templates": false,
             "templates": [],
             "root": {
               "id": 1,
               "kind": 1,
-              "tag_name": "VStack",
+              "tag_name": "body",
               "text_value": "",
               "attributes": [],
               "control_state": {
@@ -9428,12 +9484,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [],
                   "control_state": {
@@ -9568,12 +9625,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [],
                   "control_state": {
@@ -9686,12 +9744,13 @@
                 "op": "reset_document",
                 "url": "https://app.example/",
                 "title": null,
+                "is_from_cache": false,
                 "clears_saved_templates": false,
                 "templates": [],
                 "root": {
                   "id": 1,
                   "kind": 1,
-                  "tag_name": "VStack",
+                  "tag_name": "body",
                   "text_value": "",
                   "attributes": [],
                   "control_state": {
@@ -9815,12 +9874,13 @@
             "op": "reset_document",
             "url": "https://app.example/",
             "title": null,
+            "is_from_cache": false,
             "clears_saved_templates": false,
             "templates": [],
             "root": {
               "id": 1,
               "kind": 1,
-              "tag_name": "VStack",
+              "tag_name": "body",
               "text_value": "",
               "attributes": [],
               "control_state": {
@@ -9890,12 +9950,13 @@
             "op": "reset_document",
             "url": "https://app.example/",
             "title": null,
+            "is_from_cache": false,
             "clears_saved_templates": false,
             "templates": [],
             "root": {
               "id": 1,
               "kind": 1,
-              "tag_name": "VStack",
+              "tag_name": "body",
               "text_value": "",
               "attributes": [],
               "control_state": {

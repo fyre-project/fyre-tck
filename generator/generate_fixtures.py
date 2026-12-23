@@ -188,6 +188,7 @@ class WireEncoder:
             self.write_u8(0)
             self.write_str(op["url"])
             self.write_opt_str(op["title"])
+            self.write_bool(op["is_from_cache"])
             self.write_bool(op["clears_saved_templates"])
             self.write_u32(len(op["templates"]))
             for template in op["templates"]:
@@ -355,6 +356,11 @@ class WireEncoder:
         self.write_u64(measure["tab_id"])
         self.write_u8(measure["mode"])
 
+    def write_request_cancelled(self, cancelled: dict[str, Any]) -> None:
+        self.write_u64(cancelled["tab_id"])
+        self.write_u8(cancelled["kind"])
+        self.write_u64(cancelled["id"])
+
     def write_client_profile(self, profile: dict[str, Any]) -> None:
         self.write_str(profile["dialect"])
         self.write_str(profile["media_type"])
@@ -409,6 +415,11 @@ class WireEncoder:
         self.write_str_list(spec.get("observed_attributes", []))
         self.write_bool(bool(spec.get("form_associated", False)))
         self.write_u8(spec.get("control_state_schema", 0))
+        self.write_str_list(spec.get("value_attributes", []))
+        self.write_bool(bool(spec.get("value_is_secret", False)))
+        self.write_str_list(spec.get("min_attributes", []))
+        self.write_str_list(spec.get("max_attributes", []))
+        self.write_str_list(spec.get("step_attributes", []))
         self.write_str(spec.get("default_aria_role", ""))
         self.write_str_list(spec.get("template_slots", []))
         self.write_bool(bool(spec.get("context_specific_modifiers", False)))
@@ -466,6 +477,11 @@ def element(node_id: int, tag_name: str, children: list[dict[str, Any]] | None =
         "children": children or [],
         **fields,
     }
+
+
+def body(node_id: int, children: list[dict[str, Any]], **fields: Any) -> dict[str, Any]:
+    """The root of every page."""
+    return element(node_id, "body", children, **fields)
 
 
 def utf16_length(value: str) -> int:
@@ -590,24 +606,30 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 "tag": 0,
                 "url": "https://app.example/",
                 "title": None,
+                "is_from_cache": True,
                 "clears_saved_templates": False,
                 "templates": [],
-                "root": element(1, "VStack", attributes=[{"key": "spacing", "value": "12"}], children=[
-                    element(2, "Text", [text(3, "Hello Fyre")], resolved_style_statements=["font(.headline)"]),
-                    element(
-                        4,
-                        "TextField",
-                        attributes=[{"key": "placeholder", "value": "Name"}],
-                        control_state={"kind": "text", "value": "", "selection_start": 0, "selection_end": 0},
-                        interaction_states=4,
-                    ),
-                    element(
-                        5,
-                        "Toggle",
-                        attributes=[{"key": "role", "value": "switch"}],
-                        control_state={"kind": "checked", "value": False},
-                    ),
-                ]),
+                "root": body(
+                    1,
+                    attributes=[{"key": "class", "value": "home"}],
+                    resolved_style_statements=["padding(16)"],
+                    children=[
+                        element(2, "Text", [text(3, "Hello Fyre")], resolved_style_statements=["font(.headline)"]),
+                        element(
+                            4,
+                            "TextField",
+                            attributes=[{"key": "placeholder", "value": "Name"}],
+                            control_state={"kind": "text", "value": "", "selection_start": 0, "selection_end": 0},
+                            interaction_states=4,
+                        ),
+                        element(
+                            5,
+                            "Toggle",
+                            attributes=[{"key": "role", "value": "switch"}],
+                            control_state={"kind": "checked", "value": False},
+                        ),
+                    ],
+                ),
             },
             {"op": "set_attribute", "tag": 3, "node_id": 1, "name": "data-theme", "value": "dark"},
             {
@@ -658,14 +680,17 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 "tag": 0,
                 "url": "https://app.example/ops",
                 "title": "All operations",
+                "is_from_cache": False,
                 "clears_saved_templates": False,
                 "templates": [],
-                "root": element(1, "VStack", attributes=[{"key": "spacing", "value": "12"}], children=[
-                    element(2, "Text", [text(3, "Before")]),
-                    element(4, "Slider", control_state={
-                        "kind": "numeric", "value": 1.0, "min": 0.0, "max": 5.0, "step": 0.5,
-                    }),
-                    element(5, "ScrollView", [element(6, "Text")]),
+                "root": body(9, [
+                    element(1, "VStack", attributes=[{"key": "spacing", "value": "12"}], children=[
+                        element(2, "Text", [text(3, "Before")]),
+                        element(4, "Slider", control_state={
+                            "kind": "numeric", "value": 1.0, "min": 0.0, "max": 5.0, "step": 0.5,
+                        }),
+                        element(5, "ScrollView", [element(6, "Text")]),
+                    ]),
                 ]),
             },
             {
@@ -720,6 +745,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 "tag": 0,
                 "url": "https://app.example/orders",
                 "title": "Orders",
+                "is_from_cache": False,
                 "clears_saved_templates": True,
                 "templates": [
                     {"kind": 0, "kind_name": "launch", "presentation": 0, "root": screen(100, "Welcome")},
@@ -727,7 +753,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                     {"kind": 2, "kind_name": "disconnected", "presentation": 1, "root": screen(120, "Offline")},
                     {"kind": 3, "kind_name": "error", "presentation": 2, "root": screen(130, "Something broke")},
                 ],
-                "root": element(1, "List"),
+                "root": body(1, [element(2, "List")]),
             },
         ],
     })
@@ -747,9 +773,10 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 "tag": 0,
                 "url": "https://app.example/",
                 "title": None,
+                "is_from_cache": False,
                 "clears_saved_templates": False,
                 "templates": [],
-                "root": element(U64_MAX, "VStack", id_str=str(U64_MAX)),
+                "root": body(1, [element(U64_MAX, "Slider", id_str=str(U64_MAX))]),
             },
             {
                 "op": "set_control_state",
@@ -766,8 +793,9 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
     # 2,000 nested elements. The JSON only describes them, because many JSON parsers refuse such a depth.
     depth = 2000
     chain = text(depth + 1, "deep-leaf-2000")
-    for level in range(depth, 0, -1):
+    for level in range(depth, 1, -1):
         chain = element(level, "VStack", [chain])
+    chain = body(1, [chain])
     deep_url = "https://app.example/deep"
     deep_commit = {
         "tab_id": 1,
@@ -780,6 +808,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 "op": "reset_document",
                 "url": deep_url,
                 "title": None,
+                "is_from_cache": False,
                 "clears_saved_templates": False,
                 "templates": [],
                 "root": chain,
@@ -800,7 +829,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             "depth": depth,
             "total_nodes": depth + 1,
             "root_id": 1,
-            "root_tag": "VStack",
+            "root_tag": "body",
             "leaf_id": depth + 1,
             "leaf_kind": 2,
             "leaf_text": "deep-leaf-2000",
@@ -895,7 +924,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
     ])
 
     # -----------------------------------------------------------------------
-    # Host events 2 to 10
+    # Host events 2 to 11
     # -----------------------------------------------------------------------
 
     navigation = {
@@ -1028,6 +1057,16 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
     measure = {"tab_id": 1, "mode": 2, "mode_name": "until stopped"}
     add_valid("host_event_measure", "Measure", encode(WireEncoder.write_measure, measure), measure, event_kind=10)
 
+    dialog_cancelled = {"tab_id": 1, "kind": 0, "kind_name": "dialog", "id": 9}
+    call_cancelled = {"tab_id": 1, "kind": 1, "kind_name": "call", "id": 12}
+    add_bundle(
+        "host_event_request_cancelled",
+        "RequestCancelled",
+        WireEncoder.write_request_cancelled,
+        [dialog_cancelled, call_cancelled],
+        event_kind=11,
+    )
+
     # -----------------------------------------------------------------------
     # Everything else that a client sends
     # -----------------------------------------------------------------------
@@ -1105,6 +1144,11 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             "observed_attributes": [],
             "form_associated": False,
             "control_state_schema": 0,
+            "value_attributes": [],
+            "value_is_secret": False,
+            "min_attributes": [],
+            "max_attributes": [],
+            "step_attributes": [],
             "default_aria_role": "",
             "template_slots": [],
             "context_specific_modifiers": False,
@@ -1140,11 +1184,42 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 observed_attributes=["placeholder", "disabled"],
                 form_associated=True,
                 control_state_schema=1,
+                value_attributes=["value", "text"],
                 default_aria_role="textbox",
                 template_slots=["label"],
                 js_properties=["value", "disabled"],
                 js_methods=["focus", "blur"],
                 dispatched_events=["input", "change", "submit"],
+            ),
+            definition(
+                "SecureField",
+                observed_attributes=["placeholder", "disabled"],
+                form_associated=True,
+                control_state_schema=1,
+                value_attributes=["value", "text"],
+                value_is_secret=True,
+                default_aria_role="textbox",
+                js_properties=["value"],
+            ),
+            definition(
+                "Slider",
+                observed_attributes=["min", "max", "step", "disabled"],
+                form_associated=True,
+                control_state_schema=4,
+                value_attributes=["value"],
+                min_attributes=["min", "lowerBound"],
+                max_attributes=["max", "upperBound"],
+                step_attributes=["step"],
+                default_aria_role="slider",
+                js_properties=["value", "disabled"],
+                dispatched_events=["input", "change"],
+            ),
+            # An element that the app adds. It says nothing about a smallest value and a step
+            definition(
+                "RatingControl",
+                control_state_schema=4,
+                value_attributes=["Value"],
+                max_attributes=["MaxRating"],
             ),
         ],
         "modifiers": ["padding", "foregroundStyle", "cornerRadius", "font", "sheet", "digitalCrownRotation"],
@@ -1181,6 +1256,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         enc.write_u8(0)  # reset_document
         enc.write_str("https://app.example/")
         enc.write_opt_str(None)  # title
+        enc.write_bool(False)  # is_from_cache
         enc.write_bool(False)  # clears_saved_templates
         enc.write_u32(template_count)
         return enc
@@ -1222,6 +1298,14 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         encode(WireEncoder.write_open_url, {**open_url, "target": 2}),
         ["InvalidTag"],
         "OpenURL target 2 is unknown; only 0 (browser) and 1 (new window) are valid.",
+    )
+
+    add_invalid(
+        "invalid_request_cancelled_kind",
+        "RequestCancelled",
+        encode(WireEncoder.write_request_cancelled, {**call_cancelled, "kind": 2}),
+        ["InvalidTag"],
+        "RequestCancelled kind 2 is unknown; only 0 (dialog) and 1 (call) are valid.",
     )
 
     enc = WireEncoder()
@@ -1267,7 +1351,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         f"Tiny {len(raw)}-byte frame declaring op_count=0xFFFFFFFF.",
     )
 
-    leaf = encode(WireEncoder.write_subtree_node, element(1, "VStack"))
+    leaf = encode(WireEncoder.write_subtree_node, body(1, []))
     add_invalid(
         "oom_prealloc_bomb_children",
         "RenderCommit",
@@ -1295,14 +1379,14 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
     enc = reset_head()
     enc.write_u64(1)  # node id
     enc.write_u8(1)  # kind = element
-    enc.write_u32(6)  # tag_name length = 6 ("VStack")
-    enc.write_raw(b"VSt")  # Truncated mid-string!
+    enc.write_u32(4)  # tag_name length = 4 ("body")
+    enc.write_raw(b"bo")  # Truncated mid-string!
     add_invalid(
         "truncated_frame",
         "RenderCommit",
         enc.to_bytes(),
         ["UnexpectedEof"],
-        "Truncated mid-SubtreeNode tag_name field (declared 6 bytes, only 3 remain).",
+        "Truncated mid-SubtreeNode tag_name field (declared 4 bytes, only 2 remain).",
     )
 
     add_invalid(
@@ -1343,13 +1427,12 @@ def generate_store_scenarios() -> list[dict[str, Any]]:
         }
 
     def reset(state: str) -> dict[str, Any]:
-        root = element(1, "VStack", attributes=[{"key": "state", "value": state}], children=[
-            element(2, "Text", [text(3, "Hello")]),
-        ])
+        root = body(1, [element(2, "Text", [text(3, "Hello")])], attributes=[{"key": "state", "value": state}])
         return {
             "op": "reset_document",
             "url": "https://app.example/",
             "title": None,
+            "is_from_cache": False,
             "clears_saved_templates": False,
             "templates": [],
             "root": root,
@@ -1479,7 +1562,7 @@ def generate_store_scenarios() -> list[dict[str, Any]]:
         },
         {
             "id": "undecodable_commit_leads_to_one_request",
-            "description": "A commit that cannot be decoded is like a missing one. `undecodable_commit` names a file in fixtures/wire/, which is made for tab 1.",
+            "description": "A commit that cannot be decoded is like a missing one. `undecodable_commit` names a file in fixtures/wire/, which is made for tab 1. A test sends its bytes with crane_mock_host_emit_event, because crane_mock_host_emit_commit drops them.",
             "steps": [
                 first_copy,
                 {
@@ -1639,9 +1722,10 @@ def generate_typing_scenarios() -> list[dict[str, Any]]:
             "op": "reset_document",
             "url": "https://app.example/",
             "title": None,
+            "is_from_cache": False,
             "clears_saved_templates": False,
             "templates": [],
-            "root": element(1, "VStack", [field]),
+            "root": body(1, [field]),
         }
 
     def full_copy(value: str, expected: dict[str, Any], node_id: int = 4) -> dict[str, Any]:
@@ -1887,7 +1971,7 @@ def generate_store_suite(out_dir: Path) -> dict[str, Any]:
                         "ops": [
                             {
                                 "op": "reset_document",
-                                "root": {"id": 1, "kind": 1, "tag_name": "VStack", "children": []},
+                                "root": {"id": 1, "kind": 1, "tag_name": "body", "children": []},
                             }
                         ],
                     }
@@ -1915,7 +1999,7 @@ def generate_store_suite(out_dir: Path) -> dict[str, Any]:
                                 "root": {
                                     "id": 1,
                                     "kind": 1,
-                                    "tag_name": "VStack",
+                                    "tag_name": "body",
                                     "attributes": [{"key": "title", "value": "first"}],
                                     "children": [],
                                 },
@@ -1956,7 +2040,7 @@ def generate_store_suite(out_dir: Path) -> dict[str, Any]:
                                 "root": {
                                     "id": 1,
                                     "kind": 1,
-                                    "tag_name": "VStack",
+                                    "tag_name": "body",
                                     "attributes": [{"key": "state", "value": "clean"}],
                                     "children": [],
                                 },
@@ -1993,7 +2077,7 @@ def generate_store_suite(out_dir: Path) -> dict[str, Any]:
                 "initial_tree": {
                     "id": 1,
                     "kind": 1,
-                    "tag_name": "VStack",
+                    "tag_name": "body",
                     "attributes": [{"key": "step", "value": "max"}],
                     "children": [],
                 },
@@ -2022,7 +2106,7 @@ def generate_store_suite(out_dir: Path) -> dict[str, Any]:
                     "ops": [
                         {
                             "op": "reset_document",
-                            "root": {"id": 1, "kind": 1, "tag_name": "VStack", "attributes": [], "children": []},
+                            "root": {"id": 1, "kind": 1, "tag_name": "body", "attributes": [], "children": []},
                         }
                     ],
                 },
@@ -2058,7 +2142,7 @@ def generate_store_suite(out_dir: Path) -> dict[str, Any]:
                             "root": {
                                 "id": 1,
                                 "kind": 1,
-                                "tag_name": "VStack",
+                                "tag_name": "body",
                                 "attributes": [],
                                 "children": [
                                     {"id": 2, "kind": 1, "tag_name": "HStack", "attributes": [], "children": []}
@@ -2209,15 +2293,27 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
         vss: str | None,
         resolved: dict[str, list[str]],
         attribute_references: list[str] | None = None,
+        elements: list[dict[str, Any]] | None = None,
         **expected: Any,
     ) -> dict[str, Any]:
         doc: dict[str, Any] = {"id": case_id, "description": description}
+        if elements is not None:
+            doc["elements"] = elements
         if attribute_references is not None:
             doc["attribute_references"] = attribute_references
         doc["vml"] = "<VStack>\n" + "".join(f"  {child}\n" for child in children) + "</VStack>\n"
         doc["vss"] = vss
         doc["expected"] = {"resolved_styles_by_id": resolved, **expected}
         return doc
+
+    def text_control(tag_name: str, value_attributes: list[str], is_secret: bool) -> dict[str, Any]:
+        """What the manifest says about an element whose value is a text."""
+        return {
+            "tag_name": tag_name,
+            "control_state_schema": 1,
+            "value_attributes": value_attributes,
+            "value_is_secret": is_secret,
+        }
 
     # The value of the attribute as XML, and what `attr()` inserts without a type
     without_type = {
@@ -2282,6 +2378,18 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
         "yes": ("yes", None),
         "capitals": ("TRUE", None),
         "other_name": ("disabled", None),
+    }
+
+    # A hidden field, and whether its value is a secret
+    hidden_fields = {
+        "without": ("", False),
+        "empty": (' hidden=""', True),
+        "true": (' hidden="true"', True),
+        "one": (' hidden="1"', True),
+        "name": (' hidden="hidden"', True),
+        "false": (' hidden="false"', False),
+        "zero": (' hidden="0"', False),
+        "yes": (' hidden="yes"', False),
     }
 
     inline_elements = [
@@ -2484,7 +2592,7 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
         ),
         case(
             "secrets_are_hidden",
-            "To attr() and to selectors, the value and the text of a <SecureField> and a nonce do not exist.",
+            "To attr() and to selectors, the value and the text of a <SecureField> and a nonce do not exist. `elements` is what the manifest says about elements with a value.",
             [
                 '<SecureField id="secret" value="swordfish" text="swordfish"/>',
                 '<TextField id="public" value="swordfish"/>',
@@ -2505,7 +2613,49 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
                 "public": ['tag("swordfish")', "opacity(0.1)"],
                 "nonce": ['tag("none")'],
             },
+            elements=[text_control("SecureField", ["value", "text"], True), text_control("TextField", ["value", "text"], False)],
             expects_diagnostic=True,
+        ),
+        case(
+            "secrets_of_any_dialect_are_hidden",
+            "Only the manifest says which attributes hold a password. The engine knows no element by its name.",
+            [
+                '<PasswordBox id="secret" Password="swordfish" value="shown"/>',
+                '<TextBox id="public" Text="swordfish" Password="shown"/>',
+                '<SecureField id="unknown" value="shown"/>',
+            ],
+            'PasswordBox { tag(attr(Password, "none")); tag(attr(value, "none")); }\n'
+            "PasswordBox[Password] { opacity(0.1); }\n"
+            "PasswordBox:not([Password]) { opacity(0.3); }\n"
+            'TextBox { tag(attr(Text, "none")); tag(attr(Password, "none")); }\n'
+            'SecureField { tag(attr(value, "none")); }\n',
+            {
+                "secret": ['tag("none")', 'tag("shown")', "opacity(0.3)"],
+                "public": ['tag("swordfish")', 'tag("shown")'],
+                "unknown": ['tag("shown")'],
+            },
+            elements=[text_control("PasswordBox", ["Password"], True), text_control("TextBox", ["Text"], False)],
+        ),
+        case(
+            "hidden_values_are_secrets",
+            "To attr() and to selectors, the value of an element with `hidden` does not exist, whatever the element is. `hidden` is read like every other boolean attribute (VML 3.4). All other attributes stay visible.",
+            [
+                f'<TextField id="{name}" name="token" value="s3cret"{hidden}/>'
+                for name, (hidden, _) in hidden_fields.items()
+            ]
+            + ['<Text id="no_value" value="shown" hidden="">A</Text>'],
+            'TextField { tag(attr(value, "none")); tag(attr(name)); }\n'
+            'TextField[value^="s"] { opacity(0.1); }\n'
+            "TextField:not([value]) { opacity(0.3); }\n"
+            "Text { tag(attr(value)); }\n",
+            {
+                name: ['tag("none")', 'tag("token")', "opacity(0.3)"]
+                if is_secret
+                else ['tag("s3cret")', 'tag("token")', "opacity(0.1)"]
+                for name, (_, is_secret) in hidden_fields.items()
+            }
+            | {"no_value": ['tag("shown")']},
+            elements=[text_control("TextField", ["value", "text"], False)],
         ),
         {
             "id": "content_of_a_meta_element_is_hidden",
@@ -2959,6 +3109,33 @@ def generate_vss_suite(out_dir: Path) -> dict[str, Any]:
                 "expected": {
                     "resolved_styles_by_id": {
                         "box": ["padding(12)", "cornerRadius(8)"],
+                    }
+                },
+            },
+            {
+                "id": "supports_modifier_with_dots_in_its_name",
+                "description": "@supports reads the whole name of a modifier, as a style does. Grid.Column is another modifier than Grid.",
+                "dialect": "winui3",
+                "capabilities": {
+                    "supported_elements": ["Grid", "TextBlock"],
+                    "supported_modifiers": ["Grid.Column", "Margin"],
+                    "has_signature_probe": True,
+                    "probe_responses": {
+                        "Grid.Column(1)": True,
+                        "Grid.Row(1)": False,
+                        "Grid(1)": False,
+                    },
+                },
+                "vml": '<Grid><TextBlock id="side">Side</TextBlock></Grid>',
+                "vss": (
+                    "@supports (Grid.Column(1)) { TextBlock { Grid.Column(1); } }\n"
+                    "@supports not (Grid.Row(1)) { TextBlock { Margin(8); } }\n"
+                    "@supports (Grid(1)) { TextBlock { Margin(1); } }\n"
+                    "@supports (Grid..Column(1)) { TextBlock { Margin(2); } }\n"
+                ),
+                "expected": {
+                    "resolved_styles_by_id": {
+                        "side": ["Grid.Column(1)", "Margin(8)"],
                     }
                 },
             },
@@ -3548,6 +3725,7 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
     app = "https://app.example"
     shop = "https://shop.example:8443"
     elsewhere = "https://news.example/today"
+    readable, encoded = "https://m\u00fcnchen.example", "https://xn--mnchen-3ya.example"
 
     def case(
         case_id: str,
@@ -3609,18 +3787,14 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
             first_document=True,
             **no_tap,
         ),
-        case(
-            "first_address_after_a_tap_redirects_to_another_site",
-            "redirect",
-            elsewhere,
-            "open_outside",
-            target=0,
-            first_document=True,
-        ),
         case("window_open_of_an_own_site", "window_open", f"{app}/help", "open_window", target=1),
         case("window_open_of_an_own_site_without_a_tap", "window_open", f"{app}/help", "nothing", target=1, **no_tap),
         case("window_open_of_another_site", "window_open", elsewhere, "open_outside", target=0),
         case("window_open_of_another_site_without_a_tap", "window_open", elsewhere, "nothing", target=0, **no_tap),
+        # The app decides by itself, so nobody has to tap, and the engine never hears of another site
+        case("app_opens_an_own_site", "app", f"{app}/orders", "navigate_tab", tap=False),
+        case("app_opens_another_site", "app", elsewhere, "open_outside", tap=False),
+        case("app_opens_another_site_without_a_browser", "app", elsewhere, "show_address", tap=False, system_has_browser=False),
         # The check for a link in 5.3
         case(
             "script_to_an_address_with_a_user_name",
@@ -3644,6 +3818,11 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
         case("other_port_is_another_site", "script", "https://app.example:8443/", "open_outside", target=0),
         case("other_scheme_is_another_site", "script", "http://app.example/", "open_outside", target=0),
         case("subdomain_is_another_site", "script", "https://www.app.example/", "open_outside", target=0),
+        # A name with other letters than a to z has two forms, and both are the same site
+        case("readable_name_of_an_encoded_site", "script", f"{readable}/orders", "navigate_tab", sites=[encoded]),
+        case("encoded_name_of_a_readable_site", "script", f"{encoded}/orders", "navigate_tab", sites=[readable]),
+        case("readable_name_in_capitals", "script", "https://M\u00dcNCHEN.example/", "navigate_tab", sites=[readable]),
+        case("name_without_the_dots", "script", "https://munchen.example/", "open_outside", target=0, sites=[readable]),
         case("own_site_as_a_prefix", "script", "https://app.example.evil.example/", "open_outside", target=0),
         case(
             "local_server",
@@ -3665,12 +3844,14 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
         "schema_version": 1,
         "spec_version": CLIENT_SPEC_VERSION,
         "description": "Which addresses are the app's own sites, and what happens to an address, depending on what leads to it (SPEC.md Section 9.1).",
-        "origins_description": "The entry in the list of own sites that an address gives, or null if it cannot be one.",
+        "origins_description": "The site of an address as the WHATWG URL parser writes it, or null if it cannot be an own site. The entries in `sites` are read in the same way, so an app can write them in any form.",
         "origins": [
             {"address": "https://app.example/orders?page=2#top", "origin": "https://app.example"},
             {"address": "https://app.example:443/", "origin": "https://app.example"},
             {"address": "https://app.example:8443/", "origin": "https://app.example:8443"},
             {"address": "HTTPS://App.Example/Orders", "origin": "https://app.example"},
+            {"address": f"{readable}/orders", "origin": encoded},
+            {"address": f"{encoded}/orders", "origin": encoded},
             {"address": "http://localhost:4000/", "origin": "http://localhost:4000"},
             {"address": "http://localhost:80/", "origin": "http://localhost"},
             {"address": "http://127.0.0.1:4000/", "origin": "http://127.0.0.1:4000"},
@@ -3687,6 +3868,7 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
             "script": "A script of the page navigates",
             "redirect": "The server or the page redirects",
             "window_open": "window.open",
+            "app": "The app itself opens the address, for example after the user has chosen a menu item of the app",
         },
         "results": {
             "navigate_tab": "The tab shows the address",
@@ -3695,10 +3877,137 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
             "show_address": "The user sees the address, because the system has no browser",
             "nothing": "Nothing opens",
         },
-        "expected_description": "engine_sends: the CRANE_EVENT_OPEN_URL for the client, or null. error_screen: the client also shows the lifecycle screen `error`.",
+        "expected_description": "engine_sends: the CRANE_EVENT_OPEN_URL for the client, or null. Its has_user_activation is true for five seconds after a tap, and false for the first address of a tab. error_screen: the client also shows the lifecycle screen `error`.",
         "cases": cases,
     }
     write_json(out_dir / "navigation" / "own_sites.json", doc)
+    return doc
+
+
+def generate_saved_screens_suite(out_dir: Path) -> dict[str, Any]:
+    app, shop = "https://app.example", "https://shop.example:8443"
+
+    def receives(
+        day: int,
+        templates: dict[str, str],
+        expected: dict[str, dict[str, str]],
+        url: str = f"{app}/orders",
+        is_from_cache: bool = False,
+        clears: bool = False,
+    ) -> dict[str, Any]:
+        document = {
+            "url": url,
+            "is_from_cache": is_from_cache,
+            "clears_saved_templates": clears,
+            "templates": templates,
+        }
+        return {"day": day, "receives_document": document, "expected": expected}
+
+    def wait(day: int, expected: dict[str, dict[str, str]]) -> dict[str, Any]:
+        return {"day": day, "expected": expected}
+
+    offline = {"disconnected": "Offline"}
+    both = {**offline, "error": "Sorry"}
+    scenarios = [
+        {
+            "id": "a_screen_counts_for_30_days",
+            "description": "The site sends the screen once and never again.",
+            "steps": [receives(0, offline, {app: offline}), wait(29, {app: offline}), wait(31, {})],
+        },
+        {
+            "id": "a_page_from_the_server_renews_its_screens",
+            "description": "The 30 days start again.",
+            "steps": [
+                receives(0, offline, {app: offline}),
+                receives(20, offline, {app: offline}),
+                wait(49, {app: offline}),
+                wait(51, {}),
+            ],
+        },
+        {
+            "id": "a_page_from_a_cache_renews_nothing",
+            "description": "The site has not sent anything. Otherwise a screen that somebody has smuggled into a page once would stay forever.",
+            "steps": [
+                receives(0, offline, {app: offline}),
+                receives(20, offline, {app: offline}, is_from_cache=True),
+                wait(29, {app: offline}),
+                wait(31, {}),
+            ],
+        },
+        {
+            "id": "a_page_from_a_cache_brings_no_screen_back",
+            "description": "After 30 days, only the site itself can send the screen again.",
+            "steps": [
+                receives(0, offline, {app: offline}),
+                receives(31, offline, {}, is_from_cache=True),
+                receives(32, offline, {app: offline}),
+            ],
+        },
+        {
+            "id": "a_page_from_a_cache_changes_nothing",
+            "description": "It neither replaces a screen nor adds one. Its screens may be older than the saved ones.",
+            "steps": [
+                receives(0, offline, {app: offline}),
+                receives(1, {"disconnected": "Old", "error": "Old"}, {app: offline}, is_from_cache=True),
+                receives(2, {}, {app: offline}, is_from_cache=True),
+            ],
+        },
+        {
+            "id": "a_page_from_a_cache_removes_nothing",
+            "description": "`clears_saved_templates` only counts on a page from the server, with and without screens on the page.",
+            "steps": [
+                receives(0, both, {app: both}),
+                receives(1, {}, {app: both}, is_from_cache=True, clears=True),
+                receives(2, {"launch": "Hello"}, {app: both}, is_from_cache=True, clears=True),
+                receives(3, {}, {}, clears=True),
+            ],
+        },
+        {
+            "id": "each_screen_has_a_date_of_its_own",
+            "description": "A site that sends only one of its screens does not renew the others.",
+            "steps": [
+                receives(0, both, {app: both}),
+                receives(20, {"error": "Try again"}, {app: {**offline, "error": "Try again"}}),
+                wait(31, {app: {"error": "Try again"}}),
+            ],
+        },
+        {
+            "id": "a_page_without_screens_changes_nothing",
+            "description": "It neither removes nor renews what the site has sent before.",
+            "steps": [
+                receives(0, offline, {app: offline}),
+                receives(20, {}, {app: offline}),
+                wait(31, {}),
+            ],
+        },
+        {
+            "id": "a_site_removes_its_screens",
+            "description": "`clears_saved_templates` removes them all. Those of the same page are saved after that.",
+            "steps": [
+                receives(0, both, {app: both}),
+                receives(1, {"launch": "Hello"}, {app: {"launch": "Hello"}}, clears=True),
+                receives(2, {}, {}, clears=True),
+            ],
+        },
+        {
+            "id": "each_site_has_its_own_screens",
+            "description": "A site is a scheme, a host and a port.",
+            "steps": [
+                receives(0, offline, {app: offline}),
+                receives(1, {"error": "Closed"}, {app: offline, shop: {"error": "Closed"}}, url=f"{shop}/cart"),
+                receives(2, {}, {shop: {"error": "Closed"}}, clears=True),
+            ],
+        },
+    ]
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "Which lifecycle screens of its own sites a client keeps, and for how long (SPEC.md Section 9.3, Tiers 1 and 2).",
+        "scenarios_description": "Each one starts without saved screens. `day` counts from the start. In `receives_document`, `templates` maps the kind of each screen to its text; the other fields are those of reset_document. A page from a cache changes nothing in the saved screens. `expected` lists the screens that count on this day for each site. A site that is not there has none, so the client goes on with Tier 3.",
+        "sites": [app, shop],
+        "scenarios": scenarios,
+    }
+    write_json(out_dir / "navigation" / "saved_screens.json", doc)
     return doc
 
 
@@ -3957,6 +4266,114 @@ def generate_page_calls_suite(out_dir: Path) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+def generate_cancelled_requests_suite(out_dir: Path) -> dict[str, Any]:
+    def after(dialog: int | None, calls: list[int], sends: dict[str, Any] | None = None) -> dict[str, Any]:
+        return {"dialog_shown": dialog, "open_calls": calls, "sends": sends}
+
+    def gets_dialog(request_id: int, expected: dict[str, Any]) -> dict[str, Any]:
+        return {"receives": {"event_kind": 3, "id": request_id, "kind": "confirm"}, "expected": expected}
+
+    def gets_call(call_id: int, expected: dict[str, Any]) -> dict[str, Any]:
+        call = {"event_kind": 9, "id": call_id, "target": "fyre.filePicker", "method": "pick"}
+        return {"receives": call, "expected": expected}
+
+    def cancels(kind: str, request_id: int, expected: dict[str, Any]) -> dict[str, Any]:
+        return {"receives": {"event_kind": 11, "kind": kind, "id": request_id}, "expected": expected}
+
+    def gets_page(is_copy: bool, expected: dict[str, Any]) -> dict[str, Any]:
+        return {"receives": {"event_kind": 1, "is_copy_of_the_same_page": is_copy}, "expected": expected}
+
+    def user_answers(expected: dict[str, Any]) -> dict[str, Any]:
+        return {"user_answers_the_dialog": True, "expected": expected}
+
+    def finishes(call_id: int, expected: dict[str, Any]) -> dict[str, Any]:
+        return {"work_finishes_for_call": call_id, "expected": expected}
+
+    dialog_answer = {"kind": "dialog", "id": 1}
+    scenarios = [
+        {
+            "id": "cancelled_call",
+            "description": "The client closes the file picker. What the work for the call still brings goes nowhere.",
+            "steps": [
+                gets_call(12, after(None, [12])),
+                cancels("call", 12, after(None, [])),
+                finishes(12, after(None, [])),
+            ],
+        },
+        {
+            "id": "cancelled_dialog",
+            "description": "The client closes the dialog without an answer, and shows the next one.",
+            "steps": [
+                gets_dialog(1, after(1, [])),
+                gets_dialog(2, after(1, [])),
+                cancels("dialog", 1, after(2, [])),
+                user_answers(after(None, [], {"kind": "dialog", "id": 2})),
+            ],
+        },
+        {
+            "id": "cancelled_dialog_that_waits",
+            "description": "The dialog on the screen stays, and the other one never appears.",
+            "steps": [
+                gets_dialog(1, after(1, [])),
+                gets_dialog(2, after(1, [])),
+                cancels("dialog", 2, after(1, [])),
+                user_answers(after(None, [], dialog_answer)),
+            ],
+        },
+        {
+            "id": "the_kind_counts_and_not_only_the_id",
+            "description": "A dialog and a call can have the same ID.",
+            "steps": [
+                gets_dialog(1, after(1, [])),
+                gets_call(1, after(1, [1])),
+                cancels("call", 1, after(1, [])),
+                user_answers(after(None, [], dialog_answer)),
+            ],
+        },
+        {
+            "id": "answered_before_it_was_cancelled",
+            "description": "The answer and the event can meet on their way. That does no harm.",
+            "steps": [
+                gets_call(12, after(None, [12])),
+                finishes(12, after(None, [], {"kind": "call", "id": 12})),
+                cancels("call", 12, after(None, [])),
+                cancels("dialog", 99, after(None, [])),
+            ],
+        },
+        {
+            "id": "a_new_page",
+            "description": "The engine cancels what the old page has left open, and sends the new page after that.",
+            "steps": [
+                gets_call(12, after(None, [12])),
+                gets_dialog(1, after(1, [12])),
+                cancels("call", 12, after(1, [])),
+                cancels("dialog", 1, after(None, [])),
+                gets_page(False, after(None, [])),
+            ],
+        },
+        {
+            "id": "a_copy_of_the_same_page",
+            "description": "After a lost commit, the client gets the same page again. It still waits for its answers, so nothing is closed.",
+            "steps": [
+                gets_call(12, after(None, [12])),
+                gets_dialog(1, after(1, [12])),
+                gets_page(True, after(1, [12])),
+                finishes(12, after(1, [], {"kind": "call", "id": 12})),
+                user_answers(after(None, [], dialog_answer)),
+            ],
+        },
+    ]
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "What a client does with CRANE_EVENT_REQUEST_CANCELLED for the dialogs and calls of a tab (SPEC.md Sections 7.4 and 9.2).",
+        "scenarios_description": "Each one starts without a dialog and a call. `receives` is an event of the engine for one tab. `open_calls` are the calls that the client works on or shows something for. `sends` is the answer that the client sends in this step, or null.",
+        "scenarios": scenarios,
+    }
+    write_json(out_dir / "calls" / "cancelled_requests.json", doc)
+    return doc
+
+
 def generate_style_event_names_suite(out_dir: Path) -> dict[str, Any]:
     refused_names = [
         "click", "dblclick", "contextmenu", "input", "beforeinput", "change", "submit", "reset",
@@ -4053,7 +4470,7 @@ def generate_vml_suite(out_dir: Path) -> dict[str, Any]:
     write_json(out_dir / "vml" / "boolean_attributes.json", {
         "schema_version": 1,
         "vml_spec_version": VML_SPEC_VERSION,
-        "description": "Boolean attributes (VML SPEC.md Section 3.4). `value` is null if the attribute is missing. `default` is the value that the element has without an attribute of the kind `explicit`.",
+        "description": "Boolean attributes (VML SPEC.md Section 3.4). The client reports a wrong value, and the engine says nothing about it. `value` is null if the attribute is missing. `default` is the value that the element has without an attribute of the kind `explicit`.",
         "cases": booleans,
     })
 
@@ -4170,7 +4587,63 @@ def generate_vml_suite(out_dir: Path) -> dict[str, Any]:
         "description": "The content of <style> and <script> is raw text (VML SPEC.md Section 2.2). `head` lists the children of <head> with their text. The <body> always holds <Text>After</Text>, to show that the parser goes on correctly.",
         "cases": raw_cases,
     })
-    return {"booleans": booleans, "raw_text": raw_cases}
+
+    def page(
+        case_id: str,
+        description: str,
+        root: dict[str, Any],
+        shown: list[str],
+        styles: list[str] | None = None,
+        ops: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        return {
+            "id": case_id,
+            "description": description,
+            "root": root,
+            "ops": ops or [],
+            "expected": {"shown": shown, "styles_of_the_page": styles or [], "diagnostics": []},
+        }
+
+    two = [element(2, "Text", [text(3, "One")]), element(4, "Image")]
+    pages = [
+        page("one_element", "The page is as large as its only element.", body(1, [element(2, "List")]), ["List"]),
+        page("several_elements", "They are shown as if nothing were around them.", body(1, two), ["Text", "Image"]),
+        page("empty", "An empty page shows nothing, and that is no mistake.", body(1, []), []),
+        page(
+            "comment",
+            "A comment is never shown.",
+            body(1, [element(5, "", kind=3, text_value=" Orders "), *two]),
+            ["Text", "Image"],
+        ),
+        page(
+            "styles",
+            "The styles of <body> apply to the whole page. Its attributes are there for selectors and attr().",
+            body(1, two, attributes=[{"key": "class", "value": "dark"}], resolved_style_statements=["bold()", "padding(8)"]),
+            ["Text", "Image"],
+            ["bold()", "padding(8)"],
+        ),
+        page(
+            "changes",
+            "Later commits can name <body> like every other element.",
+            body(1, two),
+            ["Divider", "Text", "Label"],
+            ["italic()"],
+            [
+                {"op": "insert_subtree", "parent_id": 1, "previous_sibling_id": None, "node": element(6, "Divider")},
+                {"op": "insert_subtree", "parent_id": 1, "previous_sibling_id": 2, "node": element(7, "Label")},
+                {"op": "remove_node", "node_id": 4},
+                {"op": "set_attribute", "node_id": 1, "name": "class", "value": "dark"},
+                {"op": "set_resolved_styles", "node_id": 1, "statements": ["italic()"]},
+            ],
+        ),
+    ]
+    write_json(out_dir / "vml" / "page_body.json", {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "The root of every page is its <body> (client SPEC.md Section 4.2). A client shows only what is in it. `root` is the one in reset_document, and `ops` follow in the next commit. `shown` lists the elements at the top of the page.",
+        "cases": pages,
+    })
+    return {"booleans": booleans, "raw_text": raw_cases, "pages": pages}
 
 
 # ---------------------------------------------------------------------------
@@ -4188,7 +4661,9 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
     capabilities_doc = generate_capabilities_suite(out_dir)
     unidirectional_doc = generate_unidirectional_suite(out_dir)
     own_sites_doc = generate_own_sites_suite(out_dir)
+    saved_screens_doc = generate_saved_screens_suite(out_dir)
     page_calls_doc = generate_page_calls_suite(out_dir)
+    cancelled_requests_doc = generate_cancelled_requests_suite(out_dir)
     style_event_names_doc = generate_style_event_names_suite(out_dir)
     vml_docs = generate_vml_suite(out_dir)
 
@@ -4204,10 +4679,13 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "capabilities": len(capabilities_doc["canonical_ids"]),
         "unidirectional_rules": len(unidirectional_doc["rules"]),
         "own_site_cases": len(own_sites_doc["cases"]),
+        "saved_screen_scenarios": len(saved_screens_doc["scenarios"]),
         "page_call_cases": len(page_calls_doc["cases"]),
+        "cancelled_request_scenarios": len(cancelled_requests_doc["scenarios"]),
         "style_event_name_cases": len(style_event_names_doc["cases"]),
         "boolean_cases": len(vml_docs["booleans"]),
         "raw_text_cases": len(vml_docs["raw_text"]),
+        "page_body_cases": len(vml_docs["pages"]),
     }
 
 

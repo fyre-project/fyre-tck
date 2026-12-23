@@ -15,6 +15,11 @@
       ],
       "form_associated": false,
       "control_state_schema": 0,
+      "value_attributes": [],
+      "value_is_secret": false,
+      "min_attributes": [],
+      "max_attributes": [],
+      "step_attributes": [],
       "default_aria_role": "group",
       "template_slots": [],
       "context_specific_modifiers": false,
@@ -30,6 +35,11 @@
       ],
       "form_associated": false,
       "control_state_schema": 0,
+      "value_attributes": [],
+      "value_is_secret": false,
+      "min_attributes": [],
+      "max_attributes": [],
+      "step_attributes": [],
       "default_aria_role": "link",
       "template_slots": [
         "label"
@@ -50,6 +60,11 @@
       ],
       "form_associated": false,
       "control_state_schema": 0,
+      "value_attributes": [],
+      "value_is_secret": false,
+      "min_attributes": [],
+      "max_attributes": [],
+      "step_attributes": [],
       "default_aria_role": "heading",
       "template_slots": [],
       "context_specific_modifiers": true,
@@ -65,6 +80,14 @@
       ],
       "form_associated": true,
       "control_state_schema": 1,
+      "value_attributes": [
+        "value",
+        "text"
+      ],
+      "value_is_secret": false,
+      "min_attributes": [],
+      "max_attributes": [],
+      "step_attributes": [],
       "default_aria_role": "textbox",
       "template_slots": [
         "label"
@@ -83,6 +106,90 @@
         "change",
         "submit"
       ]
+    },
+    {
+      "tag_name": "SecureField",
+      "observed_attributes": [
+        "placeholder",
+        "disabled"
+      ],
+      "form_associated": true,
+      "control_state_schema": 1,
+      "value_attributes": [
+        "value",
+        "text"
+      ],
+      "value_is_secret": true,
+      "min_attributes": [],
+      "max_attributes": [],
+      "step_attributes": [],
+      "default_aria_role": "textbox",
+      "template_slots": [],
+      "context_specific_modifiers": false,
+      "js_properties": [
+        "value"
+      ],
+      "js_methods": [],
+      "dispatched_events": []
+    },
+    {
+      "tag_name": "Slider",
+      "observed_attributes": [
+        "min",
+        "max",
+        "step",
+        "disabled"
+      ],
+      "form_associated": true,
+      "control_state_schema": 4,
+      "value_attributes": [
+        "value"
+      ],
+      "value_is_secret": false,
+      "min_attributes": [
+        "min",
+        "lowerBound"
+      ],
+      "max_attributes": [
+        "max",
+        "upperBound"
+      ],
+      "step_attributes": [
+        "step"
+      ],
+      "default_aria_role": "slider",
+      "template_slots": [],
+      "context_specific_modifiers": false,
+      "js_properties": [
+        "value",
+        "disabled"
+      ],
+      "js_methods": [],
+      "dispatched_events": [
+        "input",
+        "change"
+      ]
+    },
+    {
+      "tag_name": "RatingControl",
+      "observed_attributes": [],
+      "form_associated": false,
+      "control_state_schema": 4,
+      "value_attributes": [
+        "Value"
+      ],
+      "value_is_secret": false,
+      "min_attributes": [],
+      "max_attributes": [
+        "MaxRating"
+      ],
+      "step_attributes": [],
+      "default_aria_role": "",
+      "template_slots": [],
+      "context_specific_modifiers": false,
+      "js_properties": [],
+      "js_methods": [],
+      "dispatched_events": []
     }
   ],
   "modifiers": [
@@ -107,6 +214,6 @@
     "fyre.share",
     "fyre.haptics"
   ],
-  "byte_length": 676,
-  "sha256": "c2abb634460088fedc477779815747940ef3a73ea22cd03b26d4140cfad6ffaf"
+  "byte_length": 1156,
+  "sha256": "d46774d520ac842ec780c7a2dd915fed3beb48d48907bdb0bfc1bbed2fdb147f"
 }

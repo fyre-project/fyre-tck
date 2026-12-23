@@ -19,24 +19,27 @@
       "tag": 0,
       "url": "https://app.example/",
       "title": null,
+      "is_from_cache": true,
       "clears_saved_templates": false,
       "templates": [],
       "root": {
         "id": 1,
         "kind": 1,
-        "tag_name": "VStack",
+        "tag_name": "body",
         "text_value": "",
         "attributes": [
           {
-            "key": "spacing",
-            "value": "12"
+            "key": "class",
+            "value": "home"
           }
         ],
         "control_state": {
           "kind": "none"
         },
         "interaction_states": 0,
-        "resolved_style_statements": null,
+        "resolved_style_statements": [
+          "padding(16)"
+        ],
         "children": [
           {
             "id": 2,
@@ -149,6 +152,6 @@
       ]
     }
   ],
-  "byte_length": 529,
-  "sha256": "ae1f41a207278b6ffa4f27c58071c40d7407bc3691c0e57145cef0f52237abbf"
+  "byte_length": 547,
+  "sha256": "607f0287fdd1df4eaf8d8415d3da4b80d5eabae100be0e1ed915d75813ae6dac"
 }

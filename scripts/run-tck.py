@@ -287,6 +287,7 @@ class StrictWireDecoder:
                 "tag": 0,
                 "url": self.read_str(),
                 "title": self.read_opt_str(),
+                "is_from_cache": self.read_bool(),
                 "clears_saved_templates": self.read_bool(),
                 "templates": self.read_lifecycle_templates(),
                 "root": self.read_subtree_node(),
@@ -532,6 +533,9 @@ class StrictWireDecoder:
     def read_measure(self) -> dict[str, Any]:
         return {"tab_id": self.read_u64(), "mode": self.read_enum("MeasureMode", 2)}
 
+    def read_request_cancelled(self) -> dict[str, Any]:
+        return {"tab_id": self.read_u64(), "kind": self.read_enum("RequestKind", 1), "id": self.read_u64()}
+
     def read_client_profile(self) -> dict[str, Any]:
         return {"dialect": self.read_str(), "media_type": self.read_str(), "params": self.read_kv_list()}
 
@@ -578,6 +582,11 @@ class StrictWireDecoder:
         schema = self.read_u8()
         if schema > 7:
             raise WireDecodeError("InvalidTag", f"Invalid ControlStateSchema {schema}")
+        value_attributes = self.read_str_list()
+        value_is_secret = self.read_bool()
+        min_attributes = self.read_str_list()
+        max_attributes = self.read_str_list()
+        step_attributes = self.read_str_list()
         role = self.read_str()
         slots = self.read_str_list()
         ctx_mods = self.read_bool()
@@ -589,6 +598,11 @@ class StrictWireDecoder:
             "observed_attributes": observed,
             "form_associated": form_assoc,
             "control_state_schema": schema,
+            "value_attributes": value_attributes,
+            "value_is_secret": value_is_secret,
+            "min_attributes": min_attributes,
+            "max_attributes": max_attributes,
+            "step_attributes": step_attributes,
             "default_aria_role": role,
             "template_slots": slots,
             "context_specific_modifiers": ctx_mods,
@@ -606,7 +620,7 @@ class StrictWireDecoder:
         content_type = self.read_str()
         vss_media_type = self.read_str()
         elem_count = self.read_u32()
-        self.check_list_prealloc(elem_count, MAX_LIST_ITEMS, 31)
+        self.check_list_prealloc(elem_count, MAX_LIST_ITEMS, 48)
         elements = [self.read_element_definition_spec() for _ in range(elem_count)]
         modifiers = self.read_str_list()
         attribute_references = self.read_str_list()
@@ -638,6 +652,7 @@ RECORD_READERS = {
     "OpenURL": StrictWireDecoder.read_open_url,
     "Call": StrictWireDecoder.read_call,
     "Measure": StrictWireDecoder.read_measure,
+    "RequestCancelled": StrictWireDecoder.read_request_cancelled,
     "ClientProfile": StrictWireDecoder.read_client_profile,
     "DialectCapabilities": StrictWireDecoder.read_dialect_capabilities,
     "CSSEnv": StrictWireDecoder.read_css_env,
@@ -809,6 +824,8 @@ test "fyre-tck fields arrive where crane-mock expects them" {
         try expectEqual(5, commit.sequence);
         try expectEqualStrings("https://app.example/orders", commit.ops[0].reset_document.url);
         try expectEqualStrings("Orders", commit.ops[0].reset_document.title.?);
+        try expectEqual(false, commit.ops[0].reset_document.is_from_cache);
+        try expectEqual(true, commit.ops[0].reset_document.clears_saved_templates);
         try expectEqual(4, commit.ops[0].reset_document.templates.len);
     }
     {
@@ -841,6 +858,23 @@ test "fyre-tck fields arrive where crane-mock expects them" {
         try expectEqualStrings("write", call.method);
     }
     {
+        var dec = wire.Decoder.init(@embedFile("dialect_manifest_basic.bin"));
+        var manifest = try read("DialectManifest", &dec);
+        defer deinit("DialectManifest", &manifest);
+        const field = manifest.elements[4];
+        try expectEqualStrings("SecureField", field.tag_name);
+        try expectEqual(2, field.value_attributes.len);
+        try expectEqualStrings("value", field.value_attributes[0]);
+        try expectEqual(true, field.value_is_secret);
+        try expectEqual(false, field.context_specific_modifiers);
+        const slider = manifest.elements[5];
+        try expectEqualStrings("Slider", slider.tag_name);
+        try expectEqualStrings("min", slider.min_attributes[0]);
+        try expectEqualStrings("max", slider.max_attributes[0]);
+        try expectEqualStrings("step", slider.step_attributes[0]);
+        try expectEqualStrings("slider", slider.default_aria_role);
+    }
+    {
         var dec = wire.Decoder.init(@embedFile("css_env_physical.bin"));
         const env = try read("CSSEnv", &dec);
         try expectEqual(59.0, env.safe_area_top);
@@ -869,6 +903,58 @@ test "fyre-tck invalid wire fixtures rejected cleanly with zero leaks by crane-m
 """
 
 
+ZIG_ADDRESS_VERIFY_TEMPLATE = r"""
+const std = @import("std");
+const capi = @import("capi.zig");
+const wire = @import("wire.zig");
+
+const Address = struct { id: []const u8, base: []const u8, address: []const u8, resolved: ?[]const u8 };
+const addresses = [_]Address{
+%ADDRESSES%
+};
+
+test "fyre-tck addresses lead where crane_resolve_url says" {
+    for (addresses) |case| {
+        errdefer std.debug.print("in {s}\n", .{case.id});
+        var out: capi.COwnedBytes = .{};
+        const status = capi.crane_resolve_url(.fromSlice(case.address), .fromSlice(case.base), &out);
+        defer capi.crane_bytes_free(out);
+        const expected = case.resolved orelse {
+            try std.testing.expectEqual(capi.Status.parse_failed, status);
+            continue;
+        };
+        try std.testing.expectEqual(capi.Status.ok, status);
+        var dec = wire.Decoder.init(out.ptr.?[0..out.len]);
+        try std.testing.expectEqualStrings(expected, try dec.readStrBorrowed());
+        try std.testing.expectEqualStrings(expected[0..std.mem.indexOfScalar(u8, expected, ':').?], try dec.readStrBorrowed());
+        _ = try dec.readStrBorrowed(); // host
+        _ = try dec.readOptI32(); // port
+        // No address of the kit has an @ anywhere else, apart from a mail address.
+        const has_at = std.mem.indexOfScalar(u8, expected, '@') != null and !std.mem.startsWith(u8, expected, "mailto:");
+        try std.testing.expectEqual(has_at, try dec.readBool());
+        try dec.expectEnd();
+    }
+}
+"""
+
+
+def zig_string(text: str) -> str:
+    return '"' + "".join(f"\\x{byte:02x}" for byte in text.encode("utf-8")) + '"'
+
+
+def zig_address_verify_source(cases: list[dict[str, Any]]) -> str:
+    """Resolves each address of the kit, and then its redirects, each against the address before it."""
+    lines = []
+    for case in cases:
+        base = case["page"] or ""
+        for address, resolved in zip([case["address"], *case["redirects"]], case["expected"]["resolved"], strict=True):
+            expected = "null" if resolved is None else zig_string(resolved)
+            fields = f'.id = "{case["id"]}", .base = {zig_string(base)}, .address = {zig_string(address)}'
+            lines.append(f"    .{{ {fields}, .resolved = {expected} }},")
+            base = resolved or ""
+    return ZIG_ADDRESS_VERIFY_TEMPLATE.replace("%ADDRESSES%", "\n".join(lines))
+
+
 def zig_wire_verify_source(manifest: dict[str, Any]) -> str:
     def record_name(entry: dict[str, Any]) -> str | None:
         kind = entry["record_kind"].removesuffix("Bundle")
@@ -894,9 +980,8 @@ def zig_wire_verify_source(manifest: dict[str, Any]) -> str:
 
 def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str, Any]:
     zig_bin = shutil.which("zig")
-    wire_zig = crane_mock_dir / "src" / "wire.zig"
-    types_zig = crane_mock_dir / "src" / "types.zig"
-    if not zig_bin or not wire_zig.is_file() or not types_zig.is_file():
+    sources = crane_mock_dir / "src"
+    if not zig_bin or not (sources / "wire.zig").is_file():
         return {
             "status": "SKIP",
             "reason": "zig or crane-mock/src/wire.zig not available in environment",
@@ -904,27 +989,32 @@ def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str
 
     with tempfile.TemporaryDirectory(prefix="fyre-tck-zig-") as tmp:
         tmp_path = Path(tmp)
-        shutil.copy2(wire_zig, tmp_path / "wire.zig")
-        shutil.copy2(types_zig, tmp_path / "types.zig")
+        for source in sources.glob("*.zig"):
+            shutil.copy2(source, tmp_path / source.name)
         wire_dir = repo_root / "fixtures" / "wire"
         for bin_file in wire_dir.glob("*.bin"):
             shutil.copy2(bin_file, tmp_path / bin_file.name)
         manifest = json.loads((wire_dir / "manifest.json").read_text(encoding="utf-8"))
-        (tmp_path / "tck_verify.zig").write_text(zig_wire_verify_source(manifest), encoding="utf-8")
-
-        proc = subprocess.run(
-            [zig_bin, "test", "--test-filter", "fyre-tck", "tck_verify.zig"],
-            cwd=tmp_path,
-            capture_output=True,
-            text=True,
-        )
-        if proc.returncode == 0:
-            return {"status": "PASS", "zig_version": _zig_version(zig_bin)}
-        return {
-            "status": "FAIL",
-            "returncode": proc.returncode,
-            "stderr": (proc.stderr or proc.stdout).strip(),
+        security = json.loads((repo_root / "fixtures" / "security" / "url_and_injection.json").read_text(encoding="utf-8"))
+        checks = {
+            "tck_verify.zig": zig_wire_verify_source(manifest),
+            "tck_addresses.zig": zig_address_verify_source(security["address_cases"]),
         }
+        for name, source_text in checks.items():
+            (tmp_path / name).write_text(source_text, encoding="utf-8")
+            proc = subprocess.run(
+                [zig_bin, "test", "--test-filter", "fyre-tck", name],
+                cwd=tmp_path,
+                capture_output=True,
+                text=True,
+            )
+            if proc.returncode != 0:
+                return {
+                    "status": "FAIL",
+                    "returncode": proc.returncode,
+                    "stderr": (proc.stderr or proc.stdout).strip(),
+                }
+        return {"status": "PASS", "zig_version": _zig_version(zig_bin)}
 
 
 def _zig_version(zig_bin: str) -> str:
@@ -938,10 +1028,13 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
         "wire/manifest.json",
         "store/sequence_and_atomicity.json",
         "navigation/own_sites.json",
+        "navigation/saved_screens.json",
         "calls/page_calls.json",
+        "calls/cancelled_requests.json",
         "events/style_event_names.json",
         "vml/boolean_attributes.json",
         "vml/raw_text.json",
+        "vml/page_body.json",
         "vss/vss_conformance.json",
         "vss/media_features.json",
         "security/url_and_injection.json",
@@ -1031,9 +1124,9 @@ def run_self_test(repo_root: Path, crane_mock_dir: Path) -> tuple[int, dict[str,
         "errors": wire_errors,
     }
 
-    # 4. Live Zig crane-mock wire.zig cross-check
+    # 4. The engine itself: the records of wire.zig, and the addresses of crane_resolve_url
     zig_res = run_zig_crane_mock_verify(repo_root, crane_mock_dir)
-    results["checks"]["zig_crane_mock_wire"] = zig_res
+    results["checks"]["zig_crane_mock"] = zig_res
 
     failed = any(c["status"] == "FAIL" for c in results["checks"].values())
     results["overall"] = "FAIL" if failed else "PASS"

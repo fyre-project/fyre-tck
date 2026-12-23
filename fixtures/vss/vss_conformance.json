@@ -140,6 +140,37 @@
       }
     },
     {
+      "id": "supports_modifier_with_dots_in_its_name",
+      "description": "@supports reads the whole name of a modifier, as a style does. Grid.Column is another modifier than Grid.",
+      "dialect": "winui3",
+      "capabilities": {
+        "supported_elements": [
+          "Grid",
+          "TextBlock"
+        ],
+        "supported_modifiers": [
+          "Grid.Column",
+          "Margin"
+        ],
+        "has_signature_probe": true,
+        "probe_responses": {
+          "Grid.Column(1)": true,
+          "Grid.Row(1)": false,
+          "Grid(1)": false
+        }
+      },
+      "vml": "<Grid><TextBlock id=\"side\">Side</TextBlock></Grid>",
+      "vss": "@supports (Grid.Column(1)) { TextBlock { Grid.Column(1); } }\n@supports not (Grid.Row(1)) { TextBlock { Margin(8); } }\n@supports (Grid(1)) { TextBlock { Margin(1); } }\n@supports (Grid..Column(1)) { TextBlock { Margin(2); } }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "side": [
+            "Grid.Column(1)",
+            "Margin(8)"
+          ]
+        }
+      }
+    },
+    {
       "id": "attr_without_a_type",
       "description": "Numbers, true and false are inserted, and everything else as a quoted string. The engine writes a number without an exponent and with a digit before the point.",
       "vml": "<VStack>\n  <Text id=\"whole\" data-value=\"14\">A</Text>\n  <Text id=\"negative\" data-value=\"-3\">A</Text>\n  <Text id=\"plus\" data-value=\"+2\">A</Text>\n  <Text id=\"fraction\" data-value=\"1.50\">A</Text>\n  <Text id=\"exponent\" data-value=\"-1.5E-2\">A</Text>\n  <Text id=\"thousand\" data-value=\"1e3\">A</Text>\n  <Text id=\"half\" data-value=\".5\">A</Text>\n  <Text id=\"point_at_the_end\" data-value=\"5.\">A</Text>\n  <Text id=\"too_large\" data-value=\"1e400\">A</Text>\n  <Text id=\"true\" data-value=\"true\">A</Text>\n  <Text id=\"false\" data-value=\"false\">A</Text>\n  <Text id=\"text\" data-value=\"Orders\">A</Text>\n  <Text id=\"empty\" data-value=\"\">A</Text>\n  <Text id=\"capitals\" data-value=\"True\">A</Text>\n  <Text id=\"unit\" data-value=\"12px\">A</Text>\n  <Text id=\"hex\" data-value=\"0x10\">A</Text>\n  <Text id=\"not_a_number\" data-value=\"NaN\">A</Text>\n  <Text id=\"date\" data-value=\"2026-12-24\">A</Text>\n  <Text id=\"space\" data-value=\" 14 \">A</Text>\n  <Text id=\"quotes\" data-value=\"Say &quot;hi&quot; \\ bye\">A</Text>\n  <Text id=\"code\" data-value=\"bold()\">A</Text>\n</VStack>\n",
@@ -568,7 +599,27 @@
     },
     {
       "id": "secrets_are_hidden",
-      "description": "To attr() and to selectors, the value and the text of a <SecureField> and a nonce do not exist.",
+      "description": "To attr() and to selectors, the value and the text of a <SecureField> and a nonce do not exist. `elements` is what the manifest says about elements with a value.",
+      "elements": [
+        {
+          "tag_name": "SecureField",
+          "control_state_schema": 1,
+          "value_attributes": [
+            "value",
+            "text"
+          ],
+          "value_is_secret": true
+        },
+        {
+          "tag_name": "TextField",
+          "control_state_schema": 1,
+          "value_attributes": [
+            "value",
+            "text"
+          ],
+          "value_is_secret": false
+        }
+      ],
       "vml": "<VStack>\n  <SecureField id=\"secret\" value=\"swordfish\" text=\"swordfish\"/>\n  <TextField id=\"public\" value=\"swordfish\"/>\n  <Text id=\"nonce\" nonce=\"r4nd0m\">A</Text>\n</VStack>\n",
       "vss": "SecureField { tag(attr(value, \"none\")); tag(attr(value)); tag(attr(text, \"none\")); tag(attr(text)); }\nSecureField[value^=\"s\"] { opacity(0.1); }\nSecureField[value] { opacity(0.2); }\nSecureField[text^=\"s\"] { opacity(0.1); }\nSecureField[text] { opacity(0.2); }\nSecureField:not([value]) { opacity(0.3); }\nTextField { tag(attr(value, \"none\")); }\nTextField[value^=\"s\"] { opacity(0.1); }\nText { tag(attr(nonce, \"none\")); }\nText[nonce] { opacity(0.2); }\n",
       "expected": {
@@ -587,6 +638,110 @@
           ]
         },
         "expects_diagnostic": true
+      }
+    },
+    {
+      "id": "secrets_of_any_dialect_are_hidden",
+      "description": "Only the manifest says which attributes hold a password. The engine knows no element by its name.",
+      "elements": [
+        {
+          "tag_name": "PasswordBox",
+          "control_state_schema": 1,
+          "value_attributes": [
+            "Password"
+          ],
+          "value_is_secret": true
+        },
+        {
+          "tag_name": "TextBox",
+          "control_state_schema": 1,
+          "value_attributes": [
+            "Text"
+          ],
+          "value_is_secret": false
+        }
+      ],
+      "vml": "<VStack>\n  <PasswordBox id=\"secret\" Password=\"swordfish\" value=\"shown\"/>\n  <TextBox id=\"public\" Text=\"swordfish\" Password=\"shown\"/>\n  <SecureField id=\"unknown\" value=\"shown\"/>\n</VStack>\n",
+      "vss": "PasswordBox { tag(attr(Password, \"none\")); tag(attr(value, \"none\")); }\nPasswordBox[Password] { opacity(0.1); }\nPasswordBox:not([Password]) { opacity(0.3); }\nTextBox { tag(attr(Text, \"none\")); tag(attr(Password, \"none\")); }\nSecureField { tag(attr(value, \"none\")); }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "secret": [
+            "tag(\"none\")",
+            "tag(\"shown\")",
+            "opacity(0.3)"
+          ],
+          "public": [
+            "tag(\"swordfish\")",
+            "tag(\"shown\")"
+          ],
+          "unknown": [
+            "tag(\"shown\")"
+          ]
+        }
+      }
+    },
+    {
+      "id": "hidden_values_are_secrets",
+      "description": "To attr() and to selectors, the value of an element with `hidden` does not exist, whatever the element is. `hidden` is read like every other boolean attribute (VML 3.4). All other attributes stay visible.",
+      "elements": [
+        {
+          "tag_name": "TextField",
+          "control_state_schema": 1,
+          "value_attributes": [
+            "value",
+            "text"
+          ],
+          "value_is_secret": false
+        }
+      ],
+      "vml": "<VStack>\n  <TextField id=\"without\" name=\"token\" value=\"s3cret\"/>\n  <TextField id=\"empty\" name=\"token\" value=\"s3cret\" hidden=\"\"/>\n  <TextField id=\"true\" name=\"token\" value=\"s3cret\" hidden=\"true\"/>\n  <TextField id=\"one\" name=\"token\" value=\"s3cret\" hidden=\"1\"/>\n  <TextField id=\"name\" name=\"token\" value=\"s3cret\" hidden=\"hidden\"/>\n  <TextField id=\"false\" name=\"token\" value=\"s3cret\" hidden=\"false\"/>\n  <TextField id=\"zero\" name=\"token\" value=\"s3cret\" hidden=\"0\"/>\n  <TextField id=\"yes\" name=\"token\" value=\"s3cret\" hidden=\"yes\"/>\n  <Text id=\"no_value\" value=\"shown\" hidden=\"\">A</Text>\n</VStack>\n",
+      "vss": "TextField { tag(attr(value, \"none\")); tag(attr(name)); }\nTextField[value^=\"s\"] { opacity(0.1); }\nTextField:not([value]) { opacity(0.3); }\nText { tag(attr(value)); }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "without": [
+            "tag(\"s3cret\")",
+            "tag(\"token\")",
+            "opacity(0.1)"
+          ],
+          "empty": [
+            "tag(\"none\")",
+            "tag(\"token\")",
+            "opacity(0.3)"
+          ],
+          "true": [
+            "tag(\"none\")",
+            "tag(\"token\")",
+            "opacity(0.3)"
+          ],
+          "one": [
+            "tag(\"none\")",
+            "tag(\"token\")",
+            "opacity(0.3)"
+          ],
+          "name": [
+            "tag(\"none\")",
+            "tag(\"token\")",
+            "opacity(0.3)"
+          ],
+          "false": [
+            "tag(\"s3cret\")",
+            "tag(\"token\")",
+            "opacity(0.1)"
+          ],
+          "zero": [
+            "tag(\"s3cret\")",
+            "tag(\"token\")",
+            "opacity(0.1)"
+          ],
+          "yes": [
+            "tag(\"s3cret\")",
+            "tag(\"token\")",
+            "opacity(0.1)"
+          ],
+          "no_value": [
+            "tag(\"shown\")"
+          ]
+        }
       }
     },
     {

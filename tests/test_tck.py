@@ -10,6 +10,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import ipaddress
+import itertools
 import json
 import math
 import re
@@ -239,6 +240,7 @@ class IndependentWireDecoder:
                 "tag": 0,
                 "url": self.utf8_str(),
                 "title": self.opt_str(),
+                "is_from_cache": self.flag(),
                 "clears_saved_templates": self.flag(),
                 "templates": self.lifecycle_templates(),
                 "root": self.subtree_node(),
@@ -458,6 +460,9 @@ class IndependentWireDecoder:
     def measure(self) -> dict[str, Any]:
         return {"tab_id": self.u64(), "mode": self.choice("MeasureMode", 2)}
 
+    def request_cancelled(self) -> dict[str, Any]:
+        return {"tab_id": self.u64(), "kind": self.choice("RequestKind", 1), "id": self.u64()}
+
     def client_profile(self) -> dict[str, Any]:
         return {"dialect": self.utf8_str(), "media_type": self.utf8_str(), "params": self.kv_list()}
 
@@ -503,7 +508,7 @@ class IndependentWireDecoder:
         content_type = self.utf8_str()
         vss_media_type = self.utf8_str()
         ecount = self.u32()
-        self._check_prealloc(ecount, MAX_LIST_ITEMS, 31)
+        self._check_prealloc(ecount, MAX_LIST_ITEMS, 48)
         elements = []
         for _ in range(ecount):
             tag_name = self.utf8_str()
@@ -517,6 +522,11 @@ class IndependentWireDecoder:
                 "observed_attributes": obs,
                 "form_associated": fa,
                 "control_state_schema": schema,
+                "value_attributes": self.str_list(),
+                "value_is_secret": self.flag(),
+                "min_attributes": self.str_list(),
+                "max_attributes": self.str_list(),
+                "step_attributes": self.str_list(),
                 "default_aria_role": self.utf8_str(),
                 "template_slots": self.str_list(),
                 "context_specific_modifiers": self.flag(),
@@ -554,6 +564,7 @@ RECORD_READERS = {
     "OpenURL": IndependentWireDecoder.open_url,
     "Call": IndependentWireDecoder.call,
     "Measure": IndependentWireDecoder.measure,
+    "RequestCancelled": IndependentWireDecoder.request_cancelled,
     "ClientProfile": IndependentWireDecoder.client_profile,
     "DialectCapabilities": IndependentWireDecoder.dialect_capabilities,
     "CSSEnv": IndependentWireDecoder.css_env,
@@ -652,6 +663,7 @@ class ReferenceClient:
             children = node.get("children", [])
             self.nodes[node["id"]] = {
                 "kind": node["kind"],
+                "tag_name": node.get("tag_name", ""),
                 "parent": parent,
                 "attributes": {kv["key"]: kv["value"] for kv in node.get("attributes", [])},
                 "text": node.get("text_value", ""),
@@ -704,6 +716,12 @@ class ReferenceClient:
             str(node_id): {key: node[key] for key in ("attributes", "text", "styles", "children")}
             for node_id, node in self.nodes.items()
         }
+
+
+    def shown(self) -> list[str]:
+        """The elements at the top of the page. The page is what is in its <body>."""
+        page = next(node for node in self.nodes.values() if node["parent"] is None)
+        return [self.nodes[child]["tag_name"] for child in page["children"] if self.nodes[child]["kind"] == 1]
 
 
 class TextControlModel:
@@ -826,6 +844,7 @@ class StyleModel:
         self.root = ElementTree.fromstring(case["vml"])
         self.rules = re.findall(r"([^{}]+)\{([^{}]*)\}", case["vss"] or "")
         self.references = case.get("attribute_references", [])
+        self.elements = {spec["tag_name"]: spec for spec in case.get("elements", [])}
         self.has_warnings = False
 
     @staticmethod
@@ -846,12 +865,14 @@ class StyleModel:
             parts[-1] += character
         return [part.strip() for part in parts if part.strip()]
 
-    @staticmethod
-    def attribute(element: ElementTree.Element, name: str) -> str | None:
-        is_secret = name == "nonce" or (element.tag, name) in (
-            ("SecureField", "value"),
-            ("SecureField", "text"),
-            ("meta", "content"),
+    def attribute(self, element: ElementTree.Element, name: str) -> str | None:
+        spec = self.elements.get(element.tag, {"value_attributes": [], "value_is_secret": False})
+        is_hidden, _ = read_boolean({"kind": "presence", "attribute": "hidden", "value": element.get("hidden")})
+        has_secret_value = spec["value_is_secret"] or is_hidden
+        is_secret = (
+            name == "nonce"
+            or (element.tag, name) == ("meta", "content")
+            or (has_secret_value and name in spec["value_attributes"])
         )
         return None if is_secret else element.get(name)
 
@@ -1092,7 +1113,7 @@ def is_address_allowed(case: dict[str, Any], resolved: str | None) -> bool:
     if used_for in ("navigation_link", "deep_link", "link") and "@" in address.netloc:
         return False
     if used_for in ("navigation_link", "deep_link"):
-        return own_site_origin(resolved) in case["sites"]
+        return is_own_site(resolved, case["sites"])
     if used_for in ("link", "share_link"):
         return address.scheme in {"link": ("https", "http", "mailto", "tel"), "share_link": ("https", "http")}[used_for]
 
@@ -1120,20 +1141,25 @@ def own_site_origin(address: str) -> str | None:
     local = host in ("localhost", "127.0.0.1", "::1")
     if not host or not (parts.scheme == "https" or (parts.scheme == "http" and local)):
         return None
-    if ":" in host:
-        host = f"[{host}]"
+    host = f"[{host}]" if ":" in host else host.encode("idna").decode()
     default_port = {"https": 443, "http": 80}[parts.scheme]
     port = "" if parts.port in (None, default_port) else f":{parts.port}"
     return f"{parts.scheme}://{host}{port}"
 
 
+def is_own_site(address: str, sites: list[str]) -> bool:
+    """The list of sites is read like the address, so both may have any form."""
+    origin = own_site_origin(address)
+    return origin is not None and origin in map(own_site_origin, sites)
+
+
 def follow_address(case: dict[str, Any]) -> dict[str, Any]:
     """What happens to an address (the table in 9.1)."""
     via = case["via"]
-    is_own = own_site_origin(case["address"]) in case["sites"]
+    is_own = is_own_site(case["address"], case["sites"])
     outside = "open_outside" if case["system_has_browser"] else "show_address"
     result = {"engine_sends": None, "result": outside, "diagnostic": None, "error_screen": False}
-    if via == "link" or (via == "navigation_link" and not is_own):
+    if via == "link" or (via in ("navigation_link", "app") and not is_own):
         return result
     if (is_own and via != "window_open") or case["address"] == "about:blank":
         return {**result, "result": "navigate_tab"}
@@ -1150,6 +1176,29 @@ def follow_address(case: dict[str, Any]) -> dict[str, Any]:
     if "@" in urlsplit(case["address"]).netloc:
         return {**result, "result": "nothing", "diagnostic": "FYRE-ATTR-001"}
     return {**result, "result": "open_window" if target == 1 else outside}
+
+
+class SavedScreens:
+    """The lifecycle screens that a client keeps (9.3, Tiers 1 and 2)."""
+
+    def __init__(self, sites: list[str]) -> None:
+        self.sites = sites
+        self.saved: dict[tuple[str, str], tuple[str, int]] = {}  # (site, kind) to (text, day)
+
+    def receive(self, document: dict[str, Any], day: int) -> None:
+        site = own_site_origin(document["url"])
+        if site not in self.sites or document["is_from_cache"]:
+            return
+        if document["clears_saved_templates"]:
+            self.saved = {key: screen for key, screen in self.saved.items() if key[0] != site}
+        self.saved |= {(site, kind): (screen, day) for kind, screen in document["templates"].items()}
+
+    def counting_on(self, day: int) -> dict[str, dict[str, str]]:
+        result: dict[str, dict[str, str]] = {}
+        for (site, kind), (screen, sent) in self.saved.items():
+            if day - sent <= 30:
+                result.setdefault(site, {})[kind] = screen
+        return result
 
 
 def answer_call(app: dict[str, Any], needs_tap: set[tuple[str, str]], case: dict[str, Any]) -> dict[str, Any]:
@@ -1199,6 +1248,34 @@ def answer_call(app: dict[str, Any], needs_tap: set[tuple[str, str]], case: dict
         return error("OperationError", runs=True)
     response = {"tag": 0, "value": value} if outcome == "returns" else {"tag": 2, "data_hex": value}
     return {"native_code_runs": True, "response": response, "diagnostic": None}
+
+
+class OpenRequests:
+    """The dialogs and calls of a tab that wait for an answer (7.4 and 9.2)."""
+
+    def __init__(self) -> None:
+        self.dialogs: list[int] = []  # The first one is on the screen
+        self.calls: list[int] = []
+
+    def answer(self, kind: str, waiting: list[int], request_id: int) -> dict[str, Any] | None:
+        if request_id not in waiting:
+            return None
+        waiting.remove(request_id)
+        return {"kind": kind, "id": request_id}
+
+    def run(self, step: dict[str, Any]) -> dict[str, Any]:
+        event, sends = step.get("receives", {}), None
+        if event.get("event_kind") == 3:
+            self.dialogs.append(event["id"])
+        elif event.get("event_kind") == 9:
+            self.calls.append(event["id"])
+        elif event.get("event_kind") == 11:
+            self.answer(event["kind"], {"dialog": self.dialogs, "call": self.calls}[event["kind"]], event["id"])
+        elif "user_answers_the_dialog" in step:
+            sends = self.answer("dialog", self.dialogs, self.dialogs[0])
+        elif "work_finishes_for_call" in step:
+            sends = self.answer("call", self.calls, step["work_finishes_for_call"])
+        return {"dialog_shown": self.dialogs[0] if self.dialogs else None, "open_calls": self.calls, "sends": sends}
 
 
 def has_only_file_records(answer: dict[str, Any]) -> bool:
@@ -1265,7 +1342,21 @@ class TestWireGoldenFixtures(unittest.TestCase):
         kinds = {entry["record_kind"].removesuffix("Bundle") for entry in valid}
         self.assertEqual(kinds, set(RECORD_READERS))
         event_kinds = {entry["event_kind"] for entry in valid if "event_kind" in entry}
-        self.assertEqual(event_kinds, set(range(1, 11)))
+        self.assertEqual(event_kinds, set(range(1, 12)))
+
+    def test_the_root_of_every_page_is_its_body(self) -> None:
+        def roots(value: Any) -> list[str]:
+            if isinstance(value, list):
+                return [root for item in value for root in roots(item)]
+            if not isinstance(value, dict):
+                return []
+            own = [value["root"]["tag_name"]] if value.get("op") == "reset_document" else []
+            return own + roots(list(value.values()))
+
+        for path in FIXTURES_DIR.rglob("*.json"):
+            with self.subTest(path.name):
+                self.assertLessEqual(set(roots(json.loads(path.read_text(encoding="utf-8")))), {"body"})
+        self.assertEqual(roots(load_json("wire", "render_commit_basic.json")), ["body"])
 
     def test_bundles_hold_every_tag(self) -> None:
         for name, tags in (
@@ -1303,6 +1394,9 @@ class TestWireGoldenFixtures(unittest.TestCase):
         self.assertEqual(reset["url"], "https://app.example/orders")
         self.assertEqual(reset["title"], "Orders")
         self.assertTrue(reset["clears_saved_templates"])
+        self.assertFalse(reset["is_from_cache"])
+        raw, _ = self.load("render_commit_basic")
+        self.assertTrue(decode_record("RenderCommit", raw)["ops"][0]["is_from_cache"])
         self.assertEqual([t["kind"] for t in reset["templates"]], [0, 1, 2, 3])
         self.assertEqual({t["presentation"] for t in reset["templates"]}, {0, 1, 2})
         for template in reset["templates"]:
@@ -1318,10 +1412,28 @@ class TestWireGoldenFixtures(unittest.TestCase):
         self.assertEqual(decoded["tab_id"], U64_MAX)
         self.assertEqual(decoded["sequence"], U64_MAX)
         self.assertEqual(decoded["timestamp_ns"], U64_MAX)
-        self.assertEqual(decoded["ops"][0]["root"]["id"], U64_MAX)
+        self.assertEqual(decoded["ops"][0]["root"]["children"][0]["id"], U64_MAX)
         self.assertEqual(decoded["ops"][1]["node_id"], U64_MAX)
         self.assertEqual(decoded["ops"][1]["acknowledged_edit_revision"], U64_MAX)
         self.assertEqual(str(decoded["sequence"]), expected["sequence_str"])
+
+    def test_manifest_names_the_value(self) -> None:
+        raw, _ = self.load("dialect_manifest_basic")
+        elements = {spec["tag_name"]: spec for spec in decode_record("DialectManifest", raw)["elements"]}
+        for spec in elements.values():
+            self.assertEqual(spec["control_state_schema"] > 0, len(spec["value_attributes"]) > 0, spec["tag_name"])
+        self.assertEqual(elements["TextField"]["value_attributes"], ["value", "text"])
+        self.assertEqual(elements["RatingControl"]["value_attributes"], ["Value"])
+        ranges = {
+            name: (spec["min_attributes"], spec["max_attributes"], spec["step_attributes"])
+            for name, spec in elements.items()
+            if spec["control_state_schema"] == 4
+        }
+        self.assertEqual(
+            ranges,
+            {"Slider": (["min", "lowerBound"], ["max", "upperBound"], ["step"]), "RatingControl": ([], ["MaxRating"], [])},
+        )
+        self.assertEqual([name for name, spec in elements.items() if spec["value_is_secret"]], ["SecureField"])
 
     def test_input_events_text_editing(self) -> None:
         raw, _ = self.load("input_events_text_editing")
@@ -1373,6 +1485,7 @@ class TestWireNegativeFixtures(unittest.TestCase):
         "invalid_magic_v1": "InvalidMagic",
         "invalid_input_tag_7_attribute_mutation": "InvalidTag",
         "invalid_open_url_target": "InvalidTag",
+        "invalid_request_cancelled_kind": "InvalidTag",
         "invalid_call_response_tag_3": "InvalidTag",
         "invalid_utf8_in_string": "InvalidUtf8",
         "oom_prealloc_bomb_str_list": "LimitExceeded",
@@ -1405,6 +1518,11 @@ class TestWireNegativeFixtures(unittest.TestCase):
         self.assertEqual(target[-2], 2)
         target[-2] = 1
         decode_record("OpenURL", bytes(target))
+
+        cancelled = bytearray((WIRE_DIR / "invalid_request_cancelled_kind.bin").read_bytes())
+        self.assertEqual(cancelled[8], 2)
+        cancelled[8] = 1
+        decode_record("RequestCancelled", bytes(cancelled))
 
         whole = (WIRE_DIR / "host_event_call.bin").read_bytes()
         cut = (WIRE_DIR / "truncated_call.bin").read_bytes()
@@ -1568,6 +1686,19 @@ class TestMarkup(unittest.TestCase):
                 self.assertEqual("error" in expected, head is None)
 
 
+    def test_page_body(self) -> None:
+        for case in load_json("vml", "page_body.json")["cases"]:
+            with self.subTest(case["id"]):
+                client = ReferenceClient()
+                reset = {"op": "reset_document", "root": case["root"]}
+                self.assertEqual(client.receive({"sequence": 1, "ops": [reset]}), "applied")
+                self.assertEqual(client.receive({"sequence": 2, "ops": case["ops"]}), "applied")
+                self.assertEqual(client.nodes[case["root"]["id"]]["tag_name"], "body")
+                styles = client.nodes[case["root"]["id"]]["styles"] or []
+                expected = {"shown": client.shown(), "styles_of_the_page": styles, "diagnostics": []}
+                self.assertEqual(expected, case["expected"])
+
+
 class TestStyles(unittest.TestCase):
     # Cases about :disabled, :has(), <link>, @supports and the budgets of var(), which the model does not know
     NOT_MODELLED = {
@@ -1575,6 +1706,7 @@ class TestStyles(unittest.TestCase):
         "boolean_attr_false_and_zero",
         "var_cycle_and_bomb_cap",
         "supports_modifier_probe",
+        "supports_modifier_with_dots_in_its_name",
         "content_of_a_meta_element_is_hidden",
     }
 
@@ -1624,6 +1756,8 @@ class TestStyles(unittest.TestCase):
                 "arguments_that_take_a_name",
                 "attr_in_an_address",
                 "secrets_are_hidden",
+                "secrets_of_any_dialect_are_hidden",
+                "hidden_values_are_secrets",
                 "context_modifiers_run_first",
                 "modifier_for_another_element",
             },
@@ -1718,7 +1852,7 @@ class TestOwnSites(unittest.TestCase):
 
     def test_every_row_of_the_table_is_covered(self) -> None:
         covered = {
-            (case["via"], own_site_origin(case["address"]) in case["sites"], case["has_user_activation"])
+            (case["via"], is_own_site(case["address"], case["sites"]), case["has_user_activation"])
             for case in self.doc["cases"]
         }
         for is_own in (True, False):
@@ -1727,20 +1861,62 @@ class TestOwnSites(unittest.TestCase):
             for via in ("script", "redirect", "window_open"):
                 self.assertIn((via, is_own, True), covered)
                 self.assertIn((via, is_own, False), covered)
+            self.assertIn(("app", is_own, False), covered)
         with_user_name = {
             case["expected"]["engine_sends"]["target"]
             for case in self.doc["cases"]
             if "@" in urlsplit(case["address"]).netloc
         }
         self.assertEqual(with_user_name, {0, 1})
+        two_forms = {
+            (case["sites"][0].isascii(), urlsplit(case["address"]).netloc.isascii())
+            for case in self.doc["cases"]
+            if "xn--" in own_site_origin(case["sites"][0]) and is_own_site(case["address"], case["sites"])
+        }
+        self.assertLessEqual({(True, False), (False, True)}, two_forms)
         results = {case["expected"]["result"] for case in self.doc["cases"]}
         self.assertEqual(results, set(self.doc["results"]))
+
+
+class TestSavedScreens(unittest.TestCase):
+    def test_scenarios_follow_the_rules(self) -> None:
+        doc = load_json("navigation", "saved_screens.json")
+        for scenario in doc["scenarios"]:
+            with self.subTest(scenario["id"]):
+                screens, days = SavedScreens(doc["sites"]), []
+                for step in scenario["steps"]:
+                    days.append(step["day"])
+                    if "receives_document" in step:
+                        screens.receive(step["receives_document"], step["day"])
+                    self.assertEqual(screens.counting_on(step["day"]), step["expected"])
+                self.assertEqual(days, sorted(days))
+        received = [
+            step["receives_document"] for s in doc["scenarios"] for step in s["steps"] if "receives_document" in step
+        ]
+        covered = {
+            (document["is_from_cache"], document["clears_saved_templates"], bool(document["templates"]))
+            for document in received
+        }
+        self.assertEqual(covered, set(itertools.product((True, False), repeat=3)))
 
 
 class TestPageCalls(unittest.TestCase):
     def setUp(self) -> None:
         self.doc = load_json("calls", "page_calls.json")
         self.needs_tap = {(c["target"], c["method"]) for c in self.doc["capability_calls"] if c["needs_tap"]}
+
+    def test_cancelled_requests(self) -> None:
+        received = set()
+        for scenario in load_json("calls", "cancelled_requests.json")["scenarios"]:
+            with self.subTest(scenario["id"]):
+                requests = OpenRequests()
+                for step in scenario["steps"]:
+                    self.assertEqual(requests.run(step), step["expected"])
+                    event = step.get("receives", {})
+                    received.add((event.get("event_kind"), event.get("kind"), event.get("is_copy_of_the_same_page")))
+        self.assertLessEqual(
+            {(11, "dialog", None), (11, "call", None), (1, None, True), (1, None, False)}, received
+        )
 
     def test_the_table_names_every_capability_call(self) -> None:
         schemas = load_json("capabilities", "schemas.json")["capabilities"]

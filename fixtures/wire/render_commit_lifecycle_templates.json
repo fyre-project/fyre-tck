@@ -15,6 +15,7 @@
       "tag": 0,
       "url": "https://app.example/orders",
       "title": "Orders",
+      "is_from_cache": false,
       "clears_saved_templates": true,
       "templates": [
         {
@@ -213,7 +214,7 @@
       "root": {
         "id": 1,
         "kind": 1,
-        "tag_name": "List",
+        "tag_name": "body",
         "text_value": "",
         "attributes": [],
         "control_state": {
@@ -221,10 +222,24 @@
         },
         "interaction_states": 0,
         "resolved_style_statements": null,
-        "children": []
+        "children": [
+          {
+            "id": 2,
+            "kind": 1,
+            "tag_name": "List",
+            "text_value": "",
+            "attributes": [],
+            "control_state": {
+              "kind": "none"
+            },
+            "interaction_states": 0,
+            "resolved_style_statements": null,
+            "children": []
+          }
+        ]
       }
     }
   ],
-  "byte_length": 650,
-  "sha256": "84adab4bfdf4f76a48050f40bd030e08bb4a2c12f85e08380a6a2735b341006a"
+  "byte_length": 686,
+  "sha256": "5b329217bcf29ea4bc36c4565f98ede6b95072d9c6a6d90927a0556998636f61"
 }

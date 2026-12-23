@@ -3055,6 +3055,33 @@ def generate_vss_suite(out_dir: Path) -> dict[str, Any]:
                     }
                 },
             },
+            {
+                "id": "supports_modifier_with_dots_in_its_name",
+                "description": "@supports reads the whole name of a modifier, as a style does. Grid.Column is another modifier than Grid.",
+                "dialect": "winui3",
+                "capabilities": {
+                    "supported_elements": ["Grid", "TextBlock"],
+                    "supported_modifiers": ["Grid.Column", "Margin"],
+                    "has_signature_probe": True,
+                    "probe_responses": {
+                        "Grid.Column(1)": True,
+                        "Grid.Row(1)": False,
+                        "Grid(1)": False,
+                    },
+                },
+                "vml": '<Grid><TextBlock id="side">Side</TextBlock></Grid>',
+                "vss": (
+                    "@supports (Grid.Column(1)) { TextBlock { Grid.Column(1); } }\n"
+                    "@supports not (Grid.Row(1)) { TextBlock { Margin(8); } }\n"
+                    "@supports (Grid(1)) { TextBlock { Margin(1); } }\n"
+                    "@supports (Grid..Column(1)) { TextBlock { Margin(2); } }\n"
+                ),
+                "expected": {
+                    "resolved_styles_by_id": {
+                        "side": ["Grid.Column(1)", "Margin(8)"],
+                    }
+                },
+            },
             *generate_attr_and_order_cases(),
         ],
     }

@@ -1686,6 +1686,7 @@ class TestStyles(unittest.TestCase):
         "boolean_attr_false_and_zero",
         "var_cycle_and_bomb_cap",
         "supports_modifier_probe",
+        "supports_modifier_with_dots_in_its_name",
         "content_of_a_meta_element_is_hidden",
     }
 

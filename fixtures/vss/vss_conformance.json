@@ -140,6 +140,37 @@
       }
     },
     {
+      "id": "supports_modifier_with_dots_in_its_name",
+      "description": "@supports reads the whole name of a modifier, as a style does. Grid.Column is another modifier than Grid.",
+      "dialect": "winui3",
+      "capabilities": {
+        "supported_elements": [
+          "Grid",
+          "TextBlock"
+        ],
+        "supported_modifiers": [
+          "Grid.Column",
+          "Margin"
+        ],
+        "has_signature_probe": true,
+        "probe_responses": {
+          "Grid.Column(1)": true,
+          "Grid.Row(1)": false,
+          "Grid(1)": false
+        }
+      },
+      "vml": "<Grid><TextBlock id=\"side\">Side</TextBlock></Grid>",
+      "vss": "@supports (Grid.Column(1)) { TextBlock { Grid.Column(1); } }\n@supports not (Grid.Row(1)) { TextBlock { Margin(8); } }\n@supports (Grid(1)) { TextBlock { Margin(1); } }\n@supports (Grid..Column(1)) { TextBlock { Margin(2); } }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "side": [
+            "Grid.Column(1)",
+            "Margin(8)"
+          ]
+        }
+      }
+    },
+    {
       "id": "attr_without_a_type",
       "description": "Numbers, true and false are inserted, and everything else as a quoted string. The engine writes a number without an exponent and with a digit before the point.",
       "vml": "<VStack>\n  <Text id=\"whole\" data-value=\"14\">A</Text>\n  <Text id=\"negative\" data-value=\"-3\">A</Text>\n  <Text id=\"plus\" data-value=\"+2\">A</Text>\n  <Text id=\"fraction\" data-value=\"1.50\">A</Text>\n  <Text id=\"exponent\" data-value=\"-1.5E-2\">A</Text>\n  <Text id=\"thousand\" data-value=\"1e3\">A</Text>\n  <Text id=\"half\" data-value=\".5\">A</Text>\n  <Text id=\"point_at_the_end\" data-value=\"5.\">A</Text>\n  <Text id=\"too_large\" data-value=\"1e400\">A</Text>\n  <Text id=\"true\" data-value=\"true\">A</Text>\n  <Text id=\"false\" data-value=\"false\">A</Text>\n  <Text id=\"text\" data-value=\"Orders\">A</Text>\n  <Text id=\"empty\" data-value=\"\">A</Text>\n  <Text id=\"capitals\" data-value=\"True\">A</Text>\n  <Text id=\"unit\" data-value=\"12px\">A</Text>\n  <Text id=\"hex\" data-value=\"0x10\">A</Text>\n  <Text id=\"not_a_number\" data-value=\"NaN\">A</Text>\n  <Text id=\"date\" data-value=\"2026-12-24\">A</Text>\n  <Text id=\"space\" data-value=\" 14 \">A</Text>\n  <Text id=\"quotes\" data-value=\"Say &quot;hi&quot; \\ bye\">A</Text>\n  <Text id=\"code\" data-value=\"bold()\">A</Text>\n</VStack>\n",

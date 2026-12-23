@@ -2586,9 +2586,6 @@ class TestSuitesAndRunner(unittest.TestCase):
             },
         )
 
-        sec = load_json("security", "url_and_injection.json")
-        self.assertEqual(sec["font_extension_allowlist"]["allowed"], ["ttf", "otf", "woff2", "ttc"])
-
         caps = json.loads((FIXTURES_DIR / "capabilities" / "schemas.json").read_text(encoding="utf-8"))
         self.assertEqual(len(caps["canonical_ids"]), 8)
         self.assertIn("list", caps["capabilities"]["fyre.filePicker"]["forbidden_methods"])

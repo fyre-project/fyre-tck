@@ -2698,6 +2698,20 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
             ':root:has(meta[name="csrf-token"]) Text { padding(4); }\n',
             "expected": {"resolved_styles_by_id": {"text": ["padding(4)"]}},
         },
+        {
+            "id": "media_of_a_style_element",
+            "description": "`media` of a <style> says for which screens its rules are, in the <head> and in the <body>.",
+            "vml": "<vml><head>\n"
+            '<style media="print">Text { opacity(0.1); }</style>\n'
+            '<style media="screen">Text { opacity(0.2); }</style>\n'
+            '<style media="">Text { opacity(0.3); }</style>\n'
+            '</head><body><Text id="text">A</Text>\n'
+            '<style media="print, not screen">Text { opacity(0.4); }</style>\n'
+            '<style media="print, screen">Text { opacity(0.5); }</style>\n'
+            "</body></vml>",
+            "vss": None,
+            "expected": {"resolved_styles_by_id": {"text": ["opacity(0.2)", "opacity(0.3)", "opacity(0.5)"]}},
+        },
         case(
             "style_attribute_without_a_stylesheet",
             "The page has no stylesheet, and its `style` attributes are still read by the engine. A chain gives one statement for each modifier.",

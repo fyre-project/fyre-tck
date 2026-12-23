@@ -854,7 +854,9 @@ class StyleModel:
 
     def __init__(self, case: dict[str, Any]) -> None:
         self.root = ElementTree.fromstring(case["vml"])
-        self.rules = re.findall(r"([^{}]+)\{([^{}]*)\}", case["vss"] or "")
+        device = MediaModel({"profile": {}, "window": None})
+        sheets = [style.text for style in self.root.iter("style") if device.matches(style.get("media") or "all")]
+        self.rules = re.findall(r"([^{}]+)\{([^{}]*)\}", "".join([case["vss"] or "", *sheets]))
         self.references = case.get("attribute_references", [])
         self.elements = {spec["tag_name"]: spec for spec in case.get("elements", [])}
         self.has_warnings = False
@@ -1843,6 +1845,7 @@ class TestStyles(unittest.TestCase):
                 "secrets_are_hidden",
                 "secrets_of_any_dialect_are_hidden",
                 "hidden_values_are_secrets",
+                "media_of_a_style_element",
                 "context_modifiers_run_first",
                 "modifier_for_another_element",
             },

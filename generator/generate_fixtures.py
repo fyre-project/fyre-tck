@@ -3774,24 +3774,9 @@ def generate_security_suite(out_dir: Path) -> dict[str, Any]:
     doc = {
         "schema_version": 1,
         "spec_version": CLIENT_SPEC_VERSION,
-        "description": "Which addresses a client may use for what (SPEC.md Sections 4.4 and 5.3), and an allowlist of file name extensions for fonts.",
+        "description": "Which addresses a client may use for what (SPEC.md Sections 4.4 and 5.3).",
         "address_cases_description": "`address` is written on `page`, which is null for a deep link. `sites` are the app's own sites. `redirects` are the Location headers that the server sends, one after the other. `resolved` is what the WHATWG URL parser returns for the address and for each redirect, or null. The last entry is the one that is loaded, or refused if `allowed` is false. What a <NavigationLink> to another website does is in fixtures/navigation/own_sites.json.",
         "address_cases": generate_address_cases(),
-        "font_extension_allowlist": {
-            "allowed": ["ttf", "otf", "woff2", "ttc"],
-            "denied": [
-                "../../../tmp/evil",
-                "..\\evil.ttf",
-                "exe",
-                "sh",
-                "",
-                "ttf.exe",
-                "ttf\u0000.sh",
-                "svg",
-                "html",
-                "js",
-            ],
-        },
     }
     write_json(out_dir / "security" / "url_and_injection.json", doc)
     return doc

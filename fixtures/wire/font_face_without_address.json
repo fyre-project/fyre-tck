@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "FontFacePayload",
+  "event_kind": 7,
+  "tab_id": 1,
+  "node_id": 78,
+  "family": "FyreSans",
+  "weight": 400,
+  "style": 1,
+  "style_name": "italic",
+  "display": 0,
+  "display_name": "auto",
+  "src_url": null,
+  "font_bytes_hex": null,
+  "byte_length": 34,
+  "sha256": "43acce7d496997bd3e26f683967e702496f148eab52a014cc9e4f35fe462b063"
+}

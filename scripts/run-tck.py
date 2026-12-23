@@ -1218,6 +1218,7 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
         "calls/cancelled_requests.json",
         "events/style_event_names.json",
         "events/hover.json",
+        "events/fonts.json",
         "vml/boolean_attributes.json",
         "vml/raw_text.json",
         "vml/page_body.json",

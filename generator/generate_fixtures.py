@@ -1086,6 +1086,26 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         font_face,
         event_kind=7,
     )
+    # The page has written no address, or one that is not valid. The client sends `error` to the element
+    without_address = {
+        "tab_id": 1,
+        "node_id": 78,
+        "family": "FyreSans",
+        "weight": 400,
+        "style": 1,
+        "style_name": "italic",
+        "display": 0,
+        "display_name": "auto",
+        "src_url": None,
+        "font_bytes_hex": None,
+    }
+    add_valid(
+        "font_face_without_address",
+        "FontFacePayload",
+        encode(WireEncoder.write_font_face_payload, without_address),
+        without_address,
+        event_kind=7,
+    )
 
     open_url = {
         "tab_id": 1,
@@ -4435,6 +4455,11 @@ def generate_saved_screens_suite(out_dir: Path) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+def font_event(node_id: int, family: str, src_url: str | None) -> dict[str, Any]:
+    font = {"family": family, "weight": 400, "style": 0, "display": 2, "src_url": src_url, "font_bytes_hex": None}
+    return {"event_kind": 7, "node_id": node_id, **font}
+
+
 def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
     app = "https://app.example"
 
@@ -4460,7 +4485,10 @@ def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
         keep: list[int],
         is_restored: bool = False,
         carries_out: list[dict[str, Any]] | None = None,
+        font_of: int | None = None,
+        loads_font: bool = False,
     ) -> dict[str, Any]:
+        fonts = [] if font_of is None else [font_event(font_of, "Brand", f"{app}/fonts/brand.ttf")]
         navigation = {
             "event_kind": 2,
             "kind": 0,
@@ -4472,11 +4500,12 @@ def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
             "is_restored": is_restored,
         }
         return {
-            "receives": [{"event_kind": 1, "ops": ops}, navigation],
+            "receives": [{"event_kind": 1, "ops": ops}, *fonts, navigation],
             "expected": {
                 "texts": {str(node_id): text for node_id, text in texts.items()},
                 "must_keep_their_view": keep,
                 "carries_out": carries_out or [],
+                "sends": [{"node_id": font_of, "event_name": "load"}] if loads_font else [],
             },
         }
 
@@ -4535,6 +4564,11 @@ def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
     orders_again = [reset("/orders", orders(1, 4), is_from_cache=True), *same_place]
     orders_rebuilt = [reset("/orders", orders(21, 4), is_from_cache=True), *new_place]
     orders_reloaded = [reset("/orders", orders(21, 4)), *new_place]
+    # The <FontFace> is in the <head>, so it is not in the tree of the client.
+    def styled(first_id: int, is_from_cache: bool = True) -> list[dict[str, Any]]:
+        return [reset("/styled", body(first_id, [element(first_id + 1, "Text")]), is_from_cache=is_from_cache)]
+
+    with_font = [shows(0, styled(1, is_from_cache=False), {}, [], font_of=3, loads_font=True), help_page]
     # The other rows come later, for example from a script.
     orders_shorter = [reset("/orders", orders(21, 2), is_from_cache=True), scroll_to(22, 300.0)]
     third_row = [add_row(26, 23), row_to_top(26)]
@@ -4657,12 +4691,30 @@ def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
                 changes([scroll_to(22, 300.0)], [scroll_to(22, 300.0)]),
             ],
         },
+        {
+            "id": "fonts_of_a_page_that_has_waited",
+            "description": "The engine does not know what the client has kept, so it sends every font of the page again. The client still has the same font for the element, and says nothing.",
+            "client_drops_covered_views": False,
+            "steps": [*with_font, shows(0, styled(1), {}, [2], is_restored=True, font_of=3)],
+        },
+        {
+            "id": "fonts_of_a_page_that_has_waited_without_its_views",
+            "description": "The client has dropped the fonts together with the page, and loads them again. The element hears `load` once more.",
+            "client_drops_covered_views": True,
+            "steps": [*with_font, shows(0, styled(1), {}, [], is_restored=True, font_of=3, loads_font=True)],
+        },
+        {
+            "id": "fonts_of_a_page_that_was_built_again",
+            "description": "The views stay, but the element of the font is new. The scripts of the new page wait for `load`, even if the client has the file already.",
+            "client_drops_covered_views": False,
+            "steps": [*with_font, shows(0, styled(21), {}, [22], font_of=23, loads_font=True)],
+        },
     ]
     doc = {
         "schema_version": 1,
         "spec_version": CLIENT_SPEC_VERSION,
         "description": "What a client shows when the user goes back or forward in the history, or reloads a page (SPEC.md Sections 4.4, 9.1 and 10.4).",
-        "scenarios_description": "Each one is about one tab. `receives` lists the events of the engine that belong together: a commit and the navigation event. `texts` is what the text fields of the page show after them. `must_keep_their_view` lists the elements in the <body> that have a view already and keep it, by their node ID in the new page. `client_drops_covered_views` says that the client drops the views of a page as soon as another one covers or replaces it. A client that never does that skips these scenarios, and one that always does it skips the others. `sent_edit_revision` is the number of the `edit_control` that the client sends. `carries_out` lists the commands for scrolling that the client carries out, and none of them is animated. `user_scrolls` moves a view with a finger, a wheel or a key until it comes to rest, a list with the row `comes_to_rest_at_row` at the top. `reports` are the calls that the client then makes, `update_scroll` also for the steps before: `crane_geometry_update_scroll`, `crane_geometry_update_first_row` and `crane_mock_host_notify_layout_updated`.",
+        "scenarios_description": "Each one is about one tab. `receives` lists the events of the engine that belong together: a commit, the fonts of the page and the navigation event. `texts` is what the text fields of the page show after them. `must_keep_their_view` lists the elements in the <body> that have a view already and keep it, by their node ID in the new page. `client_drops_covered_views` says that the client drops the views of a page as soon as another one covers or replaces it. A client that never does that skips these scenarios, and one that always does it skips the others. `sent_edit_revision` is the number of the `edit_control` that the client sends. `carries_out` lists the commands for scrolling that the client carries out, and none of them is animated. `user_scrolls` moves a view with a finger, a wheel or a key until it comes to rest, a list with the row `comes_to_rest_at_row` at the top. `reports` are the calls that the client then makes, `update_scroll` also for the steps before: `crane_geometry_update_scroll`, `crane_geometry_update_first_row` and `crane_mock_host_notify_layout_updated`. `sends` lists the `custom_event`s for fonts. The file of a font is there at once.",
         "scenarios": scenarios,
     }
     write_json(out_dir / "navigation" / "back_and_forward.json", doc)
@@ -5158,6 +5210,136 @@ def generate_hover_suite(out_dir: Path) -> dict[str, Any]:
         "scenarios": scenarios,
     }
     write_json(out_dir / "events" / "hover.json", doc)
+    return doc
+
+
+def generate_fonts_suite(out_dir: Path) -> dict[str, Any]:
+    app = "https://app.example/"
+    brand, light, wrong = app + "brand.ttf", app + "light.ttf", app + "brand.png"
+
+    def page(*children: dict[str, Any]) -> dict[str, Any]:
+        reset = {
+            "op": "reset_document",
+            "url": app,
+            "title": None,
+            "is_from_cache": False,
+            "clears_saved_templates": False,
+            "templates": [],
+            "root": body(1, [*children, element(3, "Text")]),
+        }
+        return {"event_kind": 1, "ops": [reset]}
+
+    def face(**attributes: str) -> dict[str, Any]:
+        return element(2, "FontFace", attributes=[{"key": name, "value": value} for name, value in attributes.items()])
+
+    def changes(*ops: dict[str, Any]) -> dict[str, Any]:
+        return {"event_kind": 1, "ops": list(ops)}
+
+    def sets(name: str, value: str) -> dict[str, Any]:
+        return changes({"op": "set_attribute", "node_id": 2, "name": name, "value": value})
+
+    def step(
+        receives: list[dict[str, Any]],
+        arrives: list[str],
+        sends: list[tuple[int, str]],
+        fonts: dict[str, str],
+    ) -> dict[str, Any]:
+        return {
+            "receives": receives,
+            "arrives": [{"url": url, "is_font": url != wrong} for url in arrives],
+            "expected": {"sends": [{"node_id": node_id, "event_name": name} for node_id, name in sends], "fonts": fonts},
+        }
+
+    written = face(family="Brand", src="brand.ttf")
+    loaded = step([page(written), font_event(2, "Brand", brand)], [brand], [(2, "load")], {"Brand": brand})
+    remove = {"op": "remove_node", "node_id": 2}
+    insert = {"op": "insert_subtree", "parent_id": 1, "previous_sibling_id": 3, "node": written}
+    scenarios = [
+        {
+            "id": "a_font_loads",
+            "description": "The element hears `load` when the font is there, whether or not it has the attribute `onload`.",
+            "steps": [step([page(written), font_event(2, "Brand", brand)], [], [], {}), step([], [brand], [(2, "load")], {"Brand": brand})],
+        },
+        {
+            "id": "a_font_in_the_head",
+            "description": "The client does not have this element in its tree, but a script can wait for its font, too.",
+            "steps": [step([page(), font_event(90, "Brand", brand)], [brand], [(90, "load")], {"Brand": brand})],
+        },
+        {
+            "id": "a_font_of_a_stylesheet",
+            "description": "It belongs to no element, so nobody hears of it.",
+            "steps": [step([page(), font_event(0, "Brand", brand)], [brand], [], {"Brand": brand})],
+        },
+        {
+            "id": "a_file_that_is_no_font",
+            "description": "The element hears `error`.",
+            "steps": [step([page(face(family="Brand", src="brand.png")), font_event(2, "Brand", wrong)], [wrong], [(2, "error")], {})],
+        },
+        {
+            "id": "no_address",
+            "description": "The page has written none, or one that is not valid. The element hears `error` at once.",
+            "steps": [step([page(face(family="Brand")), font_event(2, "Brand", None)], [], [(2, "error")], {})],
+        },
+        {
+            "id": "no_name",
+            "description": "Nobody could use this font, so the client does not load it.",
+            "steps": [step([page(face(src="brand.ttf")), font_event(2, "", brand)], [], [(2, "error")], {})],
+        },
+        {
+            "id": "a_new_address",
+            "description": "The new font replaces the one that the element had.",
+            "steps": [loaded, step([sets("src", "light.ttf"), font_event(2, "Brand", light)], [light], [(2, "load")], {"Brand": light})],
+        },
+        {
+            "id": "the_address_goes",
+            "description": "The element has no font any more, and hears `error`.",
+            "steps": [loaded, step([sets("src", ""), font_event(2, "Brand", None)], [], [(2, "error")], {})],
+        },
+        {
+            "id": "a_new_name",
+            "description": "The font has only the new name from now on. The client may already have the file.",
+            "steps": [
+                loaded,
+                step([sets("family", "Headline"), font_event(2, "Headline", brand)], [brand], [(2, "load")], {"Headline": brand}),
+            ],
+        },
+        {
+            "id": "a_file_that_comes_too_late",
+            "description": "The page has changed the address while the first file was on its way. That file does not count any more, and nobody hears of it.",
+            "steps": [
+                step([page(written), font_event(2, "Brand", brand)], [], [], {}),
+                step([sets("src", "light.ttf"), font_event(2, "Brand", light)], [light], [(2, "load")], {"Brand": light}),
+                step([], [brand], [], {"Brand": light}),
+            ],
+        },
+        {
+            "id": "an_element_that_is_moved",
+            "description": "One commit takes the element out and puts it somewhere else. It keeps its font, and no event comes.",
+            "steps": [loaded, step([changes(remove, insert)], [], [], {"Brand": brand})],
+        },
+        {
+            "id": "an_element_that_goes",
+            "description": "A commit takes the element out, and its font goes with it. No event says so. If a script puts the element back later, the font loads again.",
+            "steps": [
+                loaded,
+                step([changes(remove)], [], [], {}),
+                step([changes(insert), font_event(2, "Brand", brand)], [brand], [(2, "load")], {"Brand": brand}),
+            ],
+        },
+        {
+            "id": "a_full_copy",
+            "description": "After a full copy of the same page, the client still has all fonts. The engine does not repeat them.",
+            "steps": [loaded, step([page(written)], [], [], {"Brand": brand})],
+        },
+    ]
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "What a client does with CRANE_EVENT_FONT_FACE (SPEC.md Sections 4.2 and 10.1).",
+        "scenarios_description": "Each one is about one page. `receives` lists the events of the engine, and `arrives` the files that the client has asked for and that are there now, from the server or from a cache. `is_font` is false for a file that is something else. `sends` lists the `custom_event`s of the client in this step. `fonts` says which file the client uses for the name of a font after it. A name that is missing there is no font of this page.",
+        "scenarios": scenarios,
+    }
+    write_json(out_dir / "events" / "fonts.json", doc)
     return doc
 
 
@@ -5694,6 +5876,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
     cancelled_requests_doc = generate_cancelled_requests_suite(out_dir)
     style_event_names_doc = generate_style_event_names_suite(out_dir)
     hover_doc = generate_hover_suite(out_dir)
+    fonts_doc = generate_fonts_suite(out_dir)
     vml_docs = generate_vml_suite(out_dir)
     control_values_doc = generate_control_values(out_dir)
 
@@ -5716,6 +5899,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "cancelled_request_scenarios": len(cancelled_requests_doc["scenarios"]),
         "style_event_name_cases": len(style_event_names_doc["cases"]),
         "hover_scenarios": len(hover_doc["scenarios"]),
+        "font_scenarios": len(fonts_doc["scenarios"]),
         "boolean_cases": len(vml_docs["booleans"]),
         "raw_text_cases": len(vml_docs["raw_text"]),
         "page_body_cases": len(vml_docs["pages"]),

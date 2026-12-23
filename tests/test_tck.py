@@ -1420,6 +1420,42 @@ class SavedScreens:
         return result
 
 
+class PageFonts:
+    """The fonts of a page, and what the client tells the elements that they belong to (4.2 and 10.1)."""
+
+    def __init__(self) -> None:
+        self.fonts: dict[tuple[Any, ...], dict[str, Any]] = {}
+        self.results: dict[tuple[Any, ...], str] = {}
+
+    def finish(self, owner: tuple[Any, ...], result: str) -> list[dict[str, Any]]:
+        self.results[owner] = result
+        return [{"node_id": owner[0], "event_name": result}] if owner[0] else []
+
+    def receive(self, event: dict[str, Any]) -> list[dict[str, Any]]:
+        font = {name: event[name] for name in ("family", "weight", "style", "display", "src_url")}
+        # An element has one font. A stylesheet can have many.
+        owner = (event["node_id"],) if event["node_id"] else (0, *font.values())
+        if self.fonts.get(owner) == font:
+            return []
+        self.fonts[owner] = font
+        self.results.pop(owner, None)
+        return [] if font["family"] and font["src_url"] else self.finish(owner, "error")
+
+    def forget(self, node_ids: set[int]) -> None:
+        """The font of an element goes with it."""
+        self.fonts = {owner: font for owner, font in self.fonts.items() if owner[0] not in node_ids}
+
+    def arrive(self, url: str, is_font: bool) -> list[dict[str, Any]]:
+        owners = [owner for owner, font in self.fonts.items() if font["src_url"] == url and owner not in self.results]
+        return [event for owner in owners for event in self.finish(owner, "load" if is_font else "error")]
+
+    def run(self, step: dict[str, Any]) -> dict[str, Any]:
+        sends = [sent for event in step["receives"] if event["event_kind"] == 7 for sent in self.receive(event)]
+        sends += [sent for answer in step["arrives"] for sent in self.arrive(**answer)]
+        fonts = {font["family"]: font["src_url"] for owner, font in self.fonts.items() if self.results.get(owner) == "load"}
+        return {"sends": sends, "fonts": fonts}
+
+
 class History:
     """The views of a tab and what its text fields show, also after "back", "forward" and a reload (4.4, 9.1 and 10.4)."""
 
@@ -1430,7 +1466,8 @@ class History:
         self.root: dict[str, Any] | None = None
         self.entry_key = ""
         self.fields: dict[int, TextControlModel] = {}
-        self.covered: dict[str, tuple[dict[str, Any], dict[int, TextControlModel]]] = {}
+        self.fonts = PageFonts()
+        self.covered: dict[str, tuple[dict[str, Any], dict[int, TextControlModel], PageFonts]] = {}
 
     @staticmethod
     def places(root: dict[str, Any]) -> dict[tuple[Any, ...], int]:
@@ -1473,13 +1510,15 @@ class History:
                 commands.append(op)
         return {"carries_out": commands}
 
-    def show(self, commit: dict[str, Any], navigation: dict[str, Any]) -> dict[str, Any]:
-        reset, *others = copy.deepcopy(commit["ops"])
+    def show(self, events: list[dict[str, Any]]) -> dict[str, Any]:
+        commit, *fonts, navigation = copy.deepcopy(events)
+        reset, *others = commit["ops"]
         answers = [op for op in others if op["op"] == "set_control_state"]
         commands = [op for op in others if op["op"].startswith("scroll_")]
         if self.root is not None and not self.drops_covered_views:
-            self.covered[self.entry_key] = (self.root, self.fields)
-        old_root, old_fields = self.covered.pop(navigation["entry_key"], ({"children": []}, {}))
+            self.covered[self.entry_key] = (self.root, self.fields, self.fonts)
+        nothing = ({"children": []}, {}, PageFonts())
+        old_root, old_fields, self.fonts = self.covered.pop(navigation["entry_key"], nothing)
         self.root, self.entry_key = reset["root"], navigation["entry_key"]
         old, new = self.places(old_root), self.places(self.root)
         if navigation["is_restored"]:
@@ -1499,10 +1538,13 @@ class History:
         for op in answers:
             self.fields[op["node_id"]].receive(op)
         kept = {new[place] for place in old.keys() & new.keys()}
+        # Every file is there at once.
+        arrives = [{"url": font["src_url"], "is_font": True} for font in fonts]
         return {
             "texts": {str(node_id): field.text for node_id, field in self.fields.items()},
             "must_keep_their_view": sorted(kept),
             "carries_out": [command for command in commands if self.scroll_view_of(command) not in kept],
+            "sends": self.fonts.run({"receives": fonts, "arrives": arrives})["sends"],
         }
 
     def scroll(self, node_id: int, offset_y: float, comes_to_rest_at_row: int | None) -> dict[str, Any]:
@@ -1515,7 +1557,8 @@ class History:
 
     def run(self, step: dict[str, Any]) -> dict[str, Any]:
         if "receives" in step:
-            return self.show(*step["receives"]) if len(step["receives"]) == 2 else self.change(*step["receives"])
+            is_navigation = step["receives"][-1]["event_kind"] == 2
+            return self.show(step["receives"]) if is_navigation else self.change(*step["receives"])
         if "user_scrolls" in step:
             return self.scroll(**step["user_scrolls"])
         edit = step["user_types"]
@@ -1843,6 +1886,12 @@ class TestWireGoldenFixtures(unittest.TestCase):
         with self.assertRaises(UnicodeDecodeError):
             font_bytes.decode("utf-8", errors="strict")
 
+    def test_font_face_without_address(self) -> None:
+        raw, _ = self.load("font_face_without_address")
+        face = decode_record("FontFacePayload", raw)
+        self.assertGreater(face["node_id"], 0)
+        self.assertEqual((face["src_url"], face["font_bytes_hex"]), (None, None))
+
     def test_css_env_physical(self) -> None:
         raw, expected = self.load("css_env_physical")
         self.assertEqual(len(raw), 40)
@@ -2069,6 +2118,30 @@ class TestPointer(unittest.TestCase):
                     elements.update((reports.is_wanted, node_id in always) for node_id in step.get("pointer_is_over", []))
         self.assertLessEqual(set(itertools.product((1, 12), (True, False))), received)
         self.assertEqual(elements, set(itertools.product((True, False), repeat=2)))
+
+
+class TestFonts(unittest.TestCase):
+    def test_scenarios_follow_the_rules(self) -> None:
+        for scenario in load_json("events", "fonts.json")["scenarios"]:
+            with self.subTest(scenario["id"]):
+                client, fonts, sequence = ReferenceClient(), PageFonts(), 0
+                for step in scenario["steps"]:
+                    before = set(client.nodes)
+                    for event in step["receives"]:
+                        if event["event_kind"] == 1:
+                            sequence += 1
+                            self.assertEqual(client.receive({"sequence": sequence, "ops": event["ops"]}), "applied")
+                    fonts.forget(before - set(client.nodes))
+                    self.assertEqual(fonts.run(step), step["expected"])
+
+    def test_every_answer_is_covered(self) -> None:
+        steps = [step for scenario in load_json("events", "fonts.json")["scenarios"] for step in scenario["steps"]]
+        events = [event for step in steps for event in step["receives"] if event["event_kind"] == 7]
+        self.assertEqual({bool(event["node_id"]) for event in events}, {True, False})
+        self.assertLessEqual({(True, True), (True, False), (False, True)}, {(bool(e["family"]), bool(e["src_url"])) for e in events})
+        self.assertEqual({sent["event_name"] for step in steps for sent in step["expected"]["sends"]}, {"load", "error"})
+        ops = [[op["op"] for event in step["receives"] for op in event.get("ops", [])] for step in steps]
+        self.assertEqual([step["expected"]["fonts"] for step, names in zip(steps, ops) if names == ["remove_node"]], [{}])
 
 
 class TestMarkup(unittest.TestCase):
@@ -2357,20 +2430,24 @@ class TestSavedScreens(unittest.TestCase):
 
 class TestBackAndForward(unittest.TestCase):
     def test_scenarios_follow_the_rules(self) -> None:
-        covered, commands = set(), set()
+        covered, commands, fonts = set(), set(), set()
         for scenario in load_json("navigation", "back_and_forward.json")["scenarios"]:
             with self.subTest(scenario["id"]):
                 drops_views = scenario["client_drops_covered_views"]
                 history = History(drops_views)
                 for step in scenario["steps"]:
                     self.assertEqual(history.run(step), step["expected"])
-                    if len(step.get("receives", [])) == 2:
-                        covered.add((drops_views, step["receives"][1]["is_restored"]))
+                    *others, last = step.get("receives", [{}])
+                    if last.get("event_kind") == 2:
+                        covered.add((drops_views, last["is_restored"]))
+                        if any(event["event_kind"] == 7 for event in others):
+                            fonts.add((last["is_restored"], bool(step["expected"]["sends"])))
                     scrolls = [op["op"] for event in step.get("receives", []) for op in event.get("ops", [])]
                     commands |= {(drops_views, op) for op in scrolls if op.startswith("scroll_")}
         every = set(itertools.product((True, False), repeat=2))
         self.assertEqual(covered, every)
         self.assertEqual(commands, set(itertools.product((True, False), ("scroll_to", "scroll_into_view"))))
+        self.assertEqual(fonts, {(True, True), (True, False), (False, True)})
 
 
 class TestPageCalls(unittest.TestCase):

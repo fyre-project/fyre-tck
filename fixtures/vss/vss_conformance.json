@@ -745,6 +745,34 @@
       }
     },
     {
+      "id": "aria_disabled_disables",
+      "description": "`aria-disabled` disables an element exactly as `disabled` does (client-spec 10.4), so it looks the same. One of the two is enough. `aria-disabled` needs `true` or `1` (VML 3.4).",
+      "vml": "<VStack>\n  <Button id=\"true\" aria-disabled=\"true\"/>\n  <Button id=\"one\" aria-disabled=\"1\"/>\n  <Button id=\"false\" aria-disabled=\"false\"/>\n  <Button id=\"empty\" aria-disabled=\"\"/>\n  <Button id=\"only_aria\" disabled=\"false\" aria-disabled=\"true\"/>\n  <Button id=\"only_disabled\" disabled=\"\" aria-disabled=\"false\"/>\n</VStack>\n",
+      "vss": "Button:disabled { opacity(0.4); }\nButton:enabled { opacity(1.0); }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "true": [
+            "opacity(0.4)"
+          ],
+          "one": [
+            "opacity(0.4)"
+          ],
+          "false": [
+            "opacity(1.0)"
+          ],
+          "empty": [
+            "opacity(1.0)"
+          ],
+          "only_aria": [
+            "opacity(0.4)"
+          ],
+          "only_disabled": [
+            "opacity(0.4)"
+          ]
+        }
+      }
+    },
+    {
       "id": "states_of_any_dialect",
       "description": "The manifest says which attributes mean that an element is disabled, checked, required and so on. With a `value`, the attribute counts if it has this value, in upper or lower case. Without one, it is a boolean attribute (VML 3.4), and `True` counts, too. A placeholder is a text. `disabled` means the same for every element. A name that the manifest does not have means nothing.",
       "elements": [

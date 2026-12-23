@@ -932,7 +932,9 @@ class StyleModel:
         spec = self.elements.get(element.tag, {})
         value = next((element.get(key) for key in spec.get("value_attributes", []) if element.get(key)), "")
         if name in ("disabled", "enabled"):
-            return (not self.is_enabled(element) or self.has_state(element, "disabled")) == (name == "disabled")
+            aria = {"kind": "explicit", "attribute": "aria-disabled", "value": element.get("aria-disabled"), "default": False}
+            is_disabled = not self.is_enabled(element) or read_boolean(aria)[0] or self.has_state(element, "disabled")
+            return is_disabled == (name == "disabled")
         if name == "checked":
             return self.has_state(element, "checked") or self.has_state(element, "selected")
         if name == "placeholder-shown":
@@ -2010,6 +2012,7 @@ class TestStyles(unittest.TestCase):
                 "secrets_are_hidden",
                 "secrets_of_any_dialect_are_hidden",
                 "hidden_values_are_secrets",
+                "aria_disabled_disables",
                 "states_of_any_dialect",
                 "media_of_a_style_element",
                 "order_of_the_stylesheets",

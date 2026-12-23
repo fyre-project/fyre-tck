@@ -2777,6 +2777,27 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
             elements=[text_control("TextField", ["value", "text"], False)],
         ),
         case(
+            "aria_disabled_disables",
+            "`aria-disabled` disables an element exactly as `disabled` does (client-spec 10.4), so it looks the same. One of the two is enough. `aria-disabled` needs `true` or `1` (VML 3.4).",
+            [
+                '<Button id="true" aria-disabled="true"/>',
+                '<Button id="one" aria-disabled="1"/>',
+                '<Button id="false" aria-disabled="false"/>',
+                '<Button id="empty" aria-disabled=""/>',
+                '<Button id="only_aria" disabled="false" aria-disabled="true"/>',
+                '<Button id="only_disabled" disabled="" aria-disabled="false"/>',
+            ],
+            "Button:disabled { opacity(0.4); }\nButton:enabled { opacity(1.0); }\n",
+            {
+                "true": ["opacity(0.4)"],
+                "one": ["opacity(0.4)"],
+                "false": ["opacity(1.0)"],
+                "empty": ["opacity(1.0)"],
+                "only_aria": ["opacity(0.4)"],
+                "only_disabled": ["opacity(0.4)"],
+            },
+        ),
+        case(
             "states_of_any_dialect",
             "The manifest says which attributes mean that an element is disabled, checked, required and so on. With a `value`, the attribute counts if it has this value, in upper or lower case. Without one, it is a boolean attribute (VML 3.4), and `True` counts, too. A placeholder is a text. `disabled` means the same for every element. A name that the manifest does not have means nothing.",
             [

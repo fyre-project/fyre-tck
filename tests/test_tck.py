@@ -397,7 +397,7 @@ class IndependentWireDecoder:
         return {
             "id": self.u64(),
             "tab_id": self.u64(),
-            "kind": self.choice("DialogKind", 2),
+            "kind": self.choice("DialogKind", 4),
             "origin": self.utf8_str(),
             "message": self.utf8_str(),
             "default_text": self.utf8_str(),
@@ -468,6 +468,18 @@ class IndependentWireDecoder:
     def hover(self) -> dict[str, Any]:
         return {"tab_id": self.u64(), "is_wanted": self.flag()}
 
+    def invalid_controls(self) -> dict[str, Any]:
+        tab_id = self.u64()
+        count = self.u32()
+        self._check_prealloc(count, MAX_LIST_ITEMS, 12)
+        return {
+            "tab_id": tab_id,
+            "controls": [{"node_id": self.u64(), "message": self.utf8_str()} for _ in range(count)],
+        }
+
+    def dismiss(self) -> dict[str, Any]:
+        return {"tab_id": self.u64(), "node_id": self.u64(), "return_value": self.opt_str()}
+
     def request_cancelled(self) -> dict[str, Any]:
         return {"tab_id": self.u64(), "kind": self.choice("RequestKind", 1), "id": self.u64()}
 
@@ -514,7 +526,7 @@ class IndependentWireDecoder:
         count = self.u32()
         self._check_prealloc(count, MAX_LIST_ITEMS, 6)
         return [
-            {"state": self.choice("ElementState", 7), "name": self.utf8_str(), "value": self.opt_str()}
+            {"state": self.choice("ElementState", 9), "name": self.utf8_str(), "value": self.opt_str()}
             for _ in range(count)
         ]
 
@@ -529,14 +541,14 @@ class IndependentWireDecoder:
         for _ in range(ecount):
             tag_name = self.utf8_str()
             obs = self.str_list()
-            fa = self.flag()
+            form_role = self.choice("FormRole", 3)
             schema = self.u8()
             if schema > 7:
                 raise IndependentWireError("InvalidTag", f"ControlStateSchema={schema}")
             elements.append({
                 "tag_name": tag_name,
                 "observed_attributes": obs,
-                "form_associated": fa,
+                "form_role": form_role,
                 "control_state_schema": schema,
                 "value_attributes": self.str_list(),
                 "presence_attributes": self.str_list(),
@@ -558,8 +570,10 @@ class IndependentWireDecoder:
         modifiers = self.str_list()
         attribute_references = self.str_list()
         prepared_modifiers = self.str_list()
+        file_modifiers = self.str_list()
         native_functions = self.str_list()
         capability_ids = self.str_list()
+        validation_messages = self.kv_list()
         return {
             "dialect": dialect,
             "content_type": content_type,
@@ -568,8 +582,10 @@ class IndependentWireDecoder:
             "modifiers": modifiers,
             "attribute_references": attribute_references,
             "prepared_modifiers": prepared_modifiers,
+            "file_modifiers": file_modifiers,
             "native_functions": native_functions,
             "capability_ids": capability_ids,
+            "validation_messages": validation_messages,
         }
 
 
@@ -589,6 +605,8 @@ RECORD_READERS = {
     "Measure": IndependentWireDecoder.measure,
     "RequestCancelled": IndependentWireDecoder.request_cancelled,
     "Hover": IndependentWireDecoder.hover,
+    "InvalidControls": IndependentWireDecoder.invalid_controls,
+    "Dismiss": IndependentWireDecoder.dismiss,
     "ClientProfile": IndependentWireDecoder.client_profile,
     "DialectCapabilities": IndependentWireDecoder.dialect_capabilities,
     "CSSEnv": IndependentWireDecoder.css_env,
@@ -951,8 +969,7 @@ class StyleModel:
         if name == "placeholder-shown":
             return value == "" and self.has_state(element, "placeholder")
         assert name == "invalid"
-        is_missing = self.has_state(element, "required") and value == "" and not self.has_state(element, "read_only")
-        return self.has_state(element, "invalid") or is_missing
+        return self.has_state(element, "required") and value == "" and not self.has_state(element, "read_only")
 
     def matches(self, element: ElementTree.Element, selector: str) -> bool:
         tag, conditions = re.fullmatch(r"([A-Za-z]*)(.*)", selector.strip()).groups()
@@ -1756,7 +1773,7 @@ class TestWireGoldenFixtures(unittest.TestCase):
         kinds = {entry["record_kind"].removesuffix("Bundle") for entry in valid}
         self.assertEqual(kinds, set(RECORD_READERS))
         event_kinds = {entry["event_kind"] for entry in valid if "event_kind" in entry}
-        self.assertEqual(event_kinds, set(range(1, 13)))
+        self.assertEqual(event_kinds, set(range(1, 15)))
 
     def test_the_root_of_every_page_is_its_body(self) -> None:
         def roots(value: Any) -> list[str]:
@@ -1845,20 +1862,26 @@ class TestWireGoldenFixtures(unittest.TestCase):
         }
         self.assertEqual(
             ranges,
-            {"Slider": (["min", "lowerBound"], ["max", "upperBound"], ["step"]), "RatingControl": ([], ["MaxRating"], [])},
+            {
+                "Slider": (["min", "lowerBound", "in"], ["max", "upperBound", "in"], ["step"]),
+                "RatingControl": ([], ["MaxRating"], []),
+            },
         )
         self.assertEqual([name for name, spec in elements.items() if spec["value_is_secret"]], ["SecureField"])
         presence = {name: spec["presence_attributes"] for name, spec in elements.items() if spec["presence_attributes"]}
         self.assertEqual(presence, {"Toggle": ["checked"]})
         self.assertEqual(elements["Toggle"]["value_attributes"], ["isOn", "checked"])
         defaults = {name: spec["default_value"] for name, spec in elements.items() if spec["default_value"] is not None}
-        self.assertEqual(defaults, {"Section": "true"})
+        self.assertEqual(defaults, {"Section": "true", "DatePicker": "now"})
 
     def test_manifest_names_the_states(self) -> None:
         raw, _ = self.load("dialect_manifest_basic")
         elements = {spec["tag_name"]: spec for spec in decode_record("DialectManifest", raw)["elements"]}
         states = [item for spec in elements.values() for item in spec["state_attributes"]]
-        self.assertEqual({item["state"] for item in states}, set(range(8)))
+        self.assertEqual({item["state"] for item in states}, set(range(10)))
+        # An empty name: the element is always like that.
+        always = [name for name, spec in elements.items() if any(item["name"] == "" for item in spec["state_attributes"])]
+        self.assertEqual(always, ["TextEditor"])
         self.assertEqual({item["value"] is None for item in states}, {True, False})
         selection = [(spec["selection_start_attribute"], spec["selection_end_attribute"]) for spec in elements.values()]
         self.assertEqual({names for names in selection if any(names)}, {("selectionStart", "selectionEnd")})
@@ -1868,6 +1891,29 @@ class TestWireGoldenFixtures(unittest.TestCase):
         manifest = decode_record("DialectManifest", raw)
         self.assertEqual(manifest["prepared_modifiers"], ["scaleEffect", "rotationEffect"])
         self.assertLessEqual(set(manifest["prepared_modifiers"]), set(manifest["modifiers"]))
+
+    def test_manifest_says_what_belongs_to_a_form(self) -> None:
+        raw, _ = self.load("dialect_manifest_basic")
+        manifest = decode_record("DialectManifest", raw)
+        roles: dict[int, list[str]] = {}
+        for spec in manifest["elements"]:
+            roles.setdefault(spec["form_role"], []).append(spec["tag_name"])
+        self.assertEqual(roles[1], ["WebForm"])
+        self.assertEqual(roles[2], ["TextField", "SecureField", "Slider", "Toggle", "TextEditor", "DatePicker"])
+        self.assertEqual(roles[3], ["Button"])
+        self.assertEqual(manifest["file_modifiers"], ["fileImporter", "photosPicker"])
+        self.assertEqual([text["key"] for text in manifest["validation_messages"]], ["valueMissing", "tooShort"])
+
+    def test_events_of_a_form(self) -> None:
+        raw, _ = self.load("host_event_dialog_send_again")
+        question = decode_record("DialogRequest", raw)
+        self.assertEqual((question["kind"], question["message"], question["default_text"]), (4, "", ""))
+        raw, _ = self.load("host_event_invalid_controls")
+        counts = [len(decode_record("InvalidControls", frame)["controls"]) for frame in split_bundle(raw)]
+        self.assertEqual(counts, [2, 0])
+        raw, _ = self.load("host_event_dismiss")
+        values = [decode_record("Dismiss", frame)["return_value"] for frame in split_bundle(raw)]
+        self.assertEqual(values, ["delete", "", None])
 
     def test_input_events_text_editing(self) -> None:
         raw, _ = self.load("input_events_text_editing")
@@ -1927,6 +1973,7 @@ class TestWireNegativeFixtures(unittest.TestCase):
         "invalid_open_url_target": "InvalidTag",
         "invalid_request_cancelled_kind": "InvalidTag",
         "invalid_element_state": "InvalidTag",
+        "invalid_form_role": "InvalidTag",
         "invalid_call_response_tag_3": "InvalidTag",
         "invalid_utf8_in_string": "InvalidUtf8",
         "oom_prealloc_bomb_str_list": "LimitExceeded",

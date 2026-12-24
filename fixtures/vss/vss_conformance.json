@@ -774,7 +774,7 @@
     },
     {
       "id": "states_of_any_dialect",
-      "description": "The manifest says which attributes mean that an element is disabled, checked, required and so on. With a `value`, the attribute counts if it has this value, in upper or lower case. Without one, it only has to be there (VML 3.4), and `True` counts, too. A placeholder is a text. `disabled` means the same for every element. A name that the manifest does not have means nothing.",
+      "description": "The manifest says which attributes mean that an element is disabled, checked, required and so on. With a `value`, the attribute counts if it has this value, in upper or lower case. Without one, it only has to be there (VML 3.4), and `True` counts, too. A placeholder is a text. `disabled` means the same for every element. `aria-invalid` says nothing about `:invalid`, which follows the checks of a form (VSS 5.1). A name that the manifest does not have means nothing.",
       "elements": [
         {
           "tag_name": "Button",
@@ -811,6 +811,7 @@
             "Text"
           ],
           "value_is_secret": false,
+          "form_role": 2,
           "state_attributes": [
             {
               "state": 7,
@@ -829,17 +830,11 @@
               "state_name": "read_only",
               "name": "IsReadOnly",
               "value": null
-            },
-            {
-              "state": 2,
-              "state_name": "invalid",
-              "name": "HasError",
-              "value": null
             }
           ]
         }
       ],
-      "vml": "<VStack>\n  <Button id=\"xaml_disabled\" IsEnabled=\"False\"/>\n  <Button id=\"xaml_lower_case\" IsEnabled=\"false\"/>\n  <Button id=\"xaml_enabled\" IsEnabled=\"True\"/>\n  <Button id=\"disabled\" disabled=\"\"/>\n  <Text id=\"unknown_name\" IsEnabled=\"False\">A</Text>\n  <ToggleMenuItem id=\"checked\" IsChecked=\"True\"/>\n  <ToggleMenuItem id=\"unchecked\" IsChecked=\"False\"/>\n  <ToggleMenuItem id=\"selected\" IsSelected=\"1\"/>\n  <ToggleMenuItem id=\"unknown_checked\" checked=\"\"/>\n  <TextBox id=\"placeholder\" PlaceholderText=\"0\"/>\n  <TextBox id=\"typed\" PlaceholderText=\"Name\" Text=\"Ada\"/>\n  <TextBox id=\"empty_placeholder\" PlaceholderText=\"\"/>\n  <TextBox id=\"required\" IsRequired=\"True\"/>\n  <TextBox id=\"not_required\" IsRequired=\"maybe\"/>\n  <TextBox id=\"read_only\" IsRequired=\"True\" IsReadOnly=\"True\"/>\n  <TextBox id=\"invalid\" HasError=\"True\" IsReadOnly=\"True\"/>\n</VStack>\n",
+      "vml": "<VStack>\n  <Button id=\"xaml_disabled\" IsEnabled=\"False\"/>\n  <Button id=\"xaml_lower_case\" IsEnabled=\"false\"/>\n  <Button id=\"xaml_enabled\" IsEnabled=\"True\"/>\n  <Button id=\"disabled\" disabled=\"\"/>\n  <Text id=\"unknown_name\" IsEnabled=\"False\">A</Text>\n  <ToggleMenuItem id=\"checked\" IsChecked=\"True\"/>\n  <ToggleMenuItem id=\"unchecked\" IsChecked=\"False\"/>\n  <ToggleMenuItem id=\"selected\" IsSelected=\"1\"/>\n  <ToggleMenuItem id=\"unknown_checked\" checked=\"\"/>\n  <TextBox id=\"placeholder\" PlaceholderText=\"0\"/>\n  <TextBox id=\"typed\" PlaceholderText=\"Name\" Text=\"Ada\"/>\n  <TextBox id=\"empty_placeholder\" PlaceholderText=\"\"/>\n  <TextBox id=\"required\" IsRequired=\"True\"/>\n  <TextBox id=\"not_required\" IsRequired=\"maybe\"/>\n  <TextBox id=\"read_only\" IsRequired=\"True\" IsReadOnly=\"True\"/>\n  <TextBox id=\"aria_invalid\" aria-invalid=\"true\"/>\n</VStack>\n",
       "vss": ":disabled { opacity(0.1); }\n:checked { opacity(0.2); }\n:invalid { opacity(0.3); }\n:placeholder-shown { opacity(0.4); }\n",
       "expected": {
         "resolved_styles_by_id": {
@@ -872,9 +867,7 @@
           ],
           "not_required": [],
           "read_only": [],
-          "invalid": [
-            "opacity(0.3)"
-          ]
+          "aria_invalid": []
         }
       }
     },

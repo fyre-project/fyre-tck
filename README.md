@@ -24,7 +24,7 @@ Executable conformance test vectors, golden binary wire fixtures, and static-aud
 
 | # | Suite Directory | Files | Purpose |
 |---|---|---|---|
-| 1 | `fixtures/wire/` | `manifest.json`, 30 valid `.bin`+`.json` pairs, 15 invalid `.bin` files | One golden `FYRE_WIRE_V2` fixture for every record in section 4.2 of the client spec, and 15 that a decoder must refuse. See [below](#wire-fixtures). |
+| 1 | `fixtures/wire/` | `manifest.json`, 33 valid `.bin`+`.json` pairs, 16 invalid `.bin` files | One golden `FYRE_WIRE_V2` fixture for every record in section 4.2 of the client spec, and 16 that a decoder must refuse. See [below](#wire-fixtures). |
 | 2 | `fixtures/store/` | `sequence_and_atomicity.json` | `cases`: 7 `FyreNodeStore` vectors for sequence numbers, atomic rollback, and `edit_revision`/`acknowledged_edit_revision` reconciliation without client DOM attribute writeback. `scenarios`: 30 vectors in one common format for the repair after lost commits and for commits that are applied as a whole or not at all. `typing_scenarios`: 20 vectors for what a text field shows when answers of the page are late, and which part of it is selected. |
 | 3 | `fixtures/vss/` | `vss_conformance.json`, `media_features.json`, `prepared_modifiers.json` | 32 VSS vectors: PascalCase `<Link>`/`<Title>` preservation & styling, `disabled="false"`/`"0"` and `aria-disabled` vs `:disabled`, one-way `attr(accent type(<color>), #007AFF)`, `var()` cycle & billion-laughs bomb caps, `@supports` modifier probing, also of names with dots, what `attr()` inserts with and without a type, missing attributes, arguments that take a name, `attr()` in an address, secrets of any dialect, the value of a hidden element, `media` of a `<style>`, stylesheets with `disabled`, their order, the states of an element in any dialect, `:checked` and the value of a control, and the order of modifiers that only fit one type of element. And 127 media queries on six devices, with every parameter of the client profile. And 7 scenarios for modifiers for which a client has to prepare an element. |
 | 4 | `fixtures/security/` | `url_and_injection.json` | 185 addresses, each with its page, its use (`navigation_link`, `deep_link`, `link`, `share_link`, `image`, `font`) and its redirects. The client resolves each one with the WHATWG URL algorithm, which the engine offers as `crane_resolve_url`, and then allows or refuses it. |
@@ -46,11 +46,12 @@ A `record_kind` that ends in `Bundle` stands for several records of one kind: `u
 | `SubtreeNode`, `ControlState` | `subtree_node`, `control_states_all_8_tags` |
 | `RenderCommit` (host event 1) | `render_commit_basic`, `render_commit_animation`, `render_commit_all_14_ops`, `render_commit_lifecycle_templates`, `render_commit_u64_max`, `deep_tree_2000` |
 | `InputEvent` | `input_events_all_7_tags`, `input_events_text_editing` |
-| Host events 2 to 6 | `host_event_navigation`, `host_event_navigation_restored`, `host_event_dialog_request`, `host_event_console`, `host_event_navigation_failure`, `host_event_connection_state` |
+| Host events 2 to 6 | `host_event_navigation`, `host_event_navigation_restored`, `host_event_dialog_request`, `host_event_dialog_send_again`, `host_event_console`, `host_event_navigation_failure`, `host_event_connection_state` |
 | Host event 7 | `font_face_binary`, `font_face_without_address` |
 | Host events 8 to 12 | `host_event_open_url`, `host_event_call`, `host_event_measure`, `host_event_request_cancelled`, `host_event_hover` |
+| Host events 13 and 14 | `host_event_invalid_controls`, `host_event_dismiss` |
 | What else a client sends | `client_profile`, `dialect_capabilities`, `css_env_physical`, `reachability_state`, `dialog_response`, `call_responses_all_3_tags`, `dialect_manifest_basic` |
-| Must be refused | `invalid_magic`, `invalid_magic_v1`, `invalid_input_tag_7_attribute_mutation`, `invalid_open_url_target`, `invalid_request_cancelled_kind`, `invalid_element_state`, `invalid_call_response_tag_3`, `invalid_utf8_in_string`, `oom_prealloc_bomb_str_list`, `oom_prealloc_bomb_ops`, `oom_prealloc_bomb_children`, `oom_prealloc_bomb_templates`, `trailing_bytes`, `truncated_frame`, `truncated_call` |
+| Must be refused | `invalid_magic`, `invalid_magic_v1`, `invalid_input_tag_7_attribute_mutation`, `invalid_open_url_target`, `invalid_request_cancelled_kind`, `invalid_element_state`, `invalid_form_role`, `invalid_call_response_tag_3`, `invalid_utf8_in_string`, `oom_prealloc_bomb_str_list`, `oom_prealloc_bomb_ops`, `oom_prealloc_bomb_children`, `oom_prealloc_bomb_templates`, `trailing_bytes`, `truncated_frame`, `truncated_call` |
 
 ---
 
@@ -63,7 +64,7 @@ fyre-tck/
 ├── generator/
 │   └── generate_fixtures.py      # Deterministic stdlib-only Python 3 generator
 ├── fixtures/
-│   ├── wire/                     # manifest.json + 30 valid (.bin/.json) + 15 invalid (.bin)
+│   ├── wire/                     # manifest.json + 33 valid (.bin/.json) + 16 invalid (.bin)
 │   ├── store/sequence_and_atomicity.json
 │   ├── vss/                      # vss_conformance.json + media_features.json + prepared_modifiers.json
 │   ├── security/url_and_injection.json

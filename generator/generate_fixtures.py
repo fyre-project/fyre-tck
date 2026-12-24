@@ -371,6 +371,18 @@ class WireEncoder:
         self.write_u64(hover["tab_id"])
         self.write_bool(hover["is_wanted"])
 
+    def write_invalid_controls(self, invalid: dict[str, Any]) -> None:
+        self.write_u64(invalid["tab_id"])
+        self.write_u32(len(invalid["controls"]))
+        for control in invalid["controls"]:
+            self.write_u64(control["node_id"])
+            self.write_str(control["message"])
+
+    def write_dismiss(self, dismiss: dict[str, Any]) -> None:
+        self.write_u64(dismiss["tab_id"])
+        self.write_u64(dismiss["node_id"])
+        self.write_opt_str(dismiss["return_value"])
+
     def write_client_profile(self, profile: dict[str, Any]) -> None:
         self.write_str(profile["dialect"])
         self.write_str(profile["media_type"])
@@ -423,7 +435,7 @@ class WireEncoder:
     def write_element_definition_spec(self, spec: dict[str, Any]) -> None:
         self.write_str(spec["tag_name"])
         self.write_str_list(spec.get("observed_attributes", []))
-        self.write_bool(bool(spec.get("form_associated", False)))
+        self.write_u8(spec.get("form_role", 0))
         self.write_u8(spec.get("control_state_schema", 0))
         self.write_str_list(spec.get("value_attributes", []))
         self.write_str_list(spec.get("presence_attributes", []))
@@ -459,8 +471,10 @@ class WireEncoder:
         self.write_str_list(manifest["modifiers"])
         self.write_str_list(manifest["attribute_references"])
         self.write_str_list(manifest["prepared_modifiers"])
+        self.write_str_list(manifest["file_modifiers"])
         self.write_str_list(manifest["native_functions"])
         self.write_str_list(manifest["capability_ids"])
+        self.write_kv_list(manifest["validation_messages"])
 
 
 # ---------------------------------------------------------------------------
@@ -503,7 +517,18 @@ def element(node_id: int, tag_name: str, children: list[dict[str, Any]] | None =
 
 def state_attribute(state: str, name: str, value: str | None = None) -> dict[str, Any]:
     """An attribute that says something about its element (client-spec 3.4)."""
-    names = ["disabled", "required", "invalid", "checked", "selected", "multiple", "read_only", "placeholder"]
+    names = [
+        "disabled",
+        "required",
+        "multiline",
+        "checked",
+        "selected",
+        "multiple",
+        "read_only",
+        "placeholder",
+        "day_only",
+        "time_only",
+    ]
     return {"state": names.index(state), "state_name": state, "name": name, "value": value}
 
 
@@ -1018,6 +1043,15 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         dialog,
         event_kind=3,
     )
+    # Whether to send a form a second time. The client has the words for it
+    send_again = {**dialog, "id": 10, "kind": 4, "kind_name": "send a form again", "message": "", "default_text": ""}
+    add_valid(
+        "host_event_dialog_send_again",
+        "DialogRequest",
+        encode(WireEncoder.write_dialog_request, send_again),
+        send_again,
+        event_kind=3,
+    )
 
     console = {"tab_id": 2, "level": 3, "level_name": "warning", "message": "Unknown option: größe"}
     add_valid(
@@ -1146,6 +1180,26 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
     hovers = [{"tab_id": 1, "is_wanted": True}, {"tab_id": 2, "is_wanted": False}]
     add_bundle("host_event_hover", "Hover", WireEncoder.write_hover, hovers, event_kind=12)
 
+    wrong_controls = [
+        {"node_id": 21, "message": "Fülle dieses Feld aus."},
+        {"node_id": U64_MAX, "message": "Der Name „Ada“ ist vergeben."},
+    ]
+    add_bundle(
+        "host_event_invalid_controls",
+        "InvalidControls",
+        WireEncoder.write_invalid_controls,
+        # After the second one, the message on the screen goes
+        [{"tab_id": 1, "controls": wrong_controls}, {"tab_id": 1, "controls": []}],
+        event_kind=13,
+    )
+    add_bundle(
+        "host_event_dismiss",
+        "Dismiss",
+        WireEncoder.write_dismiss,
+        [{"tab_id": 1, "node_id": 30, "return_value": value} for value in ("delete", "", None)],
+        event_kind=14,
+    )
+
     # -----------------------------------------------------------------------
     # Everything else that a client sends
     # -----------------------------------------------------------------------
@@ -1221,7 +1275,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         return {
             "tag_name": tag_name,
             "observed_attributes": [],
-            "form_associated": False,
+            "form_role": 0,
             "control_state_schema": 0,
             "value_attributes": [],
             "presence_attributes": [],
@@ -1266,12 +1320,12 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             definition(
                 "TextField",
                 observed_attributes=["placeholder", "disabled"],
-                form_associated=True,
+                form_role=2,
                 control_state_schema=1,
                 value_attributes=["value", "text"],
                 state_attributes=[
                     state_attribute("required", "required"),
-                    state_attribute("invalid", "invalid"),
+                    state_attribute("multiline", "axis", "vertical"),
                     state_attribute("read_only", "readonly"),
                     state_attribute("placeholder", "placeholder"),
                     state_attribute("placeholder", "prompt"),
@@ -1287,7 +1341,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             definition(
                 "SecureField",
                 observed_attributes=["placeholder", "disabled"],
-                form_associated=True,
+                form_role=2,
                 control_state_schema=1,
                 value_attributes=["value", "text"],
                 value_is_secret=True,
@@ -1297,11 +1351,12 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             definition(
                 "Slider",
                 observed_attributes=["min", "max", "step", "disabled"],
-                form_associated=True,
+                form_role=2,
                 control_state_schema=4,
                 value_attributes=["value"],
-                min_attributes=["min", "lowerBound"],
-                max_attributes=["max", "upperBound"],
+                # `in="0...100"` holds both ends
+                min_attributes=["min", "lowerBound", "in"],
+                max_attributes=["max", "upperBound", "in"],
                 step_attributes=["step"],
                 default_aria_role="slider",
                 js_properties=["value", "disabled"],
@@ -1330,7 +1385,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             # `isOn` has to say `true`, but `checked` only has to be there
             definition(
                 "Toggle",
-                form_associated=True,
+                form_role=2,
                 control_state_schema=2,
                 value_attributes=["isOn", "checked"],
                 presence_attributes=["checked"],
@@ -1338,6 +1393,29 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             ),
             # It is open as long as the page does not say anything else
             definition("Section", control_state_schema=2, value_attributes=["isExpanded"], default_value="true"),
+            definition("WebForm", form_role=1),
+            definition("Button", form_role=3, default_aria_role="button"),
+            # Always has several lines
+            definition(
+                "TextEditor",
+                form_role=2,
+                control_state_schema=1,
+                value_attributes=["value"],
+                state_attributes=[state_attribute("multiline", "")],
+            ),
+            # Without a value, it has the moment when it came into the page
+            definition(
+                "DatePicker",
+                form_role=2,
+                control_state_schema=5,
+                value_attributes=["selection"],
+                default_value="now",
+                state_attributes=[
+                    state_attribute("day_only", "displayedComponents", "date"),
+                    state_attribute("day_only", "displayedComponents", ".date"),
+                    state_attribute("time_only", "displayedComponents", "hourAndMinute"),
+                ],
+            ),
         ],
         "modifiers": [
             "padding",
@@ -1351,8 +1429,13 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         ],
         "attribute_references": ["sheet.isPresented", "digitalCrownRotation.0"],
         "prepared_modifiers": ["scaleEffect", "rotationEffect"],
+        "file_modifiers": ["fileImporter", "photosPicker"],
         "native_functions": ["hapticFeedback"],
         "capability_ids": ["fyre.clipboard", "fyre.filePicker", "fyre.files", "fyre.share", "fyre.haptics"],
+        "validation_messages": [
+            {"key": "valueMissing", "value": "Fill out this field."},
+            {"key": "tooShort", "value": "Use at least {minlength} characters. There are only {length}."},
+        ],
     }
     add_valid(
         "dialect_manifest_basic",
@@ -1435,7 +1518,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         "RequestCancelled kind 2 is unknown; only 0 (dialog) and 1 (call) are valid.",
     )
 
-    unknown_state = {**state_attribute("placeholder", "PlaceholderText"), "state": 8}
+    unknown_state = {**state_attribute("placeholder", "PlaceholderText"), "state": 10}
     add_invalid(
         "invalid_element_state",
         "DialectManifest",
@@ -1444,7 +1527,18 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             {**manifest_record, "elements": [definition("TextBox", state_attributes=[unknown_state])]},
         ),
         ["InvalidTag"],
-        "The state 8 of an attribute is unknown; only 0 (disabled) to 7 (placeholder) are valid.",
+        "The state 10 of an attribute is unknown; only 0 (disabled) to 9 (time_only) are valid.",
+    )
+
+    add_invalid(
+        "invalid_form_role",
+        "DialectManifest",
+        encode(
+            WireEncoder.write_dialect_manifest,
+            {**manifest_record, "elements": [definition("TextBox", form_role=4)]},
+        ),
+        ["InvalidTag"],
+        "The form_role 4 is unknown; only 0 (none), 1 (form), 2 (control) and 3 (button) are valid.",
     )
 
     enc = WireEncoder()
@@ -2834,7 +2928,7 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
         ),
         case(
             "states_of_any_dialect",
-            "The manifest says which attributes mean that an element is disabled, checked, required and so on. With a `value`, the attribute counts if it has this value, in upper or lower case. Without one, it only has to be there (VML 3.4), and `True` counts, too. A placeholder is a text. `disabled` means the same for every element. A name that the manifest does not have means nothing.",
+            "The manifest says which attributes mean that an element is disabled, checked, required and so on. With a `value`, the attribute counts if it has this value, in upper or lower case. Without one, it only has to be there (VML 3.4), and `True` counts, too. A placeholder is a text. `disabled` means the same for every element. `aria-invalid` says nothing about `:invalid`, which follows the checks of a form (VSS 5.1). A name that the manifest does not have means nothing.",
             [
                 '<Button id="xaml_disabled" IsEnabled="False"/>',
                 '<Button id="xaml_lower_case" IsEnabled="false"/>',
@@ -2851,7 +2945,7 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
                 '<TextBox id="required" IsRequired="True"/>',
                 '<TextBox id="not_required" IsRequired="maybe"/>',
                 '<TextBox id="read_only" IsRequired="True" IsReadOnly="True"/>',
-                '<TextBox id="invalid" HasError="True" IsReadOnly="True"/>',
+                '<TextBox id="aria_invalid" aria-invalid="true"/>',
             ],
             ":disabled { opacity(0.1); }\n"
             ":checked { opacity(0.2); }\n"
@@ -2873,7 +2967,7 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
                 "required": ["opacity(0.3)"],
                 "not_required": [],
                 "read_only": [],
-                "invalid": ["opacity(0.3)"],
+                "aria_invalid": [],
             },
             elements=[
                 {"tag_name": "Button", "state_attributes": [state_attribute("disabled", "IsEnabled", "False")]},
@@ -2883,11 +2977,11 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
                 },
                 {
                     **text_control("TextBox", ["Text"], False),
+                    "form_role": 2,
                     "state_attributes": [
                         state_attribute("placeholder", "PlaceholderText"),
                         state_attribute("required", "IsRequired"),
                         state_attribute("read_only", "IsReadOnly"),
-                        state_attribute("invalid", "HasError"),
                     ],
                 },
             ],

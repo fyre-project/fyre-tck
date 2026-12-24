@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "DismissBundle",
+  "event_kind": 14,
+  "framing": "u32_count_plus_u32_len_prefixed_frames",
+  "count": 3,
+  "records": [
+    {
+      "tab_id": 1,
+      "node_id": 30,
+      "return_value": "delete",
+      "byte_length": 27,
+      "hex": "01000000000000001e00000000000000010600000064656c657465"
+    },
+    {
+      "tab_id": 1,
+      "node_id": 30,
+      "return_value": "",
+      "byte_length": 21,
+      "hex": "01000000000000001e000000000000000100000000"
+    },
+    {
+      "tab_id": 1,
+      "node_id": 30,
+      "return_value": null,
+      "byte_length": 17,
+      "hex": "01000000000000001e0000000000000000"
+    }
+  ],
+  "byte_length": 81,
+  "sha256": "79102434bdeefec3f1660d0ccbf91ba92ee71a7442763369e3f7eda89c3242a0"
+}

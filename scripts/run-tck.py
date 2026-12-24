@@ -472,7 +472,7 @@ class StrictWireDecoder:
         return {
             "id": self.read_u64(),
             "tab_id": self.read_u64(),
-            "kind": self.read_enum("DialogKind", 2),
+            "kind": self.read_enum("DialogKind", 4),
             "origin": self.read_str(),
             "message": self.read_str(),
             "default_text": self.read_str(),
@@ -548,6 +548,18 @@ class StrictWireDecoder:
     def read_request_cancelled(self) -> dict[str, Any]:
         return {"tab_id": self.read_u64(), "kind": self.read_enum("RequestKind", 1), "id": self.read_u64()}
 
+    def read_invalid_controls(self) -> dict[str, Any]:
+        tab_id = self.read_u64()
+        count = self.read_u32()
+        self.check_list_prealloc(count, MAX_LIST_ITEMS, 12)
+        return {
+            "tab_id": tab_id,
+            "controls": [{"node_id": self.read_u64(), "message": self.read_str()} for _ in range(count)],
+        }
+
+    def read_dismiss(self) -> dict[str, Any]:
+        return {"tab_id": self.read_u64(), "node_id": self.read_u64(), "return_value": self.read_opt_str()}
+
     def read_client_profile(self) -> dict[str, Any]:
         return {"dialect": self.read_str(), "media_type": self.read_str(), "params": self.read_kv_list()}
 
@@ -590,7 +602,7 @@ class StrictWireDecoder:
     def read_element_definition_spec(self) -> dict[str, Any]:
         tag_name = self.read_str()
         observed = self.read_str_list()
-        form_assoc = self.read_bool()
+        form_role = self.read_enum("FormRole", 3)
         schema = self.read_u8()
         if schema > 7:
             raise WireDecodeError("InvalidTag", f"Invalid ControlStateSchema {schema}")
@@ -604,7 +616,7 @@ class StrictWireDecoder:
         state_count = self.read_u32()
         self.check_list_prealloc(state_count, MAX_LIST_ITEMS, 6)
         state_attributes = [
-            {"state": self.read_enum("ElementState", 7), "name": self.read_str(), "value": self.read_opt_str()}
+            {"state": self.read_enum("ElementState", 9), "name": self.read_str(), "value": self.read_opt_str()}
             for _ in range(state_count)
         ]
         selection_start_attribute = self.read_str()
@@ -618,7 +630,7 @@ class StrictWireDecoder:
         return {
             "tag_name": tag_name,
             "observed_attributes": observed,
-            "form_associated": form_assoc,
+            "form_role": form_role,
             "control_state_schema": schema,
             "value_attributes": value_attributes,
             "presence_attributes": presence_attributes,
@@ -652,8 +664,10 @@ class StrictWireDecoder:
         modifiers = self.read_str_list()
         attribute_references = self.read_str_list()
         prepared_modifiers = self.read_str_list()
+        file_modifiers = self.read_str_list()
         native_functions = self.read_str_list()
         capability_ids = self.read_str_list()
+        validation_messages = self.read_kv_list()
         return {
             "dialect": dialect,
             "content_type": content_type,
@@ -662,8 +676,10 @@ class StrictWireDecoder:
             "modifiers": modifiers,
             "attribute_references": attribute_references,
             "prepared_modifiers": prepared_modifiers,
+            "file_modifiers": file_modifiers,
             "native_functions": native_functions,
             "capability_ids": capability_ids,
+            "validation_messages": validation_messages,
         }
 
 
@@ -683,6 +699,8 @@ RECORD_READERS = {
     "Measure": StrictWireDecoder.read_measure,
     "RequestCancelled": StrictWireDecoder.read_request_cancelled,
     "Hover": StrictWireDecoder.read_hover,
+    "InvalidControls": StrictWireDecoder.read_invalid_controls,
+    "Dismiss": StrictWireDecoder.read_dismiss,
     "ClientProfile": StrictWireDecoder.read_client_profile,
     "DialectCapabilities": StrictWireDecoder.read_dialect_capabilities,
     "CSSEnv": StrictWireDecoder.read_css_env,
@@ -923,7 +941,21 @@ test "fyre-tck fields arrive where crane-mock expects them" {
         try expectEqualStrings("true", manifest.elements[9].default_value.?);
         try expectEqualStrings("sheet.isPresented", manifest.attribute_references[0]);
         try expectEqualStrings("scaleEffect", manifest.prepared_modifiers[0]);
+        try expectEqualStrings("fileImporter", manifest.file_modifiers[0]);
         try expectEqualStrings("hapticFeedback", manifest.native_functions[0]);
+        try expectEqualStrings("tooShort", manifest.validation_messages[1].key);
+        for (manifest.elements) |element| {
+            const role: @TypeOf(element.form_role) = if (std.mem.eql(u8, element.tag_name, "WebForm"))
+                .form
+            else if (std.mem.eql(u8, element.tag_name, "Button"))
+                .button
+            else if (element.control_state_schema != .none and !std.mem.eql(u8, element.tag_name, "Section") and
+                !std.mem.eql(u8, element.tag_name, "RatingControl") and !std.mem.eql(u8, element.tag_name, "OrderList"))
+                .control
+            else
+                .none;
+            try expectEqual(role, element.form_role);
+        }
     }
     {
         var dec = wire.Decoder.init(@embedFile("css_env_physical.bin"));

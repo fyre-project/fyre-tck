@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "FileOfferBundle",
+  "event_kind": 17,
+  "framing": "u32_count_plus_u32_len_prefixed_frames",
+  "count": 2,
+  "records": [
+    {
+      "id": 14,
+      "tab_id": 1,
+      "url": "https://app.example/invoices/42",
+      "name": "Rechnung für März.pdf",
+      "type": "application/pdf",
+      "size": 5368709120,
+      "is_attachment": true,
+      "has_user_activation": true,
+      "byte_length": 108,
+      "hex": "0e0000000000000001000000000000001f00000068747470733a2f2f6170702e6578616d706c652f696e766f696365732f343217000000526563686e756e672066c3bc72204dc3a4727a2e7064660f0000006170706c69636174696f6e2f7064660100000040010000000101"
+    },
+    {
+      "id": 15,
+      "tab_id": 1,
+      "url": "https://app.example/",
+      "name": "",
+      "type": "application/octet-stream",
+      "size": null,
+      "is_attachment": false,
+      "has_user_activation": false,
+      "byte_length": 75,
+      "hex": "0f0000000000000001000000000000001400000068747470733a2f2f6170702e6578616d706c652f00000000180000006170706c69636174696f6e2f6f637465742d73747265616d000000"
+    }
+  ],
+  "byte_length": 195,
+  "sha256": "55723f9fd38119297e88780df07e954aead234d47bf29cffb31765cc565c916e"
+}

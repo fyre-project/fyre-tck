@@ -119,6 +119,15 @@
       "sha256": "b9e89ee5b1e4cd7cf04ad5e1f701a9d5e4af476fb295da4bcd86de5b3df8a49c"
     },
     {
+      "name": "host_event_dialog_beforeunload",
+      "bin": "host_event_dialog_beforeunload.bin",
+      "json": "host_event_dialog_beforeunload.json",
+      "record_kind": "DialogRequest",
+      "event_kind": 3,
+      "byte_length": 48,
+      "sha256": "afe1898870a5a2fd5e2346af76403b80c7b918e3969a5c39251139cadf8ba68d"
+    },
+    {
       "name": "host_event_dialog_send_again",
       "bin": "host_event_dialog_send_again.bin",
       "json": "host_event_dialog_send_again.json",
@@ -236,6 +245,42 @@
       "sha256": "79102434bdeefec3f1660d0ccbf91ba92ee71a7442763369e3f7eda89c3242a0"
     },
     {
+      "name": "host_event_beforeunload",
+      "bin": "host_event_beforeunload.bin",
+      "json": "host_event_beforeunload.json",
+      "record_kind": "BeforeUnloadBundle",
+      "event_kind": 15,
+      "byte_length": 36,
+      "sha256": "261596049ac38df974ce175d5da12017b6dab6ba4f4badd2b753e9d762dea3f4"
+    },
+    {
+      "name": "host_event_tab_destroyed",
+      "bin": "host_event_tab_destroyed.bin",
+      "json": "host_event_tab_destroyed.json",
+      "record_kind": "TabDestroyed",
+      "event_kind": 16,
+      "byte_length": 8,
+      "sha256": "d86e8112f3c4c4442126f8e9f44f16867da487f29052bf91b810457db34209a4"
+    },
+    {
+      "name": "host_event_file",
+      "bin": "host_event_file.bin",
+      "json": "host_event_file.json",
+      "record_kind": "FileOfferBundle",
+      "event_kind": 17,
+      "byte_length": 195,
+      "sha256": "55723f9fd38119297e88780df07e954aead234d47bf29cffb31765cc565c916e"
+    },
+    {
+      "name": "host_event_file_progress",
+      "bin": "host_event_file_progress.bin",
+      "json": "host_event_file_progress.json",
+      "record_kind": "FileProgressBundle",
+      "event_kind": 18,
+      "byte_length": 120,
+      "sha256": "8ad9c1fa291900ffb40fc2c4dc92453ef5384dc6071c9714ef4d9067554ffbc7"
+    },
+    {
       "name": "client_profile",
       "bin": "client_profile.bin",
       "json": "client_profile.json",
@@ -282,6 +327,14 @@
       "record_kind": "CallResponseBundle",
       "byte_length": 99,
       "sha256": "6806b5517714194dbbd0726d959e49aa28a5928472845ba1829387a02992bbf0"
+    },
+    {
+      "name": "file_responses",
+      "bin": "file_responses.bin",
+      "json": "file_responses.json",
+      "record_kind": "FileResponseBundle",
+      "byte_length": 48,
+      "sha256": "e6eeee8fd905848a0a4f162c2bbf08ca12cfc3064190eeeb1596247000e2ffed"
     },
     {
       "name": "dialect_manifest_basic",
@@ -347,6 +400,17 @@
       "reason": "RequestCancelled kind 2 is unknown; only 0 (dialog) and 1 (call) are valid.",
       "byte_length": 17,
       "sha256": "263945ae15951c368e63e5f0f2a95b575282830ac5ca7719545ac0b621847f33"
+    },
+    {
+      "name": "invalid_file_state",
+      "bin": "invalid_file_state.bin",
+      "record_kind": "FileProgress",
+      "expected_errors": [
+        "InvalidTag"
+      ],
+      "reason": "The state 4 of a file is unknown; only 0 (loading) to 3 (cannot be written) are valid.",
+      "byte_length": 25,
+      "sha256": "e5f00b10c071c6b09b4da56536b626f97a3501b67f9d16e130529e595fc5f374"
     },
     {
       "name": "invalid_element_state",

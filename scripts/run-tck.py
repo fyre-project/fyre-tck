@@ -558,6 +558,35 @@ class StrictWireDecoder:
             "controls": [{"node_id": self.read_u64(), "message": self.read_str()} for _ in range(count)],
         }
 
+    def read_before_unload(self) -> dict[str, Any]:
+        return {"tab_id": self.read_u64(), "entry_index": self.read_i32()}
+
+    def read_tab_destroyed(self) -> dict[str, Any]:
+        return {"tab_id": self.read_u64()}
+
+    def read_file_offer(self) -> dict[str, Any]:
+        return {
+            "id": self.read_u64(),
+            "tab_id": self.read_u64(),
+            "url": self.read_str(),
+            "name": self.read_str(),
+            "type": self.read_str(),
+            "size": self.read_opt_u64(),
+            "is_attachment": self.read_bool(),
+            "has_user_activation": self.read_bool(),
+        }
+
+    def read_file_progress(self) -> dict[str, Any]:
+        return {
+            "id": self.read_u64(),
+            "tab_id": self.read_u64(),
+            "received": self.read_u64(),
+            "state": self.read_enum("FileState", 3),
+        }
+
+    def read_file_response(self) -> dict[str, Any]:
+        return {"path": self.read_opt_str()}
+
     def read_dismiss(self) -> dict[str, Any]:
         return {"tab_id": self.read_u64(), "node_id": self.read_u64(), "return_value": self.read_opt_str()}
 
@@ -706,12 +735,17 @@ RECORD_READERS = {
     "Hover": StrictWireDecoder.read_hover,
     "InvalidControls": StrictWireDecoder.read_invalid_controls,
     "Dismiss": StrictWireDecoder.read_dismiss,
+    "BeforeUnload": StrictWireDecoder.read_before_unload,
+    "TabDestroyed": StrictWireDecoder.read_tab_destroyed,
+    "FileOffer": StrictWireDecoder.read_file_offer,
+    "FileProgress": StrictWireDecoder.read_file_progress,
     "ClientProfile": StrictWireDecoder.read_client_profile,
     "DialectCapabilities": StrictWireDecoder.read_dialect_capabilities,
     "CSSEnv": StrictWireDecoder.read_css_env,
     "ReachabilityState": StrictWireDecoder.read_reachability_state,
     "DialogResponse": StrictWireDecoder.read_dialog_response,
     "CallResponse": StrictWireDecoder.read_call_response,
+    "FileResponse": StrictWireDecoder.read_file_response,
     "DialectManifest": StrictWireDecoder.read_dialect_manifest,
 }
 
@@ -1437,8 +1471,8 @@ const World = struct {
 
     fn run(self: *World, case: *const Case, profile_wire: []const u8) !void {
         self.case = case;
-        try std.testing.expectEqual(.ok, capi.crane_mock_host_create_tab(self.host, .fromSlice(""), .fromSlice(profile_wire), &self.tab_id));
-        defer capi.crane_mock_host_close_tab(self.host, self.tab_id);
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_create_tab(self.host, .fromSlice(""), .fromSlice(profile_wire), false, &self.tab_id));
+        defer capi.crane_mock_host_close_tab(self.host, self.tab_id, false);
         try std.testing.expectEqual(.ok, capi.crane_mock_host_load_vml(self.host, self.tab_id, .fromSlice(case.url), .fromSlice(case.vml), null));
 
         var tree: capi.COwnedBytes = undefined;
@@ -1589,7 +1623,7 @@ const App = struct {
         enc.buf.clearRetainingCapacity();
         try enc.writeStrList(sites);
         capi.crane_mock_host_set_sites(self.host, .fromSlice(enc.buf.items));
-        try std.testing.expectEqual(.ok, capi.crane_mock_host_create_tab(self.host, .{}, .{}, &self.tab_id));
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_create_tab(self.host, .{}, .{}, false, &self.tab_id));
         try std.testing.expectEqual(.ok, capi.crane_mock_host_load_vml(self.host, self.tab_id, .fromSlice("https://app.example/"), .fromSlice(page), null));
         self.pages = 0;
     }
@@ -1715,7 +1749,7 @@ test "fyre-tck the styles of the elements in a manifest" {
         try manifest.writeDialectManifest(&.{ .dialect = "swiftui", .elements = elements });
         try std.testing.expectEqual(.ok, capi.crane_mock_host_register_dialect_manifest(host, .fromSlice(manifest.buf.items)));
         var tab_id: u64 = 0;
-        try std.testing.expectEqual(.ok, capi.crane_mock_host_create_tab(host, .{}, .{}, &tab_id));
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_create_tab(host, .{}, .{}, false, &tab_id));
         const page = try std.fmt.allocPrint(arena, "<vml><head><style>{s}</style></head><body>{s}</body></vml>", .{ case.vss.?, case.vml });
         try std.testing.expectEqual(.ok, capi.crane_mock_host_load_vml(host, tab_id, .fromSlice("https://app.example/"), .fromSlice(page), null));
 

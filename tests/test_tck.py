@@ -484,6 +484,35 @@ class IndependentWireDecoder:
     def request_cancelled(self) -> dict[str, Any]:
         return {"tab_id": self.u64(), "kind": self.choice("RequestKind", 1), "id": self.u64()}
 
+    def before_unload(self) -> dict[str, Any]:
+        return {"tab_id": self.u64(), "entry_index": self.i32()}
+
+    def tab_destroyed(self) -> dict[str, Any]:
+        return {"tab_id": self.u64()}
+
+    def file_offer(self) -> dict[str, Any]:
+        return {
+            "id": self.u64(),
+            "tab_id": self.u64(),
+            "url": self.utf8_str(),
+            "name": self.utf8_str(),
+            "type": self.utf8_str(),
+            "size": self.opt_u64(),
+            "is_attachment": self.flag(),
+            "has_user_activation": self.flag(),
+        }
+
+    def file_progress(self) -> dict[str, Any]:
+        return {
+            "id": self.u64(),
+            "tab_id": self.u64(),
+            "received": self.u64(),
+            "state": self.choice("FileState", 3),
+        }
+
+    def file_response(self) -> dict[str, Any]:
+        return {"path": self.opt_str()}
+
     def client_profile(self) -> dict[str, Any]:
         return {"dialect": self.utf8_str(), "media_type": self.utf8_str(), "params": self.kv_list()}
 
@@ -610,12 +639,17 @@ RECORD_READERS = {
     "Hover": IndependentWireDecoder.hover,
     "InvalidControls": IndependentWireDecoder.invalid_controls,
     "Dismiss": IndependentWireDecoder.dismiss,
+    "BeforeUnload": IndependentWireDecoder.before_unload,
+    "TabDestroyed": IndependentWireDecoder.tab_destroyed,
+    "FileOffer": IndependentWireDecoder.file_offer,
+    "FileProgress": IndependentWireDecoder.file_progress,
     "ClientProfile": IndependentWireDecoder.client_profile,
     "DialectCapabilities": IndependentWireDecoder.dialect_capabilities,
     "CSSEnv": IndependentWireDecoder.css_env,
     "ReachabilityState": IndependentWireDecoder.reachability_state,
     "DialogResponse": IndependentWireDecoder.dialog_response,
     "CallResponse": IndependentWireDecoder.call_response,
+    "FileResponse": IndependentWireDecoder.file_response,
     "DialectManifest": IndependentWireDecoder.dialect_manifest,
 }
 
@@ -1913,7 +1947,7 @@ class TestWireGoldenFixtures(unittest.TestCase):
         kinds = {entry["record_kind"].removesuffix("Bundle") for entry in valid}
         self.assertEqual(kinds, set(RECORD_READERS))
         event_kinds = {entry["event_kind"] for entry in valid if "event_kind" in entry}
-        self.assertEqual(event_kinds, set(range(1, 15)))
+        self.assertEqual(event_kinds, set(range(1, 19)))
 
     def test_the_root_of_every_page_is_its_body(self) -> None:
         def roots(value: Any) -> list[str]:
@@ -2114,6 +2148,7 @@ class TestWireNegativeFixtures(unittest.TestCase):
         "invalid_input_tag_7_attribute_mutation": "InvalidTag",
         "invalid_open_url_target": "InvalidTag",
         "invalid_request_cancelled_kind": "InvalidTag",
+        "invalid_file_state": "InvalidTag",
         "invalid_element_state": "InvalidTag",
         "invalid_form_role": "InvalidTag",
         "invalid_call_response_tag_3": "InvalidTag",
@@ -2153,6 +2188,11 @@ class TestWireNegativeFixtures(unittest.TestCase):
         self.assertEqual(cancelled[8], 2)
         cancelled[8] = 1
         decode_record("RequestCancelled", bytes(cancelled))
+
+        progress = bytearray((WIRE_DIR / "invalid_file_state.bin").read_bytes())
+        self.assertEqual(progress[-1], 4)
+        progress[-1] = 3
+        decode_record("FileProgress", bytes(progress))
 
         whole = (WIRE_DIR / "host_event_call.bin").read_bytes()
         cut = (WIRE_DIR / "truncated_call.bin").read_bytes()

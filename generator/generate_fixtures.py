@@ -386,6 +386,32 @@ class WireEncoder:
         self.write_u64(dismiss["node_id"])
         self.write_opt_str(dismiss["return_value"])
 
+    def write_before_unload(self, page: dict[str, Any]) -> None:
+        self.write_u64(page["tab_id"])
+        self.write_i32(page["entry_index"])
+
+    def write_tab_destroyed(self, tab: dict[str, Any]) -> None:
+        self.write_u64(tab["tab_id"])
+
+    def write_file_offer(self, file: dict[str, Any]) -> None:
+        self.write_u64(file["id"])
+        self.write_u64(file["tab_id"])
+        self.write_str(file["url"])
+        self.write_str(file["name"])
+        self.write_str(file["type"])
+        self.write_opt_u64(file["size"])
+        self.write_bool(file["is_attachment"])
+        self.write_bool(file["has_user_activation"])
+
+    def write_file_progress(self, progress: dict[str, Any]) -> None:
+        self.write_u64(progress["id"])
+        self.write_u64(progress["tab_id"])
+        self.write_u64(progress["received"])
+        self.write_u8(progress["state"])
+
+    def write_file_response(self, response: dict[str, Any]) -> None:
+        self.write_opt_str(response["path"])
+
     def write_client_profile(self, profile: dict[str, Any]) -> None:
         self.write_str(profile["dialect"])
         self.write_str(profile["media_type"])
@@ -1049,15 +1075,13 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         dialog,
         event_kind=3,
     )
-    # Whether to send a form a second time. The client has the words for it
-    send_again = {**dialog, "id": 10, "kind": 4, "kind_name": "send a form again", "message": "", "default_text": ""}
-    add_valid(
-        "host_event_dialog_send_again",
-        "DialogRequest",
-        encode(WireEncoder.write_dialog_request, send_again),
-        send_again,
-        event_kind=3,
-    )
+    # Whether to leave the page, and whether to send a form a second time. The client has the words for both
+    for name, kind, kind_name in (
+        ("host_event_dialog_beforeunload", 3, "beforeunload"),
+        ("host_event_dialog_send_again", 4, "send a form again"),
+    ):
+        question = {**dialog, "id": 10, "kind": kind, "kind_name": kind_name, "message": "", "default_text": ""}
+        add_valid(name, "DialogRequest", encode(WireEncoder.write_dialog_request, question), question, event_kind=3)
 
     console = {"tab_id": 2, "level": 3, "level_name": "warning", "message": "Unknown option: größe"}
     add_valid(
@@ -1206,6 +1230,53 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         event_kind=14,
     )
 
+    add_bundle(
+        "host_event_beforeunload",
+        "BeforeUnload",
+        WireEncoder.write_before_unload,
+        # The page at this entry can ask, and then none
+        [{"tab_id": 1, "entry_index": 2}, {"tab_id": 1, "entry_index": -1}],
+        event_kind=15,
+    )
+    destroyed = {"tab_id": 2}
+    add_valid(
+        "host_event_tab_destroyed", "TabDestroyed", encode(WireEncoder.write_tab_destroyed, destroyed), destroyed, event_kind=16
+    )
+
+    invoice = {
+        "id": 14,
+        "tab_id": 1,
+        "url": "https://app.example/invoices/42",
+        "name": "Rechnung für März.pdf",
+        "type": "application/pdf",
+        "size": 5 * 1024 * MIB,
+        "is_attachment": True,
+        "has_user_activation": True,
+    }
+    # The server says little about this one, and nobody has tapped for it
+    unknown = {
+        **invoice,
+        "id": 15,
+        "url": "https://app.example/",
+        "name": "",
+        "type": "application/octet-stream",
+        "size": None,
+        "is_attachment": False,
+        "has_user_activation": False,
+    }
+    add_bundle("host_event_file", "FileOffer", WireEncoder.write_file_offer, [invoice, unknown], event_kind=17)
+    file_states = ("loading", "complete", "broken off", "cannot be written")
+    add_bundle(
+        "host_event_file_progress",
+        "FileProgress",
+        WireEncoder.write_file_progress,
+        [
+            {"id": 14, "tab_id": 1, "received": received, "state": state, "state_name": file_states[state]}
+            for state, received in enumerate((4097 * MIB, invoice["size"], 0, 65536))
+        ],
+        event_kind=18,
+    )
+
     # -----------------------------------------------------------------------
     # Everything else that a client sends
     # -----------------------------------------------------------------------
@@ -1276,6 +1347,10 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         {"tag": 1, "kind": "error", "name": "NotAllowedError", "message": "This call needs a tap"},
         {"tag": 2, "kind": "bytes", "data_hex": "00fffe80c0"},
     ])
+
+    # Where the engine writes the file, and that the client does not want it
+    paths = ("/private/var/tmp/files/14/file", None)
+    add_bundle("file_responses", "FileResponse", WireEncoder.write_file_response, [{"path": path} for path in paths])
 
     def definition(tag_name: str, **fields: Any) -> dict[str, Any]:
         return {
@@ -1535,6 +1610,14 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         encode(WireEncoder.write_request_cancelled, {**call_cancelled, "kind": 2}),
         ["InvalidTag"],
         "RequestCancelled kind 2 is unknown; only 0 (dialog) and 1 (call) are valid.",
+    )
+
+    add_invalid(
+        "invalid_file_state",
+        "FileProgress",
+        encode(WireEncoder.write_file_progress, {"id": 14, "tab_id": 1, "received": 0, "state": 4}),
+        ["InvalidTag"],
+        "The state 4 of a file is unknown; only 0 (loading) to 3 (cannot be written) are valid.",
     )
 
     unknown_state = {**state_attribute("placeholder", "PlaceholderText"), "state": 11}

@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "FileProgressBundle",
+  "event_kind": 18,
+  "framing": "u32_count_plus_u32_len_prefixed_frames",
+  "count": 4,
+  "records": [
+    {
+      "id": 14,
+      "tab_id": 1,
+      "received": 4296015872,
+      "state": 0,
+      "state_name": "loading",
+      "byte_length": 25,
+      "hex": "0e000000000000000100000000000000000010000100000000"
+    },
+    {
+      "id": 14,
+      "tab_id": 1,
+      "received": 5368709120,
+      "state": 1,
+      "state_name": "complete",
+      "byte_length": 25,
+      "hex": "0e000000000000000100000000000000000000400100000001"
+    },
+    {
+      "id": 14,
+      "tab_id": 1,
+      "received": 0,
+      "state": 2,
+      "state_name": "broken off",
+      "byte_length": 25,
+      "hex": "0e000000000000000100000000000000000000000000000002"
+    },
+    {
+      "id": 14,
+      "tab_id": 1,
+      "received": 65536,
+      "state": 3,
+      "state_name": "cannot be written",
+      "byte_length": 25,
+      "hex": "0e000000000000000100000000000000000001000000000003"
+    }
+  ],
+  "byte_length": 120,
+  "sha256": "8ad9c1fa291900ffb40fc2c4dc92453ef5384dc6071c9714ef4d9067554ffbc7"
+}

@@ -3573,7 +3573,7 @@ def generate_prepared_modifiers(out_dir: Path) -> dict[str, Any]:
             "VStack",
             [
                 element(3, "Image", **{"resolved_style_statements": ["padding(8)"], **photo_fields}, prepared_modifiers=photo),
-                element(4, "TextField", resolved_style_statements=[]),
+                element(4, "Text", resolved_style_statements=[]),
             ],
             resolved_style_statements=[],
         )
@@ -3614,7 +3614,7 @@ def generate_prepared_modifiers(out_dir: Path) -> dict[str, Any]:
         },
         {
             "id": "the_answer_changes",
-            "description": "A class of the card has changed. The client prepares the image anew, and may build it anew for that. The field next to it keeps its view, and with it the focus and the text.",
+            "description": "A class of the card has changed. The client prepares the image anew, and may build it anew for that. The text next to it keeps its view.",
             "steps": [
                 first,
                 step([prepare(3, 0)], [2, 4], n2=[], n3=[], n4=[]),
@@ -3676,7 +3676,7 @@ def generate_prepared_modifiers(out_dir: Path) -> dict[str, Any]:
         "schema_version": 1,
         "spec_version": CLIENT_SPEC_VERSION,
         "description": "What a client does with `prepared_modifiers` (SPEC.md Sections 3.4 and 4.2). It is only for clients that name modifiers there.",
-        "scenarios_description": "Each step is one commit. `prepared_for` says for which modifiers each element is prepared after it. `must_keep_their_view` lists the elements that the client must not build anew.",
+        "scenarios_description": "Each step is one commit. `prepared_for` says for which modifiers each element is prepared after it, and for no others. A client may always prepare an element that would lose something if it was built anew, such as a `<TextField>`, so there is none here. `must_keep_their_view` lists the elements that the client must not build anew.",
         "prepared_modifiers": names,
         "scenarios": scenarios,
     }

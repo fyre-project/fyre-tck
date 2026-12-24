@@ -2675,6 +2675,9 @@ class TestPreparedModifiers(unittest.TestCase):
                 for step in scenario["steps"]:
                     self.assertEqual(model.run(step), step["expected"])
                     operations.update(op["op"] for op in step["ops"])
+                    # A client may always prepare an element that would lose something, such as a <TextField>.
+                    tags = {node["tag_name"] for node in model.client.nodes.values()}
+                    self.assertLessEqual(tags, {"body", "VStack", "Image", "Text"})
         self.assertLessEqual(
             {"reset_document", "insert_subtree", "set_attribute", "set_interned_styles", "set_prepared_modifiers"},
             operations,

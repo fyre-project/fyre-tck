@@ -2,7 +2,7 @@
   "schema_version": 1,
   "spec_version": "2.0.0",
   "description": "What a client does with `prepared_modifiers` (SPEC.md Sections 3.4 and 4.2). It is only for clients that name modifiers there.",
-  "scenarios_description": "Each step is one commit. `prepared_for` says for which modifiers each element is prepared after it. `must_keep_their_view` lists the elements that the client must not build anew.",
+  "scenarios_description": "Each step is one commit. `prepared_for` says for which modifiers each element is prepared after it, and for no others. A client may always prepare an element that would lose something if it was built anew, such as a `<TextField>`, so there is none here. `must_keep_their_view` lists the elements that the client must not build anew.",
   "prepared_modifiers": [
     "scaleEffect",
     "rotationEffect"
@@ -70,7 +70,7 @@
                       {
                         "id": 4,
                         "kind": 1,
-                        "tag_name": "TextField",
+                        "tag_name": "Text",
                         "text_value": "",
                         "attributes": [],
                         "control_state": {
@@ -221,7 +221,7 @@
                       {
                         "id": 4,
                         "kind": 1,
-                        "tag_name": "TextField",
+                        "tag_name": "Text",
                         "text_value": "",
                         "attributes": [],
                         "control_state": {
@@ -280,7 +280,7 @@
     },
     {
       "id": "the_answer_changes",
-      "description": "A class of the card has changed. The client prepares the image anew, and may build it anew for that. The field next to it keeps its view, and with it the focus and the text.",
+      "description": "A class of the card has changed. The client prepares the image anew, and may build it anew for that. The text next to it keeps its view.",
       "steps": [
         {
           "style_table": [
@@ -340,7 +340,7 @@
                       {
                         "id": 4,
                         "kind": 1,
-                        "tag_name": "TextField",
+                        "tag_name": "Text",
                         "text_value": "",
                         "attributes": [],
                         "control_state": {
@@ -490,7 +490,7 @@
                       {
                         "id": 4,
                         "kind": 1,
-                        "tag_name": "TextField",
+                        "tag_name": "Text",
                         "text_value": "",
                         "attributes": [],
                         "control_state": {
@@ -685,7 +685,7 @@
                       {
                         "id": 4,
                         "kind": 1,
-                        "tag_name": "TextField",
+                        "tag_name": "Text",
                         "text_value": "",
                         "attributes": [],
                         "control_state": {
@@ -771,7 +771,7 @@
                       {
                         "id": 4,
                         "kind": 1,
-                        "tag_name": "TextField",
+                        "tag_name": "Text",
                         "text_value": "",
                         "attributes": [],
                         "control_state": {
@@ -866,7 +866,7 @@
                       {
                         "id": 4,
                         "kind": 1,
-                        "tag_name": "TextField",
+                        "tag_name": "Text",
                         "text_value": "",
                         "attributes": [],
                         "control_state": {
@@ -986,7 +986,7 @@
                       {
                         "id": 4,
                         "kind": 1,
-                        "tag_name": "TextField",
+                        "tag_name": "Text",
                         "text_value": "",
                         "attributes": [],
                         "control_state": {

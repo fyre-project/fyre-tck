@@ -891,6 +891,7 @@ class StyleModel:
 
     def __init__(self, case: dict[str, Any]) -> None:
         self.root = ElementTree.fromstring(case["vml"])
+        self.parents = {child: element for element in self.root.iter() for child in element}
         device = MediaModel({"profile": {}, "window": None})
         # Without a <link> of its own, the page has the stylesheet of the case at its start.
         sheets = [case["vss"] or ""] if self.root.find(".//link") is None else []
@@ -960,19 +961,66 @@ class StyleModel:
         model.load(element)
         return model.read() == {"kind": "checked", "value": True}
 
+    def text(self, element: ElementTree.Element) -> str:
+        names = self.elements.get(element.tag, {}).get("value_attributes", [])
+        return next((element.get(name) for name in names if element.get(name)), "")
+
+    def role(self, element: ElementTree.Element) -> str | None:
+        return [None, "form", "control", "button"][self.elements.get(element.tag, {}).get("form_role", 0)]
+
+    def around(self, element: ElementTree.Element) -> list[ElementTree.Element]:
+        parent = self.parents.get(element)
+        return [] if parent is None else [parent, *self.around(parent)]
+
+    def form(self, element: ElementTree.Element) -> ElementTree.Element | None:
+        name = element.get("form")
+        named = [other for other in self.root.iter() if other.get("id") == name][:1]
+        return next((other for other in (self.around(element) if name is None else named) if self.role(other) == "form"), None)
+
+    def is_disabled(self, element: ElementTree.Element) -> bool:
+        """A control is also disabled inside a disabled element."""
+        for other in [element, *(self.around(element) if self.role(element) in ("control", "button") else [])]:
+            aria = {"kind": "explicit", "attribute": "aria-disabled", "value": other.get("aria-disabled"), "default": False}
+            if not self.is_enabled(other) or read_boolean(aria)[0] or self.has_state(other, "disabled"):
+                return True
+        return False
+
+    def is_set(self, element: ElementTree.Element, state: str, name: str) -> bool:
+        """`required` and `readonly` mean the same for every control."""
+        return self.has_state(element, state) or read_boolean({"kind": "presence", "attribute": name, "value": element.get(name)})[0]
+
+    def is_required(self, element: ElementTree.Element) -> bool | None:
+        """None for what always has a value."""
+        can_be_empty = self.role(element) == "control" and self.elements[element.tag].get("control_state_schema") in (1, 2, 3)
+        return self.is_set(element, "required", "required") if can_be_empty else None
+
+    def is_right(self, element: ElementTree.Element) -> bool | None:
+        """None for what is never checked."""
+        role = self.role(element)
+        if role == "form":
+            controls = [other for other in self.root.iter() if self.role(other) in ("control", "button") and self.form(other) is element]
+            return all(self.is_right(control) is not False for control in controls)
+        is_hidden, _ = read_boolean({"kind": "presence", "attribute": "hidden", "value": element.get("hidden")})
+        if role is None or is_hidden or self.is_disabled(element) or (role == "button" and element.get("type") != "submit"):
+            return None
+        if role == "control" and self.is_set(element, "read_only", "readonly"):
+            return None
+        has_email = element.get("type") != "email" or self.text(element) == "" or "@" in self.text(element)
+        return has_email and not (self.is_required(element) and self.text(element) == "" and not self.is_on(element))
+
     def matches_pseudo_class(self, element: ElementTree.Element, name: str) -> bool:
-        spec = self.elements.get(element.tag, {})
-        value = next((element.get(key) for key in spec.get("value_attributes", []) if element.get(key)), "")
         if name in ("disabled", "enabled"):
-            aria = {"kind": "explicit", "attribute": "aria-disabled", "value": element.get("aria-disabled"), "default": False}
-            is_disabled = not self.is_enabled(element) or read_boolean(aria)[0] or self.has_state(element, "disabled")
-            return is_disabled == (name == "disabled")
+            return self.is_disabled(element) == (name == "disabled")
         if name == "checked":
             return self.is_on(element) or self.has_state(element, "checked") or self.has_state(element, "selected")
         if name == "placeholder-shown":
-            return value == "" and self.has_state(element, "placeholder")
-        assert name == "invalid"
-        return self.has_state(element, "required") and value == "" and not self.has_state(element, "read_only")
+            return self.text(element) == "" and self.has_state(element, "placeholder")
+        if name in ("required", "optional"):
+            return self.is_required(element) is (name == "required")
+        if name in ("valid", "invalid"):
+            return self.is_right(element) is (name == "valid")
+        assert name in ("user-valid", "user-invalid")
+        return False
 
     def matches(self, element: ElementTree.Element, selector: str) -> bool:
         tag, conditions = re.fullmatch(r"([A-Za-z]*)(.*)", selector.strip()).groups()
@@ -2564,6 +2612,8 @@ class TestStyles(unittest.TestCase):
                 "hidden_values_are_secrets",
                 "aria_disabled_disables",
                 "states_of_any_dialect",
+                "selectors_of_forms",
+                "controls_in_a_disabled_element",
                 "checked_follows_the_value",
                 "media_of_a_style_element",
                 "order_of_the_stylesheets",

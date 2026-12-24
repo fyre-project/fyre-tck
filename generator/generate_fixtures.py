@@ -2582,6 +2582,14 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
             "value_is_secret": is_secret,
         }
 
+    form_elements = [
+        {"tag_name": "WebForm", "form_role": 1},
+        {**text_control("TextField", ["value", "text"], False), "form_role": 2},
+        {"tag_name": "Toggle", "form_role": 2, "control_state_schema": 2, "value_attributes": ["isOn"]},
+        {"tag_name": "Slider", "form_role": 2, "control_state_schema": 4, "value_attributes": ["value"]},
+        {"tag_name": "Button", "form_role": 3},
+    ]
+
     # The value of the attribute as XML, and what `attr()` inserts without a type
     without_type = {
         "whole": ("14", "14"),
@@ -3004,6 +3012,87 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
                     ],
                 },
             ],
+        ),
+        case(
+            "selectors_of_forms",
+            "`:required`, `:optional`, `:valid` and `:invalid` match the controls of a form as in HTML, also without a form. A form is invalid if one of its controls is, wherever that is on the page. A control that is never checked matches neither `:valid` nor `:invalid`. `required` means nothing for a control that always has a value. Of the buttons, only one with `type=\"submit\"` can be valid. `:user-valid` and `:user-invalid` match nothing before the user has done something (VSS 5.1).",
+            [
+                '<WebForm id="wrong_form">',
+                '  <TextField id="empty" required="true"/>',
+                '  <TextField id="filled" required="true" value="Ada"/>',
+                '  <TextField id="free"/>',
+                '  <TextField id="no_email" type="email" value="ada"/>',
+                '  <TextField id="read_only" required="true" readonly="true"/>',
+                '  <TextField id="disabled" required="true" disabled="true"/>',
+                '  <TextField id="hidden" required="true" hidden="true"/>',
+                '  <Toggle id="off" required="true"/>',
+                '  <Toggle id="on" required="true" isOn="true"/>',
+                '  <Slider id="slider" required="true"/>',
+                '  <Button id="send" type="submit" required="true"/>',
+                '  <Button id="button"/>',
+                '  <Text id="text" required="true">A</Text>',
+                "</WebForm>",
+                '<WebForm id="right_form"><TextField id="right" value="Ada"/></WebForm>',
+                '<WebForm id="far_form"/>',
+                '<TextField id="far" form="far_form" required="true"/>',
+                '<TextField id="alone" required="true" aria-invalid="true" value="Ada"/>',
+            ],
+            ":required { opacity(0.1); }\n"
+            ":optional { opacity(0.2); }\n"
+            ":valid { opacity(0.3); }\n"
+            ":invalid { opacity(0.4); }\n"
+            ":user-valid { opacity(0.5); }\n"
+            ":user-invalid { opacity(0.6); }\n",
+            {
+                "wrong_form": ["opacity(0.4)"],
+                "empty": ["opacity(0.1)", "opacity(0.4)"],
+                "filled": ["opacity(0.1)", "opacity(0.3)"],
+                "free": ["opacity(0.2)", "opacity(0.3)"],
+                "no_email": ["opacity(0.2)", "opacity(0.4)"],
+                "read_only": ["opacity(0.1)"],
+                "disabled": ["opacity(0.1)"],
+                "hidden": ["opacity(0.1)"],
+                "off": ["opacity(0.1)", "opacity(0.4)"],
+                "on": ["opacity(0.1)", "opacity(0.3)"],
+                "slider": ["opacity(0.3)"],
+                "send": ["opacity(0.3)"],
+                "button": [],
+                "text": [],
+                "right_form": ["opacity(0.3)"],
+                "right": ["opacity(0.2)", "opacity(0.3)"],
+                "far_form": ["opacity(0.4)"],
+                "far": ["opacity(0.1)", "opacity(0.4)"],
+                "alone": ["opacity(0.1)", "opacity(0.3)"],
+            },
+            elements=form_elements,
+        ),
+        case(
+            "controls_in_a_disabled_element",
+            "A control inside a disabled element is disabled, too, and so it is never checked. Everything else in there is not (VSS 5.1).",
+            [
+                '<VStack id="box" disabled="true">',
+                '  <WebForm id="form">',
+                '    <TextField id="field" required="true"/>',
+                '    <HStack id="row"><Button id="button"/></HStack>',
+                '    <Text id="text">A</Text>',
+                "  </WebForm>",
+                "</VStack>",
+                '<HStack id="aria" aria-disabled="true"><Toggle id="toggle" disabled="false"/></HStack>',
+                '<Button id="other"/>',
+            ],
+            ":disabled { opacity(0.1); }\n:enabled { opacity(0.2); }\n:valid { opacity(0.3); }\n:invalid { opacity(0.4); }\n",
+            {
+                "box": ["opacity(0.1)"],
+                "form": ["opacity(0.2)", "opacity(0.3)"],
+                "field": ["opacity(0.1)"],
+                "row": ["opacity(0.2)"],
+                "button": ["opacity(0.1)"],
+                "text": ["opacity(0.2)"],
+                "aria": ["opacity(0.1)"],
+                "toggle": ["opacity(0.1)"],
+                "other": ["opacity(0.2)"],
+            },
+            elements=form_elements,
         ),
         case(
             "checked_follows_the_value",

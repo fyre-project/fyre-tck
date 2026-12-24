@@ -760,6 +760,8 @@ def differences(case: dict[str, Any], found: dict[str, Any]) -> list[str]:
 # Leaving a page, and files
 # ---------------------------------------------------------------------------
 
+SOON = 3  # Seconds after which nothing more comes. Only a case that expects nothing gives up so early.
+
 # Tells the server that it hears the event, because nobody can ask a page that is about to go.
 LISTENING_PAGE = """<!doctype html><title>A page</title><script>
   window.kit = {inputs: 0};
@@ -817,12 +819,12 @@ def leave(browser: Browser, site: Site, case: dict[str, Any]) -> dict[str, Any]:
             return "asks"
         return "requests" if site.requests else None
 
-    # If nothing comes for a while, the page stays.
-    end = time.monotonic() + 3
+    patience = SOON if case["the_page_hears_it"] == "no" else PATIENCE - 1
+    end = time.monotonic() + patience
     found = wait_for("something", lambda: what_happens() or ("nothing" if time.monotonic() > end else None))
     is_asked, has_request = found == "asks", bool(site.requests)
     # The server has not answered yet, so the page does not know what comes.
-    has_heard = is_asked or site.has_heard.wait(3)
+    has_heard = is_asked or site.has_heard.wait(patience)
     if is_asked:
         browser.answer(False)
     site.is_answering.set()
@@ -840,8 +842,8 @@ def response_of(answer: dict[str, Any]) -> Response:
     return Response(body, answer["headers"], answer["status"])
 
 
-def follow_link(browser: Browser, site: Site, url: str, response: Response) -> tuple[str, str]:
-    """What a browser does with an answer: `shows_it`, `saves_it` with a name, or `changes_nothing`."""
+def follow_link(browser: Browser, site: Site, url: str, response: Response, patience: float) -> tuple[str, str]:
+    """What a browser does with an answer: `shows_it`, `saves_it` with a name, or `changes_nothing` as long as we wait."""
     browser.new_page()
     site.expect(None)
     site.pages["/start"] = Response(LISTENING_PAGE.encode())
@@ -865,7 +867,7 @@ def follow_link(browser: Browser, site: Site, url: str, response: Response) -> t
             return ("shows_it" if found[1].startswith("http") else "shows_an_error"), ""
         return None
 
-    end = time.monotonic() + 3
+    end = time.monotonic() + patience
     return wait_for("something", lambda: what_happens() or (("changes_nothing", "") if time.monotonic() > end else None))
 
 
@@ -890,7 +892,8 @@ def leaving_case(case: dict[str, Any]) -> Case:
 
 def answer_case(case: dict[str, Any]) -> Case:
     def compare_with(browser: Browser, site: Site) -> list[str]:
-        found, _ = follow_link(browser, site, case["url"], response_of(case))
+        expects_nothing = case["in_a_browser"] == "changes_nothing" or browser.name in case["differs_in"]
+        found, _ = follow_link(browser, site, case["url"], response_of(case), SOON if expects_nothing else PATIENCE - 1)
         return [] if found == case["in_a_browser"] else [f"{found}, and {case['in_a_browser']} in the case"]
 
     return Case(case["id"], "7.4.5", case["differs_in"], compare_with)
@@ -901,7 +904,7 @@ def name_case(case: dict[str, Any]) -> Case:
         headers = {"Content-Type": case["type"]}
         if case["content_disposition"]:
             headers["Content-Disposition"] = case["content_disposition"]
-        found, name = follow_link(browser, site, case["url"], Response(b"a,b", headers))
+        found, name = follow_link(browser, site, case["url"], Response(b"a,b", headers), PATIENCE - 1)
         name = unicodedata.normalize("NFC", name)  # macOS writes an `ü` as two characters.
         expected = case["differs_in"].get(browser.name, case["in_a_browser"])
         return [] if (found, name) == ("saves_it", expected) else [f"{found} {name!r}, and {expected!r} in the case"]

@@ -1794,8 +1794,9 @@ class PagesThatAsk:
             else:
                 self.departure = None
             return
-        if (page["has_cancelled"] or is_late) and any(page is lost for lost in departure["lost"]):
-            self.client_gets(4, level=3)
+        for lost in departure["lost"]:
+            if (lost["has_cancelled"] and not lost["is_left"]) or (lost is page and is_late):
+                self.client_gets(4, level=3)
         self.departure = None
         departure["goes_on"]()
 

@@ -854,6 +854,25 @@
       "differs_in": {}
     },
     {
+      "id": "only_the_start_of_a_video",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {},
+      "body_hex": "1a45dfa3428200",
+      "expected": {
+        "result": "is_a_file",
+        "failure": null,
+        "file": {
+          "name": "report",
+          "type": "application/octet-stream",
+          "size": null,
+          "is_attachment": false
+        }
+      },
+      "in_a_browser": "saves_it",
+      "differs_in": {}
+    },
+    {
       "id": "a_type_without_a_slash",
       "url": "https://app.example/report",
       "status": 200,
@@ -1302,7 +1321,7 @@
       "shown_name": "report"
     }
   ],
-  "scenarios_description": "How a file is loaded in one tab. The user has opened a page at `/`, unless the first step opens the tab. No page listens for `beforeunload`. `answers` are those of the server to the next requests. With the `ending` `more_follows`, the server sends the rest later, with the step `sends`. `result` says what happens to these bytes: they are `sent`, the engine takes them only `later`, or it has `closed` the connection. With `broken`, the connection ends in the middle. `needs_ms`: so long the server needs until the headers come. `names_a_place` and `refuses_the_file` are the answers of the client to the last CRANE_EVENT_FILE, with and without a `path`. If `something_is_there`, a file with the text `mine` has the same `path`. `app` stands for what the client does without the user: it opens the tab, or calls `retry(tabID, false)`. `expected` lists what happens in this order, as in leaving.json. `on_the_disk` is what is in the file at the end, or null if there is none.",
+  "scenarios_description": "How a file is loaded in one tab. The user has opened a page at `/`, unless the first step opens the tab. No page listens for `beforeunload`. `answers` are those of the server to the next requests. With the `ending` `more_follows`, the server sends the rest later, with the step `sends`. `result` says what happens to these bytes: they are `sent`, the engine takes them only `later`, or it has `closed` the connection. With `broken`, the connection ends in the middle. `needs_ms`: so long the server needs until the headers come. Otherwise, time only passes with `time_passes_ms`. `names_a_place` and `refuses_the_file` are the answers of the client to the last CRANE_EVENT_FILE, with and without a `path`. If `something_is_there`, a file with the text `mine` has the same `path`. `app` stands for what the client does without the user: it opens the tab, or calls `retry(tabID, false)`. `expected` lists what happens in this order, as in leaving.json. `on_the_disk` is what is in the file at the end, or null if there is none.",
   "scenarios": [
     {
       "id": "in_one_piece",
@@ -2237,6 +2256,88 @@
                 "name": "report",
                 "type": "application/pdf",
                 "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 0
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report",
+                "range": "bytes=4-",
+                "if_range": "\"v1\""
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 2
+              }
+            }
+          ]
+        }
+      ],
+      "on_the_disk": null
+    },
+    {
+      "id": "the_server_names_a_wrong_size",
+      "description": "More is there already than the whole file would have.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\""
+              },
+              "body": "1234",
+              "ending": "broken",
+              "needs_ms": 0
+            },
+            {
+              "status": 206,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "Content-Range": "bytes 4-9/3",
+                "ETag": "\"v1\""
+              },
+              "body": "567890",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": null,
                 "is_attachment": false,
                 "has_user_activation": true
               }

@@ -2194,8 +2194,9 @@ def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str
         # One file for all of them, because the engine takes long to compile.
         imports = "".join(f'    _ = @import("{name}");\n' for name in checks)
         (tmp_path / "tck_all.zig").write_text(f"test {{\n{imports}}}\n", encoding="utf-8")
+        # The build goes with the folder. Otherwise each run would leave it in the global cache.
         proc = subprocess.run(
-            [zig_bin, "test", "--test-filter", "fyre-tck", "tck_all.zig"],
+            [zig_bin, "test", "--cache-dir", "cache", "--test-filter", "fyre-tck", "tck_all.zig"],
             cwd=tmp_path,
             capture_output=True,
             text=True,

@@ -4843,6 +4843,9 @@ def generate_leaving_suite(out_dir: Path) -> dict[str, Any]:
     add("a_covered_page_asks", "the_user_closes_the_window", "yes",
         "It runs no script. That it has cancelled the event when it was covered counts.",
         step(close(), hears, question), answers(True, closed), pages=[with_draft, page(form)], entry=0)  # fmt: skip
+    add("an_untouched_page_below", "the_user_closes_the_window", "not_asked", "The covered page has cancelled the event, but the user has done nothing on it.",
+        step(close(waits=False), hears, warning, closed),
+        pages=[page(start, "cancels", is_touched=False), page(form)], entry=-1)  # fmt: skip
     add("one_question_for_all_pages", "the_user_closes_the_window", "yes", "Both pages have something to lose.",
         step(close(), hears, question), answers(True, closed), pages=[with_draft, front])  # fmt: skip
     add("then_the_page_below_can_ask", "the_user_goes_back", "yes", "`entry_index` always names the page that is nearest to the user.",
@@ -4929,7 +4932,7 @@ def generate_leaving_suite(out_dir: Path) -> dict[str, Any]:
             name: {"description": text, "the_page_hears_it": when, "the_user_can_be_asked": name in asked}
             for name, (text, when) in what_happens.items()
         },
-        "scenarios_description": "Each one is about one tab. The user has opened `pages` one after the other, so the last one is in front and covers the others. `listener` says what the script of a page does with `beforeunload`: it `cancels` it, `does_nothing`, or `hangs` and never comes back. It needs `answers_after_ms` for that. Null: it does not listen. `is_touched`: the user has pressed a key on this page. `entry_that_can_ask` is what the last CRANE_EVENT_BEFOREUNLOAD said before the first step, or -1. Each page has a form with `post`, and `url` is its address in `sends_the_form`, where the user presses its button, and in `form.submit`. `answers` are those of the server to the next requests. After them, it always answers with a page. `client_waits`: the client moves nothing by itself, but asks the engine first. `app` stands for what the client does without the user: it closes the tab with `promptUnload = false`, or calls `retry(tabID, false)`. `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Commits are left out, and `tab_id`, and the text in the console. A message in the console without a `level` can have any.",
+        "scenarios_description": "Each one is about one tab. The user has opened `pages` one after the other, so the last one is in front and covers the others. `listener` says what the script of a page does with `beforeunload`: it `cancels` it, `does_nothing`, or `hangs` and never comes back. It needs `answers_after_ms` for that. Null: it does not listen. `is_touched`: the user has pressed a key on this page. `entry_that_can_ask` is what the last CRANE_EVENT_BEFOREUNLOAD said before the first step, or -1. Each page has a form with `post`, and `url` is its address in `sends_the_form`, where the user presses its button, and in `form.submit`. `answers` are those of the server to the next requests. After them, it always answers with a page. Time only passes with `time_passes_ms`. `client_waits`: the client moves nothing by itself, but asks the engine first. `app` stands for what the client does without the user: it closes the tab with `promptUnload = false`, or calls `retry(tabID, false)`. `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Commits are left out, and `tab_id`, and the text in the console. A message in the console without a `level` can have any.",
         "scenarios": scenarios,
         "browser_cases_description": "What a browser does with the same page on the web. It decides before the request, so it also asks where an app does not: before a page that the user can come back to, and before a file. `the_page_hears_it` says whether the event comes before the request, without one, or not at all. `listener` is what a script does with the `event`. `differs_in` names the browsers that do something else than the standard. `what_happens` is the same in an app.",
         "browser_cases": leaving_a_page_in_a_browser(),
@@ -5029,6 +5032,7 @@ def generate_files_suite(out_dir: Path) -> dict[str, Any]:
         answer("a_picture_without_a_type", 200, None, picture, "is_a_file", shows, file_type="image/png"),
         answer("a_text_without_a_type", 200, None, "a,b", "is_a_file", shows, file_type="text/plain"),
         answer("bytes_without_a_type", 200, None, b"a\x00b", "is_a_file", saves, file_type="application/octet-stream"),
+        answer("only_the_start_of_a_video", 200, None, b"\x1aE\xdf\xa3B\x82\x00", "is_a_file", saves, file_type="application/octet-stream"),
         answer("a_type_without_a_slash", 200, "csv", "a,b", "is_a_file", shows, file_type="text/plain"),
         answer("bytes_as_a_text", 200, "text/plain", b"a\x00b", "is_a_file", saves, file_type="application/octet-stream"),
         answer("a_picture_with_the_wrong_type", 200, "image/gif", picture, "is_a_file", shows, file_type="image/png"),
@@ -5195,6 +5199,9 @@ def generate_files_suite(out_dir: Path) -> dict[str, Any]:
         scenario("the_server_sends_the_wrong_part", "A file with a hole is worse than none.",
             step(opens(breaks, part("67890", "bytes 5-9/10")), server(), offer()),
             step(names, progress(4), rest, progress(4, broken_off))),
+        scenario("the_server_names_a_wrong_size", "More is there already than the whole file would have.",
+            step(opens(sends("1234", "broken", ETag='"v1"'), part("567890", "bytes 4-9/3")), server(), offer(size=None)),
+            step(names, progress(4), rest, progress(4, broken_off))),
         scenario("the_server_sends_a_page_instead", "For example because the user is no longer signed in.",
             step(opens(breaks, page_answer), server(), offer()), step(names, progress(4), rest, progress(4, broken_off))),
         scenario("nobody_knows_whether_it_is_the_same", "Without an `ETag` or a `Last-Modified`, the engine cannot go on.",
@@ -5262,7 +5269,7 @@ def generate_files_suite(out_dir: Path) -> dict[str, Any]:
             {"name": "setup.exe", "type": "application/octet-stream", "shown_name": "setup.exe"},
             {"name": "report", "type": "application/octet-stream", "shown_name": "report"},
         ],
-        "scenarios_description": "How a file is loaded in one tab. The user has opened a page at `/`, unless the first step opens the tab. No page listens for `beforeunload`. `answers` are those of the server to the next requests. With the `ending` `more_follows`, the server sends the rest later, with the step `sends`. `result` says what happens to these bytes: they are `sent`, the engine takes them only `later`, or it has `closed` the connection. With `broken`, the connection ends in the middle. `needs_ms`: so long the server needs until the headers come. `names_a_place` and `refuses_the_file` are the answers of the client to the last CRANE_EVENT_FILE, with and without a `path`. If `something_is_there`, a file with the text `mine` has the same `path`. `app` stands for what the client does without the user: it opens the tab, or calls `retry(tabID, false)`. `expected` lists what happens in this order, as in leaving.json. `on_the_disk` is what is in the file at the end, or null if there is none.",
+        "scenarios_description": "How a file is loaded in one tab. The user has opened a page at `/`, unless the first step opens the tab. No page listens for `beforeunload`. `answers` are those of the server to the next requests. With the `ending` `more_follows`, the server sends the rest later, with the step `sends`. `result` says what happens to these bytes: they are `sent`, the engine takes them only `later`, or it has `closed` the connection. With `broken`, the connection ends in the middle. `needs_ms`: so long the server needs until the headers come. Otherwise, time only passes with `time_passes_ms`. `names_a_place` and `refuses_the_file` are the answers of the client to the last CRANE_EVENT_FILE, with and without a `path`. If `something_is_there`, a file with the text `mine` has the same `path`. `app` stands for what the client does without the user: it opens the tab, or calls `retry(tabID, false)`. `expected` lists what happens in this order, as in leaving.json. `on_the_disk` is what is in the file at the end, or null if there is none.",
         "scenarios": scenarios,
     }
     write_json(out_dir / "navigation" / "files.json", doc)

@@ -128,7 +128,9 @@
       ],
       "step_attributes": [
         "step"
-      ]
+      ],
+      "default_min": "0",
+      "default_max": "1"
     },
     {
       "tag_name": "Stepper",
@@ -212,7 +214,15 @@
         "value",
         "color"
       ],
-      "default_value": "#000000"
+      "default_value": "#000000",
+      "state_attributes": [
+        {
+          "state": 10,
+          "state_name": "opaque",
+          "name": "supportsOpacity",
+          "value": "false"
+        }
+      ]
     },
     {
       "tag_name": "DisclosureGroup",
@@ -1133,8 +1143,8 @@
       "description": "The body looks like a query, with `+` for a space, and with CR and LF for each line break.",
       "note": null,
       "url": "https://app.example/page",
-      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\" enctype=\"application/x-www-form-urlencoded\"><TextField name=\"!&quot;#$%&amp;'()*+,-./:;&lt;=&gt;?@[\\]^_`{|}~\" value=\"!&quot;#$%&amp;'()*+,-./:;&lt;=&gt;?@[\\]^_`{|}~\"/><TextField name=\"a b\" value=\"1 2 \"/><TextField name=\"é\" value=\"ü\"/><TextEditor name=\"a&#10;b\" value=\"1&#10;2\"/><TextEditor name=\"c\" value=\"&#10;\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
-      "html": "<form id=\"form\" action=\"/send\" method=\"post\" enctype=\"application/x-www-form-urlencoded\"><input name=\"!&quot;#$%&amp;'()*+,-./:;&lt;=&gt;?@[\\]^_`{|}~\" value=\"!&quot;#$%&amp;'()*+,-./:;&lt;=&gt;?@[\\]^_`{|}~\"/><input name=\"a b\" value=\"1 2 \"/><input name=\"é\" value=\"ü\"/><textarea name=\"a&#10;b\">1\n2</textarea><textarea name=\"c\">\n\n</textarea><button id=\"go\" type=\"submit\">Go</button></form>",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\" enctype=\"application/x-www-form-urlencoded\"><TextField name=\"!&quot;#$%&amp;'()*+,-./:;&lt;=&gt;?@[\\]^_`{|}~\" value=\"!&quot;#$%&amp;'()*+,-./:;&lt;=&gt;?@[\\]^_`{|}~\"/><TextField name=\"a b\" value=\"1 2 \"/><TextField name=\"é\" value=\"ü\"/><TextField name=\"اسم\" value=\"مرحبا\"/><TextField name=\"😀\" value=\"👍🏽\"/><TextEditor name=\"a&#10;b\" value=\"1&#10;2\"/><TextEditor name=\"c\" value=\"&#10;\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"post\" enctype=\"application/x-www-form-urlencoded\"><input name=\"!&quot;#$%&amp;'()*+,-./:;&lt;=&gt;?@[\\]^_`{|}~\" value=\"!&quot;#$%&amp;'()*+,-./:;&lt;=&gt;?@[\\]^_`{|}~\"/><input name=\"a b\" value=\"1 2 \"/><input name=\"é\" value=\"ü\"/><input name=\"اسم\" value=\"مرحبا\"/><input name=\"😀\" value=\"👍🏽\"/><textarea name=\"a&#10;b\">1\n2</textarea><textarea name=\"c\">\n\n</textarea><button id=\"go\" type=\"submit\">Go</button></form>",
       "listeners": [],
       "steps": [
         {
@@ -1163,7 +1173,7 @@
         "method": "POST",
         "url": "https://app.example/send",
         "content_type": "application/x-www-form-urlencoded",
-        "body": "%21%22%23%24%25%26%27%28%29*%2B%2C-.%2F%3A%3B%3C%3D%3E%3F%40%5B%5C%5D%5E_%60%7B%7C%7D%7E=%21%22%23%24%25%26%27%28%29*%2B%2C-.%2F%3A%3B%3C%3D%3E%3F%40%5B%5C%5D%5E_%60%7B%7C%7D%7E&a+b=1+2+&%C3%A9=%C3%BC&a%0D%0Ab=1%0D%0A2&c=%0D%0A"
+        "body": "%21%22%23%24%25%26%27%28%29*%2B%2C-.%2F%3A%3B%3C%3D%3E%3F%40%5B%5C%5D%5E_%60%7B%7C%7D%7E=%21%22%23%24%25%26%27%28%29*%2B%2C-.%2F%3A%3B%3C%3D%3E%3F%40%5B%5C%5D%5E_%60%7B%7C%7D%7E&a+b=1+2+&%C3%A9=%C3%BC&%D8%A7%D8%B3%D9%85=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7&%F0%9F%98%80=%F0%9F%91%8D%F0%9F%8F%BD&a%0D%0Ab=1%0D%0A2&c=%0D%0A"
       },
       "invalid_controls": [],
       "told": null,
@@ -1434,8 +1444,8 @@
       "description": "Each entry is a line. Nothing is replaced but line breaks.",
       "note": null,
       "url": "https://app.example/page",
-      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\" enctype=\"text/plain\"><TextField name=\"!&quot;#$%&amp;'()*+,-./:;&lt;=&gt;?@[\\]^_`{|}~\" value=\"!&quot;#$%&amp;'()*+,-./:;&lt;=&gt;?@[\\]^_`{|}~\"/><TextField name=\"a b\" value=\"1 2 \"/><TextField name=\"é\" value=\"ü\"/><TextEditor name=\"a&#10;b\" value=\"1&#10;2\"/><TextEditor name=\"c\" value=\"&#10;\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
-      "html": "<form id=\"form\" action=\"/send\" method=\"post\" enctype=\"text/plain\"><input name=\"!&quot;#$%&amp;'()*+,-./:;&lt;=&gt;?@[\\]^_`{|}~\" value=\"!&quot;#$%&amp;'()*+,-./:;&lt;=&gt;?@[\\]^_`{|}~\"/><input name=\"a b\" value=\"1 2 \"/><input name=\"é\" value=\"ü\"/><textarea name=\"a&#10;b\">1\n2</textarea><textarea name=\"c\">\n\n</textarea><button id=\"go\" type=\"submit\">Go</button></form>",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\" enctype=\"text/plain\"><TextField name=\"!&quot;#$%&amp;'()*+,-./:;&lt;=&gt;?@[\\]^_`{|}~\" value=\"!&quot;#$%&amp;'()*+,-./:;&lt;=&gt;?@[\\]^_`{|}~\"/><TextField name=\"a b\" value=\"1 2 \"/><TextField name=\"é\" value=\"ü\"/><TextField name=\"اسم\" value=\"مرحبا\"/><TextField name=\"😀\" value=\"👍🏽\"/><TextEditor name=\"a&#10;b\" value=\"1&#10;2\"/><TextEditor name=\"c\" value=\"&#10;\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"post\" enctype=\"text/plain\"><input name=\"!&quot;#$%&amp;'()*+,-./:;&lt;=&gt;?@[\\]^_`{|}~\" value=\"!&quot;#$%&amp;'()*+,-./:;&lt;=&gt;?@[\\]^_`{|}~\"/><input name=\"a b\" value=\"1 2 \"/><input name=\"é\" value=\"ü\"/><input name=\"اسم\" value=\"مرحبا\"/><input name=\"😀\" value=\"👍🏽\"/><textarea name=\"a&#10;b\">1\n2</textarea><textarea name=\"c\">\n\n</textarea><button id=\"go\" type=\"submit\">Go</button></form>",
       "listeners": [],
       "steps": [
         {
@@ -1464,7 +1474,7 @@
         "method": "POST",
         "url": "https://app.example/send",
         "content_type": "text/plain",
-        "body": "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~=!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~\r\na b=1 2 \r\né=ü\r\na\r\nb=1\r\n2\r\nc=\r\n\r\n"
+        "body": "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~=!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~\r\na b=1 2 \r\né=ü\r\nاسم=مرحبا\r\n😀=👍🏽\r\na\r\nb=1\r\n2\r\nc=\r\n\r\n"
       },
       "invalid_controls": [],
       "told": null,
@@ -2106,7 +2116,7 @@
       "name": "the_scheme_javascript",
       "standard": "4.10.22.3",
       "description": "Nothing is sent to an address with `javascript:`.",
-      "note": "A browser runs or shows such an address. In a Fyre app, no page can go to one (VML 2.3).",
+      "note": "No page of a Fyre app can go to such an address (VML 2.3).",
       "url": "https://app.example/page",
       "vml": "<WebForm id=\"form\" action=\"javascript:alert(1)\"><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
       "html": null,
@@ -2144,7 +2154,7 @@
       "name": "the_scheme_data",
       "standard": "4.10.22.3",
       "description": "Nothing is sent to an address with `data:`.",
-      "note": "A browser runs or shows such an address. In a Fyre app, no page can go to one (VML 2.3).",
+      "note": "No page of a Fyre app can go to such an address (VML 2.3).",
       "url": "https://app.example/page",
       "vml": "<WebForm id=\"form\" action=\"data:text/html,Hello\"><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
       "html": null,
@@ -2182,7 +2192,7 @@
       "name": "post_without_encryption",
       "standard": "4.10.22.3",
       "description": "Nothing is sent to an address with `http:`, because everybody on the way could read it.",
-      "note": "A browser sends it, but asks the user first. In a Fyre app, only a page that comes from `http:` on the same computer can do this (client-spec 4.5).",
+      "note": "In a Fyre app, only a page that comes from `http:` on the same computer can do this (client-spec 4.5).",
       "url": "https://app.example/page",
       "vml": "<WebForm id=\"form\" action=\"http://app.example/send\" method=\"post\"><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
       "html": null,

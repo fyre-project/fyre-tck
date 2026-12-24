@@ -1208,6 +1208,7 @@ class ControlModel:
         self.kind = self.KINDS[self.spec.get("control_state_schema", 0)]
         self.attributes, self.reported = dict(self.first_attributes), []
         self.changed: Any = None
+        self.has_empty_tag = any(inside.get("tag") == "" for inside in element.iter() if inside is not element)
 
     def attribute(self, field: str) -> tuple[str, str] | None:
         """The first one that the element has."""
@@ -1218,8 +1219,9 @@ class ControlModel:
         return read_boolean({"kind": "presence", "attribute": name, "value": self.attributes.get(name)})[0]
 
     def is_in_state(self, name: str) -> bool:
+        """For the states that need a certain value of their attribute."""
         states = [state for state in self.spec.get("state_attributes", []) if state["state_name"] == name]
-        return any(self.attributes.get(state["name"], "").lower() == (state["value"] or "").lower() for state in states)
+        return any(self.attributes.get(state["name"], "").lower() == state["value"].lower() for state in states)
 
     def number(self, text: str) -> float | None:
         is_number = re.fullmatch(r"[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?", text.strip(), re.IGNORECASE)
@@ -1236,7 +1238,8 @@ class ControlModel:
         except ValueError:
             return None
         if zone:
-            moment = datetime.datetime.fromisoformat(f"{moment.isoformat()}{zone.upper()}").astimezone(self.zone)
+            offset = zone.upper().replace("Z", "+00:00")
+            moment = datetime.datetime.fromisoformat(f"{moment.isoformat()}{offset}").astimezone(self.zone)
         is_day, is_time = self.is_in_state("day_only"), self.is_in_state("time_only")
         return moment.strftime("%Y-%m-%d" if is_day or self.kind == "multi_date" else "%H:%M" if is_time else "%Y-%m-%dT%H:%M")
 
@@ -1251,7 +1254,9 @@ class ControlModel:
         else:
             return None
         red, green, blue, alpha = (f"{part / 255:.6f}".rstrip("0").rstrip(".") for part in (*parts, 255)[:4])
-        return "#" + "".join(f"{part:02x}" for part in parts[:3]) if alpha == "1" else f"color(srgb {red} {green} {blue} / {alpha})"
+        if alpha == "1" or self.is_in_state("opaque"):
+            return "#" + "".join(f"{part:02x}" for part in parts[:3])
+        return f"color(srgb {red} {green} {blue} / {alpha})"
 
     def boolean(self, name: str, text: str) -> bool | None:
         kind = "presence" if name in self.spec.get("presence_attributes", []) else "explicit"
@@ -1274,9 +1279,15 @@ class ControlModel:
             found[limit] = attribute, self.number(text) if self.kind == "numeric" else self.date(text)
         return found
 
+    def ends_as_written(self) -> list[Any]:
+        """The lowest and the highest value, or what the manifest says instead."""
+        defaults = (self.spec.get("default_min"), self.spec.get("default_max"))
+        written = [value for _, value in self.limits().values()]
+        return [self.number(default) if value is None and default else value for value, default in zip(written, defaults, strict=True)]
+
     def ends(self) -> list[Any]:
-        """The lowest and the highest value, the right way round."""
-        ends = [value for _, value in self.limits().values()]
+        """The same, the right way round."""
+        ends = self.ends_as_written()
         return ends[::-1] if None not in ends and ends[0] > ends[1] else ends
 
     def within(self, value: Any) -> Any:
@@ -1313,7 +1324,7 @@ class ControlModel:
         if self.kind == "multi_date":
             return {"kind": self.kind, "values": [day for day in value or [] if self.within(day) == day]}
         if self.kind == "selection":
-            return {"kind": self.kind, "values": value or []}
+            return {"kind": self.kind, "values": value or ([""] if self.has_empty_tag else [])}
         if self.kind == "numeric":
             (low, high), step = self.ends(), self.attribute("step_attributes")
             value = self.within((low or 0.0) if value is None else value)
@@ -1345,10 +1356,11 @@ class ControlModel:
             contains = [*element, name, None if is_secret else text, self.instead() if (name, text) == value else None]
             hides = [text] if is_secret else []
             messages.append({"contains": [part for part in contains if part is not None], "hides": hides})
-        low, high = ends[0], ends[1]
-        if None not in (low[1], high[1]) and low[1] > high[1] and (low, high) not in self.reported:
-            self.reported.append((low, high))
-            messages.append({"contains": [element[0], *low[0], *high[0]], "hides": []})
+        low, high = self.ends_as_written()
+        round_the_wrong_way = [attribute for attribute, _ in ends[:2] if attribute]
+        if None not in (low, high) and low > high and round_the_wrong_way not in self.reported:
+            self.reported.append(round_the_wrong_way)
+            messages.append({"contains": [element[0], *itertools.chain(*round_the_wrong_way)], "hides": []})
         return messages
 
     def instead(self) -> str | None:
@@ -1460,6 +1472,13 @@ def follow_address(case: dict[str, Any]) -> dict[str, Any]:
     result = {"engine_sends": None, "result": outside, "diagnostic": None, "error_screen": False}
     if via == "link" or (via in ("navigation_link", "app") and not is_own):
         return result
+    if via == "form_post" and not is_own:
+        # The engine sends the data itself. A page of the other site is not shown, only a redirect leads on (4.5).
+        *passed_on, last = case["answers"]
+        assert all(answer["status"] in (307, 308) for answer in passed_on)
+        if last["location"] is None:
+            return {**result, "result": "nothing"}
+        return follow_address({**case, "via": "redirect", "address": last["location"]})
     if (is_own and via != "window_open") or case["address"] == "about:blank":
         return {**result, "result": "navigate_tab"}
     target = 1 if is_own else 0
@@ -1475,6 +1494,16 @@ def follow_address(case: dict[str, Any]) -> dict[str, Any]:
     if "@" in urlsplit(case["address"]).netloc:
         return {**result, "result": "nothing", "diagnostic": "FYRE-ATTR-001"}
     return {**result, "result": "open_window" if target == 1 else outside}
+
+
+def read_answer(case: dict[str, Any]) -> dict[str, Any]:
+    """What the engine does with the answer to a navigation, by its status and its kind (9.1)."""
+    if case["status"] in (204, 205):
+        return {"result": "changes_nothing", "failure": None}
+    kind = (case["content_type"] or "").split(";")[0].strip().lower()
+    if kind in ("text/swiftui+vml", "application/swiftui+vml") and case["body"]:
+        return {"result": "shows_the_page", "failure": None}
+    return {"result": "fails", "failure": {"event_kind": 5, "status_code": case["status"], "is_offline": False}}
 
 
 class SavedScreens:
@@ -2655,7 +2684,7 @@ class TestOwnSites(unittest.TestCase):
         for is_own in (True, False):
             for via in ("link", "navigation_link"):
                 self.assertIn((via, is_own, True), covered)
-            for via in ("script", "redirect", "window_open"):
+            for via in ("script", "redirect", "window_open", "form_get", "form_post"):
                 self.assertIn((via, is_own, True), covered)
                 self.assertIn((via, is_own, False), covered)
             self.assertIn(("app", is_own, False), covered)
@@ -2673,6 +2702,17 @@ class TestOwnSites(unittest.TestCase):
         self.assertLessEqual({(True, False), (False, True)}, two_forms)
         results = {case["expected"]["result"] for case in self.doc["cases"]}
         self.assertEqual(results, set(self.doc["results"]))
+        self.assertEqual({case["via"] for case in self.doc["cases"]}, set(self.doc["via"]))
+
+    def test_answers_follow_the_rule(self) -> None:
+        cases = self.doc["answer_cases"]
+        for case in cases:
+            with self.subTest(case["id"]):
+                self.assertEqual(read_answer(case), case["expected"])
+        self.assertEqual({case["expected"]["result"] for case in cases}, {"shows_the_page", "fails", "changes_nothing"})
+        # The status alone does not decide: 200 can fail, and 404 can be shown.
+        self.assertIn((200, "fails"), {(case["status"], case["expected"]["result"]) for case in cases})
+        self.assertIn((404, "shows_the_page"), {(case["status"], case["expected"]["result"]) for case in cases})
 
 
 class TestSavedScreens(unittest.TestCase):
@@ -2871,6 +2911,13 @@ class TestSuitesAndRunner(unittest.TestCase):
             "input_event_tag = 7",
         ):
             self.assertTrue(any(rx.search(sample) for rx in compiled), f"Banned sample not matched: {sample}")
+
+    def test_the_comparison_with_browsers_starts(self) -> None:
+        script = REPO_ROOT / "scripts" / "compare-with-browsers.py"
+        proc = subprocess.run([sys.executable, str(script), "--help"], capture_output=True, text=True, check=False)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        for browser in ("chrome", "firefox", "webkit"):
+            self.assertIn(browser, proc.stdout)
 
     def test_runner_cli_self_test_and_synthetic_clients(self) -> None:
         runner = REPO_ROOT / "scripts" / "run-tck.py"

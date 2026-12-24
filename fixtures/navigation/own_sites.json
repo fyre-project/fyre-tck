@@ -70,6 +70,8 @@
     "navigation_link": "A tap on <NavigationLink>",
     "script": "A script of the page navigates",
     "redirect": "The server or the page redirects",
+    "form_get": "A <WebForm> with `get`, with the data in the address",
+    "form_post": "A <WebForm> with `post`. For another website, `answers` has the status and the `Location` of each answer to the data. After 307 and 308, the engine sends the data again, to the new address",
     "window_open": "window.open",
     "app": "The app itself opens the address, for example after the user has chosen a menu item of the app"
   },
@@ -80,6 +82,187 @@
     "show_address": "The user sees the address, because the system has no browser",
     "nothing": "Nothing opens"
   },
+  "answer_cases_description": "What the engine does with the answer to a navigation of the tab, by its status and its kind. shows_the_page: the tab shows it, also with an error status. fails: `failure` is the CRANE_EVENT_NAVIGATION_FAILURE, without its address and its message. changes_nothing: the page before it stays.",
+  "answer_cases": [
+    {
+      "id": "a_page",
+      "status": 200,
+      "content_type": "text/swiftui+vml",
+      "body": "<Text>Hello</Text>",
+      "expected": {
+        "result": "shows_the_page",
+        "failure": null
+      }
+    },
+    {
+      "id": "a_page_with_a_charset",
+      "status": 200,
+      "content_type": "Text/SwiftUI+VML; charset=utf-8",
+      "body": "<Text>Hello</Text>",
+      "expected": {
+        "result": "shows_the_page",
+        "failure": null
+      }
+    },
+    {
+      "id": "a_page_with_the_old_type",
+      "status": 200,
+      "content_type": "application/swiftui+vml",
+      "body": "<Text>Hello</Text>",
+      "expected": {
+        "result": "shows_the_page",
+        "failure": null
+      }
+    },
+    {
+      "id": "a_page_that_says_not_found",
+      "status": 404,
+      "content_type": "text/swiftui+vml",
+      "body": "<Text>Hello</Text>",
+      "expected": {
+        "result": "shows_the_page",
+        "failure": null
+      }
+    },
+    {
+      "id": "a_page_that_says_what_is_wrong",
+      "status": 422,
+      "content_type": "text/swiftui+vml",
+      "body": "<Text>Hello</Text>",
+      "expected": {
+        "result": "shows_the_page",
+        "failure": null
+      }
+    },
+    {
+      "id": "a_page_of_a_broken_server",
+      "status": 500,
+      "content_type": "text/swiftui+vml",
+      "body": "<Text>Hello</Text>",
+      "expected": {
+        "result": "shows_the_page",
+        "failure": null
+      }
+    },
+    {
+      "id": "not_found_without_a_page",
+      "status": 404,
+      "content_type": null,
+      "body": "",
+      "expected": {
+        "result": "fails",
+        "failure": {
+          "event_kind": 5,
+          "status_code": 404,
+          "is_offline": false
+        }
+      }
+    },
+    {
+      "id": "not_found_with_an_empty_page",
+      "status": 404,
+      "content_type": "text/swiftui+vml",
+      "body": "",
+      "expected": {
+        "result": "fails",
+        "failure": {
+          "event_kind": 5,
+          "status_code": 404,
+          "is_offline": false
+        }
+      }
+    },
+    {
+      "id": "not_found_as_plain_text",
+      "status": 404,
+      "content_type": "text/plain",
+      "body": "Not found",
+      "expected": {
+        "result": "fails",
+        "failure": {
+          "event_kind": 5,
+          "status_code": 404,
+          "is_offline": false
+        }
+      }
+    },
+    {
+      "id": "a_broken_server_without_a_page",
+      "status": 500,
+      "content_type": null,
+      "body": "",
+      "expected": {
+        "result": "fails",
+        "failure": {
+          "event_kind": 5,
+          "status_code": 500,
+          "is_offline": false
+        }
+      }
+    },
+    {
+      "id": "the_page_of_a_proxy",
+      "status": 200,
+      "content_type": "text/html",
+      "body": "<!doctype html><title>Sign in</title>",
+      "expected": {
+        "result": "fails",
+        "failure": {
+          "event_kind": 5,
+          "status_code": 200,
+          "is_offline": false
+        }
+      }
+    },
+    {
+      "id": "the_error_page_of_a_proxy",
+      "status": 502,
+      "content_type": "text/html",
+      "body": "<!doctype html><title>Bad Gateway</title>",
+      "expected": {
+        "result": "fails",
+        "failure": {
+          "event_kind": 5,
+          "status_code": 502,
+          "is_offline": false
+        }
+      }
+    },
+    {
+      "id": "data_instead_of_a_page",
+      "status": 200,
+      "content_type": "application/json",
+      "body": "{}",
+      "expected": {
+        "result": "fails",
+        "failure": {
+          "event_kind": 5,
+          "status_code": 200,
+          "is_offline": false
+        }
+      }
+    },
+    {
+      "id": "no_content",
+      "status": 204,
+      "content_type": null,
+      "body": "",
+      "expected": {
+        "result": "changes_nothing",
+        "failure": null
+      }
+    },
+    {
+      "id": "reset_content",
+      "status": 205,
+      "content_type": null,
+      "body": "",
+      "expected": {
+        "result": "changes_nothing",
+        "failure": null
+      }
+    }
+  ],
   "expected_description": "engine_sends: the CRANE_EVENT_OPEN_URL for the client, or null. Its has_user_activation is true for five seconds after a tap, and false for the first address of a tab. error_screen: the client also shows the lifecycle screen `error`.",
   "cases": [
     {
@@ -471,6 +654,333 @@
         "diagnostic": "FYRE-NAV-004",
         "error_screen": true
       }
+    },
+    {
+      "id": "form_with_get_to_an_own_site",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example/search?q=cats",
+      "via": "form_get",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": null,
+        "result": "navigate_tab",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "form_with_get_to_an_own_site_without_a_tap",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example/search?q=cats",
+      "via": "form_get",
+      "has_user_activation": false,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": null,
+        "result": "navigate_tab",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "form_with_get_to_another_site",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://news.example/today?q=cats",
+      "via": "form_get",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": {
+          "event_kind": 8,
+          "url": "https://news.example/today?q=cats",
+          "target": 0,
+          "has_user_activation": true
+        },
+        "result": "open_outside",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "form_with_get_to_another_site_without_a_tap",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://news.example/today?q=cats",
+      "via": "form_get",
+      "has_user_activation": false,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": {
+          "event_kind": 8,
+          "url": "https://news.example/today?q=cats",
+          "target": 0,
+          "has_user_activation": false
+        },
+        "result": "nothing",
+        "diagnostic": "FYRE-NAV-004",
+        "error_screen": false
+      }
+    },
+    {
+      "id": "form_with_get_without_a_browser",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://news.example/today?q=cats",
+      "via": "form_get",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": false,
+      "expected": {
+        "engine_sends": {
+          "event_kind": 8,
+          "url": "https://news.example/today?q=cats",
+          "target": 0,
+          "has_user_activation": true
+        },
+        "result": "show_address",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "form_with_post_to_an_own_site",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example/orders",
+      "via": "form_post",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": null,
+        "result": "navigate_tab",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "form_with_post_to_an_own_site_without_a_tap",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example/orders",
+      "via": "form_post",
+      "has_user_activation": false,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": null,
+        "result": "navigate_tab",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "form_with_post_that_comes_back",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://pay.example/now",
+      "via": "form_post",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": null,
+        "result": "navigate_tab",
+        "diagnostic": null,
+        "error_screen": false
+      },
+      "answers": [
+        {
+          "status": 303,
+          "location": "https://app.example/thanks"
+        }
+      ]
+    },
+    {
+      "id": "form_with_post_that_comes_back_without_a_tap",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://pay.example/now",
+      "via": "form_post",
+      "has_user_activation": false,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": null,
+        "result": "navigate_tab",
+        "diagnostic": null,
+        "error_screen": false
+      },
+      "answers": [
+        {
+          "status": 302,
+          "location": "https://app.example/thanks"
+        }
+      ]
+    },
+    {
+      "id": "form_with_post_that_leads_elsewhere",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://pay.example/now",
+      "via": "form_post",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": {
+          "event_kind": 8,
+          "url": "https://news.example/today",
+          "target": 0,
+          "has_user_activation": true
+        },
+        "result": "open_outside",
+        "diagnostic": null,
+        "error_screen": false
+      },
+      "answers": [
+        {
+          "status": 303,
+          "location": "https://news.example/today"
+        }
+      ]
+    },
+    {
+      "id": "form_with_post_that_leads_elsewhere_without_a_tap",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://pay.example/now",
+      "via": "form_post",
+      "has_user_activation": false,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": {
+          "event_kind": 8,
+          "url": "https://news.example/today",
+          "target": 0,
+          "has_user_activation": false
+        },
+        "result": "nothing",
+        "diagnostic": "FYRE-NAV-004",
+        "error_screen": false
+      },
+      "answers": [
+        {
+          "status": 303,
+          "location": "https://news.example/today"
+        }
+      ]
+    },
+    {
+      "id": "form_with_post_that_is_answered_with_a_page",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://pay.example/now",
+      "via": "form_post",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": null,
+        "result": "nothing",
+        "diagnostic": null,
+        "error_screen": false
+      },
+      "answers": [
+        {
+          "status": 200,
+          "location": null
+        }
+      ]
+    },
+    {
+      "id": "form_with_post_that_is_passed_on",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://pay.example/now",
+      "via": "form_post",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": null,
+        "result": "navigate_tab",
+        "diagnostic": null,
+        "error_screen": false
+      },
+      "answers": [
+        {
+          "status": 307,
+          "location": "https://bank.example/pay"
+        },
+        {
+          "status": 303,
+          "location": "https://app.example/thanks"
+        }
+      ]
+    },
+    {
+      "id": "form_with_post_that_is_passed_on_to_a_page",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://pay.example/now",
+      "via": "form_post",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "expected": {
+        "engine_sends": null,
+        "result": "nothing",
+        "diagnostic": null,
+        "error_screen": false
+      },
+      "answers": [
+        {
+          "status": 308,
+          "location": "https://bank.example/pay"
+        },
+        {
+          "status": 200,
+          "location": null
+        }
+      ]
     },
     {
       "id": "window_open_of_an_own_site",

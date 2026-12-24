@@ -128,7 +128,9 @@
       ],
       "step_attributes": [
         "step"
-      ]
+      ],
+      "default_min": "0",
+      "default_max": "1"
     },
     {
       "tag_name": "Stepper",
@@ -212,7 +214,15 @@
         "value",
         "color"
       ],
-      "default_value": "#000000"
+      "default_value": "#000000",
+      "state_attributes": [
+        {
+          "state": 10,
+          "state_name": "opaque",
+          "name": "supportsOpacity",
+          "value": "false"
+        }
+      ]
     },
     {
       "tag_name": "DisclosureGroup",
@@ -2055,7 +2065,7 @@
       "name": "return_without_a_form",
       "standard": "4.10.22.2",
       "description": "The page hears `submit` from the field itself.",
-      "note": "In a browser, the page would hear nothing. This is an event of VML (VML 6.2).",
+      "note": "In a browser, there is no `submit` without a form. This one is an event of VML (VML 6.2).",
       "url": "https://app.example/page",
       "vml": "<TextField id=\"alone\" name=\"q\" value=\"cats\"/><WebForm id=\"form\" action=\"/send\"><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
       "html": null,

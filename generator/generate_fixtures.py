@@ -4294,6 +4294,19 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
             },
         }
 
+    def posted(case_id: str, result: str, *answers: tuple[int, str | None], **more: Any) -> dict[str, Any]:
+        """The data goes to another website. Each time that it is sent there is an answer, and the last one decides."""
+        made = case(case_id, "form_post", "https://pay.example/now", result, **more)
+        if made["expected"]["engine_sends"]:
+            made["expected"]["engine_sends"]["url"] = answers[-1][1]
+        return made | {"answers": [{"status": status, "location": location} for status, location in answers]}
+
+    def answer(case_id: str, status: int, content_type: str | None, body: str, result: str) -> dict[str, Any]:
+        failure = {"event_kind": 5, "status_code": status, "is_offline": False} if result == "fails" else None
+        expected = {"result": result, "failure": failure}
+        return {"id": case_id, "status": status, "content_type": content_type, "body": body, "expected": expected}
+
+    vml, page = "text/swiftui+vml", "<Text>Hello</Text>"
     no_tap = {"tap": False, "diagnostic": "FYRE-NAV-004"}
     cases = [
         case("link_to_an_own_site", "link", f"{app}/orders", "open_outside"),
@@ -4324,6 +4337,20 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
             first_document=True,
             **no_tap,
         ),
+        case("form_with_get_to_an_own_site", "form_get", f"{app}/search?q=cats", "navigate_tab"),
+        case("form_with_get_to_an_own_site_without_a_tap", "form_get", f"{app}/search?q=cats", "navigate_tab", tap=False),
+        case("form_with_get_to_another_site", "form_get", f"{elsewhere}?q=cats", "open_outside", target=0),
+        case("form_with_get_to_another_site_without_a_tap", "form_get", f"{elsewhere}?q=cats", "nothing", target=0, **no_tap),
+        case("form_with_get_without_a_browser", "form_get", f"{elsewhere}?q=cats", "show_address", target=0, system_has_browser=False),
+        case("form_with_post_to_an_own_site", "form_post", f"{app}/orders", "navigate_tab"),
+        case("form_with_post_to_an_own_site_without_a_tap", "form_post", f"{app}/orders", "navigate_tab", tap=False),
+        posted("form_with_post_that_comes_back", "navigate_tab", (303, f"{app}/thanks")),
+        posted("form_with_post_that_comes_back_without_a_tap", "navigate_tab", (302, f"{app}/thanks"), tap=False),
+        posted("form_with_post_that_leads_elsewhere", "open_outside", (303, elsewhere), target=0),
+        posted("form_with_post_that_leads_elsewhere_without_a_tap", "nothing", (303, elsewhere), target=0, **no_tap),
+        posted("form_with_post_that_is_answered_with_a_page", "nothing", (200, None)),
+        posted("form_with_post_that_is_passed_on", "navigate_tab", (307, "https://bank.example/pay"), (303, f"{app}/thanks")),
+        posted("form_with_post_that_is_passed_on_to_a_page", "nothing", (308, "https://bank.example/pay"), (200, None)),
         case("window_open_of_an_own_site", "window_open", f"{app}/help", "open_window", target=1),
         case("window_open_of_an_own_site_without_a_tap", "window_open", f"{app}/help", "nothing", target=1, **no_tap),
         case("window_open_of_another_site", "window_open", elsewhere, "open_outside", target=0),
@@ -4404,6 +4431,8 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
             "navigation_link": "A tap on <NavigationLink>",
             "script": "A script of the page navigates",
             "redirect": "The server or the page redirects",
+            "form_get": "A <WebForm> with `get`, with the data in the address",
+            "form_post": "A <WebForm> with `post`. For another website, `answers` has the status and the `Location` of each answer to the data. After 307 and 308, the engine sends the data again, to the new address",
             "window_open": "window.open",
             "app": "The app itself opens the address, for example after the user has chosen a menu item of the app",
         },
@@ -4414,6 +4443,24 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
             "show_address": "The user sees the address, because the system has no browser",
             "nothing": "Nothing opens",
         },
+        "answer_cases_description": "What the engine does with the answer to a navigation of the tab, by its status and its kind. shows_the_page: the tab shows it, also with an error status. fails: `failure` is the CRANE_EVENT_NAVIGATION_FAILURE, without its address and its message. changes_nothing: the page before it stays.",
+        "answer_cases": [
+            answer("a_page", 200, vml, page, "shows_the_page"),
+            answer("a_page_with_a_charset", 200, "Text/SwiftUI+VML; charset=utf-8", page, "shows_the_page"),
+            answer("a_page_with_the_old_type", 200, "application/swiftui+vml", page, "shows_the_page"),
+            answer("a_page_that_says_not_found", 404, vml, page, "shows_the_page"),
+            answer("a_page_that_says_what_is_wrong", 422, vml, page, "shows_the_page"),
+            answer("a_page_of_a_broken_server", 500, vml, page, "shows_the_page"),
+            answer("not_found_without_a_page", 404, None, "", "fails"),
+            answer("not_found_with_an_empty_page", 404, vml, "", "fails"),
+            answer("not_found_as_plain_text", 404, "text/plain", "Not found", "fails"),
+            answer("a_broken_server_without_a_page", 500, None, "", "fails"),
+            answer("the_page_of_a_proxy", 200, "text/html", "<!doctype html><title>Sign in</title>", "fails"),
+            answer("the_error_page_of_a_proxy", 502, "text/html", "<!doctype html><title>Bad Gateway</title>", "fails"),
+            answer("data_instead_of_a_page", 200, "application/json", "{}", "fails"),
+            answer("no_content", 204, None, "", "changes_nothing"),
+            answer("reset_content", 205, None, "", "changes_nothing"),
+        ],
         "expected_description": "engine_sends: the CRANE_EVENT_OPEN_URL for the client, or null. Its has_user_activation is true for five seconds after a tap, and false for the first address of a tab. error_screen: the client also shows the lifecycle screen `error`.",
         "cases": cases,
     }
@@ -5709,7 +5756,17 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
             "min_attributes": ["min", "lowerBound", "in"],
             "max_attributes": ["max", "upperBound", "in"],
             "step_attributes": ["step"],
+            "default_min": "0",
+            "default_max": "1",
         },
+        {
+            "tag_name": "Stepper",
+            "control_state_schema": 4,
+            "value_attributes": ["value"],
+            "min_attributes": ["min"],
+            "max_attributes": ["max"],
+        },
+        {"tag_name": "Picker", "control_state_schema": 3, "value_attributes": ["selection"]},
         {"tag_name": "RatingControl", "control_state_schema": 4, "value_attributes": ["Value"], "default_value": "3"},
         {"tag_name": "PinField", "control_state_schema": 4, "value_attributes": ["value"], "value_is_secret": True},
         {
@@ -5731,7 +5788,13 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
             "min_attributes": ["start", "min"],
             "max_attributes": ["end", "max"],
         },
-        {"tag_name": "ColorPicker", "control_state_schema": 7, "value_attributes": ["selection"], "default_value": "#000000"},
+        {
+            "tag_name": "ColorPicker",
+            "control_state_schema": 7,
+            "value_attributes": ["selection"],
+            "default_value": "#000000",
+            "state_attributes": [{"state": 10, "state_name": "opaque", "name": "supportsOpacity", "value": "false"}],
+        },
         {"tag_name": "ColorWell", "control_state_schema": 7, "value_attributes": ["color"]},
     ]
 
@@ -5806,27 +5869,39 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<List selection="[1, 2]"/>', gives(chosen("[1, 2]"))),
         ('<List selection="[draft]"/>', gives(chosen("[draft]"))),
         ("<List selection='[\"inbox\"'/>", gives(chosen('["inbox"'))),
+        # An empty selection selects nothing, unless something inside has an empty tag.
+        ('<Picker selection=""><Text tag="s">Small</Text></Picker>', gives(chosen())),
+        ('<Picker selection=""><Text tag="">Any</Text><Text tag="s">Small</Text></Picker>', gives(chosen(""))),
+        ('<Picker><Section><Text tag="">Any</Text></Section><Text tag="s">Small</Text></Picker>', gives(chosen(""))),
+        ('<Picker selection="s"><Text tag="">Any</Text><Text tag="s">Small</Text></Picker>', gives(chosen("s"))),
         # Without a value and a default, a number is the lowest one of its range, or 0.
-        ("<Slider/>", gives(number(0.0))),
+        ("<Stepper/>", gives(number(0.0))),
+        ('<Stepper value="7"/>', gives(number(7.0))),
+        ('<Stepper min="2"/>', gives(number(2.0, 2.0))),
         ('<Slider min="-2" max="2" step="0.5"/>', gives(number(-2.0, -2.0, 2.0, 0.5))),
-        ('<Slider value="" min="1"/>', gives(number(1.0, 1.0))),
+        ('<Slider value="" min="1" max="5"/>', gives(number(1.0, 1.0, 5.0))),
         ('<Slider value=" 42.5 " lowerBound="1" upperBound="1e2"/>', gives(number(42.5, 1.0, 100.0))),
-        ('<Slider value="loud" min="1"/>', gives(number(1.0, 1.0), warning("Slider", "value", "loud", "1"))),
-        ('<Slider value="NaN"/>', gives(number(0.0), warning("Slider", "value", "NaN", "0"))),
-        ('<Slider value="Infinity"/>', gives(number(0.0), warning("Slider", "value", "Infinity", "0"))),
-        ('<Slider value="0x10"/>', gives(number(0.0), warning("Slider", "value", "0x10", "0"))),
-        ('<Slider value="1e999"/>', gives(number(0.0), warning("Slider", "value", "1e999", "0"))),
-        ('<Slider value="1,5"/>', gives(number(0.0), warning("Slider", "value", "1,5", "0"))),
+        ('<Slider value="loud" min="1" max="5"/>', gives(number(1.0, 1.0, 5.0), warning("Slider", "value", "loud", "1"))),
+        ('<Stepper value="NaN"/>', gives(number(0.0), warning("Stepper", "value", "NaN", "0"))),
+        ('<Stepper value="Infinity"/>', gives(number(0.0), warning("Stepper", "value", "Infinity", "0"))),
+        ('<Stepper value="0x10"/>', gives(number(0.0), warning("Stepper", "value", "0x10", "0"))),
+        ('<Stepper value="1e999"/>', gives(number(0.0), warning("Stepper", "value", "1e999", "0"))),
+        ('<Stepper value="1,5"/>', gives(number(0.0), warning("Stepper", "value", "1,5", "0"))),
+        # The manifest can say where a range ends without an attribute, or with one that cannot be read.
+        ("<Slider/>", gives(number(0.0, 0.0, 1.0))),
+        ('<Slider value="7"/>', gives(number(1.0, 0.0, 1.0))),
+        ('<Slider value="7" max="10"/>', gives(number(7.0, 0.0, 10.0))),
+        ('<Slider value="0.5" min="0.25" lowerBound="NaN" max=""/>', gives(number(0.5, 0.25, 1.0))),
+        ('<Slider value="2" min="3"/>', gives(number(2.0, 1.0, 3.0), warning("Slider", "min", "3"))),
         (
-            '<Slider id="volume" value="5" min="NaN" max="loud" step="a"/>',
+            '<Slider id="volume" value="0.5" min="NaN" max="loud" step="a"/>',
             gives(
-                number(5.0),
+                number(0.5, 0.0, 1.0),
                 warning("Slider", "volume", "min", "NaN"),
                 warning("Slider", "volume", "max", "loud"),
                 warning("Slider", "volume", "step", "a"),
             ),
         ),
-        ('<Slider value="5" min="1" lowerBound="NaN" max=""/>', gives(number(5.0, 1.0))),
         ("<RatingControl/>", gives(number(3.0))),
         ('<RatingControl Value="0"/>', gives(number(0.0))),
         ('<RatingControl Value="good"/>', gives(number(3.0), warning("RatingControl", "Value", "good", "3"))),
@@ -5839,7 +5914,7 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<Slider in="2...5"/>', gives(number(2.0, 2.0, 5.0))),
         ('<Slider value="7" in=" -5.5 ... 5 "/>', gives(number(5.0, -5.5, 5.0))),
         ('<Slider value="7" min="1" in="0...5"/>', gives(number(5.0, 1.0, 5.0))),
-        ('<Slider value="7" in="loud"/>', gives(number(7.0), warning("Slider", "in", "loud"))),
+        ('<Slider value="7" in="loud"/>', gives(number(1.0, 0.0, 1.0), warning("Slider", "in", "loud"))),
         (
             '<Slider value="12" min="10" max="0"/>',
             gives(number(10.0, 0.0, 10.0), warning("Slider", "min", "10", "max", "0")),
@@ -5852,6 +5927,7 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<DatePicker selection="2026-12-24T18:30" displayedComponents="date"/>', gives(date("2026-12-24"))),
         ('<DatePicker selection="18:30" displayedComponents="hourAndMinute"/>', gives(date("18:30"))),
         ('<DatePicker selection="2026-12-24T18:30:15" displayedComponents="hourAndMinute"/>', gives(date("18:30"))),
+        ('<DatePicker selection="2026-12-24" displayedComponents="hourAndMinute"/>', gives(date("00:00"))),
         ('<DatePicker selection="2026-12-24T18:30" displayedComponents="date, hourAndMinute"/>', gives(date("2026-12-24T18:30"))),
         # Berlin is one hour ahead in winter, and two in summer. So it can be another day there.
         ('<DatePicker selection="2026-12-24T17:30:00Z"/>', gives(date("2026-12-24T18:30"))),
@@ -5866,6 +5942,11 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<DatePicker displayedComponents="hourAndMinute"/>', gives(date("18:30"))),
         ('<DatePicker selection="tomorrow"/>', gives(date("2026-12-24T18:30"), warning("DatePicker", "selection", "tomorrow"))),
         ('<DatePicker selection="24.12.2026"/>', gives(date("2026-12-24T18:30"), warning("DatePicker", "selection", "24.12.2026"))),
+        ('<DatePicker selection="18:30"/>', gives(date("2026-12-24T18:30"), warning("DatePicker", "selection", "18:30"))),
+        (
+            '<DatePicker selection="09:00" displayedComponents="date"/>',
+            gives(date("2026-12-24"), warning("DatePicker", "selection", "09:00")),
+        ),
         ('<DatePicker selection="2026-02-29"/>', gives(date("2026-12-24T18:30"), warning("DatePicker", "selection", "2026-02-29"))),
         (
             '<DatePicker selection="2026-12-24T24:30"/>',
@@ -5893,7 +5974,7 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ),
         ('<MultiDatePicker selection="tomorrow"/>', gives(dates(), warning("MultiDatePicker", "selection", "tomorrow"))),
         ('<MultiDatePicker selection="2026-12-10, 2026-12-24" min="2026-12-20"/>', gives(dates("2026-12-24"))),
-        ('<MultiDatePicker selection="2026-12-10, 2026-12-24" max="2026-12-20"/>', gives(dates("2026-12-10"))),
+        ('<MultiDatePicker selection="2026-12-20, 2026-12-21" max="2026-12-20"/>', gives(dates("2026-12-20"))),
         # A color is one that CSS knows. It is written as in HTML, and with the opacity only if it is translucent.
         ('<ColorPicker selection="#FF9500"/>', gives(color("#ff9500"))),
         ('<ColorPicker selection="#F90"/>', gives(color("#ff9900"))),
@@ -5903,6 +5984,8 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<ColorPicker selection="rgb(255 128 0 / 40%)"/>', gives(color("color(srgb 1 0.501961 0 / 0.4)"))),
         ('<ColorPicker selection="#FF950080"/>', gives(color("color(srgb 1 0.584314 0 / 0.501961)"))),
         ('<ColorPicker selection="#0000"/>', gives(color("color(srgb 0 0 0 / 0)"))),
+        ('<ColorPicker selection="rgb(255 128 0 / 40%)" supportsOpacity="false"/>', gives(color("#ff8000"))),
+        ('<ColorPicker selection="rgb(255 128 0 / 40%)" supportsOpacity="true"/>', gives(color("color(srgb 1 0.501961 0 / 0.4)"))),
         # Without a color, the default of the manifest counts. A control that has none can be empty.
         ("<ColorPicker/>", gives(color("#000000"))),
         ('<ColorPicker selection=""/>', gives(color("#000000"))),
@@ -5975,19 +6058,19 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
             "id": "other_attributes_after_an_edit",
             "description": "They do not take the value of the user away.",
             "steps": [
-                loads('<Slider value="2"/>', gives(number(2.0))),
-                user_changes(number(7.0)),
-                page_sets("min", "3", gives(number(7.0, 3.0))),
+                loads('<Slider value="2" max="10"/>', gives(number(2.0, 0.0, 10.0))),
+                user_changes(number(7.0, 0.0, 10.0)),
+                page_sets("min", "3", gives(number(7.0, 3.0, 10.0))),
             ],
         },
         {
             "id": "a_range_that_changes_after_an_edit",
             "description": "The value moves to the nearest end of the new range, and stays there.",
             "steps": [
-                loads('<Slider value="2" max="10"/>', gives(number(2.0, high=10.0))),
-                user_changes(number(7.0, high=10.0)),
-                page_sets("max", "5", gives(number(5.0, high=5.0))),
-                page_sets("max", "10", gives(number(5.0, high=10.0))),
+                loads('<Slider value="2" max="10"/>', gives(number(2.0, 0.0, 10.0))),
+                user_changes(number(7.0, 0.0, 10.0)),
+                page_sets("max", "5", gives(number(5.0, 0.0, 5.0))),
+                page_sets("max", "10", gives(number(5.0, 0.0, 10.0))),
             ],
         },
         {
@@ -6012,8 +6095,8 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
             "id": "other_attributes_without_an_edit",
             "description": "Without a value, the number follows the lowest one, and `multiple` makes a list of the text.",
             "steps": [
-                loads("<Slider/>", gives(number(0.0))),
-                page_sets("min", "3", gives(number(3.0, 3.0))),
+                loads('<Slider max="10"/>', gives(number(0.0, 0.0, 10.0))),
+                page_sets("min", "3", gives(number(3.0, 3.0, 10.0))),
                 loads('<List selection="inbox, archive"/>', gives(chosen("inbox, archive"))),
                 page_sets("multiple", "", gives(chosen("inbox", "archive"))),
             ],
@@ -6100,6 +6183,8 @@ def html_of(element: ElementTree.Element) -> str:
     if selection is not None and element.tag in ("DatePicker", "ColorPicker"):
         value = selection
     picked = [] if not selection else json.loads(selection) if selection.startswith("[") else [selection]
+    if not picked and any(inside.get("tag") == "" for inside in element.iter()):
+        picked = [""]
 
     def with_value(**more: str | None) -> dict[str, str]:
         more = {"value": value, **more}
@@ -6109,7 +6194,7 @@ def html_of(element: ElementTree.Element) -> str:
         choices = []
         for row in rows:
             choice = row.get("tag", row.get("id"))
-            selected = {"selected": ""} if (choice or row.text) in picked else {}
+            selected = {"selected": ""} if (row.text if choice is None else choice) in picked else {}
             choices.append(tag("option", ({} if choice is None else {"value": choice}) | selected, escape(row.text or "")))
         return "".join(choices)
 
@@ -6146,6 +6231,7 @@ def html_of(element: ElementTree.Element) -> str:
             kind = {"date": "date", "hourAndMinute": "time"}.get(shown, "datetime-local")
             return tag("input", {"type": kind} | with_value())
         case "ColorPicker":
+            given.pop("supportsOpacity", None)
             return tag("input", {"type": "color"} | with_value())
         case "Picker":
             # With this size, a browser does not choose the first option by itself.
@@ -6264,7 +6350,8 @@ def sends(name: str, standard: str, description: str, controls: str, query: str,
 
 
 def form_data_cases() -> list[dict[str, Any]]:
-    """What is sent."""
+    """What is sent. Web platform tests about it: constructing-form-data-set.html, form_attribute.html, dirname-*.html,
+    hidden-charset-case-sensitive.html, newline-normalization.html."""
     entry_list, owner, naming, disabling = "4.10.22.4", "4.10.18.3", "4.10.19.1", "4.10.19.5"
     sizes = '<Text tag="s">Small</Text><Text tag="m">Medium</Text><Text tag="l">Large</Text>'
     rows = '<Text tag="a">Inbox</Text><Text tag="b">Drafts</Text><Text tag="c">Archive</Text>'
@@ -6728,7 +6815,8 @@ def form_data_cases() -> list[dict[str, Any]]:
             "the_direction_that_a_text_has_by_itself",
             "4.10.19.2",
             'With `dir="auto"`, the first letter with a direction decides.',
-            '<TextField name="a" value="1 \u05d0 b" dirname="a.dir" dir="auto"/><TextField name="b" value="1 b \u05d0" dirname="b.dir" dir="auto"/>',
+            '<TextField name="a" value="1 \u05d0 b" dirname="a.dir" dir="auto"/>'
+            '<TextField name="b" value="1 b \u05d0" dirname="b.dir" dir="auto"/>',
             "a=1+%D7%90+b&a.dir=rtl&b=1+b+%D7%90&b.dir=ltr",
         ),
         sends(
@@ -6789,11 +6877,42 @@ def form_data_cases() -> list[dict[str, Any]]:
             "size=",
         ),
         sends(
+            "an_empty_selection",
+            entry_list,
+            "It selects nothing, unless there is a choice with an empty `tag`. Then this is the choice, as the user sees it.",
+            f'<Picker name="a" selection="">{sizes}</Picker>'
+            '<Picker name="b" selection=""><Text tag="">Any</Text><Text tag="s">Small</Text></Picker>',
+            "b=",
+        ),
+        sends(
+            "a_picker_that_begins_with_please_choose",
+            entry_list,
+            "Without a `selection`, the choice with an empty `tag` counts, too.",
+            '<Picker name="size"><Text tag="">Please choose</Text><Text tag="s">Small</Text></Picker>',
+            "size=",
+        ),
+        sends(
             "several_rows",
             entry_list,
             "A list sends one entry for each selected row.",
             f'<List name="row" selection=\'["a", "c"]\'>{rows}</List>',
             "row=a&row=c",
+        ),
+        sends(
+            "rows_in_the_order_of_the_page",
+            entry_list,
+            "The order of the rows counts, and not the one in `selection`.",
+            f'<List name="row" selection=\'["c", "a"]\'>{rows}</List>',
+            "row=a&row=c",
+        ),
+        sends(
+            "a_row_that_is_not_in_the_page",
+            entry_list,
+            "The page says that it is selected, so it is sent, after all rows that are there.",
+            f'<List name="row" selection=\'["x", "c", "a"]\'>{rows}</List>',
+            "row=a&row=c&row=x",
+            html=None,
+            note="A `<select>` in a browser can only select options that it has.",
         ),
         sends(
             "rows_of_a_table",
@@ -6842,6 +6961,15 @@ def form_data_cases() -> list[dict[str, Any]]:
             "start=2026-12-24T18%3A30",
         ),
         sends(
+            "a_day_without_a_time",
+            "4.10.5.1.11",
+            "If the picker also shows a time, it is midnight.",
+            '<DatePicker name="start" selection="2026-12-24"/>',
+            "start=2026-12-24T00%3A00",
+            html=None,
+            note="A control for a day and a time in a browser needs both, and would be empty.",
+        ),
+        sends(
             "a_date_with_more_than_the_picker_shows",
             entry_list,
             "What is sent is what the user sees.",
@@ -6850,7 +6978,8 @@ def form_data_cases() -> list[dict[str, Any]]:
             '<DatePicker name="start" selection="2026-12-24T18:30:15"/>',
             "day=2026-12-24&at=18%3A30&start=2026-12-24T18%3A30",
             html=None,
-            note="In a browser, a control for a day would be empty with such a value, and one with a time would show the seconds.",
+            note="In a browser, a control for only a day or only a time would be empty with such a value, and one for both would "
+            "send the seconds, too.",
         ),
         sends(
             "a_date_with_a_time_zone",
@@ -6876,9 +7005,10 @@ def form_data_cases() -> list[dict[str, Any]]:
         sends(
             "days_outside_of_their_range",
             entry_list,
-            "They are left out.",
-            '<MultiDatePicker name="day" selection=\'["2026-12-10", "2026-12-24"]\' min="2026-12-20"/>',
-            "day=2026-12-24",
+            "They are left out. `min` and `max` themselves can be selected.",
+            '<MultiDatePicker name="day" selection=\'["2026-12-10", "2026-12-20", "2026-12-24", "2026-12-31"]\' '
+            'min="2026-12-20" max="2026-12-24"/>',
+            "day=2026-12-20&day=2026-12-24",
             html=None,
             note="HTML has no such control, and the user could not select these days.",
         ),
@@ -6906,6 +7036,15 @@ def form_data_cases() -> list[dict[str, Any]]:
             "A slider cannot be there. It sends the nearest end of its range.",
             '<Slider name="a" value="12" min="0" max="10"/><Slider name="b" value="-1" min="0" max="10"/>',
             "a=10&b=0",
+        ),
+        sends(
+            "a_number_outside_of_the_default_range",
+            "4.10.5.1.13",
+            "A slider goes from 0 to 1 if the page says nothing else. The manifest says so in `default_min` and `default_max`.",
+            '<Slider name="a" value="7"/><Slider name="b" value="-7"/>',
+            "a=1&b=0",
+            html=None,
+            note="In a browser, a slider goes from 0 to 100.",
         ),
         sends(
             "a_range_in_one_attribute",
@@ -6979,6 +7118,13 @@ def form_data_cases() -> list[dict[str, Any]]:
             '<button id="go" type="submit">Go</button></form>',
             differs_in={browser: "It does not know `alpha` and sends `#ff8000`." for browser in ("Chrome", "Firefox")},
         ),
+        sends(
+            "a_color_that_cannot_be_translucent",
+            "4.10.5.1.14",
+            'With `supportsOpacity="false"`, the user sees an opaque color, and it is sent like that.',
+            '<ColorPicker name="a" selection="rgb(255 128 0 / 40%)" supportsOpacity="false"/>',
+            "a=%23ff8000",
+        ),
         # What the user and scripts have changed
         sends(
             "what_the_user_has_typed",
@@ -7048,7 +7194,8 @@ def form_data_cases() -> list[dict[str, Any]]:
 
 
 def form_request_cases() -> list[dict[str, Any]]:
-    """How it is sent."""
+    """How it is sent. Web platform tests about it: urlencoded2.window.js, multipart-formdata.window.js, text-plain.window.js,
+    form-action-submission.html, submit-entity-body.html."""
     algorithm, attributes, charset = "4.10.22.3", "4.10.19.6", "4.10.22.5"
     cats = '<TextField name="q" value="cats"/>'
     cart = f"{APP}/shop/cart?step=1#top"
@@ -7078,7 +7225,11 @@ def form_request_cases() -> list[dict[str, Any]]:
     encoded_signs = "%21%22%23%24%25%26%27%28%29*%2B%2C-.%2F%3A%3B%3C%3D%3E%3F%40%5B%5C%5D%5E_%60%7B%7C%7D%7E"
     in_xml = {'"': "&quot;", "\n": "&#10;"}
     of_signs = f'<TextField name="{escape(signs, in_xml)}" value="{escape(signs, in_xml)}"/><TextField name="a b" value="1 2 "/>'
-    of_letters = '<TextField name="\u00e9" value="\u00fc"/><TextField name="\u0627\u0633\u0645" value="\u0645\u0631\u062d\u0628\u0627"/><TextField name="\U0001f600" value="\U0001f44d\U0001f3fd"/>'
+    of_letters = (
+        '<TextField name="\u00e9" value="\u00fc"/><TextField name="\u0627\u0633\u0645" value="\u0645\u0631\u062d\u0628\u0627"/>'
+        '<TextField name="\U0001f600" value="\U0001f44d\U0001f3fd"/>'
+    )
+    encoded_letters = "%C3%A9=%C3%BC&%D8%A7%D8%B3%D9%85=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7&%F0%9F%98%80=%F0%9F%91%8D%F0%9F%8F%BD"
     of_lines = '<TextEditor name="a&#10;b" value="1&#10;2"/><TextEditor name="c" value="&#10;"/>'
     return [
         # GET
@@ -7227,10 +7378,7 @@ def form_request_cases() -> list[dict[str, Any]]:
             "4.10.22.7",
             "Every other letter is written as its bytes in UTF-8.",
             'action="/send"',
-            get(
-                "/send?%C3%A9=%C3%BC&%D8%A7%D8%B3%D9%85=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7"
-                "&%F0%9F%98%80=%F0%9F%91%8D%F0%9F%8F%BD"
-            ),
+            get(f"/send?{encoded_letters}"),
             controls=of_letters,
         ),
         goes(
@@ -7238,8 +7386,8 @@ def form_request_cases() -> list[dict[str, Any]]:
             "4.10.22.7",
             "The body looks like a query, with `+` for a space, and with CR and LF for each line break.",
             'action="/send" method="post" enctype="application/x-www-form-urlencoded"',
-            post("/send", f"{encoded_signs}={encoded_signs}&a+b=1+2+&%C3%A9=%C3%BC&a%0D%0Ab=1%0D%0A2&c=%0D%0A"),
-            controls=of_signs + '<TextField name="\u00e9" value="\u00fc"/>' + of_lines,
+            post("/send", f"{encoded_signs}={encoded_signs}&a+b=1+2+&{encoded_letters}&a%0D%0Ab=1%0D%0A2&c=%0D%0A"),
+            controls=of_signs + of_letters + of_lines,
         ),
         goes(
             "an_unknown_encoding_type",
@@ -7298,8 +7446,14 @@ def form_request_cases() -> list[dict[str, Any]]:
             "4.10.22.9",
             "Each entry is a line. Nothing is replaced but line breaks.",
             'action="/send" method="post" enctype="text/plain"',
-            post("/send", f"{signs}={signs}\r\na b=1 2 \r\n\u00e9=\u00fc\r\na\r\nb=1\r\n2\r\nc=\r\n\r\n", "text/plain"),
-            controls=of_signs + '<TextField name="\u00e9" value="\u00fc"/>' + of_lines,
+            post(
+                "/send",
+                f"{signs}={signs}\r\na b=1 2 \r\n"
+                "\u00e9=\u00fc\r\n\u0627\u0633\u0645=\u0645\u0631\u062d\u0628\u0627\r\n\U0001f600=\U0001f44d\U0001f3fd\r\n"
+                "a\r\nb=1\r\n2\r\nc=\r\n\r\n",
+                "text/plain",
+            ),
+            controls=of_signs + of_letters + of_lines,
         ),
         goes(
             "plain_text_without_data",
@@ -7439,7 +7593,7 @@ def form_request_cases() -> list[dict[str, Any]]:
                 f'action="{address}"',
                 None,
                 html=None,
-                note="A browser runs or shows such an address. In a Fyre app, no page can go to one (VML 2.3).",
+                note="No page of a Fyre app can go to such an address (VML 2.3).",
             )
             for scheme, address in (("javascript", "javascript:alert(1)"), ("data", "data:text/html,Hello"))
         ),
@@ -7450,14 +7604,14 @@ def form_request_cases() -> list[dict[str, Any]]:
             'action="http://app.example/send" method="post"',
             None,
             html=None,
-            note="A browser sends it, but asks the user first. In a Fyre app, only a page that comes from `http:` on the same "
-            "computer can do this (client-spec 4.5).",
+            note="In a Fyre app, only a page that comes from `http:` on the same computer can do this (client-spec 4.5).",
         ),
     ]
 
 
 def form_event_cases() -> list[dict[str, Any]]:
-    """What happens."""
+    """What happens. Web platform tests about it: form-submission-algorithm.html, form-double-submit*.html, reset-form.html,
+    implicit-submission.optional.html, dialog-form-submission.html."""
     algorithm, implicit, resetting, buttons = "4.10.22.3", "4.10.22.2", "4.10.23", "4.10.6"
     dialogs = algorithm
     cats = '<TextField id="q" name="q" value="cats"/>'
@@ -7895,7 +8049,7 @@ def form_event_cases() -> list[dict[str, Any]]:
             [press_return("alone")],
             "submit alone",
             html=None,
-            note="In a browser, the page would hear nothing. This is an event of VML (VML 6.2).",
+            note="In a browser, there is no `submit` without a form. This one is an event of VML (VML 6.2).",
         ),
         form_case(
             "return_without_a_button_in_the_only_field",
@@ -8169,7 +8323,8 @@ def form_event_cases() -> list[dict[str, Any]]:
 
 
 def form_check_cases() -> list[dict[str, Any]]:
-    """What is checked."""
+    """What is checked. Web platform tests about it: form-validation-*.html, pattern_attribute_v_flag.html,
+    form-submit-invalid.html."""
     required, lengths, pattern, limits, steps = "4.10.5.3.4", "4.10.19.4", "4.10.5.3.6", "4.10.5.3.7", "4.10.5.3.8"
     validation, custom = "4.10.21.2", "4.10.21.3"
     needed = '<TextField id="q" name="q" required="true"/>'
@@ -8178,11 +8333,18 @@ def form_check_cases() -> list[dict[str, Any]]:
         return f'<WebForm id="form" action="/send">{controls}{buttons}</WebForm>'
 
     def fails(
-        name: str, standard: str, description: str, control: str, mistake: str, *before: dict[str, Any], **more: Any
+        name: str,
+        standard: str,
+        description: str,
+        control: str,
+        mistake: str,
+        *before: dict[str, Any],
+        events: str = "click go, invalid q",
+        **more: Any,
     ) -> dict[str, Any]:
         """The control `q` is wrong, so the button sends nothing."""
         steps = [*before, press("go")]
-        return form_case(name, standard, description, page(control), steps, "click go, invalid q", wrong={"q": mistake}, **more)
+        return form_case(name, standard, description, page(control), steps, events, wrong={"q": mistake}, **more)
 
     def field(more: str) -> str:
         return f'<TextField id="q" name="q" {more}/>'
@@ -8826,8 +8988,8 @@ def form_check_cases() -> list[dict[str, Any]]:
             "customError",
             script("setCustomValidity", "q", value="This name is taken."),
             script("reset", "form"),
-        )
-        | {"events": [{"event": name, "id": target, "submitter": None} for name, target in (("reset", "form"), ("click", "go"), ("invalid", "q"))]},
+            events="reset form, click go, invalid q",
+        ),
         # Several mistakes
         form_case(
             "two_wrong_controls",
@@ -8984,15 +9146,15 @@ def form_file_cases() -> list[dict[str, Any]]:
         uploads_as("a_file", multipart, "Its part has the name, the type and what is in it.", picker(), part(*cat), cat),
         uploads_as("no_file", entry_list, "An empty file without a name is sent.", picker(), nothing),
         uploads_as("several_files", entry_list, "Each one is a part of its own.", several, part(*cat) + part(*dog), cat, dog),
-        uploads_as(
+        form_case(
             "another_file",
             uploads,
             "It takes the place of the first one, and is not added to it.",
-            several,
-            part(*dog),
-            dog,
-        )
-        | {"steps": [choose_files("file", cat), choose_files("file", dog), press("go")]},
+            page(several),
+            [choose_files("file", cat), choose_files("file", dog), press("go")],
+            SENT,
+            post("/send", f"{part(*dog)}--BOUNDARY--\r\n", MULTIPART),
+        ),
         uploads_as(
             "a_file_without_a_type",
             multipart,
@@ -9113,7 +9275,7 @@ def form_file_cases() -> list[dict[str, Any]]:
 
 def form_elements() -> list[dict[str, Any]]:
     """What the manifest of a client for SwiftUI says about the elements in the cases (client-spec 3.4)."""
-    states = {"multiline": 2, "multiple": 5, "day_only": 8, "time_only": 9}
+    states = {"multiline": 2, "multiple": 5, "day_only": 8, "time_only": 9, "opaque": 10}
 
     def state(name: str, attribute: str, value: str | None = None) -> dict[str, Any]:
         return {"state": states[name], "state_name": name, "name": attribute, "value": value}
@@ -9135,11 +9297,19 @@ def form_elements() -> list[dict[str, Any]]:
         control("Picker", 3, "selection", "value"),
         control("List", 3, "selection", state_attributes=[state("multiple", "multiple")]),
         control("Table", 3, "selection", state_attributes=[state("multiple", "multiple")]),
-        control("Slider", 4, "value", **a_range),
+        control("Slider", 4, "value", **a_range, default_min="0", default_max="1"),
         control("Stepper", 4, "value", **a_range),
         control("DatePicker", 5, "selection", "value", "date", default_value="now", **of_days, state_attributes=shown),
         control("MultiDatePicker", 6, "selection", "values", "value", "dates", **of_days),
-        control("ColorPicker", 7, "selection", "value", "color", default_value="#000000"),
+        control(
+            "ColorPicker",
+            7,
+            "selection",
+            "value",
+            "color",
+            default_value="#000000",
+            state_attributes=[state("opaque", "supportsOpacity", "false")],
+        ),
         *({"tag_name": name, "form_role": 0} for name in others),
     ]
 

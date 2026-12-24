@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import struct
 from pathlib import Path
 from typing import Any, Callable
@@ -5867,7 +5868,11 @@ def html_of(element: ElementTree.Element) -> str:
             given[name] = value
         elif value not in ("false", "0"):  # In HTML, `disabled="false"` would disable it.
             given[name] = ""
+    style = given.pop("style", "")
+    given.pop("template", None)
     children = "".join(map(html_of, element))
+    if sheet := re.search(r"sheet\(isPresented: attr\((\w+)\)", style):
+        children = tag("dialog", {"open": ""} if given.pop(sheet[1]) == "true" else {}, children)
     value = given.pop("value", None)
     selection = given.pop("selection", None)
     if selection is not None and element.tag in ("DatePicker", "ColorPicker"):
@@ -5889,6 +5894,9 @@ def html_of(element: ElementTree.Element) -> str:
     match element.tag:
         case "WebForm":
             return tag("form", given, children)
+        case "Button" if given.get("type") != "submit" and re.search(r"\b(fileImporter|photosPicker)\(", style):
+            several = {"multiple": ""} if re.search(r"allowsMultipleSelection: true|maxSelectionCount: [2-9]", style) else {}
+            return tag("input", {"type": "file"} | given | several)
         case "Button":
             if given.get("type", "").lower() not in ("submit", "reset"):
                 given["type"] = "button"  # In HTML, it would submit.
@@ -5993,6 +6001,12 @@ def edit(control: str, kind: str, value: Any) -> dict[str, Any]:
 
 def typed(field: str, text: str) -> dict[str, Any]:
     return edit(field, "text", text)
+
+
+def choose_files(element: str, *files: tuple[str, str, str]) -> dict[str, Any]:
+    """Each file has a name, a type and a text in it."""
+    keys = ("name", "type", "content")
+    return {"user": "chooses_files", "id": element, "files": [dict(zip(keys, file, strict=True)) for file in files]}
 
 
 # What a script does, by itself or when it hears an event
@@ -6193,11 +6207,38 @@ def form_data_cases() -> list[dict[str, Any]]:
             "a=1&b=on",
         ),
         sends(
+            "a_control_that_aria_disables",
+            disabling,
+            "In VML, `aria-disabled` disables a control exactly as `disabled` does.",
+            f'<TextField name="a" value="1" aria-disabled="true"/>{cats}',
+            "q=cats",
+            html=None,
+            note="In a browser, `aria-disabled` only tells assistive technology something.",
+        ),
+        sends(
+            "a_closed_sheet",
+            entry_list,
+            "What is in it is sent, although nobody sees it.",
+            f'{cats}<VStack asking="false" style="sheet(isPresented: attr(asking), content: :more)">'
+            '<TextField template="more" name="a" value="1"/></VStack>',
+            "q=cats&a=1",
+        ),
+        sends(
             "a_closed_group",
             entry_list,
             "What is in it is sent. Whether it is open is no value, even if it has a name.",
             f'<DisclosureGroup name="more" isExpanded="false"><TextField name="a" value="1"/></DisclosureGroup>{cats}',
             "a=1&q=cats",
+        ),
+        sends(
+            "what_is_no_value",
+            entry_list,
+            "What only says how the page is arranged is not sent, and neither is a text to search for.",
+            '<Section name="a" isExpanded="true"/><TabView name="b" selection="home"><Tab value="home" title="Home"/></TabView>'
+            f'<VStack name="c" query="dogs" style="searchable(text: attr(query))"/>{cats}',
+            "q=cats",
+            html=None,
+            note="HTML has no such elements. None of them is a control, so the standard says nothing about them.",
         ),
         # Buttons
         form_case(
@@ -6239,6 +6280,13 @@ def form_data_cases() -> list[dict[str, Any]]:
             [press("go")],
             SENT,
             get("/send?q=cats"),
+        ),
+        sends(
+            "a_button_in_a_toolbar",
+            entry_list,
+            "It is a child of the form, so it belongs to it, wherever the user sees it.",
+            f'{cats}<ToolbarItem template="actions"><Button id="save" type="submit" name="do" value="save">Save</Button></ToolbarItem>',
+            "q=cats",
         ),
         sends(
             "buttons_that_nobody_has_pressed",
@@ -6392,6 +6440,46 @@ def form_data_cases() -> list[dict[str, Any]]:
             "bio=a%0D%0Ab",
         ),
         sends(
+            "a_field_that_grows",
+            "4.10.22.6",
+            'A `<TextField>` with `axis="vertical"` has several lines.',
+            '<TextField name="bio" value="a&#10;b" axis="vertical"/>',
+            "bio=a%0D%0Ab",
+        ),
+        sends(
+            "a_text_with_a_format",
+            entry_list,
+            "The format says how the field shows its value. The value itself is sent.",
+            '<TextField name="tax" value="0.25" format="percent"/>',
+            "tax=0.25",
+        ),
+        sends(
+            "a_text_between_the_tags",
+            "4.10.11",
+            "Only the attribute `value` is the text of a `<TextEditor>`.",
+            '<TextEditor name="bio">Hi</TextEditor>',
+            "bio=",
+            html=None,
+            note="In a browser, the text of a `<textarea>` stands between its tags.",
+        ),
+        sends(
+            "types_that_only_change_the_keyboard",
+            "4.10.5.1.3",
+            "With `search` and `tel`, the text stays as it is.",
+            '<TextField name="a" type="search" value=" cats "/><TextField name="b" type="tel" value=" +49 30 "/>',
+            "a=+cats+&b=+%2B49+30+",
+        ),
+        sends(
+            "a_text_field_with_an_unknown_type",
+            "4.10.5",
+            "It is a text field with any other `type`, too.",
+            '<TextField name="a" type="date" value="soon"/><TextField name="b" type="checkbox" value="x"/>'
+            '<TextField name="c" type="nonsense" value="y"/>',
+            "a=soon&b=x&c=y",
+            html=None,
+            note="In a browser, the first two would be other controls. VML has elements of their own for these.",
+        ),
+        sends(
             "spaces_around_a_text",
             "4.10.5.1.2",
             "They are part of the value.",
@@ -6543,6 +6631,36 @@ def form_data_cases() -> list[dict[str, Any]]:
             note="In a browser, a control for a day would be empty with such a value, and one with a time would show the seconds.",
         ),
         sends(
+            "a_date_with_a_time_zone",
+            entry_list,
+            "It is converted to the time zone of the user, which is the one in `profile`. This can be another day.",
+            '<DatePicker name="start" selection="2026-12-24T17:30:00Z"/>'
+            '<DatePicker name="day" selection="2026-12-24T23:30:00Z" displayedComponents="date"/>'
+            '<DatePicker name="at" selection="2026-07-01T06:00:00-04:00" displayedComponents="hourAndMinute"/>',
+            "start=2026-12-24T18%3A30&day=2026-12-25&at=12%3A00",
+            html=None,
+            note="A date in a browser has no time zone, so such a value would leave the control empty.",
+        ),
+        sends(
+            "a_date_outside_of_its_range",
+            entry_list,
+            "A date picker cannot be there. It sends the nearest end of its range.",
+            '<DatePicker name="a" selection="2026-12-24" min="2027-01-01" displayedComponents="date"/>'
+            '<DatePicker name="b" selection="2026-12-24T18:30" max="2026-12-24T12:00"/>',
+            "a=2027-01-01&b=2026-12-24T12%3A00",
+            html=None,
+            note="In a browser, such a date is wrong, and the form is not sent.",
+        ),
+        sends(
+            "days_outside_of_their_range",
+            entry_list,
+            "They are left out.",
+            '<MultiDatePicker name="day" selection=\'["2026-12-10", "2026-12-24"]\' min="2026-12-20"/>',
+            "day=2026-12-24",
+            html=None,
+            note="HTML has no such control, and the user could not select these days.",
+        ),
+        sends(
             "a_number",
             "4.10.5.1.13",
             "A slider and a stepper send their number.",
@@ -6566,6 +6684,33 @@ def form_data_cases() -> list[dict[str, Any]]:
             "A slider cannot be there. It sends the nearest end of its range.",
             '<Slider name="a" value="12" min="0" max="10"/><Slider name="b" value="-1" min="0" max="10"/>',
             "a=10&b=0",
+        ),
+        sends(
+            "a_range_in_one_attribute",
+            "4.10.5.1.13",
+            "`in` has both ends of the range.",
+            '<Slider name="a" value="120" in="0...100"/>',
+            "a=100",
+            html=None,
+            note='A browser needs `min="0"` and `max="100"` for it, and then sends the same.',
+        ),
+        sends(
+            "a_range_the_wrong_way_round",
+            "4.10.5.1.13",
+            "If the lowest value is above the highest one, they are swapped.",
+            '<Slider name="a" value="5" min="10" max="0"/><Slider name="b" value="12" min="10" max="0"/>',
+            "a=5&b=10",
+            html=None,
+            note="In a browser, such a slider is always at `min`.",
+        ),
+        sends(
+            "a_slider_between_two_steps",
+            "4.10.5.1.13",
+            "The number stays where it is, because the slider shows it there.",
+            '<Slider name="a" value="0.3" min="0" max="1" step="0.25"/>',
+            "a=0.3",
+            html=None,
+            note="A browser moves it to the nearest step, and sends `0.25`.",
         ),
         sends(
             "a_slider_without_a_value",
@@ -6600,7 +6745,17 @@ def form_data_cases() -> list[dict[str, Any]]:
             html='<form id="form" action="/send"><input type="color" name="a" value="rgb(255 51 102 / 60%)" alpha=""/>'
             '<button id="go" type="submit">Go</button></form>',
             note="A control in HTML needs the attribute `alpha` for it.",
-            differs_in={"Chrome": "It does not know `alpha` and sends `#ff3366`."},
+            differs_in={browser: "It does not know `alpha` and sends `#ff3366`." for browser in ("Chrome", "Firefox")},
+        ),
+        sends(
+            "how_a_translucent_color_is_rounded",
+            "4.10.5.1.14",
+            "Each number is a multiple of 1/255, with at most six digits after the point.",
+            '<ColorPicker name="a" selection="rgb(255 128 0 / 50%)"/>',
+            "a=color%28srgb+1+0.501961+0+%2F+0.501961%29",
+            html='<form id="form" action="/send"><input type="color" name="a" value="rgb(255 128 0 / 50%)" alpha=""/>'
+            '<button id="go" type="submit">Go</button></form>',
+            differs_in={browser: "It does not know `alpha` and sends `#ff8000`." for browser in ("Chrome", "Firefox")},
         ),
         # What the user and scripts have changed
         sends(
@@ -6643,6 +6798,17 @@ def form_data_cases() -> list[dict[str, Any]]:
             '<TextField id="q" name="q" value="cats"/>',
             "q=dogs",
             script("setValue", "q", value="dogs"),
+        ),
+        sends(
+            "a_value_that_the_page_writes_after_an_edit",
+            entry_list,
+            "The page can always change the text with the attribute `value`, also after the user has typed something.",
+            '<TextField id="q" name="q" value="cats"/>',
+            "q=birds",
+            typed("q", "dogs"),
+            script("setAttribute", "q", name="value", value="birds"),
+            html=None,
+            note="In a browser, the attribute no longer counts after an edit, and `dogs` is sent.",
         ),
         sends(
             "a_listener_changes_the_data",
@@ -7055,16 +7221,33 @@ def form_request_cases() -> list[dict[str, Any]]:
             )
             for scheme, address in (("javascript", "javascript:alert(1)"), ("data", "data:text/html,Hello"))
         ),
+        goes(
+            "post_without_encryption",
+            algorithm,
+            "Nothing is sent to an address with `http:`, because everybody on the way could read it.",
+            'action="http://app.example/send" method="post"',
+            None,
+            html=None,
+            note="A browser sends it, but asks the user first. In a Fyre app, only a page that comes from `http:` on the same "
+            "computer can do this (client-spec 4.5).",
+        ),
     ]
 
 
 def form_event_cases() -> list[dict[str, Any]]:
     """What happens."""
     algorithm, implicit, resetting, buttons = "4.10.22.3", "4.10.22.2", "4.10.23", "4.10.6"
+    dialogs = algorithm
     cats = '<TextField id="q" name="q" value="cats"/>'
+    answers = '<Button id="yes" type="submit" value="yes">Yes</Button><Button id="no" type="submit">No</Button>'
 
     def page(controls: str, buttons: str = GO) -> str:
         return f'<WebForm id="form" action="/send">{controls}{buttons}</WebForm>'
+
+    def sheet(content: str, attributes: str = 'method="dialog"') -> str:
+        """A form in an open sheet. In a browser, this is a <dialog>."""
+        form = f'<WebForm id="form" template="question" {attributes}>{content}</WebForm>'
+        return f'<VStack asking="true" style="sheet(isPresented: attr(asking), content: :question)">{form}</VStack>'
 
     def named(name: str, more: str = "") -> str:
         return f'<Button id="{name}" type="submit" name="do" value="{name}"{more}>{name.capitalize()}</Button>'
@@ -7474,6 +7657,24 @@ def form_event_cases() -> list[dict[str, Any]]:
             listeners=[on("click", "go", "preventDefault")],
         ),
         form_case(
+            "return_with_a_stopped_keydown",
+            implicit,
+            "The page hears the key first, and can stop it.",
+            page(cats),
+            [press_return("q")],
+            listeners=[on("keydown", "q", "preventDefault")],
+        ),
+        form_case(
+            "return_without_a_form",
+            implicit,
+            "The page hears `submit` from the field itself.",
+            '<TextField id="alone" name="q" value="cats"/>' + page(""),
+            [press_return("alone")],
+            "submit alone",
+            html=None,
+            note="In a browser, the page would hear nothing. This is an event of VML (VML 6.2).",
+        ),
+        form_case(
             "return_without_a_button_in_the_only_field",
             implicit,
             "The form is sent, and `submit` names no button.",
@@ -7662,6 +7863,84 @@ def form_event_cases() -> list[dict[str, Any]]:
             ],
             f"reset form, {SENT}",
             get("/send?q=cats"),
+        ),
+        # Dialogs
+        form_case(
+            "a_dialog",
+            dialogs,
+            "Nothing is sent. The sheet around the form closes, and the page gets the `value` of the button.",
+            sheet(answers),
+            [press("yes")],
+            "click yes, submit form yes, formdata form",
+            dismiss={"id": "form", "return_value": "yes"},
+            differs_in={browser: "It sends no `formdata`, because there is nothing to send." for browser in ("Chrome", "WebKit")},
+        ),
+        form_case(
+            "a_dialog_that_closes_without_a_value",
+            dialogs,
+            "The button has no `value`, so the page gets none.",
+            sheet(answers),
+            [press("no")],
+            "click no, submit form no, formdata form",
+            dismiss={"id": "form", "return_value": None},
+            differs_in={"Firefox": "The page gets an empty text."},
+        ),
+        form_case(
+            "a_dialog_that_closes_with_an_empty_value",
+            dialogs,
+            "An empty `value` is one, too.",
+            sheet('<Button id="yes" type="submit" value="">Yes</Button>'),
+            [press("yes")],
+            "click yes, submit form yes, formdata form",
+            dismiss={"id": "form", "return_value": ""},
+        ),
+        form_case(
+            "return_in_a_dialog",
+            dialogs,
+            "It presses the first submit button.",
+            sheet(cats + answers),
+            [press_return("q")],
+            "click yes, submit form yes, formdata form",
+            dismiss={"id": "form", "return_value": "yes"},
+        ),
+        form_case(
+            "a_dialog_that_a_script_closes",
+            dialogs,
+            "Without a button, there is no value.",
+            sheet(answers),
+            [script("requestSubmit", "form")],
+            "submit form, formdata form",
+            dismiss={"id": "form", "return_value": None},
+            differs_in={browser: "The page gets an empty text." for browser in ("Chrome", "Firefox", "WebKit")},
+        ),
+        form_case(
+            "a_button_that_closes_a_dialog",
+            dialogs,
+            '`formmethod="dialog"` closes the sheet of a form that would be sent otherwise.',
+            sheet(cats + '<Button id="close" type="submit" formmethod="dialog" value="later">Later</Button>' + GO, 'action="/send"'),
+            [press("close")],
+            "click close, submit form close, formdata form",
+            dismiss={"id": "form", "return_value": "later"},
+        ),
+        form_case(
+            "a_stopped_submit_in_a_dialog",
+            dialogs,
+            "The sheet stays open.",
+            sheet(answers),
+            [press("yes")],
+            "click yes, submit form yes",
+            listeners=[stops["submit"]],
+        ),
+        form_case(
+            "a_dialog_without_a_sheet",
+            dialogs,
+            "The engine cannot know what is around the form, so it reports the same. The client then does nothing.",
+            f'<WebForm id="form" method="dialog">{answers}</WebForm>',
+            [press("yes")],
+            "click yes, submit form yes, formdata form",
+            dismiss={"id": "form", "return_value": "yes"},
+            html=None,
+            note="In a browser, nothing happens.",
         ),
     ]
 
@@ -7912,7 +8191,7 @@ def form_check_cases() -> list[dict[str, Any]]:
             "a_long_text_that_is_too_long",
             "4.10.19.3",
             "A line break counts as one character here, too.",
-            '<TextEditor id="q" name="q" value="a&#10;bcd" maxlength="3"/>',
+            '<TextEditor id="q" name="q" value="a&#10;bcde" maxlength="3"/>',
             "tooLong",
             typed("q", "a\nbc"),
         ),
@@ -8058,6 +8337,13 @@ def form_check_cases() -> list[dict[str, Any]]:
             "badInput",
             typed("q", "-"),
         ),
+        fails(
+            "a_number_that_is_missing",
+            "4.10.5.1.12",
+            "A text that is no number is no value, if the page has written it.",
+            field('type="number" value="many" required="true"'),
+            "valueMissing",
+        ),
         sends(
             "a_number_that_the_page_has_written_wrong",
             "4.10.5.1.12",
@@ -8107,6 +8393,18 @@ def form_check_cases() -> list[dict[str, Any]]:
             "They are no part of the value.",
             '<TextField name="q" type="email" value=" ada@example.com "/>',
             "q=ada%40example.com",
+        ),
+        sends(
+            "an_email_address_with_other_letters",
+            "4.10.5.1.5",
+            "The name of the host is written with the letters that every server knows.",
+            '<TextField name="q" type="email" value="ada@m\u00fcnchen.example"/>',
+            "q=ada%40xn--mnchen-3ya.example",
+            note="The standard says that a browser should do this, and the web platform test `email-value-idn.html` requires it.",
+            differs_in={
+                "Firefox": "It finds the address right, and sends it as it is.",
+                "WebKit": "It finds the address wrong.",
+            },
         ),
         sends(
             "several_email_addresses",
@@ -8224,6 +8522,17 @@ def form_check_cases() -> list[dict[str, Any]]:
             [script("submit", "form")],
             "formdata form",
             get("/send?q="),
+        ),
+        form_case(
+            "a_wrong_value_in_a_dialog",
+            "4.10.22.3",
+            "`method=\"dialog\"` checks the values, too. A button for `Cancel` needs `formnovalidate`.",
+            '<VStack asking="true" style="sheet(isPresented: attr(asking), content: :question)">'
+            f'<WebForm id="form" template="question" method="dialog">{needed}{GO}'
+            '<Button id="cancel" type="submit" value="cancel" formnovalidate="true">Cancel</Button></WebForm></VStack>',
+            [press("go"), press("cancel")],
+            "click go, invalid q, click cancel, submit form cancel, formdata form",
+            dismiss={"id": "form", "return_value": "cancel"},
         ),
         form_case(
             "return_with_a_wrong_value",
@@ -8421,6 +8730,197 @@ def form_check_cases() -> list[dict[str, Any]]:
     ]
 
 
+def form_file_cases() -> list[dict[str, Any]]:
+    """Files."""
+    multipart, entry_list, uploads = "4.10.22.8", "4.10.22.4", "4.10.5.1.17"
+    cat, dog = ("cat.txt", "text/plain", "Meow"), ("dog.txt", "text/plain", "Woof")
+
+    def picker(more: str = "", arguments: str = "allowedContentTypes: [.plainText]") -> str:
+        style = f"fileImporter(isPresented: attr(choosing), {arguments}, onCompletion: chosen)"
+        return f'<Button id="file" name="file" choosing="false" style="{style}"{more}>Choose</Button>'
+
+    several = picker(arguments="allowedContentTypes: [.plainText], allowsMultipleSelection: true")
+
+    def page(control: str, attributes: str = 'method="post" enctype="multipart/form-data"') -> str:
+        return f'<WebForm id="form" action="/send" {attributes}>{control}{GO}</WebForm>'
+
+    def part(name: str, kind: str, content: str) -> str:
+        head = f'Content-Disposition: form-data; name="file"; filename="{name}"\r\nContent-Type: {kind}'
+        return f"--BOUNDARY\r\n{head}\r\n\r\n{content}\r\n"
+
+    def uploads_as(
+        name: str, standard: str, description: str, control: str, body: str, *files: tuple[str, str, str], **more: Any
+    ) -> dict[str, Any]:
+        steps = [*([choose_files("file", *files)] if files else []), press("go")]
+        request = post("/send", f"{body}--BOUNDARY--\r\n", MULTIPART)
+        return form_case(name, standard, description, page(control), steps, SENT, request, **more)
+
+    nothing = part("", "application/octet-stream", "")
+    text = '--BOUNDARY\r\nContent-Disposition: form-data; name="file"\r\n\r\n'
+    return [
+        uploads_as("a_file", multipart, "Its part has the name, the type and what is in it.", picker(), part(*cat), cat),
+        uploads_as("no_file", entry_list, "An empty file without a name is sent.", picker(), nothing),
+        uploads_as("several_files", entry_list, "Each one is a part of its own.", several, part(*cat) + part(*dog), cat, dog),
+        uploads_as(
+            "another_file",
+            uploads,
+            "It takes the place of the first one, and is not added to it.",
+            several,
+            part(*dog),
+            dog,
+        )
+        | {"steps": [choose_files("file", cat), choose_files("file", dog), press("go")]},
+        uploads_as(
+            "a_file_without_a_type",
+            multipart,
+            "It is `application/octet-stream`.",
+            picker(),
+            part("notes", "application/octet-stream", "Meow"),
+            ("notes", "", "Meow"),
+        ),
+        uploads_as(
+            "signs_in_the_name_of_a_file",
+            multipart,
+            "Only the double quote is replaced, as in every name.",
+            picker(),
+            part("a %22b%22 \u00e9\\\\c%.txt".replace("\\\\", "\\"), "text/plain", "x"),
+            ('a "b" \u00e9\\c%.txt', "text/plain", "x"),
+        ),
+        uploads_as(
+            "line_breaks_in_a_file",
+            multipart,
+            "What is in a file is sent as it is.",
+            picker(),
+            part("lines.txt", "text/plain", "a\nb\r\nc"),
+            ("lines.txt", "text/plain", "a\nb\r\nc"),
+        ),
+        *(
+            form_case(
+                f"a_file_{name}",
+                "4.10.22.6",
+                "Only its name is sent, and not what is in it.",
+                page(picker(), attributes),
+                [choose_files("file", ("my cat.txt", "text/plain", "Meow")), press("go")],
+                SENT,
+                request,
+            )
+            for name, attributes, request in (
+                ("with_get", 'method="get"', get("/send?file=my+cat.txt")),
+                ("urlencoded", 'method="post"', post("/send", "file=my+cat.txt")),
+                ("in_plain_text", 'method="post" enctype="text/plain"', post("/send", "file=my cat.txt\r\n", "text/plain")),
+            )
+        ),
+        form_case(
+            "no_file_with_get",
+            "4.10.22.6",
+            "The value is empty.",
+            page(picker(), 'method="get"'),
+            [press("go")],
+            SENT,
+            get("/send?file="),
+        ),
+        uploads_as(
+            "a_photo",
+            uploads,
+            "`photosPicker` works in the same way as `fileImporter`.",
+            '<Button id="file" name="file" choosing="false" style="photosPicker(isPresented: attr(choosing), '
+            'selection: attr(photo), matching: .images)">Choose</Button>',
+            part("cat.png", "image/png", "Meow"),
+            ("cat.png", "image/png", "Meow"),
+        ),
+        uploads_as(
+            "a_disabled_element_with_a_file",
+            "4.10.19.5",
+            "It sends nothing.",
+            picker(' disabled="true"') + '<TextField name="q" value="cats"/>',
+            '--BOUNDARY\r\nContent-Disposition: form-data; name="q"\r\n\r\ncats\r\n',
+        ),
+        uploads_as(
+            "a_control_that_also_takes_files",
+            uploads,
+            "A control sends its own value, and no files.",
+            '<TextField id="file" name="file" value="cats" choosing="false" '
+            'style="fileImporter(isPresented: attr(choosing), allowedContentTypes: [.plainText], onCompletion: chosen)"/>',
+            f"{text}cats\r\n",
+            cat,
+            html=None,
+            note="HTML has no such control. VML 6.5 says that only an element that sends nothing by itself is a file field.",
+        ),
+        form_case(
+            "a_submit_button_that_also_takes_files",
+            uploads,
+            "It sends its own value, and no files.",
+            page("").replace(
+                GO,
+                '<Button id="file" type="submit" name="file" value="now" choosing="false" style="fileImporter(isPresented: '
+                'attr(choosing), allowedContentTypes: [.plainText], onCompletion: chosen)">Send</Button>',
+            ),
+            [press("file")],
+            "click file, submit form file, formdata form",
+            post("/send", f"{text}now\r\n--BOUNDARY--\r\n", MULTIPART),
+        ),
+        form_case(
+            "a_file_that_is_missing",
+            uploads,
+            "With `required`, the user has to choose one.",
+            page(picker(' required="true"')),
+            [press("go")],
+            "click go, invalid file",
+            wrong={"file": "valueMissing"},
+        ),
+        uploads_as(
+            "a_file_that_is_not_missing",
+            uploads,
+            "The user has chosen one.",
+            picker(' required="true"'),
+            part(*cat),
+            cat,
+        ),
+        form_case(
+            "a_reset_of_a_file",
+            uploads,
+            "No file is chosen after that.",
+            page(picker()),
+            [choose_files("file", cat), script("reset", "form"), press("go")],
+            f"reset form, {SENT}",
+            post("/send", f"{nothing}--BOUNDARY--\r\n", MULTIPART),
+        ),
+    ]
+
+
+def form_elements() -> list[dict[str, Any]]:
+    """What the manifest of a client for SwiftUI says about the elements in the cases (client-spec 3.4)."""
+    states = {"multiline": 2, "multiple": 5, "day_only": 8, "time_only": 9}
+
+    def state(name: str, attribute: str, value: str | None = None) -> dict[str, Any]:
+        return {"state": states[name], "state_name": name, "name": attribute, "value": value}
+
+    def control(tag_name: str, schema: int, *attributes: str, **more: Any) -> dict[str, Any]:
+        return {"tag_name": tag_name, "form_role": 2, "control_state_schema": schema, "value_attributes": attributes, **more}
+
+    a_range = {"min_attributes": ["min", "lowerBound", "in"], "max_attributes": ["max", "upperBound", "in"], "step_attributes": ["step"]}
+    of_days = {"min_attributes": ["start", "min"], "max_attributes": ["end", "max"]}
+    shown = [state("day_only", "displayedComponents", "date"), state("time_only", "displayedComponents", "hourAndMinute")]
+    others = ("DisclosureGroup", "Form", "HStack", "Section", "Tab", "TableColumn", "TableRow", "TabView", "Text", "ToolbarItem", "VStack")
+    return [
+        {"tag_name": "WebForm", "form_role": 1},
+        {"tag_name": "Button", "form_role": 3},
+        control("TextField", 1, "value", "text", state_attributes=[state("multiline", "axis", "vertical")]),
+        control("SecureField", 1, "value", "text", value_is_secret=True),
+        control("TextEditor", 1, "value", "text", state_attributes=[state("multiline", "")]),
+        control("Toggle", 2, "isOn", "checked", presence_attributes=["checked"]),
+        control("Picker", 3, "selection", "value"),
+        control("List", 3, "selection", state_attributes=[state("multiple", "multiple")]),
+        control("Table", 3, "selection", state_attributes=[state("multiple", "multiple")]),
+        control("Slider", 4, "value", **a_range),
+        control("Stepper", 4, "value", **a_range),
+        control("DatePicker", 5, "selection", "value", "date", default_value="now", **of_days, state_attributes=shown),
+        control("MultiDatePicker", 6, "selection", "values", "value", "dates", **of_days),
+        control("ColorPicker", 7, "selection", "value", "color", default_value="#000000"),
+        *({"tag_name": name, "form_role": 0} for name in others),
+    ]
+
+
 def generate_forms(out_dir: Path) -> dict[str, dict[str, Any]]:
     description = (
         "A page with a <WebForm>, what the user or a script does, and what comes out. client-spec 4.5 and VML 6.5 point to the "
@@ -8428,25 +8928,32 @@ def generate_forms(out_dir: Path) -> dict[str, dict[str, Any]]:
         "a browser: scripts/compare-with-browsers.py has run it in Chrome, Firefox and WebKit. If it is null, `note` says why "
         "the result is right. `differs_in` names the browsers that do something else."
     )
+    manifest = (
+        "`elements` is what the manifest says about the elements in the cases (client-spec 3.4). A field that is missing there "
+        "is empty. `file_modifiers` belongs to the manifest, too. `profile` is the one of the window, which has the time zone "
+        "of the user."
+    )
     steps = (
         "`listeners` are there from the start: when `on` hears `event`, its script does something. `steps` come one after the "
-        "other. The user `presses` a button, `presses_return` in a field, or `edits` a control, which then has this "
-        "`control_state`. A text in it is the whole text after the edit. What is missing there is null. A `script` is a method "
-        "of the element `id`, or of the event or its `formData`. `setValue` sets the property `value`. If the script gets a "
-        "result or an error, `returns` or `throws` says which one."
+        "other. The user `presses` a button, `presses_return` in a field, `chooses_files` in the dialog of an element, or "
+        "`edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing "
+        "there is null. A `script` is a method of the element `id`, or of the event or its `formData`. `setValue` sets the "
+        "property `value`. If the script gets a result or an error, `returns` or `throws` says which one."
     )
     results = (
         "`events` lists each click, submit, invalid, formdata and reset that the page hears, in this order, with the element "
         "and, for `submit`, the button. A `click` only counts from a button. `request` is what is sent, or null. For "
         "`multipart/form-data`, take what comes after `boundary=` in the content type, and write BOUNDARY in its place, there "
         "and in the body. Then compare the texts. `invalid_controls` lists the wrong controls that the engine reports in the "
-        "last step (CRANE_EVENT_INVALID_CONTROLS), and `told` is the one of them that the user sees a message about."
+        "last step (CRANE_EVENT_INVALID_CONTROLS), and `told` is the one of them that the user sees a message about. `dismiss` "
+        'is what the engine reports for `method="dialog"` (CRANE_EVENT_DISMISS): the form, and the value of the button.'
     )
     groups = {
         "data": ("What a form sends.", form_data_cases()),
         "requests": ("How a form is sent.", form_request_cases()),
         "events": ("What happens when a form is sent or reset.", form_event_cases()),
         "checks": ("Which values are wrong, and what happens then.", form_check_cases()),
+        "files": ("Files in a form.", form_file_cases()),
     }
     docs = {}
     for group, (title, cases) in groups.items():
@@ -8454,6 +8961,10 @@ def generate_forms(out_dir: Path) -> dict[str, dict[str, Any]]:
             "schema_version": 1,
             "spec_version": CLIENT_SPEC_VERSION,
             "description": f"{title} {description}",
+            "manifest_description": manifest,
+            "elements": form_elements(),
+            "file_modifiers": ["fileImporter", "photosPicker"],
+            "profile": {"dir": "ltr", "tz": "Europe/Berlin"},
             "steps_description": steps,
             "results_description": results,
             "cases": cases,

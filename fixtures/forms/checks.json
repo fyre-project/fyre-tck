@@ -2,8 +2,273 @@
   "schema_version": 1,
   "spec_version": "2.0.0",
   "description": "Which values are wrong, and what happens then. A page with a <WebForm>, what the user or a script does, and what comes out. client-spec 4.5 and VML 6.5 point to the HTML standard, and `standard` is its section. `vml` and `html` are what is in the <body>. `html` is the same page for a browser: scripts/compare-with-browsers.py has run it in Chrome, Firefox and WebKit. If it is null, `note` says why the result is right. `differs_in` names the browsers that do something else.",
-  "steps_description": "`listeners` are there from the start: when `on` hears `event`, its script does something. `steps` come one after the other. The user `presses` a button, `presses_return` in a field, or `edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing there is null. A `script` is a method of the element `id`, or of the event or its `formData`. `setValue` sets the property `value`. If the script gets a result or an error, `returns` or `throws` says which one.",
-  "results_description": "`events` lists each click, submit, invalid, formdata and reset that the page hears, in this order, with the element and, for `submit`, the button. A `click` only counts from a button. `request` is what is sent, or null. For `multipart/form-data`, take what comes after `boundary=` in the content type, and write BOUNDARY in its place, there and in the body. Then compare the texts. `invalid_controls` lists the wrong controls that the engine reports in the last step (CRANE_EVENT_INVALID_CONTROLS), and `told` is the one of them that the user sees a message about.",
+  "manifest_description": "`elements` is what the manifest says about the elements in the cases (client-spec 3.4). A field that is missing there is empty. `file_modifiers` belongs to the manifest, too. `profile` is the one of the window, which has the time zone of the user.",
+  "elements": [
+    {
+      "tag_name": "WebForm",
+      "form_role": 1
+    },
+    {
+      "tag_name": "Button",
+      "form_role": 3
+    },
+    {
+      "tag_name": "TextField",
+      "form_role": 2,
+      "control_state_schema": 1,
+      "value_attributes": [
+        "value",
+        "text"
+      ],
+      "state_attributes": [
+        {
+          "state": 2,
+          "state_name": "multiline",
+          "name": "axis",
+          "value": "vertical"
+        }
+      ]
+    },
+    {
+      "tag_name": "SecureField",
+      "form_role": 2,
+      "control_state_schema": 1,
+      "value_attributes": [
+        "value",
+        "text"
+      ],
+      "value_is_secret": true
+    },
+    {
+      "tag_name": "TextEditor",
+      "form_role": 2,
+      "control_state_schema": 1,
+      "value_attributes": [
+        "value",
+        "text"
+      ],
+      "state_attributes": [
+        {
+          "state": 2,
+          "state_name": "multiline",
+          "name": "",
+          "value": null
+        }
+      ]
+    },
+    {
+      "tag_name": "Toggle",
+      "form_role": 2,
+      "control_state_schema": 2,
+      "value_attributes": [
+        "isOn",
+        "checked"
+      ],
+      "presence_attributes": [
+        "checked"
+      ]
+    },
+    {
+      "tag_name": "Picker",
+      "form_role": 2,
+      "control_state_schema": 3,
+      "value_attributes": [
+        "selection",
+        "value"
+      ]
+    },
+    {
+      "tag_name": "List",
+      "form_role": 2,
+      "control_state_schema": 3,
+      "value_attributes": [
+        "selection"
+      ],
+      "state_attributes": [
+        {
+          "state": 5,
+          "state_name": "multiple",
+          "name": "multiple",
+          "value": null
+        }
+      ]
+    },
+    {
+      "tag_name": "Table",
+      "form_role": 2,
+      "control_state_schema": 3,
+      "value_attributes": [
+        "selection"
+      ],
+      "state_attributes": [
+        {
+          "state": 5,
+          "state_name": "multiple",
+          "name": "multiple",
+          "value": null
+        }
+      ]
+    },
+    {
+      "tag_name": "Slider",
+      "form_role": 2,
+      "control_state_schema": 4,
+      "value_attributes": [
+        "value"
+      ],
+      "min_attributes": [
+        "min",
+        "lowerBound",
+        "in"
+      ],
+      "max_attributes": [
+        "max",
+        "upperBound",
+        "in"
+      ],
+      "step_attributes": [
+        "step"
+      ]
+    },
+    {
+      "tag_name": "Stepper",
+      "form_role": 2,
+      "control_state_schema": 4,
+      "value_attributes": [
+        "value"
+      ],
+      "min_attributes": [
+        "min",
+        "lowerBound",
+        "in"
+      ],
+      "max_attributes": [
+        "max",
+        "upperBound",
+        "in"
+      ],
+      "step_attributes": [
+        "step"
+      ]
+    },
+    {
+      "tag_name": "DatePicker",
+      "form_role": 2,
+      "control_state_schema": 5,
+      "value_attributes": [
+        "selection",
+        "value",
+        "date"
+      ],
+      "default_value": "now",
+      "min_attributes": [
+        "start",
+        "min"
+      ],
+      "max_attributes": [
+        "end",
+        "max"
+      ],
+      "state_attributes": [
+        {
+          "state": 8,
+          "state_name": "day_only",
+          "name": "displayedComponents",
+          "value": "date"
+        },
+        {
+          "state": 9,
+          "state_name": "time_only",
+          "name": "displayedComponents",
+          "value": "hourAndMinute"
+        }
+      ]
+    },
+    {
+      "tag_name": "MultiDatePicker",
+      "form_role": 2,
+      "control_state_schema": 6,
+      "value_attributes": [
+        "selection",
+        "values",
+        "value",
+        "dates"
+      ],
+      "min_attributes": [
+        "start",
+        "min"
+      ],
+      "max_attributes": [
+        "end",
+        "max"
+      ]
+    },
+    {
+      "tag_name": "ColorPicker",
+      "form_role": 2,
+      "control_state_schema": 7,
+      "value_attributes": [
+        "selection",
+        "value",
+        "color"
+      ],
+      "default_value": "#000000"
+    },
+    {
+      "tag_name": "DisclosureGroup",
+      "form_role": 0
+    },
+    {
+      "tag_name": "Form",
+      "form_role": 0
+    },
+    {
+      "tag_name": "HStack",
+      "form_role": 0
+    },
+    {
+      "tag_name": "Section",
+      "form_role": 0
+    },
+    {
+      "tag_name": "Tab",
+      "form_role": 0
+    },
+    {
+      "tag_name": "TableColumn",
+      "form_role": 0
+    },
+    {
+      "tag_name": "TableRow",
+      "form_role": 0
+    },
+    {
+      "tag_name": "TabView",
+      "form_role": 0
+    },
+    {
+      "tag_name": "Text",
+      "form_role": 0
+    },
+    {
+      "tag_name": "ToolbarItem",
+      "form_role": 0
+    },
+    {
+      "tag_name": "VStack",
+      "form_role": 0
+    }
+  ],
+  "file_modifiers": [
+    "fileImporter",
+    "photosPicker"
+  ],
+  "profile": {
+    "dir": "ltr",
+    "tz": "Europe/Berlin"
+  },
+  "steps_description": "`listeners` are there from the start: when `on` hears `event`, its script does something. `steps` come one after the other. The user `presses` a button, `presses_return` in a field, `chooses_files` in the dialog of an element, or `edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing there is null. A `script` is a method of the element `id`, or of the event or its `formData`. `setValue` sets the property `value`. If the script gets a result or an error, `returns` or `throws` says which one.",
+  "results_description": "`events` lists each click, submit, invalid, formdata and reset that the page hears, in this order, with the element and, for `submit`, the button. A `click` only counts from a button. `request` is what is sent, or null. For `multipart/form-data`, take what comes after `boundary=` in the content type, and write BOUNDARY in its place, there and in the body. Then compare the texts. `invalid_controls` lists the wrong controls that the engine reports in the last step (CRANE_EVENT_INVALID_CONTROLS), and `told` is the one of them that the user sees a message about. `dismiss` is what the engine reports for `method=\"dialog\"` (CRANE_EVENT_DISMISS): the form, and the value of the button.",
   "cases": [
     {
       "name": "a_text_that_is_missing",
@@ -1280,8 +1545,8 @@
       "description": "A line break counts as one character here, too.",
       "note": null,
       "url": "https://app.example/page",
-      "vml": "<WebForm id=\"form\" action=\"/send\"><TextEditor id=\"q\" name=\"q\" value=\"a&#10;bcd\" maxlength=\"3\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
-      "html": "<form id=\"form\" action=\"/send\"><textarea id=\"q\" name=\"q\" maxlength=\"3\">a\nbcd</textarea><button id=\"go\" type=\"submit\">Go</button></form>",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextEditor id=\"q\" name=\"q\" value=\"a&#10;bcde\" maxlength=\"3\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><textarea id=\"q\" name=\"q\" maxlength=\"3\">a\nbcde</textarea><button id=\"go\" type=\"submit\">Go</button></form>",
       "listeners": [],
       "steps": [
         {
@@ -2216,6 +2481,47 @@
       "differs_in": {}
     },
     {
+      "name": "a_number_that_is_missing",
+      "standard": "4.10.5.1.12",
+      "description": "A text that is no number is no value, if the page has written it.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" type=\"number\" value=\"many\" required=\"true\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\" type=\"number\" required=\"\" value=\"many\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "invalid",
+          "id": "q",
+          "submitter": null
+        }
+      ],
+      "request": null,
+      "invalid_controls": [
+        {
+          "id": "q",
+          "mistake": "valueMissing"
+        }
+      ],
+      "told": {
+        "id": "q",
+        "mistake": "valueMissing"
+      },
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
       "name": "a_number_that_the_page_has_written_wrong",
       "standard": "4.10.5.1.12",
       "description": "It counts as no value. Nothing is wrong with that.",
@@ -2632,6 +2938,52 @@
       "told": null,
       "dismiss": null,
       "differs_in": {}
+    },
+    {
+      "name": "an_email_address_with_other_letters",
+      "standard": "4.10.5.1.5",
+      "description": "The name of the host is written with the letters that every server knows.",
+      "note": "The standard says that a browser should do this, and the web platform test `email-value-idn.html` requires it.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField name=\"q\" type=\"email\" value=\"ada@münchen.example\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input name=\"q\" type=\"email\" value=\"ada@münchen.example\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?q=ada%40xn--mnchen-3ya.example",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {
+        "Firefox": "It finds the address right, and sends it as it is.",
+        "WebKit": "It finds the address wrong."
+      }
     },
     {
       "name": "several_email_addresses",
@@ -3241,6 +3593,61 @@
       "invalid_controls": [],
       "told": null,
       "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_wrong_value_in_a_dialog",
+      "standard": "4.10.22.3",
+      "description": "`method=\"dialog\"` checks the values, too. A button for `Cancel` needs `formnovalidate`.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<VStack asking=\"true\" style=\"sheet(isPresented: attr(asking), content: :question)\"><WebForm id=\"form\" template=\"question\" method=\"dialog\"><TextField id=\"q\" name=\"q\" required=\"true\"/><Button id=\"go\" type=\"submit\">Go</Button><Button id=\"cancel\" type=\"submit\" value=\"cancel\" formnovalidate=\"true\">Cancel</Button></WebForm></VStack>",
+      "html": "<div><dialog open=\"\"><form id=\"form\" method=\"dialog\"><input id=\"q\" name=\"q\" required=\"\"/><button id=\"go\" type=\"submit\">Go</button><button id=\"cancel\" type=\"submit\" formnovalidate=\"\" value=\"cancel\">Cancel</button></form></dialog></div>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        },
+        {
+          "user": "presses",
+          "id": "cancel"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "invalid",
+          "id": "q",
+          "submitter": null
+        },
+        {
+          "event": "click",
+          "id": "cancel",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "cancel"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": null,
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": {
+        "id": "form",
+        "return_value": "cancel"
+      },
       "differs_in": {}
     },
     {

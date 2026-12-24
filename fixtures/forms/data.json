@@ -2,8 +2,273 @@
   "schema_version": 1,
   "spec_version": "2.0.0",
   "description": "What a form sends. A page with a <WebForm>, what the user or a script does, and what comes out. client-spec 4.5 and VML 6.5 point to the HTML standard, and `standard` is its section. `vml` and `html` are what is in the <body>. `html` is the same page for a browser: scripts/compare-with-browsers.py has run it in Chrome, Firefox and WebKit. If it is null, `note` says why the result is right. `differs_in` names the browsers that do something else.",
-  "steps_description": "`listeners` are there from the start: when `on` hears `event`, its script does something. `steps` come one after the other. The user `presses` a button, `presses_return` in a field, or `edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing there is null. A `script` is a method of the element `id`, or of the event or its `formData`. `setValue` sets the property `value`. If the script gets a result or an error, `returns` or `throws` says which one.",
-  "results_description": "`events` lists each click, submit, invalid, formdata and reset that the page hears, in this order, with the element and, for `submit`, the button. A `click` only counts from a button. `request` is what is sent, or null. For `multipart/form-data`, take what comes after `boundary=` in the content type, and write BOUNDARY in its place, there and in the body. Then compare the texts. `invalid_controls` lists the wrong controls that the engine reports in the last step (CRANE_EVENT_INVALID_CONTROLS), and `told` is the one of them that the user sees a message about.",
+  "manifest_description": "`elements` is what the manifest says about the elements in the cases (client-spec 3.4). A field that is missing there is empty. `file_modifiers` belongs to the manifest, too. `profile` is the one of the window, which has the time zone of the user.",
+  "elements": [
+    {
+      "tag_name": "WebForm",
+      "form_role": 1
+    },
+    {
+      "tag_name": "Button",
+      "form_role": 3
+    },
+    {
+      "tag_name": "TextField",
+      "form_role": 2,
+      "control_state_schema": 1,
+      "value_attributes": [
+        "value",
+        "text"
+      ],
+      "state_attributes": [
+        {
+          "state": 2,
+          "state_name": "multiline",
+          "name": "axis",
+          "value": "vertical"
+        }
+      ]
+    },
+    {
+      "tag_name": "SecureField",
+      "form_role": 2,
+      "control_state_schema": 1,
+      "value_attributes": [
+        "value",
+        "text"
+      ],
+      "value_is_secret": true
+    },
+    {
+      "tag_name": "TextEditor",
+      "form_role": 2,
+      "control_state_schema": 1,
+      "value_attributes": [
+        "value",
+        "text"
+      ],
+      "state_attributes": [
+        {
+          "state": 2,
+          "state_name": "multiline",
+          "name": "",
+          "value": null
+        }
+      ]
+    },
+    {
+      "tag_name": "Toggle",
+      "form_role": 2,
+      "control_state_schema": 2,
+      "value_attributes": [
+        "isOn",
+        "checked"
+      ],
+      "presence_attributes": [
+        "checked"
+      ]
+    },
+    {
+      "tag_name": "Picker",
+      "form_role": 2,
+      "control_state_schema": 3,
+      "value_attributes": [
+        "selection",
+        "value"
+      ]
+    },
+    {
+      "tag_name": "List",
+      "form_role": 2,
+      "control_state_schema": 3,
+      "value_attributes": [
+        "selection"
+      ],
+      "state_attributes": [
+        {
+          "state": 5,
+          "state_name": "multiple",
+          "name": "multiple",
+          "value": null
+        }
+      ]
+    },
+    {
+      "tag_name": "Table",
+      "form_role": 2,
+      "control_state_schema": 3,
+      "value_attributes": [
+        "selection"
+      ],
+      "state_attributes": [
+        {
+          "state": 5,
+          "state_name": "multiple",
+          "name": "multiple",
+          "value": null
+        }
+      ]
+    },
+    {
+      "tag_name": "Slider",
+      "form_role": 2,
+      "control_state_schema": 4,
+      "value_attributes": [
+        "value"
+      ],
+      "min_attributes": [
+        "min",
+        "lowerBound",
+        "in"
+      ],
+      "max_attributes": [
+        "max",
+        "upperBound",
+        "in"
+      ],
+      "step_attributes": [
+        "step"
+      ]
+    },
+    {
+      "tag_name": "Stepper",
+      "form_role": 2,
+      "control_state_schema": 4,
+      "value_attributes": [
+        "value"
+      ],
+      "min_attributes": [
+        "min",
+        "lowerBound",
+        "in"
+      ],
+      "max_attributes": [
+        "max",
+        "upperBound",
+        "in"
+      ],
+      "step_attributes": [
+        "step"
+      ]
+    },
+    {
+      "tag_name": "DatePicker",
+      "form_role": 2,
+      "control_state_schema": 5,
+      "value_attributes": [
+        "selection",
+        "value",
+        "date"
+      ],
+      "default_value": "now",
+      "min_attributes": [
+        "start",
+        "min"
+      ],
+      "max_attributes": [
+        "end",
+        "max"
+      ],
+      "state_attributes": [
+        {
+          "state": 8,
+          "state_name": "day_only",
+          "name": "displayedComponents",
+          "value": "date"
+        },
+        {
+          "state": 9,
+          "state_name": "time_only",
+          "name": "displayedComponents",
+          "value": "hourAndMinute"
+        }
+      ]
+    },
+    {
+      "tag_name": "MultiDatePicker",
+      "form_role": 2,
+      "control_state_schema": 6,
+      "value_attributes": [
+        "selection",
+        "values",
+        "value",
+        "dates"
+      ],
+      "min_attributes": [
+        "start",
+        "min"
+      ],
+      "max_attributes": [
+        "end",
+        "max"
+      ]
+    },
+    {
+      "tag_name": "ColorPicker",
+      "form_role": 2,
+      "control_state_schema": 7,
+      "value_attributes": [
+        "selection",
+        "value",
+        "color"
+      ],
+      "default_value": "#000000"
+    },
+    {
+      "tag_name": "DisclosureGroup",
+      "form_role": 0
+    },
+    {
+      "tag_name": "Form",
+      "form_role": 0
+    },
+    {
+      "tag_name": "HStack",
+      "form_role": 0
+    },
+    {
+      "tag_name": "Section",
+      "form_role": 0
+    },
+    {
+      "tag_name": "Tab",
+      "form_role": 0
+    },
+    {
+      "tag_name": "TableColumn",
+      "form_role": 0
+    },
+    {
+      "tag_name": "TableRow",
+      "form_role": 0
+    },
+    {
+      "tag_name": "TabView",
+      "form_role": 0
+    },
+    {
+      "tag_name": "Text",
+      "form_role": 0
+    },
+    {
+      "tag_name": "ToolbarItem",
+      "form_role": 0
+    },
+    {
+      "tag_name": "VStack",
+      "form_role": 0
+    }
+  ],
+  "file_modifiers": [
+    "fileImporter",
+    "photosPicker"
+  ],
+  "profile": {
+    "dir": "ltr",
+    "tz": "Europe/Berlin"
+  },
+  "steps_description": "`listeners` are there from the start: when `on` hears `event`, its script does something. `steps` come one after the other. The user `presses` a button, `presses_return` in a field, `chooses_files` in the dialog of an element, or `edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing there is null. A `script` is a method of the element `id`, or of the event or its `formData`. `setValue` sets the property `value`. If the script gets a result or an error, `returns` or `throws` says which one.",
+  "results_description": "`events` lists each click, submit, invalid, formdata and reset that the page hears, in this order, with the element and, for `submit`, the button. A `click` only counts from a button. `request` is what is sent, or null. For `multipart/form-data`, take what comes after `boundary=` in the content type, and write BOUNDARY in its place, there and in the body. Then compare the texts. `invalid_controls` lists the wrong controls that the engine reports in the last step (CRANE_EVENT_INVALID_CONTROLS), and `told` is the one of them that the user sees a message about. `dismiss` is what the engine reports for `method=\"dialog\"` (CRANE_EVENT_DISMISS): the form, and the value of the button.",
   "cases": [
     {
       "name": "in_the_order_of_the_page",
@@ -918,6 +1183,92 @@
       "differs_in": {}
     },
     {
+      "name": "a_control_that_aria_disables",
+      "standard": "4.10.19.5",
+      "description": "In VML, `aria-disabled` disables a control exactly as `disabled` does.",
+      "note": "In a browser, `aria-disabled` only tells assistive technology something.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField name=\"a\" value=\"1\" aria-disabled=\"true\"/><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?q=cats",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_closed_sheet",
+      "standard": "4.10.22.4",
+      "description": "What is in it is sent, although nobody sees it.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField name=\"q\" value=\"cats\"/><VStack asking=\"false\" style=\"sheet(isPresented: attr(asking), content: :more)\"><TextField template=\"more\" name=\"a\" value=\"1\"/></VStack><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input name=\"q\" value=\"cats\"/><div><dialog><input name=\"a\" value=\"1\"/></dialog></div><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?q=cats&a=1",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
       "name": "a_closed_group",
       "standard": "4.10.22.4",
       "description": "What is in it is sent. Whether it is open is no value, even if it has a name.",
@@ -952,6 +1303,49 @@
       "request": {
         "method": "GET",
         "url": "https://app.example/send?a=1&q=cats",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "what_is_no_value",
+      "standard": "4.10.22.4",
+      "description": "What only says how the page is arranged is not sent, and neither is a text to search for.",
+      "note": "HTML has no such elements. None of them is a control, so the standard says nothing about them.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><Section name=\"a\" isExpanded=\"true\"/><TabView name=\"b\" selection=\"home\"><Tab value=\"home\" title=\"Home\"/></TabView><VStack name=\"c\" query=\"dogs\" style=\"searchable(text: attr(query))\"/><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?q=cats",
         "content_type": null,
         "body": null
       },
@@ -1097,6 +1491,49 @@
       "url": "https://app.example/page",
       "vml": "<WebForm id=\"form\" action=\"/send\"><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\" value=\"go\">Go</Button></WebForm>",
       "html": "<form id=\"form\" action=\"/send\"><input name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\" value=\"go\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?q=cats",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_button_in_a_toolbar",
+      "standard": "4.10.22.4",
+      "description": "It is a child of the form, so it belongs to it, wherever the user sees it.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField name=\"q\" value=\"cats\"/><ToolbarItem template=\"actions\"><Button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</Button></ToolbarItem><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input name=\"q\" value=\"cats\"/><div><button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</button></div><button id=\"go\" type=\"submit\">Go</button></form>",
       "listeners": [],
       "steps": [
         {
@@ -1809,6 +2246,221 @@
       "request": {
         "method": "GET",
         "url": "https://app.example/send?bio=a%0D%0Ab",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_field_that_grows",
+      "standard": "4.10.22.6",
+      "description": "A `<TextField>` with `axis=\"vertical\"` has several lines.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField name=\"bio\" value=\"a&#10;b\" axis=\"vertical\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><textarea name=\"bio\">a\nb</textarea><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?bio=a%0D%0Ab",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_text_with_a_format",
+      "standard": "4.10.22.4",
+      "description": "The format says how the field shows its value. The value itself is sent.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField name=\"tax\" value=\"0.25\" format=\"percent\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input name=\"tax\" format=\"percent\" value=\"0.25\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?tax=0.25",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_text_between_the_tags",
+      "standard": "4.10.11",
+      "description": "Only the attribute `value` is the text of a `<TextEditor>`.",
+      "note": "In a browser, the text of a `<textarea>` stands between its tags.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextEditor name=\"bio\">Hi</TextEditor><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?bio=",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "types_that_only_change_the_keyboard",
+      "standard": "4.10.5.1.3",
+      "description": "With `search` and `tel`, the text stays as it is.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField name=\"a\" type=\"search\" value=\" cats \"/><TextField name=\"b\" type=\"tel\" value=\" +49 30 \"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input name=\"a\" type=\"search\" value=\" cats \"/><input name=\"b\" type=\"tel\" value=\" +49 30 \"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?a=+cats+&b=+%2B49+30+",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_text_field_with_an_unknown_type",
+      "standard": "4.10.5",
+      "description": "It is a text field with any other `type`, too.",
+      "note": "In a browser, the first two would be other controls. VML has elements of their own for these.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField name=\"a\" type=\"date\" value=\"soon\"/><TextField name=\"b\" type=\"checkbox\" value=\"x\"/><TextField name=\"c\" type=\"nonsense\" value=\"y\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?a=soon&b=x&c=y",
         "content_type": null,
         "body": null
       },
@@ -2638,6 +3290,135 @@
       "differs_in": {}
     },
     {
+      "name": "a_date_with_a_time_zone",
+      "standard": "4.10.22.4",
+      "description": "It is converted to the time zone of the user, which is the one in `profile`. This can be another day.",
+      "note": "A date in a browser has no time zone, so such a value would leave the control empty.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><DatePicker name=\"start\" selection=\"2026-12-24T17:30:00Z\"/><DatePicker name=\"day\" selection=\"2026-12-24T23:30:00Z\" displayedComponents=\"date\"/><DatePicker name=\"at\" selection=\"2026-07-01T06:00:00-04:00\" displayedComponents=\"hourAndMinute\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?start=2026-12-24T18%3A30&day=2026-12-25&at=12%3A00",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_date_outside_of_its_range",
+      "standard": "4.10.22.4",
+      "description": "A date picker cannot be there. It sends the nearest end of its range.",
+      "note": "In a browser, such a date is wrong, and the form is not sent.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><DatePicker name=\"a\" selection=\"2026-12-24\" min=\"2027-01-01\" displayedComponents=\"date\"/><DatePicker name=\"b\" selection=\"2026-12-24T18:30\" max=\"2026-12-24T12:00\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?a=2027-01-01&b=2026-12-24T12%3A00",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "days_outside_of_their_range",
+      "standard": "4.10.22.4",
+      "description": "They are left out.",
+      "note": "HTML has no such control, and the user could not select these days.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><MultiDatePicker name=\"day\" selection='[\"2026-12-10\", \"2026-12-24\"]' min=\"2026-12-20\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?day=2026-12-24",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
       "name": "a_number",
       "standard": "4.10.5.1.13",
       "description": "A slider and a stepper send their number.",
@@ -2758,6 +3539,135 @@
       "request": {
         "method": "GET",
         "url": "https://app.example/send?a=10&b=0",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_range_in_one_attribute",
+      "standard": "4.10.5.1.13",
+      "description": "`in` has both ends of the range.",
+      "note": "A browser needs `min=\"0\"` and `max=\"100\"` for it, and then sends the same.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><Slider name=\"a\" value=\"120\" in=\"0...100\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?a=100",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_range_the_wrong_way_round",
+      "standard": "4.10.5.1.13",
+      "description": "If the lowest value is above the highest one, they are swapped.",
+      "note": "In a browser, such a slider is always at `min`.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><Slider name=\"a\" value=\"5\" min=\"10\" max=\"0\"/><Slider name=\"b\" value=\"12\" min=\"10\" max=\"0\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?a=5&b=10",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_slider_between_two_steps",
+      "standard": "4.10.5.1.13",
+      "description": "The number stays where it is, because the slider shows it there.",
+      "note": "A browser moves it to the nearest step, and sends `0.25`.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><Slider name=\"a\" value=\"0.3\" min=\"0\" max=\"1\" step=\"0.25\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?a=0.3",
         "content_type": null,
         "body": null
       },
@@ -2937,7 +3847,54 @@
       "told": null,
       "dismiss": null,
       "differs_in": {
-        "Chrome": "It does not know `alpha` and sends `#ff3366`."
+        "Chrome": "It does not know `alpha` and sends `#ff3366`.",
+        "Firefox": "It does not know `alpha` and sends `#ff3366`."
+      }
+    },
+    {
+      "name": "how_a_translucent_color_is_rounded",
+      "standard": "4.10.5.1.14",
+      "description": "Each number is a multiple of 1/255, with at most six digits after the point.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><ColorPicker name=\"a\" selection=\"rgb(255 128 0 / 50%)\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input type=\"color\" name=\"a\" value=\"rgb(255 128 0 / 50%)\" alpha=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?a=color%28srgb+1+0.501961+0+%2F+0.501961%29",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {
+        "Chrome": "It does not know `alpha` and sends `#ff8000`.",
+        "Firefox": "It does not know `alpha` and sends `#ff8000`."
       }
     },
     {
@@ -3194,6 +4151,63 @@
       "request": {
         "method": "GET",
         "url": "https://app.example/send?q=dogs",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_value_that_the_page_writes_after_an_edit",
+      "standard": "4.10.22.4",
+      "description": "The page can always change the text with the attribute `value`, also after the user has typed something.",
+      "note": "In a browser, the attribute no longer counts after an edit, and `dogs` is sent.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "edits",
+          "id": "q",
+          "control_state": {
+            "kind": "text",
+            "value": "dogs"
+          }
+        },
+        {
+          "script": "setAttribute",
+          "id": "q",
+          "name": "value",
+          "value": "birds"
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?q=birds",
         "content_type": null,
         "body": null
       },

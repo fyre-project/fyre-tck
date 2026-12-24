@@ -37,9 +37,6 @@ CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 FIREFOX = "/Applications/Firefox.app/Contents/MacOS/firefox"
 APP = "https://app.example"  # The site of every page in the cases. Here, the server below takes its place.
 PATIENCE = 90  # Seconds for one answer. A busy Mac can be very slow.
-# If the `method` of the form is `post`, these send a second `formdata`, because their event `navigate` needs the data, too.
-# The standard has only one. Only the case `formdata_comes_once` says it. In all others, it must not hide anything else.
-TWICE = ("Chrome", "WebKit")
 
 
 # ---------------------------------------------------------------------------
@@ -49,7 +46,7 @@ TWICE = ("Chrome", "WebKit")
 # Notes which events the page hears, and does what the scripts of a case do.
 RECORDER = """
 window.kit = {
-  events: [], invalid: [], inputs: 0, isLeft: false, isSettled: false,
+  events: [], invalid: [], dismiss: null, inputs: 0, isLeft: false, isSettled: false,
   mistakes: ["customError", "badInput", "valueMissing", "typeMismatch", "patternMismatch", "tooLong", "tooShort",
              "rangeUnderflow", "rangeOverflow", "stepMismatch"],
   element: id => document.getElementById(id),
@@ -85,6 +82,7 @@ window.kit = {
     }
   },
   listen(listeners) {
+    for (const dialog of document.querySelectorAll("dialog")) dialog.returnValue = "nothing";
     for (const step of listeners) kit.element(step.on).addEventListener(step.event, event => { kit.act(step, event); });
   },
   // What the user picks in a menu, a calendar or a color wheel of the system. Nobody can press these from here.
@@ -97,6 +95,11 @@ window.kit = {
     }
     element.dispatchEvent(new Event("input", {bubbles: true}));
     element.dispatchEvent(new Event("change", {bubbles: true}));
+  },
+  chooseFiles(id, files) {
+    const chosen = new DataTransfer();
+    for (const {name, type, content} of files) chosen.items.add(new File([content], name, {type}));
+    kit.element(id).files = chosen.files;
   },
   // The middle of an element, and whether it hears a click there.
   target(id) {
@@ -129,6 +132,10 @@ for (const name of ["click", "submit", "invalid", "formdata", "reset"]) {
     sessionStorage.events = JSON.stringify(kit.events);
   }, true);
 }
+addEventListener("close", ({target}) => {
+  const value = target.returnValue;
+  kit.dismiss = {id: target.querySelector("form").id, return_value: value == "nothing" ? null : value};
+}, true);
 for (const name of ["keyup", "mouseup"]) addEventListener(name, () => { kit.inputs += 1; }, true);
 onbeforeunload = () => { kit.isLeft = true; };
 """
@@ -136,8 +143,9 @@ onbeforeunload = () => { kit.isLeft = true; };
 # Null while a page is loading, or while nobody knows yet whether the form is sent.
 RESULT = """
 document.readyState != "complete" ? null
-  : !window.kit ? {url: location.href, events: JSON.parse(sessionStorage.events), invalid_controls: [], told: null}
-  : kit.isSettled && !kit.isLeft ? {url: null, events: kit.events, ...kit.wrong()}
+  : !window.kit
+    ? {url: location.href, events: JSON.parse(sessionStorage.events), invalid_controls: [], told: null, dismiss: null}
+  : kit.isSettled && !kit.isLeft ? {url: null, events: kit.events, ...kit.wrong(), dismiss: kit.dismiss}
   : null
 """
 
@@ -529,6 +537,8 @@ def take_step(browser: Browser, step: dict[str, Any]) -> str | None:
         return None if answer == expected else f"{step['script']}() gave {answer or 'nothing'}"
     if step["user"] == "edits":
         edit(browser, step["id"], step["control_state"])
+    elif step["user"] == "chooses_files":
+        browser.evaluate(f"kit.chooseFiles({json.dumps(step['id'])}, {json.dumps(step['files'])})")
     elif step["user"] == "presses_return":
         browser.evaluate(f"kit.element({json.dumps(step['id'])}).focus()")
         browser.press("Enter")
@@ -568,15 +578,26 @@ def run(browser: Browser, site: Site, case: dict[str, Any]) -> dict[str, Any]:
             request["content_type"] = content_type.replace(boundary, "BOUNDARY")
             body = body.replace(boundary.encode(), b"BOUNDARY")
         request["body"] = None if body is None else body.decode()
-        is_post = re.search(r'<form[^>]* method="post"', case["html"], re.IGNORECASE)
-        if browser.name in TWICE and is_post and case["name"] != "formdata_comes_once":
-            found["events"].pop()
+    if browser.name in ("Chrome", "WebKit"):
+        found["events"] = without_habits(case, found["events"], found["dismiss"])
     return {**found, "request": request, "scripts": [surprise for surprise in surprises if surprise]}
+
+
+def without_habits(case: dict[str, Any], events: list[dict[str, Any]], dismiss: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """Chrome and WebKit do two things with `formdata` that the standard does not say. One case names each of them. In all
+    others they are left out here, so that they do not hide another difference."""
+    if case["name"] in ("formdata_comes_once", "a_dialog"):
+        return events
+    if dismiss:  # They send none if the form only closes a dialog.
+        return [*events, {"event": "formdata", "id": dismiss["id"], "submitter": None}]
+    if re.search(r'<form[^>]* method="post"', case["html"], re.IGNORECASE) and [event["event"] for event in events[-2:]] == ["formdata"] * 2:
+        return events[:-1]  # They send a second one for `post`, because their event `navigate` needs the data, too.
+    return events
 
 
 def differences(case: dict[str, Any], found: dict[str, Any]) -> list[str]:
     lines = [f"script: {surprise}" for surprise in found["scripts"]]
-    for key in ("events", "request", "invalid_controls", "told"):
+    for key in ("events", "request", "invalid_controls", "told", "dismiss"):
         if found[key] != case[key]:
             lines.append(f"{key}: {json.dumps(found[key], ensure_ascii=False)}")
             lines.append(f"{' ' * len(key)}  {json.dumps(case[key], ensure_ascii=False)} in the case")

@@ -2209,13 +2209,13 @@ class TestMarkup(unittest.TestCase):
 class TestForms(unittest.TestCase):
     """Real browsers say whether the results are right (scripts/compare-with-browsers.py). This checks the cases."""
 
-    GROUPS = ("data", "requests", "events", "checks")
+    GROUPS = ("data", "requests", "events", "checks", "files")
     MISTAKES = {
         "customError", "badInput", "valueMissing", "typeMismatch", "patternMismatch", "tooLong", "tooShort",
         "rangeUnderflow", "rangeOverflow", "stepMismatch",
     }  # fmt: skip
     # What a step of the user or of a script says, apart from its `id`
-    USER = {"edits": {"control_state"}, "presses": set(), "presses_return": set()}
+    USER = {"edits": {"control_state"}, "presses": set(), "presses_return": set(), "chooses_files": {"files"}}
     SCRIPTS = {
         "submit": set(), "requestSubmit": {"submitter"}, "reset": set(), "click": set(), "remove": set(),
         "checkValidity": {"returns"}, "reportValidity": {"returns"}, "setCustomValidity": {"value"}, "setValue": {"value"},
@@ -2224,7 +2224,8 @@ class TestForms(unittest.TestCase):
     }  # fmt: skip
 
     def setUp(self) -> None:
-        self.groups = {group: load_json("forms", f"{group}.json")["cases"] for group in self.GROUPS}
+        self.documents = {group: load_json("forms", f"{group}.json") for group in self.GROUPS}
+        self.groups = {group: document["cases"] for group, document in self.documents.items()}
         self.cases = [case for cases in self.groups.values() for case in cases]
 
     def check_script(self, script: dict[str, Any], *more: str) -> None:
@@ -2278,6 +2279,8 @@ class TestForms(unittest.TestCase):
                     self.assertIn(control["mistake"], self.MISTAKES)
                     self.assertIn({"event": "invalid", "id": control["id"], "submitter": None}, case["events"])
                 self.assertIn(case["told"], [None, *wrong])
+                if dismiss := case["dismiss"]:
+                    self.assertEqual((list(dismiss), request, wrong), (["id", "return_value"], None, []))
                 if request is None:
                     continue
                 self.assertEqual((wrong, case["events"][-1]["event"]), ([], "formdata"))
@@ -2303,6 +2306,7 @@ class TestForms(unittest.TestCase):
             used = [entry[key] for key in ("id", "submitter", "on") for entry in (*case["steps"], *case["listeners"]) if key in entry]
             used += [event[key] for event in case["events"] for key in ("id", "submitter")]
             used += [control["id"] for control in case["invalid_controls"]]
+            used += [case["dismiss"]["id"]] if case["dismiss"] else []
             pages = [ElementTree.fromstring(f"<body>{case[key]}</body>") for key in ("vml", "html") if case[key]]
             for page in pages:
                 with self.subTest(case["name"]):
@@ -2313,12 +2317,19 @@ class TestForms(unittest.TestCase):
                     vml, html = ([element.get("name") for element in page.iter() if element.get("name")] for page in pages)
                     self.assertEqual(vml, html, "both pages have the same controls in the same order")
 
-    def test_only_elements_that_exist(self) -> None:
+    def test_the_manifest_has_every_element(self) -> None:
+        manifests = [{key: document[key] for key in ("elements", "file_modifiers", "profile")} for document in self.documents.values()]
+        self.assertTrue(all(manifest == manifests[0] for manifest in manifests))
+        roles = {element["tag_name"]: element["form_role"] for element in manifests[0]["elements"]}
+        self.assertEqual({name for name, role in roles.items() if role in (1, 3)}, {"WebForm", "Button"})
+        used = set()
         for case in self.cases:
             with self.subTest(case["name"]):
-                tags = {element.tag for element in ElementTree.fromstring(f"<body>{case['vml']}</body>").iter()}
-                self.assertEqual({tag for tag in tags if tag.startswith("Web")} - {"WebForm"}, set())
+                tags = {element.tag for element in ElementTree.fromstring(case["vml"].join(("<body>", "</body>"))).iter()} - {"body"}
+                self.assertLessEqual(tags, set(roles))
                 self.assertIn("WebForm", tags)
+                used |= tags
+        self.assertEqual(used, set(roles))
 
     def test_everything_is_covered(self) -> None:
         events = {event["event"] for case in self.cases for event in case["events"]}
@@ -2334,10 +2345,10 @@ class TestForms(unittest.TestCase):
     def test_the_readme_has_the_right_numbers(self) -> None:
         readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
         with_html = sum(case["html"] is not None for case in self.cases)
-        self.assertIn(f"{len(self.cases)} cases for `<WebForm>`", readme)
-        self.assertIn(f"{with_html} of them have the same page for a browser", readme)
-        for group, cases in self.groups.items():
-            self.assertRegex(readme, rf"`{group}\.json`[^|]*?\({len(cases)}\)")
+        numbers = [f"{len(self.cases)} cases for `<WebForm>`", f"{with_html} of them have the same page for a browser"]
+        numbers += [f"(`{group}.json`) ({len(cases)})" for group, cases in self.groups.items()]
+        for number in numbers:
+            self.assertTrue(number in readme, f"the README does not say: {number}")
 
 
 class TestStyles(unittest.TestCase):

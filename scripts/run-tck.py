@@ -1535,6 +1535,207 @@ test "fyre-tck files in a form" {
 }
 """
 
+# What the engine does with an answer, and where the data of a form goes. The other cases are about the client.
+ZIG_NAVIGATION_VERIFY = r"""
+const std = @import("std");
+const capi = @import("capi.zig");
+const types = @import("types.zig");
+const wire = @import("wire.zig");
+
+const Answer = struct { status: u16, content_type: ?[]const u8 = null, location: ?[]const u8 = null, body: []const u8 = "<Text/>" };
+const Failure = struct { event_kind: u32, status_code: ?i32, is_offline: bool };
+const OpenURL = struct { event_kind: u32, url: []const u8, target: u8, has_user_activation: bool };
+const Suite = struct {
+    answer_cases: []const struct {
+        id: []const u8,
+        status: u16,
+        content_type: ?[]const u8,
+        body: []const u8,
+        expected: struct { result: []const u8, failure: ?Failure },
+    },
+    cases: []const struct {
+        id: []const u8,
+        sites: []const []const u8,
+        address: []const u8,
+        via: []const u8,
+        has_user_activation: bool,
+        answers: []const Answer = &.{},
+        expected: struct { result: []const u8, engine_sends: ?OpenURL },
+    },
+};
+
+/// The server and the client of an app with one tab
+const App = struct {
+    arena: std.mem.Allocator,
+    host: @typeInfo(@TypeOf(capi.crane_mock_host_create)).@"fn".return_type.? = undefined,
+    tab_id: u64 = 0,
+    answers: []const Answer = &.{},
+    pages: usize = 0,
+    failure: ?Failure = null,
+    open_url: ?OpenURL = null,
+
+    fn start(self: *App, sites: []const []const u8, page: []const u8) !void {
+        const options = capi.MockHostOptions{ .struct_size = @sizeOf(capi.MockHostOptions), .mode = 0, .dialect = .fromSlice("swiftui"), .on_event = onEvent, .event_ctx = self };
+        self.host = capi.crane_mock_host_create(&options);
+        _ = capi.crane_mock_host_start(self.host);
+        var elements = [_]types.ElementDefinitionSpec{
+            .{ .tag_name = "WebForm", .form_role = .form },
+            .{ .tag_name = "Button", .form_role = .button },
+            .{ .tag_name = "TextField", .form_role = .control, .control_state_schema = .text, .value_attributes = &.{"value"} },
+        };
+        var enc = wire.Encoder.init(self.arena);
+        try enc.writeDialectManifest(&.{ .dialect = "swiftui", .elements = &elements });
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_register_dialect_manifest(self.host, .fromSlice(enc.buf.items)));
+        enc.buf.clearRetainingCapacity();
+        try enc.writeStrList(sites);
+        capi.crane_mock_host_set_sites(self.host, .fromSlice(enc.buf.items));
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_create_tab(self.host, .{}, .{}, &self.tab_id));
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_load_vml(self.host, self.tab_id, .fromSlice("https://app.example/"), .fromSlice(page), null));
+        self.pages = 0;
+    }
+
+    fn serve(self: *App, url: []const u8) !void {
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_register_dynamic_route(self.host, .fromSlice(url), onRequest, self, null, false));
+    }
+
+    fn onRequest(ctx: ?*anyopaque, _: capi.CBytes) callconv(.c) capi.COwnedBytes {
+        const self: *App = @ptrCast(@alignCast(ctx.?));
+        const answer = if (self.answers.len > 0) self.answers[0] else Answer{ .status = 200 };
+        if (self.answers.len > 0) self.answers = self.answers[1..];
+        var enc = wire.Encoder.init(self.arena);
+        enc.writeRouteResponse(&.{ .status = answer.status, .content_type = answer.content_type, .location = answer.location, .body = answer.body }) catch return .{};
+        const copy = capi.crane_alloc_bytes(enc.buf.items.len);
+        @memcpy(copy.ptr.?[0..copy.len], enc.buf.items);
+        return copy;
+    }
+
+    fn onEvent(ctx: ?*anyopaque, kind: u32, _: u64, payload: capi.CBytes) callconv(.c) void {
+        const self: *App = @ptrCast(@alignCast(ctx.?));
+        self.hear(kind, payload.toSlice().?) catch @panic("a broken event");
+    }
+
+    fn hear(self: *App, kind: u32, payload: []const u8) !void {
+        var dec = wire.Decoder.init(payload);
+        switch (kind) {
+            2 => self.pages += 1,
+            5 => {
+                const failure = try dec.readNavigationFailure(self.arena);
+                self.failure = .{ .event_kind = kind, .status_code = failure.status_code, .is_offline = failure.is_offline };
+            },
+            8 => {
+                const open_url = try dec.readOpenURL(self.arena);
+                self.open_url = .{ .event_kind = kind, .url = open_url.url, .target = @intFromEnum(open_url.target), .has_user_activation = open_url.has_user_activation };
+            },
+            else => {},
+        }
+    }
+};
+
+test "fyre-tck what the engine does with an answer" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const suite = try std.json.parseFromSliceLeaky(Suite, arena, @embedFile("own_sites.json"), .{ .ignore_unknown_fields = true });
+    for (suite.answer_cases) |case| {
+        errdefer std.debug.print("in {s}\n", .{case.id});
+        var app = App{ .arena = arena, .answers = &.{.{ .status = case.status, .content_type = case.content_type, .body = case.body }} };
+        try app.start(&.{"https://app.example"}, "<Text/>");
+        defer capi.crane_mock_host_destroy(app.host);
+        try app.serve("https://app.example/next");
+        capi.crane_mock_host_navigate(app.host, app.tab_id, .fromSlice("https://app.example/next"));
+        try std.testing.expectEqual(@intFromBool(std.mem.eql(u8, case.expected.result, "shows_the_page")), app.pages);
+        try std.testing.expectEqualDeep(case.expected.failure, app.failure);
+    }
+}
+
+test "fyre-tck where the data of a form goes" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const suite = try std.json.parseFromSliceLeaky(Suite, arena, @embedFile("own_sites.json"), .{ .ignore_unknown_fields = true });
+    for (suite.cases) |case| {
+        if (!std.mem.startsWith(u8, case.via, "form_")) continue;
+        errdefer std.debug.print("in {s}\n", .{case.id});
+        const end = std.mem.indexOfScalar(u8, case.address, '?') orelse case.address.len;
+        const field = if (end < case.address.len) "<TextField name=\"q\" value=\"cats\"/>" else "";
+        const page = try std.fmt.allocPrint(arena, "<WebForm action=\"{s}\" method=\"{s}\"><Button type=\"submit\"/>{s}</WebForm>", .{ case.address[0..end], case.via["form_".len..], field });
+        var app = App{ .arena = arena, .answers = case.answers };
+        try app.start(case.sites, page);
+        defer capi.crane_mock_host_destroy(app.host);
+        for ([_][]const u8{ case.address, "https://bank.example/pay", "https://app.example/thanks" }) |url| try app.serve(url);
+        // The document is the first node, then come the form and its button.
+        if (case.has_user_activation) {
+            var enc = wire.Encoder.init(arena);
+            try enc.writeInputEvent(&.{ .activate = 3 });
+            capi.crane_mock_host_dispatch_input(app.host, app.tab_id, .fromSlice(enc.buf.items));
+        } else try std.testing.expectEqual(.ok, capi.crane_mock_host_run_script(app.host, app.tab_id, 2, .fromSlice("submit"), .{}, null));
+        try std.testing.expectEqual(@intFromBool(std.mem.eql(u8, case.expected.result, "navigate_tab")), app.pages);
+        try std.testing.expectEqualDeep(case.expected.engine_sends, app.open_url);
+        try std.testing.expectEqual(null, app.failure);
+    }
+}
+"""
+
+# Only the cases with a manifest. The others are about the client.
+ZIG_STYLES_VERIFY = r"""
+const std = @import("std");
+const capi = @import("capi.zig");
+const types = @import("types.zig");
+const wire = @import("wire.zig");
+
+/// Some of the cases that are left out do not have every field.
+const Case = struct {
+    id: []const u8,
+    vml: []const u8 = "",
+    vss: ?[]const u8 = null,
+    elements: ?[]types.ElementDefinitionSpec = null,
+    expected: struct { resolved_styles_by_id: std.json.ArrayHashMap([]const []const u8) = .{} } = .{},
+};
+
+fn find(node: *const types.SubtreeNode, id: []const u8) ?*const types.SubtreeNode {
+    if (std.mem.eql(u8, node.getAttribute("id") orelse "", id)) return node;
+    return for (node.children) |*child| {
+        if (find(child, id)) |found| break found;
+    } else null;
+}
+
+test "fyre-tck the styles of the elements in a manifest" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const suite = try std.json.parseFromSliceLeaky(struct { cases: []const Case }, arena, @embedFile("vss_conformance.json"), .{ .ignore_unknown_fields = true });
+    var failures: usize = 0;
+    for (suite.cases) |case| {
+        const elements = case.elements orelse continue;
+        const options = capi.MockHostOptions{ .struct_size = @sizeOf(capi.MockHostOptions), .mode = 0, .dialect = .fromSlice("swiftui"), .on_event = null, .event_ctx = null };
+        const host = capi.crane_mock_host_create(&options);
+        defer capi.crane_mock_host_destroy(host);
+        _ = capi.crane_mock_host_start(host);
+        var manifest = wire.Encoder.init(arena);
+        try manifest.writeDialectManifest(&.{ .dialect = "swiftui", .elements = elements });
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_register_dialect_manifest(host, .fromSlice(manifest.buf.items)));
+        var tab_id: u64 = 0;
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_create_tab(host, .{}, .{}, &tab_id));
+        const page = try std.fmt.allocPrint(arena, "<vml><head><style>{s}</style></head><body>{s}</body></vml>", .{ case.vss.?, case.vml });
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_load_vml(host, tab_id, .fromSlice("https://app.example/"), .fromSlice(page), null));
+
+        var tree: capi.COwnedBytes = undefined;
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_query(host, 3, tab_id, &tree));
+        defer capi.crane_bytes_free(tree);
+        var dec = wire.Decoder.init(tree.ptr.?[0..tree.len]);
+        const root = try dec.readSubtreeNode(arena);
+        var expected = case.expected.resolved_styles_by_id.map.iterator();
+        while (expected.next()) |entry| {
+            const styles = find(&root, entry.key_ptr.*).?.resolved_style_statements orelse &.{};
+            if (types.stringSliceEql(styles, entry.value_ptr.*)) continue;
+            failures += 1;
+            std.debug.print("in {s}: {s} has {f}\n", .{ case.id, entry.key_ptr.*, std.json.fmt(styles, .{}) });
+        }
+    }
+    try std.testing.expectEqual(0, failures);
+}
+"""
+
 
 def zig_control_values_source(suite: dict[str, Any]) -> str:
     now = datetime.fromisoformat(suite["now"])
@@ -1599,6 +1800,8 @@ def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str
             shutil.copy2(bin_file, tmp_path / bin_file.name)
         control_values = repo_root / "fixtures" / "vml" / "control_values.json"
         shutil.copy2(control_values, tmp_path)
+        for file in ("vss/vss_conformance.json", "navigation/own_sites.json"):
+            shutil.copy2(repo_root / "fixtures" / file, tmp_path)
         for forms_file in (repo_root / "fixtures" / "forms").glob("*.json"):
             shutil.copy2(forms_file, tmp_path / f"forms_{forms_file.name}")
         manifest = json.loads((wire_dir / "manifest.json").read_text(encoding="utf-8"))
@@ -1607,6 +1810,8 @@ def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str
             "tck_verify.zig": zig_wire_verify_source(manifest),
             "tck_addresses.zig": zig_address_verify_source(security["address_cases"]),
             "tck_forms.zig": ZIG_FORMS_VERIFY,
+            "tck_navigation.zig": ZIG_NAVIGATION_VERIFY,
+            "tck_styles.zig": ZIG_STYLES_VERIFY,
             "tck_control_values.zig": zig_control_values_source(json.loads(control_values.read_text(encoding="utf-8"))),
         }
         for name, source_text in checks.items():

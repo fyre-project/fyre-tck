@@ -117,7 +117,8 @@ All tooling uses **Python 3 standard library only** (zero `pip` dependencies). I
 python3 generator/generate_fixtures.py
 
 # Run full TCK self-test (validates JSON suites, byte-identical regeneration,
-# independent Python wire decoder, and the wire format, the addresses and the values of controls in crane-mock itself)
+# independent Python wire decoder, and in crane-mock itself the wire format, the addresses, the values of controls,
+# the states that selectors find, what follows from an answer, and all cases of forms)
 ./scripts/run-tck.py --self-test
 
 # The same with a crane-mock that lies right next to fyre-tck

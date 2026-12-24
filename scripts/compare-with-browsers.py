@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Runs the cases for forms in Chrome, Firefox and WebKit, and says where one of them does something else.
+"""Runs cases in Chrome, Firefox and WebKit, and says where one of them does something else: the ones for forms, for leaving a
+page, and for files from a server.
 
 Usage:
   scripts/compare-with-browsers.py                         # all cases, in all three browsers
+  scripts/compare-with-browsers.py --suite files           # only the cases for files. The others are forms and leaving
   scripts/compare-with-browsers.py --browser firefox       # only one browser
   scripts/compare-with-browsers.py --case TEXT             # only the cases with this text in their name
 
 It needs macOS, Google Chrome and Firefox in /Applications, and Xcode for the small program that shows a page in a
-WKWebView (web-view.swift). Zero external dependencies (Python 3 stdlib only). No window appears, and nothing makes a
-sound. Each browser gets a new profile in a temporary folder, which is removed at the end.
+WKWebView (web-view.swift). Zero external dependencies (Python 3 stdlib only). No window appears, nothing makes a sound,
+and no file is saved. Each browser gets a new profile in a temporary folder, which is removed at the end.
 
 The exit code is 0 if every browser does what the cases say, apart from the differences that they name.
 """
@@ -17,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import gzip
 import json
 import os
 import re
@@ -28,11 +31,14 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
-FORMS = Path(__file__).resolve().parent.parent / "fixtures" / "forms"
+FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
+SUITES = ("forms", "leaving", "files")
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 FIREFOX = "/Applications/Firefox.app/Contents/MacOS/firefox"
 APP = "https://app.example"  # The site of every page in the cases. Here, the server below takes its place.
@@ -160,8 +166,14 @@ document.readyState != "complete" ? null
 # ---------------------------------------------------------------------------
 
 
+class Response(NamedTuple):
+    body: bytes
+    headers: dict[str, str] = {"Content-Type": "text/html; charset=utf-8"}
+    status: int = 200
+
+
 class Site:
-    """Gives a browser the page of a case, and notes what comes after that: the request of the form."""
+    """Gives a browser the pages of a case, and notes what comes after the first one: the requests that they lead to."""
 
     def __init__(self) -> None:
         site = self
@@ -176,34 +188,54 @@ class Site:
                 self.answer(self.rfile.read(int(self.headers["Content-Length"])))
 
             def answer(self, body: bytes | None) -> None:
-                html = "" if self.path == "/favicon.ico" else site.receive(self.command, self.headers["Content-Type"], body)
-                page = html.encode()
-                self.send_response(200)
-                kind = "application/xhtml+xml" if html.startswith("<html xmlns") else "text/html"
-                self.send_header("Content-Type", f"{kind}; charset=utf-8")
-                self.send_header("Content-Length", str(len(page)))
+                if self.path == "/favicon.ico":
+                    response = Response(b"", status=404)
+                else:
+                    response = site.receive(self.command, self.path, self.headers["Content-Type"], body)
+                headers, content = dict(response.headers), response.body
+                if headers.get("Content-Encoding") == "gzip":
+                    content = gzip.compress(content)
+                    headers["Content-Length"] = str(len(content))
+                self.send_response(response.status)
+                for name, value in headers.items():
+                    self.send_header(name, value.encode().decode("latin-1"))
                 self.send_header("Cache-Control", "no-store")
+                if "Content-Length" not in headers:
+                    self.send_header("Connection", "close")
                 self.end_headers()
-                self.wfile.write(page)
+                if response.status not in (204, 205):
+                    self.wfile.write(content)
 
             def log_message(self, *_: Any) -> None:
                 pass
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server.handle_error = lambda *_: None  # A browser can end a connection whenever it likes.
         self.origin = f"http://127.0.0.1:{self.server.server_port}"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.expect(None)
 
     def expect(self, page: str | None) -> None:
+        """The first request gets this page."""
         self.page = page
+        self.pages: dict[str, Response] = {}
         self.requests: list[dict[str, Any]] = []
+        self.is_answering = threading.Event()
+        self.is_answering.set()
+        self.has_heard = threading.Event()
 
-    def receive(self, method: str, content_type: str | None, body: bytes | None) -> str:
+    def receive(self, method: str, path: str, content_type: str | None, body: bytes | None) -> Response:
         if self.page is not None:
             page, self.page = self.page, None
-            return page
-        self.requests.append({"method": method, "content_type": content_type, "body": body})
-        return "<!doctype html><title>The answer</title>"
+            kind = "application/xhtml+xml" if page.startswith("<html xmlns") else "text/html"
+            content = page.encode()
+            return Response(content, {"Content-Type": f"{kind}; charset=utf-8", "Content-Length": str(len(content))})
+        if path == "/heard":
+            self.has_heard.set()
+            return Response(b"", status=204)
+        self.requests.append({"method": method, "path": path, "content_type": content_type, "body": body})
+        self.is_answering.wait(PATIENCE)
+        return self.pages.get(path, Response(b"<!doctype html><title>The answer</title>"))
 
     def close(self) -> None:
         self.server.shutdown()
@@ -236,6 +268,7 @@ class WebSocket:
         while self.stream.readline().strip():
             pass
         self.last_id = 0
+        self.events: list[dict[str, Any]] = []
 
     def write(self, opcode: int, payload: bytes) -> None:
         size, mask = len(payload), os.urandom(4)
@@ -265,15 +298,28 @@ class WebSocket:
                 if first & 128:
                     return json.loads(text)
 
-    def call(self, method: str, parameters: dict[str, Any], **more: Any) -> dict[str, Any]:
+    def send(self, method: str, parameters: dict[str, Any], **more: Any) -> int:
+        """Does not wait for the answer. It can be that nothing goes on until the user has answered a question."""
         self.last_id += 1
         self.write(1, json.dumps({"id": self.last_id, "method": method, "params": parameters, **more}).encode())
+        return self.last_id
+
+    def call(self, method: str, parameters: dict[str, Any], **more: Any) -> dict[str, Any]:
+        number = self.send(method, parameters, **more)
         while True:
-            message = self.read()  # Anything else is an event, and nothing here needs one.
-            if message.get("id") == self.last_id:
+            message = self.read()
+            if message.get("id") == number:
                 if "result" not in message:
                     raise BrowserError(f"{method}: {message.get('message') or message['error']}")
                 return message["result"]
+            if "method" in message:
+                self.events.append(message)
+
+    def news(self, method: str) -> list[tuple[str, dict[str, Any]]]:
+        """Every event that has come before the answer to `method`, a call that changes nothing"""
+        self.call(method, {})
+        events, self.events = self.events, []
+        return [(event["method"], event["params"]) for event in events]
 
 
 class Browser:
@@ -325,6 +371,22 @@ class Browser:
     def click(self, x: float, y: float, is_heard: bool) -> None:
         raise NotImplementedError
 
+    def new_page(self) -> None:
+        """An empty page in a tab of its own, so with an empty history. The one before closes."""
+        raise NotImplementedError
+
+    def do(self, action: str) -> None:
+        """`goes_back`, `reloads` or `closes_the_window`, as with the buttons of the browser"""
+        raise NotImplementedError
+
+    def answer(self, leaves: bool) -> None:
+        """The user wants to leave the page, or to stay."""
+        raise NotImplementedError
+
+    def news(self) -> list[list[str]]:
+        """What has happened since the last time: ["asks", ""] before leaving a page, or ["saves", NAME]"""
+        raise NotImplementedError
+
     def ask(self, expression: str) -> Any:
         return json.loads(self.evaluate(f"JSON.stringify({expression})"))
 
@@ -358,15 +420,45 @@ class Chrome(Browser):
         port, path = wait_for("Chrome", lambda: file.exists() and re.findall(r"^\d+$|^/.+$", file.read_text(), re.MULTILINE))
         self.socket = WebSocket(int(port), path)
         self.version = self.socket.call("Browser.getVersion", {})["product"].split("/")[1]
-        target = self.socket.call("Target.createTarget", {"url": "about:blank"})["targetId"]
-        self.session = self.socket.call("Target.attachToTarget", {"targetId": target, "flatten": True})["sessionId"]
+        self.socket.call("Browser.setDownloadBehavior", {"behavior": "deny", "eventsEnabled": True})
+        self.target = ""
+        self.new_page()
+
+    def new_page(self) -> None:
+        old, self.target = self.target, self.socket.call("Target.createTarget", {"url": "about:blank"})["targetId"]
+        self.session = self.socket.call("Target.attachToTarget", {"targetId": self.target, "flatten": True})["sessionId"]
+        self.call("Page.enable")
         self.call("Emulation.setFocusEmulationEnabled", enabled=True)
+        if old:
+            self.socket.send("Target.closeTarget", {"targetId": old})
 
     def call(self, method: str, **parameters: Any) -> dict[str, Any]:
         return self.socket.call(method, parameters, sessionId=self.session)
 
+    def send(self, method: str, **parameters: Any) -> None:
+        self.socket.send(method, parameters, sessionId=self.session)
+
     def open(self, url: str) -> None:
         self.call("Page.navigate", url=url)
+
+    def do(self, action: str) -> None:
+        if action == "goes_back":
+            history = self.call("Page.getNavigationHistory")
+            self.send("Page.navigateToHistoryEntry", entryId=history["entries"][history["currentIndex"] - 1]["id"])
+        else:
+            self.send({"reloads": "Page.reload", "closes_the_window": "Page.close"}[action])
+
+    def answer(self, leaves: bool) -> None:
+        self.call("Page.handleJavaScriptDialog", accept=leaves)
+
+    def news(self) -> list[list[str]]:
+        found = []
+        for method, event in self.socket.news("Browser.getVersion"):
+            if method == "Page.javascriptDialogOpening" and event["type"] == "beforeunload":
+                found.append(["asks", ""])
+            elif method == "Browser.downloadWillBegin":
+                found.append(["saves", event["suggestedFilename"]])
+        return found
 
     def evaluate(self, expression: str) -> str:
         answer = self.call("Runtime.evaluate", expression=expression, returnByValue=True)
@@ -397,6 +489,7 @@ class Firefox(Browser):
         "browser.shell.checkDefaultBrowser": False,
         "browser.startup.page": 0,
         "browser.aboutwelcome.enabled": False,
+        "dom.disable_beforeunload": False,
         "datareporting.policy.dataSubmissionEnabled": False,
         "signon.rememberSignons": False,
         "toolkit.telemetry.reportingpolicy.firstRun": False,
@@ -412,11 +505,41 @@ class Firefox(Browser):
         listening = re.compile(r"WebDriver BiDi listening on ws://127\.0\.0\.1:(\d+)")
         port = wait_for("Firefox", lambda: listening.search(log.read_text(errors="replace")))[1]
         self.socket = WebSocket(int(port), "/session")
-        self.version = self.call("session.new", capabilities={})["capabilities"]["browserVersion"]
-        self.context = self.call("browsingContext.getTree")["contexts"][0]["context"]
+        # Nobody else answers the question before leaving a page.
+        capabilities = {"alwaysMatch": {"unhandledPromptBehavior": {"beforeUnload": "ignore", "default": "ignore"}}}
+        self.version = self.call("session.new", capabilities=capabilities)["capabilities"]["browserVersion"]
+        self.call("session.subscribe", events=["browsingContext.userPromptOpened", "browsingContext.downloadWillBegin"])
+        self.call("browser.setDownloadBehavior", downloadBehavior={"type": "denied"})
+        self.context = self.first_context = self.call("browsingContext.getTree")["contexts"][0]["context"]
+
+    def new_page(self) -> None:
+        old, self.context = self.context, self.call("browsingContext.create", type="tab")["context"]
+        # The last tab of a window would close without a question.
+        if old != self.first_context:
+            self.socket.send("browsingContext.close", {"context": old, "promptUnload": False})
 
     def call(self, method: str, **parameters: Any) -> dict[str, Any]:
         return self.socket.call(method, parameters)
+
+    def do(self, action: str) -> None:
+        method, more = {
+            "goes_back": ("browsingContext.traverseHistory", {"delta": -1}),
+            "reloads": ("browsingContext.reload", {}),
+            "closes_the_window": ("browsingContext.close", {"promptUnload": True}),
+        }[action]
+        self.socket.send(method, {"context": self.context, **more})
+
+    def answer(self, leaves: bool) -> None:
+        self.call("browsingContext.handleUserPrompt", context=self.context, accept=leaves)
+
+    def news(self) -> list[list[str]]:
+        found = []
+        for method, event in self.socket.news("session.status"):
+            if method == "browsingContext.userPromptOpened" and event["type"] == "beforeunload":
+                found.append(["asks", ""])
+            elif method == "browsingContext.downloadWillBegin":
+                found.append(["saves", event["suggestedFilename"]])
+        return found
 
     def open(self, url: str) -> None:
         self.call("browsingContext.navigate", context=self.context, url=url, wait="complete")
@@ -495,6 +618,18 @@ class WebKit(Browser):
 
     def click(self, x: float, y: float, is_heard: bool) -> None:
         self.send({"click": [x, y]}, is_heard)
+
+    def new_page(self) -> None:
+        self.call({"do": "new"})
+
+    def do(self, action: str) -> None:
+        self.call({"do": {"goes_back": "back", "reloads": "reload", "closes_the_window": "close"}[action]})
+
+    def answer(self, leaves: bool) -> None:
+        self.call({"answer": leaves})
+
+    def news(self) -> list[list[str]]:
+        return self.call({"news": True})
 
 
 BROWSERS: dict[str, type[Browser]] = {"chrome": Chrome, "firefox": Firefox, "webkit": WebKit}
@@ -621,7 +756,171 @@ def differences(case: dict[str, Any], found: dict[str, Any]) -> list[str]:
     return lines
 
 
-def compare(kind: type[Browser], cases: list[dict[str, Any]]) -> bool:
+# ---------------------------------------------------------------------------
+# Leaving a page, and files
+# ---------------------------------------------------------------------------
+
+# Tells the server that it hears the event, because nobody can ask a page that is about to go.
+LISTENING_PAGE = """<!doctype html><title>A page</title><script>
+  window.kit = {inputs: 0};
+  addEventListener("beforeunload", () => { navigator.sendBeacon("/heard"); }, true);
+  addEventListener("mouseup", () => { kit.inputs += 1; }, true);
+</script><button id="button" style="position: absolute; left: 10px; top: 10px; width: 80px; height: 30px">OK</button>"""
+
+
+def wait_for_page(browser: Browser, path: str) -> None:
+    is_there = f"document.readyState == 'complete' && location.pathname == {json.dumps(path)} && window.kit != undefined"
+    wait_for("the page", lambda: try_to_ask(browser, is_there))
+
+
+def try_to_ask(browser: Browser, expression: str) -> Any:
+    try:
+        return browser.ask(expression)
+    except BrowserError:
+        return None  # The page has just gone.
+
+
+def later(script: str) -> str:
+    """The page does it a moment later, because nothing here can wait for a script that waits for the user."""
+    return f"void setTimeout(() => {{ {script} }})"
+
+
+def leave(browser: Browser, site: Site, case: dict[str, Any]) -> dict[str, Any]:
+    """Whether the page hears `beforeunload`, and whether the user is asked."""
+    browser.new_page()
+    site.expect(None)
+    site.pages = {path: Response(f"{LISTENING_PAGE}{case['html']}".encode()) for path in ("/start", "/page")}
+    browser.open(f"{site.origin}/start")
+    wait_for_page(browser, "/start")
+    if case["is_touched"] == "the_page_before":
+        browser.click(20, 20, True)
+    browser.evaluate(later("location.href = '/page'"))
+    wait_for_page(browser, "/page")
+    if case["is_touched"] is True:
+        browser.click(20, 20, True)
+        wait_for("the click", lambda: browser.ask("kit.inputs > 0"))
+    if case["listener"] is not None:
+        browser.evaluate(f"void (window.onbeforeunload = event => {{ {case['listener']} }})")
+    if case["answer"]:
+        site.pages["/next"] = response_of(case["answer"])
+    site.requests.clear()
+    site.has_heard.clear()
+    site.is_answering.clear()
+    browser.news()
+    if "user" in case:
+        browser.do(case["user"])
+    else:
+        browser.evaluate(later(case["script"]))
+
+    def what_happens() -> str | None:
+        if any(what == "asks" for what, _ in browser.news()):
+            return "asks"
+        return "requests" if site.requests else None
+
+    # If nothing comes for a while, the page stays.
+    end = time.monotonic() + 3
+    found = wait_for("something", lambda: what_happens() or ("nothing" if time.monotonic() > end else None))
+    is_asked, has_request = found == "asks", bool(site.requests)
+    # The server has not answered yet, so the page does not know what comes.
+    has_heard = is_asked or site.has_heard.wait(3)
+    if is_asked:
+        browser.answer(False)
+    site.is_answering.set()
+    if not has_heard:
+        when = "no"
+    elif is_asked and has_request:
+        when = "after_the_request"
+    else:
+        when = "without_a_request" if case.get("user") == "closes_the_window" else "before_the_request"
+    return {"the_page_hears_it": when, "the_user_is_asked": is_asked}
+
+
+def response_of(answer: dict[str, Any]) -> Response:
+    body = bytes.fromhex(answer["body_hex"]) if "body_hex" in answer else answer["body"].encode()
+    return Response(body, answer["headers"], answer["status"])
+
+
+def follow_link(browser: Browser, site: Site, url: str, response: Response) -> tuple[str, str]:
+    """What a browser does with an answer: `shows_it`, `saves_it` with a name, or `changes_nothing`."""
+    browser.new_page()
+    site.expect(None)
+    site.pages["/start"] = Response(LISTENING_PAGE.encode())
+    browser.open(f"{site.origin}/start")
+    wait_for_page(browser, "/start")
+    browser.click(20, 20, True)
+    path = url.removeprefix(APP)
+    site.pages[path.split("#")[0]] = response
+    site.requests.clear()
+    browser.news()
+    browser.evaluate(later(f"location.href = {json.dumps(site.origin + path)}"))
+
+    def what_happens() -> tuple[str, str] | None:
+        for what, name in browser.news():
+            if what == "saves":
+                return "saves_it", name
+        if not site.requests:
+            return None
+        found = try_to_ask(browser, "[document.readyState, location.href]")
+        if found and found[0] == "complete" and not found[1].endswith("/start"):
+            return ("shows_it" if found[1].startswith("http") else "shows_an_error"), ""
+        return None
+
+    end = time.monotonic() + 3
+    return wait_for("something", lambda: what_happens() or (("changes_nothing", "") if time.monotonic() > end else None))
+
+
+class Case(NamedTuple):
+    name: str
+    standard: str
+    differs_in: dict[str, str]
+    differences: Callable[[Browser, Site], list[str]]
+
+
+def form_case(case: dict[str, Any]) -> Case:
+    return Case(case["name"], case["standard"], case["differs_in"], lambda *place: differences(case, run(*place, case)))
+
+
+def leaving_case(case: dict[str, Any]) -> Case:
+    def compare_with(browser: Browser, site: Site) -> list[str]:
+        found = leave(browser, site, case)
+        return [f"{key}: {found[key]}, and {case[key]} in the case" for key in found if found[key] != case[key]]
+
+    return Case(case["id"], "7.4.2.4", case["differs_in"], compare_with)
+
+
+def answer_case(case: dict[str, Any]) -> Case:
+    def compare_with(browser: Browser, site: Site) -> list[str]:
+        found, _ = follow_link(browser, site, case["url"], response_of(case))
+        return [] if found == case["in_a_browser"] else [f"{found}, and {case['in_a_browser']} in the case"]
+
+    return Case(case["id"], "7.4.5", case["differs_in"], compare_with)
+
+
+def name_case(case: dict[str, Any]) -> Case:
+    def compare_with(browser: Browser, site: Site) -> list[str]:
+        headers = {"Content-Type": case["type"]}
+        if case["content_disposition"]:
+            headers["Content-Disposition"] = case["content_disposition"]
+        found, name = follow_link(browser, site, case["url"], Response(b"a,b", headers))
+        name = unicodedata.normalize("NFC", name)  # macOS writes an `ü` as two characters.
+        expected = case["differs_in"].get(browser.name, case["in_a_browser"])
+        return [] if (found, name) == ("saves_it", expected) else [f"{found} {name!r}, and {expected!r} in the case"]
+
+    return Case(case["id"], "4.6.6", {}, compare_with)
+
+
+def load_cases(suite: str) -> list[Case]:
+    if suite == "forms":
+        documents = [json.loads(path.read_text(encoding="utf-8")) for path in sorted((FIXTURES / "forms").glob("*.json"))]
+        return [form_case(case) for document in documents for case in document["cases"] if case["html"] is not None]
+    document = json.loads((FIXTURES / "navigation" / f"{suite}.json").read_text(encoding="utf-8"))
+    if suite == "leaving":
+        return [leaving_case(case) for case in document["browser_cases"]]
+    answers = [answer_case(case) for case in document["answer_cases"] if case["in_a_browser"] is not None]
+    return answers + [name_case(case) for case in document["name_cases"] if case["in_a_browser"] is not None]
+
+
+def compare(kind: type[Browser], cases: list[Case]) -> bool:
     """Runs all cases in one browser and prints what it does. True if it does nothing that the cases do not say."""
     folder = Path(tempfile.mkdtemp(prefix="fyre-tck-browser-"))
     site, browser = Site(), kind(folder)
@@ -632,18 +931,18 @@ def compare(kind: type[Browser], cases: list[dict[str, Any]]) -> bool:
         began = time.monotonic()
         for case in cases:
             try:
-                lines = differences(case, run(browser, site, case))
+                lines = case.differences(browser, site)
             except BrowserError as error:
                 lines = [str(error)]
             except OSError as error:
-                raise SystemExit(f"{browser.name} no longer answers since {case['name']}: {error}") from error
-            is_known = browser.name in case["differs_in"]
+                raise SystemExit(f"{browser.name} no longer answers since {case.name}: {error}") from error
+            is_known = browser.name in case.differs_in
             if lines and is_known:
-                known.append(f"  {case['name']}: {case['differs_in'][browser.name]}")
+                known.append(f"  {case.name}: {case.differs_in[browser.name]}")
             elif lines:
-                problems.append("\n".join([f"  {case['name']} ({case['standard']})", *(f"      {line}" for line in lines)]))
+                problems.append("\n".join([f"  {case.name} ({case.standard})", *(f"      {line}" for line in lines)]))
             elif is_known:
-                problems.append(f"  {case['name']}: the case says that it is different here, but it is not")
+                problems.append(f"  {case.name}: the case says that it is different here, but it is not")
         seconds = time.monotonic() - began
     finally:
         browser.close()
@@ -670,19 +969,17 @@ def remove(folder: Path) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Compares the cases for forms with real browsers")
+    parser = argparse.ArgumentParser(description="Compares cases of the kit with real browsers")
+    parser.add_argument("--suite", action="append", choices=SUITES, help="Only this one. Can be there several times")
     parser.add_argument("--browser", action="append", choices=BROWSERS, help="Only this one. Can be there several times")
     parser.add_argument("--case", default="", metavar="TEXT", help="Only the cases with this text in their name")
     args = parser.parse_args()
 
-    documents = [json.loads(path.read_text(encoding="utf-8")) for path in sorted(FORMS.glob("*.json"))]
-    cases = [case for document in documents for case in document["cases"] if args.case in case["name"]]
-    for_browsers = [case for case in cases if case["html"] is not None]
-    print(f"{len(cases)} cases, {len(for_browsers)} of them with a page for a browser")
+    cases = [case for suite in args.suite or SUITES for case in load_cases(suite) if args.case in case.name]
 
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # Ends the browser, too.
     os.nice(10)
-    results = [compare(BROWSERS[name], for_browsers) for name in args.browser or BROWSERS]
+    results = [compare(BROWSERS[name], cases) for name in args.browser or BROWSERS]
     return 0 if all(results) else 1
 
 

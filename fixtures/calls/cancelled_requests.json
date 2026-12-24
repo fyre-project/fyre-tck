@@ -265,7 +265,7 @@
     },
     {
       "id": "a_new_page",
-      "description": "The engine cancels what the old page has left open, and sends the new page after that.",
+      "description": "It takes the place of the old one. The engine cancels what the old page has left open, and sends the new page after that.",
       "steps": [
         {
           "receives": {
@@ -398,6 +398,100 @@
             "sends": {
               "kind": "dialog",
               "id": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a_page_that_covers_the_old_one",
+      "description": "The calls of the old page go on, and it gets the answers when it comes back. Only what the user would have to answer closes: the engine cancels the dialog, and the client answers the call for the file picker as if the user had cancelled it.",
+      "steps": [
+        {
+          "receives": {
+            "event_kind": 9,
+            "id": 12,
+            "target": "fyre.filePicker",
+            "method": "pick"
+          },
+          "expected": {
+            "dialog_shown": null,
+            "open_calls": [
+              12
+            ],
+            "sends": null
+          }
+        },
+        {
+          "receives": {
+            "event_kind": 9,
+            "id": 13,
+            "target": "fyre.geolocation",
+            "method": "getCurrentPosition"
+          },
+          "expected": {
+            "dialog_shown": null,
+            "open_calls": [
+              12,
+              13
+            ],
+            "sends": null
+          }
+        },
+        {
+          "receives": {
+            "event_kind": 3,
+            "id": 1,
+            "kind": "confirm"
+          },
+          "expected": {
+            "dialog_shown": 1,
+            "open_calls": [
+              12,
+              13
+            ],
+            "sends": null
+          }
+        },
+        {
+          "receives": {
+            "event_kind": 11,
+            "kind": "dialog",
+            "id": 1
+          },
+          "expected": {
+            "dialog_shown": null,
+            "open_calls": [
+              12,
+              13
+            ],
+            "sends": null
+          }
+        },
+        {
+          "receives": {
+            "event_kind": 1,
+            "is_copy_of_the_same_page": false
+          },
+          "expected": {
+            "dialog_shown": null,
+            "open_calls": [
+              13
+            ],
+            "sends": {
+              "kind": "call",
+              "id": 12
+            }
+          }
+        },
+        {
+          "work_finishes_for_call": 13,
+          "expected": {
+            "dialog_shown": null,
+            "open_calls": [],
+            "sends": {
+              "kind": "call",
+              "id": 13
             }
           }
         }

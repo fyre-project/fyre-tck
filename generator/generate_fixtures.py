@@ -4473,12 +4473,6 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
             made["expected"]["engine_sends"]["url"] = answers[-1][1]
         return made | {"answers": [{"status": status, "location": location} for status, location in answers]}
 
-    def answer(case_id: str, status: int, content_type: str | None, body: str, result: str) -> dict[str, Any]:
-        failure = {"event_kind": 5, "status_code": status, "is_offline": False} if result == "fails" else None
-        expected = {"result": result, "failure": failure}
-        return {"id": case_id, "status": status, "content_type": content_type, "body": body, "expected": expected}
-
-    vml, page = "text/swiftui+vml", "<Text>Hello</Text>"
     no_tap = {"tap": False, "diagnostic": "FYRE-NAV-004"}
     cases = [
         case("link_to_an_own_site", "link", f"{app}/orders", "open_outside"),
@@ -4615,28 +4609,663 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
             "show_address": "The user sees the address, because the system has no browser",
             "nothing": "Nothing opens",
         },
-        "answer_cases_description": "What the engine does with the answer to a navigation of the tab, by its status and its kind. shows_the_page: the tab shows it, also with an error status. fails: `failure` is the CRANE_EVENT_NAVIGATION_FAILURE, without its address and its message. changes_nothing: the page before it stays.",
-        "answer_cases": [
-            answer("a_page", 200, vml, page, "shows_the_page"),
-            answer("a_page_with_a_charset", 200, "Text/SwiftUI+VML; charset=utf-8", page, "shows_the_page"),
-            answer("a_page_with_the_old_type", 200, "application/swiftui+vml", page, "shows_the_page"),
-            answer("a_page_that_says_not_found", 404, vml, page, "shows_the_page"),
-            answer("a_page_that_says_what_is_wrong", 422, vml, page, "shows_the_page"),
-            answer("a_page_of_a_broken_server", 500, vml, page, "shows_the_page"),
-            answer("not_found_without_a_page", 404, None, "", "fails"),
-            answer("not_found_with_an_empty_page", 404, vml, "", "fails"),
-            answer("not_found_as_plain_text", 404, "text/plain", "Not found", "fails"),
-            answer("a_broken_server_without_a_page", 500, None, "", "fails"),
-            answer("the_page_of_a_proxy", 200, "text/html", "<!doctype html><title>Sign in</title>", "fails"),
-            answer("the_error_page_of_a_proxy", 502, "text/html", "<!doctype html><title>Bad Gateway</title>", "fails"),
-            answer("data_instead_of_a_page", 200, "application/json", "{}", "fails"),
-            answer("no_content", 204, None, "", "changes_nothing"),
-            answer("reset_content", 205, None, "", "changes_nothing"),
-        ],
         "expected_description": "engine_sends: the CRANE_EVENT_OPEN_URL for the client, or null. Its has_user_activation is true for five seconds after a tap, and false for the first address of a tab. error_screen: the client also shows the lifecycle screen `error`.",
         "cases": cases,
     }
     write_json(out_dir / "navigation" / "own_sites.json", doc)
+    return doc
+
+
+def leaving_a_page_in_a_browser() -> list[dict[str, Any]]:
+    """What a browser does, as the HTML standard says (7.4.2.4 and 8.1.8.1)."""
+    cancels, link = "event.preventDefault()", '<a href="/next">Next</a>'
+    follows = "document.links[0].click()"
+    before, never = "before_the_request", "no"
+    file = {"status": 200, "headers": {"Content-Type": "text/csv", "Content-Disposition": "attachment"}, "body": "a,b"}
+    nothing = {"status": 204, "headers": {}, "body": ""}
+
+    def case(
+        case_id: str,
+        what_happens: str | None,
+        description: str,
+        script: str | None = None,
+        user: str | None = None,
+        html: str = "",
+        hears: str = before,
+        asks: bool = True,
+        listener: str | None = cancels,
+        is_touched: bool | str = True,
+        answer: dict[str, Any] | None = None,
+        **differs_in: str,
+    ) -> dict[str, Any]:
+        return {
+            "id": case_id,
+            "what_happens": what_happens,
+            "description": description,
+            "html": html,
+            "listener": listener,
+            "is_touched": is_touched,
+            **({"user": user} if user else {"script": script}),
+            "answer": answer,
+            "the_page_hears_it": hears,
+            "the_user_is_asked": asks,
+            "differs_in": differs_in,
+        }
+
+    to_the_page_itself = '<form action="/page" method="post"></form>'
+    return [
+        case("a_link", "a_link_to_another_page", "An app asks nothing here, because the user can come back.", follows, html=link),
+        case("location_assign", "a_script_opens_another_page", "The same.", "location.assign('/next')"),
+        case("a_form", "a_form_to_another_page", "The same.", "document.forms[0].requestSubmit()", html='<form action="/next" method="post"></form>'),
+        case("location_replace", "a_script_replaces_the_page", "An app asks when the answer is there.", "location.replace('/next')"),
+        case("a_link_to_the_page_itself", "a_link_to_the_page_itself", "The same.", follows, html='<a href="/page">Again</a>'),
+        case("a_form_to_the_page_itself", "a_form_to_the_page_itself", "The same as in an app.", "document.forms[0].requestSubmit()", html=to_the_page_itself),
+        case("the_back_button", "the_user_goes_back", "The same as in an app.", user="goes_back"),
+        case("history_back", "a_script_goes_back", "The same as in an app.", "history.back()"),
+        case("the_reload_button", "the_user_reloads", "The same as in an app.", user="reloads"),
+        case("location_reload", "a_script_reloads", "The same as in an app.", "location.reload()"),
+        case("the_window_closes", "the_user_closes_the_window", "The same as in an app.", user="closes_the_window", hears="without_a_request"),
+        case("push_state", "push_state", "The page stays.", "history.pushState(null, '', '/page?2')", hears=never, asks=False),
+        case("replace_state", "replace_state", "The page stays.", "history.replaceState(null, '', '/page?2')", hears=never, asks=False),
+        case("a_link_within_the_page", "a_link_within_the_page", "The page stays.", follows, html='<a href="#top">Top</a>', hears=never, asks=False),
+        case("back_within_the_page", None, "The page stays.", "history.pushState(null, '', '/page?2'); history.back()", hears=never, asks=False),
+        case("a_new_window", None, "The page stays.", follows, html='<a href="/next" target="_blank">Next</a>', hears=never, asks=False),
+        case("no_content", "no_content", "The page stays, but a browser only learns that from the answer. In an app, the page hears nothing.", follows, html=link, answer=nothing),
+        case("a_file", "a_file", "The same.", follows, html=link, answer=file),
+        case("a_link_with_download", None, "The browser knows beforehand that the page stays.", follows, html='<a href="/next" download>Next</a>', hears=never, asks=False, answer=file),
+        # What a page has to do, so that the user is asked
+        case("only_listening", None, "The page does not cancel the event.", follows, html=link, listener="", asks=False),
+        case("a_return_value", None, "The old way to cancel the event.", follows, html=link, listener="event.returnValue = 'Stay'"),
+        case("an_empty_return_value", None, "Only a text that is not empty counts.", follows, html=link, listener="event.returnValue = ''", asks=False),
+        case("a_handler_that_returns_a_text", None, "The oldest way to cancel the event.", follows, html=link, listener="return 'Stay'"),
+        # What the user has to do before
+        case("untouched", None, "The user has done nothing on the page.", follows, html=link, is_touched=False, asks=False),
+        case("only_the_page_before_was_touched", None, "The standard hands the activation on to the next page of the same site. In an app, only this page counts.",
+             follows, html=link, is_touched="the_page_before",
+             Firefox="Only this page counts, as in an app", WebKit="Only this page counts, as in an app"),
+    ]  # fmt: skip
+
+
+def generate_leaving_suite(out_dir: Path) -> dict[str, Any]:
+    app = "https://app.example"
+    start, form, done = f"{app}/", f"{app}/form", f"{app}/done"
+
+    def page(url: str, listener: str | None = None, is_touched: bool = True, answers_after_ms: int = 0) -> dict[str, Any]:
+        return {"url": url, "listener": listener, "answers_after_ms": answers_after_ms, "is_touched": is_touched}
+
+    below, front = page(start), page(form, "cancels")
+
+    # What a step leads to, one after the other
+    hears = {"page_hears": "beforeunload"}
+
+    def server(url: str, method: str = "GET") -> dict[str, Any]:
+        return {"server_gets": {"method": method, "url": url}}
+
+    def client(event_kind: int, **fields: Any) -> dict[str, Any]:
+        return {"client_gets": {"event_kind": event_kind, **fields}}
+
+    def navigation(url: str, entry: int, kind: int = 0, hint: int = 0, is_restored: bool = False) -> dict[str, Any]:
+        return client(2, kind=kind, url=url, entry_index=entry, presentation_hint=hint, is_restored=is_restored)
+
+    def can_ask(entry: int) -> dict[str, Any]:
+        return client(15, entry_index=entry)
+
+    question = client(3, kind=3, origin=app, message="", default_text="")
+    warning, closed, nobody = client(4, level=3), client(16), can_ask(-1)
+    first_page_again, stays = navigation(start, 0, is_restored=True), navigation(form, 1, kind=3)
+
+    # What somebody does
+    def link(url: str, hint: int = 0, answers: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        return {"user": "follows_a_link", "url": url, "presentation_hint": hint, "answers": answers or []}
+
+    def script(name: str, url: str | None = None, **more: Any) -> dict[str, Any]:
+        return {"script": name, **({} if url is None else {"url": url, "answers": []}), **more}
+
+    def back(by: int = 1, waits: bool = True) -> dict[str, Any]:
+        return {"user": "goes_back", "by": by, "client_waits": waits}
+
+    def close(waits: bool = True) -> dict[str, Any]:
+        return {"user": "closes_the_window", "client_waits": waits}
+
+    other_stack = {"user": "goes_to_another_stack", "by": 1}
+    reload = {"user": "reloads", "answers": []}
+
+    def step(action: dict[str, Any], *expected: dict[str, Any]) -> dict[str, Any]:
+        return {**action, "expected": list(expected)}
+
+    def answers(is_accepted: bool, *expected: dict[str, Any]) -> dict[str, Any]:
+        return step({"user": "answers", "accepted": is_accepted}, *expected)
+
+    def after(milliseconds: int, *expected: dict[str, Any]) -> dict[str, Any]:
+        return step({"time_passes_ms": milliseconds}, *expected)
+
+    # Each way out of a page: what somebody does, what happens before the page hears the event, and what follows
+    asked: dict[str, tuple[dict[str, Any], list[Any], list[Any], list[Any]]] = {
+        "a_script_replaces_the_page": (script("location.replace", done), [server(done)], [navigation(done, 1, hint=2), nobody], []),
+        "a_link_to_the_page_itself": (link(form), [server(form)], [navigation(form, 1, hint=2), nobody], []),
+        "a_form_to_the_page_itself": (
+            {"user": "sends_the_form", "url": form, "answers": []},
+            [],
+            [server(form, "POST"), navigation(form, 1, hint=2), nobody],
+            [],
+        ),
+        "a_link_with_the_hint_replace": (link(done, hint=2), [server(done)], [navigation(done, 1, hint=2), nobody], []),
+        "a_link_with_the_hint_pop_to_root": (link(done, hint=5), [server(done)], [navigation(done, 0, hint=5), nobody], []),
+        "the_user_goes_back": (back(), [], [first_page_again, nobody], [stays]),
+        "a_script_goes_back": (script("history.back", by=1), [], [first_page_again, nobody], [stays]),
+        "the_user_reloads": (reload, [], [server(form), navigation(form, 1), nobody], []),
+        "a_script_reloads": (script("location.reload", answers=[]), [], [server(form), navigation(form, 1), nobody], []),
+        "the_user_closes_the_window": (close(), [], [closed], []),
+        "a_script_closes_the_window": (script("window.close"), [], [closed], []),
+    }
+    only_heard: dict[str, tuple[dict[str, Any], list[Any], dict[str, Any]]] = {
+        "a_link_to_another_page": (link(done), [server(done)], navigation(done, 2)),
+        "a_script_opens_another_page": (script("location.assign", done), [server(done)], navigation(done, 2)),
+        "a_form_to_another_page": (
+            {"user": "sends_the_form", "url": done, "answers": []}, [server(done, "POST")], navigation(done, 2)
+        ),
+        "a_link_that_opens_a_sheet": (link(done, hint=3), [server(done)], navigation(done, 2, hint=3)),
+        "the_user_goes_to_another_stack": (other_stack, [], first_page_again),
+    }  # fmt: skip
+    news = "https://news.example/today"
+    report = {"name": "done", "type": "application/pdf", "size": None, "is_attachment": False, "has_user_activation": True}
+
+    def with_answer(status: int, **headers: str) -> dict[str, Any]:
+        named = {name.replace("_", "-"): value for name, value in headers.items()}
+        return link(done, answers=[{"status": status, "headers": named, "body": ""}])
+
+    silent: dict[str, tuple[dict[str, Any], list[Any]]] = {
+        "push_state": (script("history.pushState", f"{form}?page=2"), [navigation(f"{form}?page=2", 2, kind=1)]),
+        "replace_state": (script("history.replaceState", f"{form}?page=2"), [navigation(f"{form}?page=2", 1, kind=2)]),
+        "a_link_within_the_page": (link(f"{form}#top"), [navigation(f"{form}#top", 2, kind=1)]),
+        "another_website": (script("location.assign", news), [client(8, url=news, target=0, has_user_activation=True)]),
+        "no_content": (with_answer(204), [server(done)]),
+        "a_file": (with_answer(200, Content_Type="application/pdf"), [server(done), client(17, url=done, **report)]),
+        "a_failure": (with_answer(500), [server(done), client(5, url=done, status_code=500, is_offline=False)]),
+    }
+
+    scenarios: list[dict[str, Any]] = []
+
+    def add(
+        name: str,
+        what: str,
+        how: str,
+        description: str,
+        *steps: dict[str, Any],
+        pages: list[dict[str, Any]] | None = None,
+        entry: int = 1,
+        is_script_closable: bool = True,
+    ) -> None:
+        scenarios.append({
+            "id": name,
+            "what_happens": what,
+            "how_it_ends": how,
+            "description": description,
+            "pages": pages or [below, front],
+            "is_script_closable": is_script_closable,
+            "entry_that_can_ask": entry,
+            "steps": list(steps),
+        })
+
+    hanging, untouched = page(form, "hangs"), page(form, "cancels", is_touched=False)
+    for name, (action, first, leaves, remains) in asked.items():
+        add(f"{name}_yes", name, "yes", "The user wants to leave.", step(action, *first, hears, question), answers(True, *leaves))
+        add(f"{name}_no", name, "no", "The user wants to stay, so nothing changes.",
+            step(action, *first, hears, question), answers(False, *remains))  # fmt: skip
+        add(f"{name}_hangs", name, "hangs", "The script of the page does not come back. After one second, it no longer counts.",
+            step(action, *first, hears), after(999), after(1, warning, *leaves), pages=[below, hanging])  # fmt: skip
+        action = {**action, "client_waits": False} if "client_waits" in action else action
+        if action.get("user") == "sends_the_form":  # Whoever presses its button has touched the page.
+            action = script("form.submit", form)
+        add(f"{name}_untouched", name, "untouched", "The user has only done something on the page before, so nobody asks.",
+            step(action, *first, hears, warning, *[found for found in leaves if found != nobody]),
+            pages=[below, untouched], entry=-1)  # fmt: skip
+    for name, (action, first, leads_to) in only_heard.items():
+        add(name, name, "not_asked", "The user can come back to the page.", step(action, *first, hears, leads_to))
+        add(f"{name}_hangs", name, "hangs", "After one second, the page is covered. Nobody knows whether it would have asked.",
+            step(action, *first, hears), after(999), after(1, leads_to, nobody), pages=[below, hanging])  # fmt: skip
+    for name, (action, expected) in silent.items():
+        add(name, name, "not_asked", "The page stays, and hears nothing.", step(action, *expected))
+
+    with_draft, listening = page(start, "cancels"), page(form, "does_nothing")
+    add("a_page_that_cancels_nothing", "the_user_goes_back", "not_asked",
+        "The page listens, so the client has to wait. But the page has nothing to lose.",
+        step(back(), hears, first_page_again, nobody), pages=[below, listening])  # fmt: skip
+    add("a_page_that_no_longer_listens", "the_user_goes_back", "not_asked",
+        "For example after the form has been saved. From then on, the page follows the finger again.",
+        step(script("removeEventListener"), nobody), step(back(waits=False), hears, first_page_again))  # fmt: skip
+    add("the_first_letter", "the_user_goes_back", "yes", "The client hears it as soon as the user has done something on the page.",
+        step({"user": "types"}, can_ask(1)), step(back(), hears, question), answers(True, first_page_again, nobody),
+        pages=[below, untouched], entry=-1)  # fmt: skip
+    add("a_script_starts_to_listen", "the_user_goes_back", "no", "The user has already done something on the page.",
+        step(script("addEventListener", listener="cancels", answers_after_ms=0), can_ask(1)),
+        step(back(), hears, question), answers(False, stays), pages=[below, page(form)], entry=-1)  # fmt: skip
+    add("a_covered_page_asks", "the_user_closes_the_window", "yes",
+        "It runs no script. That it has cancelled the event when it was covered counts.",
+        step(close(), hears, question), answers(True, closed), pages=[with_draft, page(form)], entry=0)  # fmt: skip
+    add("one_question_for_all_pages", "the_user_closes_the_window", "yes", "Both pages have something to lose.",
+        step(close(), hears, question), answers(True, closed), pages=[with_draft, front])  # fmt: skip
+    add("then_the_page_below_can_ask", "the_user_goes_back", "yes", "`entry_index` always names the page that is nearest to the user.",
+        step(back(), hears, question), answers(True, first_page_again, can_ask(0)),
+        step(close(), hears, closed), pages=[page(start, "does_nothing"), front])  # fmt: skip
+    add("back_over_a_covered_page", "the_user_goes_back", "yes", "The user goes back by two pages. The one between them asks.",
+        step(back(by=2), hears, question), answers(True, first_page_again, nobody),
+        pages=[below, front, page(done)])  # fmt: skip
+    add("back_to_a_page_that_can_ask", "the_user_goes_back", "not_asked", "The user does not leave that page, so the client does not wait.",
+        step(back(waits=False), hears, navigation(form, 1, is_restored=True)), pages=[below, front, page(done)])  # fmt: skip
+    add("a_page_that_comes_back_asks_again", "the_user_goes_back", "yes", "It is still the same page, with everything that the user has typed.",
+        step(link(done), server(done), hears, navigation(done, 2)),
+        step(back(waits=False), hears, navigation(form, 1, is_restored=True)),
+        step(back(), hears, question), answers(True, first_page_again, nobody))  # fmt: skip
+    add("a_page_that_the_user_has_left_asks_no_more", "the_user_closes_the_window", "not_asked",
+        "It is still there for \"forward\", but the user has said yes already.",
+        step(back(), hears, question), answers(True, first_page_again, nobody), step(close(waits=False), hears, closed))  # fmt: skip
+    add("back_within_the_page", "the_user_goes_back", "no",
+        "A script has added an entry for the same page. `entry_index` is the first one, so the client only waits where the page ends.",
+        step(script("history.pushState", f"{form}?page=2"), navigation(f"{form}?page=2", 2, kind=1)),
+        step(back(waits=False), stays), step(back(), hears, question), answers(False, stays))  # fmt: skip
+    add("the_page_still_has_another_entry", "a_script_replaces_the_page", "not_asked",
+        "Only the second entry of the page goes. The user can come back to the first one.",
+        step(script("history.pushState", f"{form}?page=2"), navigation(f"{form}?page=2", 2, kind=1)),
+        step(script("location.replace", done), server(done), hears, navigation(done, 2, hint=2)))  # fmt: skip
+    add("a_new_page_takes_the_entry_of_a_page_in_another_stack", "a_link_to_another_page", "yes",
+        "The history is one list, so the page in the other stack has to go.",
+        step(other_stack, hears, first_page_again),
+        step(link(done), server(done), hears, question), answers(False),
+        step(link(done), server(done), hears, question), answers(True, navigation(done, 1), nobody))  # fmt: skip
+    add("while_the_question_is_open", "the_user_closes_the_window", "not_asked",
+        "The engine ignores everything else that leads out of the page, and no time counts. Only `closeTab` with `promptUnload = false` still works.",
+        step(close(), hears, question), step(reload), step(script("location.reload", answers=[])), after(60_000),
+        step({"app": "closes_the_window"}, client(11, kind=0), closed))  # fmt: skip
+    add("the_window_is_already_gone", "the_user_closes_the_window", "not_asked",
+        "No page hears anything. The console says that the covered page has cancelled the event before.",
+        step({"app": "closes_the_window"}, warning, closed), pages=[with_draft, front])  # fmt: skip
+    add("a_window_that_no_script_can_close", "a_script_closes_the_window", "not_asked", "Nothing happens, and the console says why.",
+        step(script("window.close"), client(4)), is_script_closable=False)  # fmt: skip
+    add("without_the_user", "the_user_reloads", "not_asked", "The client tries it again by itself, with `retry(tabID, false)`. Nobody can answer, so the page stays.",
+        step({"app": "retries", "answers": []}, hears))  # fmt: skip
+    add("a_slow_page", "the_user_goes_back", "yes", "The script needs almost a second. While the user thinks about the answer, no time counts.",
+        step(back(), hears), after(899), after(1, question), after(60_000), answers(True, first_page_again, nobody),
+        pages=[below, page(form, "cancels", answers_after_ms=900)])  # fmt: skip
+    add("a_page_that_is_too_late", "the_user_goes_back", "not_asked", "The script cancels the event, but after more than a second.",
+        step(back(), hears), after(1000, warning, first_page_again, nobody), after(100),
+        pages=[below, page(form, "cancels", answers_after_ms=1100)])  # fmt: skip
+    failing = {**reload, "answers": [{"status": 503, "headers": {}, "body": ""}]}
+    add("the_other_page_does_not_load", "the_user_reloads", "yes", "The user has said yes, but the page is still there. So it can ask again.",
+        step(failing, hears, question), answers(True, server(form), client(5, url=form, status_code=503, is_offline=False)),
+        step(back(), hears, question), answers(False, stays))  # fmt: skip
+
+    after_the_answer, at_once = "after_the_answer", "at_once"
+    what_happens = {
+        "a_link_to_another_page": ("A link or the app opens another page, which covers this one", after_the_answer),
+        "a_script_opens_another_page": ("location.assign", after_the_answer),
+        "a_form_to_another_page": ("A form with `post` goes to another page", after_the_answer),
+        "a_link_that_opens_a_sheet": ("The other page comes in a sheet (`presentation_hint` 3)", after_the_answer),
+        "a_script_replaces_the_page": ("location.replace", after_the_answer),
+        "a_link_to_the_page_itself": ("A link to the address of the page itself", after_the_answer),
+        "a_form_to_the_page_itself": ("A form with `post` to the address of the page itself. The data only goes out after a yes", at_once),
+        "a_link_with_the_hint_replace": ("The other page takes the place of this one (`presentation_hint` 2)", after_the_answer),
+        "a_link_with_the_hint_pop_to_root": ("The other page takes the place of all pages (`presentation_hint` 5)", after_the_answer),
+        "the_user_goes_back": ("goHistory(-1, isLeaving: true), also after closing a sheet", at_once),
+        "a_script_goes_back": ("history.back", at_once),
+        "the_user_goes_to_another_stack": ("goHistory(-1, isLeaving: false), for example to another tab", at_once),
+        "the_user_reloads": ("reload", at_once),
+        "a_script_reloads": ("location.reload", at_once),
+        "the_user_closes_the_window": ("closeTab with `promptUnload = true`", at_once),
+        "a_script_closes_the_window": ("window.close", at_once),
+        "push_state": ("history.pushState", None),
+        "replace_state": ("history.replaceState", None),
+        "a_link_within_the_page": ("A link to another place on the page", None),
+        "another_website": ("A script leads to another website, which the browser opens", None),
+        "no_content": ("The server answers with 204", None),
+        "a_file": ("The server answers with a file", None),
+        "a_failure": ("The server answers with an error and without a page", None),
+    }
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "When a page hears `beforeunload`, when the user is asked whether to leave it, and what follows (SPEC.md Section 9.5). An engine does exactly what `expected` says. A client finds here what it gets, and when it has to wait.",
+        "what_happens": {
+            name: {"description": text, "the_page_hears_it": when, "the_user_can_be_asked": name in asked}
+            for name, (text, when) in what_happens.items()
+        },
+        "scenarios_description": "Each one is about one tab. The user has opened `pages` one after the other, so the last one is in front and covers the others. `listener` says what the script of a page does with `beforeunload`: it `cancels` it, `does_nothing`, or `hangs` and never comes back. It needs `answers_after_ms` for that. Null: it does not listen. `is_touched`: the user has pressed a key on this page. `entry_that_can_ask` is what the last CRANE_EVENT_BEFOREUNLOAD said before the first step, or -1. Each page has a form with `post`, and `url` is its address in `sends_the_form`, where the user presses its button, and in `form.submit`. `answers` are those of the server to the next requests. After them, it always answers with a page. `client_waits`: the client moves nothing by itself, but asks the engine first. `app` stands for what the client does without the user: it closes the tab with `promptUnload = false`, or calls `retry(tabID, false)`. `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Commits are left out, and `tab_id`, and the text in the console. A message in the console without a `level` can have any.",
+        "scenarios": scenarios,
+        "browser_cases_description": "What a browser does with the same page on the web. It decides before the request, so it also asks where an app does not: before a page that the user can come back to, and before a file. `the_page_hears_it` says whether the event comes before the request, without one, or not at all. `listener` is what a script does with the `event`. `differs_in` names the browsers that do something else than the standard. `what_happens` is the same in an app.",
+        "browser_cases": leaving_a_page_in_a_browser(),
+    }
+    write_json(out_dir / "navigation" / "leaving.json", doc)
+    return doc
+
+
+def generate_files_suite(out_dir: Path) -> dict[str, Any]:
+    app = "https://app.example"
+    report, done = f"{app}/report", f"{app}/done"
+    vml, pdf, html = "text/swiftui+vml", "application/pdf", "text/html"
+    page, paper, site = "<Text>Hello</Text>", "%PDF-1.7", "<!doctype html><title>Sign in</title>"
+    picture = b"\x89PNG\r\n\x1a\n\x00"
+
+    def answer(
+        case_id: str,
+        status: int,
+        kind: str | None,
+        body: str | bytes,
+        result: str,
+        browser: str | None = None,
+        file_type: str | None = None,
+        size: int | None = None,
+        saves: bool = False,
+        differs_in: dict[str, str] | None = None,
+        **headers: str,
+    ) -> dict[str, Any]:
+        """`browser` is what the standard says a browser does, or None if there is nothing to compare."""
+        named = {"Content-Type": kind} if kind is not None else {}
+        named |= {name.replace("_", "-"): value for name, value in headers.items()}
+        failure = {"event_kind": 5, "status_code": status, "is_offline": False} if result == "fails" else None
+        file = {"name": "report", "type": file_type or kind, "size": size, "is_attachment": saves}
+        return {
+            "id": case_id,
+            "url": report,
+            "status": status,
+            "headers": named,
+            **({"body": body} if isinstance(body, str) else {"body_hex": body.hex()}),
+            "expected": {"result": result, "failure": failure, "file": file if result == "is_a_file" else None},
+            "in_a_browser": browser,
+            "differs_in": differs_in or {},
+        }
+
+    shows, saves, stays = "shows_it", "saves_it", "changes_nothing"
+    to_save = {"Content_Disposition": "attachment", "saves": True}
+    answer_cases = [
+        answer("no_content", 204, None, "", "changes_nothing", stays),
+        answer("reset_content", 205, None, "", "changes_nothing", stays),
+        answer("no_content_to_save", 204, None, "", "changes_nothing", saves, Content_Disposition="attachment",
+            differs_in={"Firefox": "Nothing happens, as in an app"}),
+        # With `attachment`, the type does not matter.
+        answer("a_page_to_save", 200, vml, page, "is_a_file", saves, **to_save),
+        answer("html_to_save", 200, html, site, "is_a_file", saves, **to_save),
+        answer("a_pdf_to_save", 200, pdf, paper, "is_a_file", saves, size=8, Content_Length="8", **to_save),
+        answer("a_new_file_to_save", 201, "text/csv", "a,b", "is_a_file", saves, **to_save),
+        answer("attachment_in_capitals", 200, "text/csv", "a,b", "is_a_file", saves, saves=True, Content_Disposition="ATTACHMENT"),
+        answer("an_unknown_word", 200, "text/csv", "a,b", "is_a_file", saves, saves=True, Content_Disposition="keep",
+            differs_in={"WebKit": "It only knows `attachment`, and shows the file"}),
+        answer("a_name_without_a_word", 200, "text/plain", "a,b", "is_a_file", shows, Content_Disposition='filename="report"'),
+        answer("inline_with_a_name", 200, "text/plain", "a,b", "is_a_file", shows, Content_Disposition='inline; filename="report"'),
+        # The page decides, and not the status.
+        answer("a_page", 200, vml, page, "shows_the_page"),
+        answer("a_page_with_a_charset", 200, "Text/SwiftUI+VML; charset=utf-8", page, "shows_the_page"),
+        answer("a_page_with_the_old_type", 200, "application/swiftui+vml", page, "shows_the_page"),
+        answer("a_page_with_a_name", 200, vml, page, "shows_the_page", Content_Disposition="inline; filename=a.vml"),
+        answer("a_page_that_says_not_found", 404, vml, page, "shows_the_page"),
+        answer("a_page_that_says_what_is_wrong", 422, vml, page, "shows_the_page"),
+        answer("a_page_of_a_broken_server", 500, vml, page, "shows_the_page"),
+        # An error status without a page
+        answer("not_found_without_a_page", 404, None, "", "fails"),
+        answer("not_found_with_an_empty_page", 404, vml, "", "fails"),
+        answer("not_found_as_plain_text", 404, "text/plain", "Not found", "fails", shows),
+        answer("a_broken_server_without_a_page", 500, None, "", "fails"),
+        answer("the_error_page_of_a_proxy", 502, html, site, "fails", shows),
+        answer("an_error_as_a_pdf", 403, pdf, paper, "fails"),
+        answer("an_error_to_save", 404, "text/csv", "a,b", "fails", saves, Content_Disposition="attachment",
+            differs_in={"Chrome": "It shows an error page of its own", "Firefox": "It saves nothing, and the page stays"}),
+        # What no app shows
+        answer("the_page_of_a_proxy", 200, html, site, "fails", shows),
+        answer("xhtml", 200, "application/xhtml+xml", '<html xmlns="http://www.w3.org/1999/xhtml"/>', "fails", shows),
+        answer("a_page_for_another_dialect", 200, "text/jetpack+vml", page, "fails"),
+        answer("html_without_a_type", 200, None, site, "fails", shows),
+        answer("nothing_at_all", 200, None, "", "fails", shows),
+        # Everything else
+        answer("a_pdf", 200, "application/pdf; version=1.7", paper, "is_a_file", file_type=pdf),
+        answer("data_instead_of_a_page", 200, "application/json", "{}", "is_a_file", shows, size=2, Content_Length="2"),
+        answer("a_text", 200, "text/plain; charset=utf-8", "Hello", "is_a_file", shows, file_type="text/plain"),
+        answer("a_picture", 200, "image/png", picture, "is_a_file", shows),
+        answer("an_archive", 200, "application/zip", b"PK\x03\x04\x00", "is_a_file", saves),
+        answer("an_unknown_type", 200, "application/x-report", "a,b", "is_a_file", saves),
+        answer("any_bytes", 200, "application/octet-stream", "a,b", "is_a_file", saves),
+        answer("an_empty_file", 200, "text/csv", "", "is_a_file", size=0, Content_Length="0"),
+        answer("a_compressed_file", 200, "text/csv", "a,b", "is_a_file", Content_Encoding="gzip", Content_Length="23"),
+        # The server sends no type, or one that says nothing or something wrong.
+        answer("a_pdf_without_a_type", 200, None, paper, "is_a_file", file_type=pdf),
+        answer("a_picture_without_a_type", 200, None, picture, "is_a_file", shows, file_type="image/png"),
+        answer("a_text_without_a_type", 200, None, "a,b", "is_a_file", shows, file_type="text/plain"),
+        answer("bytes_without_a_type", 200, None, b"a\x00b", "is_a_file", saves, file_type="application/octet-stream"),
+        answer("a_type_without_a_slash", 200, "csv", "a,b", "is_a_file", shows, file_type="text/plain"),
+        answer("bytes_as_a_text", 200, "text/plain", b"a\x00b", "is_a_file", saves, file_type="application/octet-stream"),
+        answer("a_picture_with_the_wrong_type", 200, "image/gif", picture, "is_a_file", shows, file_type="image/png"),
+        answer("html_that_nobody_should_guess", 200, None, site, "is_a_file", shows, file_type="text/plain", X_Content_Type_Options="nosniff",
+            differs_in={"WebKit": "It takes the content for unknown bytes, and saves it"}),
+        answer("a_page_with_a_wrong_type", 200, "text/plain", "<vml><body/></vml>", "is_a_file", shows),
+    ]  # fmt: skip
+
+    def name(
+        case_id: str,
+        header: str | None,
+        expected: str,
+        path: str = "/report",
+        kind: str = "application/octet-stream",  # No browser shows it.
+        is_compared: bool = True,
+        **differs_in: str,
+    ) -> dict[str, Any]:
+        disposition = None if header is None else f"attachment; {header}"
+        return {
+            "id": case_id,
+            "content_disposition": disposition,
+            "url": app + path,
+            "type": kind,
+            "name": expected,
+            "in_a_browser": expected if is_compared else None,
+            "differs_in": differs_in,
+        }
+
+    def everywhere(name: str) -> dict[str, str]:
+        return dict.fromkeys(("Chrome", "Firefox", "WebKit"), name)
+
+    name_cases = [
+        name("a_name", "filename=a.csv", "a.csv"),
+        name("a_name_in_quotes", 'filename="a b;c.csv"', "a b;c.csv"),
+        name("a_name_in_single_quotes", "filename='a.csv'", "'a.csv'"),
+        name("a_quote_in_the_name", r'filename="a\"b.csv"', 'a"b.csv', Chrome="a_b.csv", Firefox="a_b.csv"),
+        name("capitals_and_spaces", "FileName = a.csv ; size=3", "a.csv"),
+        name("two_names", "filename=a.csv; filename=b.csv", "a.csv"),
+        name("a_name_with_other_letters", "filename*=UTF-8''%C3%9Cbersicht%20%E2%82%AC.csv", "Übersicht €.csv"),
+        name("both_kinds_of_names", "filename=\"EUR.csv\"; filename*=UTF-8''%e2%82%ac.csv", "€.csv"),
+        name("both_kinds_the_other_way_round", "filename*=utf-8'de'%E2%82%AC.csv; filename=EUR.csv", "€.csv"),
+        name("a_name_in_latin_1", "filename*=iso-8859-1''%A3.csv", "£.csv"),
+        name("a_broken_name_with_other_letters", "filename*=UTF-8''%A3.csv; filename=a.csv", "a.csv"),
+        name("percent_signs_in_a_name", 'filename="a%20b.csv"', "a%20b.csv", Chrome="a b.csv", Firefox="a b.csv"),
+        name("other_letters_as_they_are", 'filename="Übersicht.csv"', "Übersicht.csv"),
+        name("only_the_address", None, "a.csv", path="/files/a.csv?as=/b.csv#c.csv"),
+        name("a_header_without_a_name", "size=3", "a.csv", path="/files/a.csv"),
+        name("other_letters_in_the_address", None, "Größe #1.csv", path="/Gr%C3%B6%C3%9Fe%20%231.csv"),
+        # Every browser has a word of its own for this.
+        name("no_name_anywhere", None, "", path="/", is_compared=False),
+        # Names that could deceive the user or a system
+        name("a_path", 'filename="../../etc/a.csv"', "a.csv", **everywhere("_.._etc_a.csv")),
+        name("a_path_of_windows", r'filename="C:\\Windows\\a.csv"', "a.csv",
+            Chrome="C__Windows_a.csv", Firefox="C__Windows_a.csv", WebKit="C_Windowsa.csv"),
+        name("a_path_in_the_address", None, "a.csv", path="/files/..%2F..%2Fa.csv",
+            Chrome="_.._a.csv", Firefox="_.._a.csv", WebKit="-..-a.csv"),
+        name("only_a_folder", 'filename="files/"', "a.csv", path="/a.csv", **everywhere("files_")),
+        name("only_dots", 'filename=".."', "a.csv", path="/a.csv", Chrome="download"),
+        name("an_empty_name", 'filename=""', "a.csv", path="/a.csv"),
+        name("a_hidden_file", 'filename=".a.csv"', "a.csv"),
+        name("dots_and_spaces_at_the_end", 'filename="a.csv. . "', "a.csv", Chrome="a.csv. ._", WebKit="a.csv. . "),
+        name("letters_from_the_right", "filename*=UTF-8''invoice%E2%80%AEfdp.exe", "invoicefdp.exe",
+            Chrome="invoice_fdp.exe", Firefox="invoice_fdp.exe", WebKit="invoice\u202efdp.exe"),
+        name("marks_that_nobody_sees", "filename*=UTF-8''%E2%81%A6a%D8%9Cb%E2%80%8F.csv", "ab.csv",
+            Chrome="_a_b_.csv", Firefox="_a_b_.csv", WebKit="\u2066a\u061cb\u200f.csv"),
+        # Each browser has a limit of its own.
+        name("a_name_that_is_too_long", f'filename="{"a" * 300}.csv"', "a" * 196 + ".csv", is_compared=False),
+        name("a_letter_is_never_cut_in_two", f"filename*=UTF-8''{'%E2%82%AC' * 100}.csv", "€" * 65 + ".csv", is_compared=False),
+        name("control_characters", "filename*=UTF-8''a%00b%0A%1Bc%C2%85.csv", "abc.csv", is_compared=False),
+    ]  # fmt: skip
+
+    # What a step of a scenario leads to, one after the other
+    def server(url: str = report, method: str = "GET", **more: Any) -> dict[str, Any]:
+        return {"server_gets": {"method": method, "url": url, **more}}
+
+    def client(event_kind: int, **fields: Any) -> dict[str, Any]:
+        return {"client_gets": {"event_kind": event_kind, **fields}}
+
+    def offer(url: str = report, size: int | None = 10, has_user_activation: bool = True) -> dict[str, Any]:
+        file = {"name": url.split("/")[-1], "type": pdf, "size": size, "is_attachment": False}
+        return client(17, url=url, **file, has_user_activation=has_user_activation)
+
+    def progress(received: int, state: int = 0) -> dict[str, Any]:
+        return client(18, received=received, state=state)
+
+    complete, broken_off, cannot_be_written = 1, 2, 3
+    rest = server(range="bytes=4-", if_range='"v1"')
+
+    # What somebody does
+    def sends(body: str, ending: str = "complete", status: int = 200, needs_ms: int = 0, **headers: str) -> dict[str, Any]:
+        named = {"Content-Type": pdf, **{name.replace("_", "-"): value for name, value in headers.items()}}
+        return {"status": status, "headers": named, "body": body, "ending": ending, "needs_ms": needs_ms}
+
+    def part(body: str, content_range: str) -> dict[str, Any]:
+        return sends(body, status=206, Content_Range=content_range, ETag='"v1"')
+
+    def step(action: dict[str, Any], *expected: dict[str, Any]) -> dict[str, Any]:
+        return {**action, "expected": list(expected)}
+
+    def opens(*answers: dict[str, Any], url: str = report) -> dict[str, Any]:
+        return {"user": "follows_a_link", "url": url, "presentation_hint": 0, "answers": list(answers)}
+
+    def then_sends(body: str, ending: str = "complete", result: str = "sent") -> dict[str, Any]:
+        return {"server": "sends", "body": body, "ending": ending, "result": result}
+
+    tagged = {"ETag": '"v1"', "Content_Length": "10"}
+    whole, begins = sends("1234567890", **tagged), sends("1234", "more_follows", **tagged)
+    breaks = sends("1234", "broken", **tagged)
+    page_answer = {"status": 200, "headers": {"Content-Type": vml}, "body": page, "ending": "complete", "needs_ms": 0}
+    names, refuses = {"client": "names_a_place"}, {"client": "refuses_the_file"}
+    closes = {"user": "closes_the_window"}
+
+    def after(milliseconds: int, *expected: dict[str, Any]) -> dict[str, Any]:
+        return step({"time_passes_ms": milliseconds}, *expected)
+
+    def scenario(
+        name: str, description: str, *steps: dict[str, Any], on_the_disk: str | None = None, something_is_there: bool = False
+    ) -> dict[str, Any]:
+        return {
+            "id": name,
+            "description": description,
+            "something_is_there": something_is_there,
+            "steps": list(steps),
+            "on_the_disk": on_the_disk,
+        }
+
+    offered = step(opens(begins), server(), offer())
+    started = step(names, progress(4))
+    posts = {"user": "sends_the_form", "url": done, "answers": [sends("1234", "broken", **tagged)]}
+    scenarios = [
+        scenario("in_one_piece", "The client says where the file goes, and the engine writes it there.",
+            step(opens(whole), server(), offer()), step(names, progress(10, complete)), on_the_disk="1234567890"),
+        scenario("in_pieces", "The client hears at most ten times a second how much is there, and once at the end.",
+            offered, started, step(then_sends("56", "more_follows")), after(99), after(1, progress(6)),
+            step(then_sends("7", "more_follows")), step(then_sends("890"), progress(10, complete)), on_the_disk="1234567890"),
+        scenario("nothing_goes_on_without_an_answer", "The engine loads no more until the client has answered.",
+            offered, step(then_sends("56", "more_follows", "later")), after(5000), started,
+            step(then_sends("567890"), progress(10, complete)), on_the_disk="1234567890"),
+        scenario("without_a_size", "The server does not say how long the file is.",
+            step(opens(sends("1234", "more_follows")), server(), offer(size=None)), started,
+            step(then_sends("56"), progress(6, complete)), on_the_disk="123456"),
+        scenario("the_client_does_not_want_it", "The engine ends the connection, and nothing is on the disk.",
+            offered, step(refuses), step(then_sends("567890", result="closed"))),
+        scenario("the_user_cancels", "After that, no event comes for this file. What is on the disk is deleted.",
+            offered, started, step(then_sends("56", "more_follows")), step(refuses), after(1000),
+            step(then_sends("7890", result="closed"))),
+        scenario("the_user_goes_on", "A file belongs to the tab and not to the page.",
+            offered, started,
+            step(opens(page_answer, url=done), server(done), {"page_hears": "beforeunload"},
+                 client(2, kind=0, url=done, entry_index=1, presentation_hint=0, is_restored=False)),
+            after(100), step(then_sends("567890"), progress(10, complete)), on_the_disk="1234567890"),
+        scenario("the_tab_closes", "Its files end with it.",
+            offered, started, step(closes, {"page_hears": "beforeunload"}, client(16)),
+            step(then_sends("567890", result="closed"))),
+        scenario("the_connection_breaks", "The engine asks only for the rest. `If-Range` says that it must be the same file.",
+            step(opens(breaks, part("567890", "bytes 4-9/10")), server(), offer()),
+            step(names, progress(4), rest, progress(10, complete)), on_the_disk="1234567890"),
+        scenario("it_ends_too_early", "The connection looks complete, but bytes are missing.",
+            step(opens(sends("1234", **tagged), part("567890", "bytes 4-9/10")), server(), offer()),
+            step(names, progress(4), rest, progress(10, complete)), on_the_disk="1234567890"),
+        scenario("the_server_has_another_version", "So it sends all of it, and the engine starts again. `received` gets smaller.",
+            step(opens(breaks, sends("ABC", ETag='"v2"', Content_Length="3")), server(), offer()),
+            step(names, progress(4), rest, progress(3, complete)), on_the_disk="ABC"),
+        scenario("the_server_sends_the_wrong_part", "A file with a hole is worse than none.",
+            step(opens(breaks, part("67890", "bytes 5-9/10")), server(), offer()),
+            step(names, progress(4), rest, progress(4, broken_off))),
+        scenario("the_server_sends_a_page_instead", "For example because the user is no longer signed in.",
+            step(opens(breaks, page_answer), server(), offer()), step(names, progress(4), rest, progress(4, broken_off))),
+        scenario("nobody_knows_whether_it_is_the_same", "Without an `ETag` or a `Last-Modified`, the engine cannot go on.",
+            step(opens(sends("1234", "broken", Content_Length="10")), server(), offer()),
+            step(names, progress(4), progress(4, broken_off))),
+        scenario("the_user_tries_again", "A file that has broken off counts as a navigation that has failed.",
+            step(opens(sends("1234", "broken")), server(), offer(size=None)), step(names, progress(4), progress(4, broken_off)),
+            step({"app": "retries", "answers": []}),
+            step({"user": "retries", "answers": [whole]}, server(), offer()), step(names, progress(10, complete)),
+            on_the_disk="1234567890"),
+        scenario("an_answer_to_a_form", "The data only goes out again if the user says so.",
+            step(posts, server(done, "POST"), offer(done)), step(names, progress(4), progress(4, broken_off)),
+            step({"user": "retries", "answers": [whole]}, client(3, kind=4, origin=app, message="", default_text="")),
+            step({"user": "answers", "accepted": True}, server(done, "POST"), offer(done)),
+            step(names, progress(10, complete)), on_the_disk="1234567890"),
+        scenario("a_full_disk", "The engine deletes what it has written.",
+            step({"disk_has_room_for": 5}), offered, started, step(then_sends("567890"), progress(4, cannot_be_written))),
+        scenario("something_is_there_already", "The engine never writes over a file, whoever has put it there.",
+            step(opens(whole), server(), offer()), step(names, progress(0, cannot_be_written)),
+            on_the_disk="mine", something_is_there=True),
+        scenario("one_tap_for_one_file", "The event uses up the tap. The client refuses the second file.",
+            step({"user": "types"}),
+            step({"script": "location.assign", "url": report, "answers": [whole]}, server(), offer()), step(refuses),
+            step({"script": "location.assign", "url": report, "answers": [whole]}, server(), offer(has_user_activation=False)),
+            step(refuses)),
+        scenario("a_slow_server", "The tap counts if the user has just tapped when the navigation began, however long the server needs.",
+            step({"user": "types"}),
+            step({"script": "location.assign", "url": report, "answers": [sends("", needs_ms=20_000, **tagged) | {"body": whole["body"]}]},
+                 server(), offer()),
+            step(refuses)),
+        scenario("after_a_redirect", "The last address counts, also for the name.",
+            step(opens({"status": 302, "headers": {"Location": f"{app}/files/42"}, "body": "", "ending": "complete", "needs_ms": 0}, whole),
+                 server(), server(f"{app}/files/42"), offer(f"{app}/files/42")),
+            step(names, progress(10, complete)), on_the_disk="1234567890"),
+        scenario("another_website_answers_to_a_form", "This is the only file that can come from another website.",
+            step({"user": "sends_the_form", "url": "https://pay.example/receipt", "answers": [whole]},
+                 server("https://pay.example/receipt", "POST"), offer("https://pay.example/receipt")),
+            step(names, progress(10, complete)), on_the_disk="1234567890"),
+        scenario("the_first_address_is_a_file", "The tab has shown no page yet. A retry asks for the address again.",
+            step({"app": "opens_a_tab", "url": report, "answers": [whole]}, server(), offer()), step(refuses),
+            step({"user": "retries", "answers": [page_answer]}, server(),
+                 client(2, kind=0, url=report, entry_index=0, presentation_hint=0, is_restored=False))),
+    ]  # fmt: skip
+
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "Which answers of a server are files, what a file is called, and how it gets to the disk (SPEC.md Sections 9.1 and 9.6).",
+        "results": {
+            "shows_the_page": "The tab shows it, also with an error status",
+            "changes_nothing": "The page before it stays",
+            "fails": "`failure` is the CRANE_EVENT_NAVIGATION_FAILURE, without its address and its message",
+            "is_a_file": "`file` is the CRANE_EVENT_FILE, without the fields that the answer does not decide",
+        },
+        "answer_cases_description": "What the engine does with the answer to a link. The first row that fits in the table of Section 9.6 counts. `body_hex` stands for bytes that are no text. A header that is not there is not sent, also `Content-Length`. With `Content-Encoding`, `body` is the content before the server compresses it. `in_a_browser` is what a browser does, or null if there is nothing to compare: it shows many files itself, and an app cannot do that. `differs_in` names the browsers that do something else than the standard.",
+        "answer_cases": answer_cases,
+        "name_cases_description": "`name` in CRANE_EVENT_FILE. The same rules count for the name that a script gives to fyre.files `save`. `in_a_browser` is the name that the standard leads to, or null if there is nothing to compare. It says that a browser ignores paths and adjusts the name to the system, but each one does that in its own way. `differs_in` has the name that it takes instead.",
+        "name_cases": name_cases,
+        "shown_names_description": "The name that a client shows and saves (Section 9.6, Safety). It adds the usual ending of the type if there is none, or if the system would run a file with this ending as a program and the type says that it is something else.",
+        "shown_names": [
+            {"name": "report", "type": pdf, "shown_name": "report.pdf"},
+            {"name": "report.pdf", "type": pdf, "shown_name": "report.pdf"},
+            {"name": "photo.jpeg", "type": "image/jpeg", "shown_name": "photo.jpeg"},
+            {"name": "invoice.pdf.exe", "type": pdf, "shown_name": "invoice.pdf.exe.pdf"},
+            {"name": "setup.exe", "type": "application/octet-stream", "shown_name": "setup.exe"},
+            {"name": "report", "type": "application/octet-stream", "shown_name": "report"},
+        ],
+        "scenarios_description": "How a file is loaded in one tab. The user has opened a page at `/`, unless the first step opens the tab. No page listens for `beforeunload`. `answers` are those of the server to the next requests. With the `ending` `more_follows`, the server sends the rest later, with the step `sends`. `result` says what happens to these bytes: they are `sent`, the engine takes them only `later`, or it has `closed` the connection. With `broken`, the connection ends in the middle. `needs_ms`: so long the server needs until the headers come. `names_a_place` and `refuses_the_file` are the answers of the client to the last CRANE_EVENT_FILE, with and without a `path`. If `something_is_there`, a file with the text `mine` has the same `path`. `app` stands for what the client does without the user: it opens the tab, or calls `retry(tabID, false)`. `expected` lists what happens in this order, as in leaving.json. `on_the_disk` is what is in the file at the end, or null if there is none.",
+        "scenarios": scenarios,
+    }
+    write_json(out_dir / "navigation" / "files.json", doc)
     return doc
 
 
@@ -5295,8 +5924,10 @@ def generate_cancelled_requests_suite(out_dir: Path) -> dict[str, Any]:
     def gets_dialog(request_id: int, expected: dict[str, Any]) -> dict[str, Any]:
         return {"receives": {"event_kind": 3, "id": request_id, "kind": "confirm"}, "expected": expected}
 
-    def gets_call(call_id: int, expected: dict[str, Any]) -> dict[str, Any]:
-        call = {"event_kind": 9, "id": call_id, "target": "fyre.filePicker", "method": "pick"}
+    def gets_call(
+        call_id: int, expected: dict[str, Any], target: str = "fyre.filePicker", method: str = "pick"
+    ) -> dict[str, Any]:
+        call = {"event_kind": 9, "id": call_id, "target": target, "method": method}
         return {"receives": call, "expected": expected}
 
     def cancels(kind: str, request_id: int, expected: dict[str, Any]) -> dict[str, Any]:
@@ -5364,7 +5995,7 @@ def generate_cancelled_requests_suite(out_dir: Path) -> dict[str, Any]:
         },
         {
             "id": "a_new_page",
-            "description": "The engine cancels what the old page has left open, and sends the new page after that.",
+            "description": "It takes the place of the old one. The engine cancels what the old page has left open, and sends the new page after that.",
             "steps": [
                 gets_call(12, after(None, [12])),
                 gets_dialog(1, after(1, [12])),
@@ -5382,6 +6013,18 @@ def generate_cancelled_requests_suite(out_dir: Path) -> dict[str, Any]:
                 gets_page(True, after(1, [12])),
                 finishes(12, after(1, [], {"kind": "call", "id": 12})),
                 user_answers(after(None, [], dialog_answer)),
+            ],
+        },
+        {
+            "id": "a_page_that_covers_the_old_one",
+            "description": "The calls of the old page go on, and it gets the answers when it comes back. Only what the user would have to answer closes: the engine cancels the dialog, and the client answers the call for the file picker as if the user had cancelled it.",
+            "steps": [
+                gets_call(12, after(None, [12])),
+                gets_call(13, after(None, [12, 13]), "fyre.geolocation", "getCurrentPosition"),
+                gets_dialog(1, after(1, [12, 13])),
+                cancels("dialog", 1, after(None, [12, 13])),
+                gets_page(False, after(None, [13], {"kind": "call", "id": 12})),
+                finishes(13, after(None, [], {"kind": "call", "id": 13})),
             ],
         },
     ]
@@ -9564,6 +10207,8 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
     capabilities_doc = generate_capabilities_suite(out_dir)
     unidirectional_doc = generate_unidirectional_suite(out_dir)
     own_sites_doc = generate_own_sites_suite(out_dir)
+    leaving_doc = generate_leaving_suite(out_dir)
+    files_doc = generate_files_suite(out_dir)
     saved_screens_doc = generate_saved_screens_suite(out_dir)
     back_and_forward_doc = generate_back_and_forward_suite(out_dir)
     page_calls_doc = generate_page_calls_suite(out_dir)
@@ -9588,6 +10233,11 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "capabilities": len(capabilities_doc["canonical_ids"]),
         "unidirectional_rules": len(unidirectional_doc["rules"]),
         "own_site_cases": len(own_sites_doc["cases"]),
+        "leaving_scenarios": len(leaving_doc["scenarios"]),
+        "leaving_browser_cases": len(leaving_doc["browser_cases"]),
+        "file_answer_cases": len(files_doc["answer_cases"]),
+        "file_name_cases": len(files_doc["name_cases"]),
+        "file_scenarios": len(files_doc["scenarios"]),
         "saved_screen_scenarios": len(saved_screens_doc["scenarios"]),
         "back_and_forward_scenarios": len(back_and_forward_doc["scenarios"]),
         "page_call_cases": len(page_calls_doc["cases"]),

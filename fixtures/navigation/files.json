@@ -870,7 +870,9 @@
         }
       },
       "in_a_browser": "saves_it",
-      "differs_in": {}
+      "differs_in": {
+        "Chrome": "It takes the first four bytes for a video, and shows it"
+      }
     },
     {
       "id": "a_type_without_a_slash",

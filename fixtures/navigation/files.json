@@ -1,0 +1,3850 @@
+{
+  "schema_version": 1,
+  "spec_version": "2.0.0",
+  "description": "Which answers of a server are files, what a file is called, and how it gets to the disk (SPEC.md Sections 9.1 and 9.6).",
+  "results": {
+    "shows_the_page": "The tab shows it, also with an error status",
+    "changes_nothing": "The page before it stays",
+    "fails": "`failure` is the CRANE_EVENT_NAVIGATION_FAILURE, without its address and its message",
+    "is_a_file": "`file` is the CRANE_EVENT_FILE, without the fields that the answer does not decide"
+  },
+  "answer_cases_description": "What the engine does with the answer to a link. The first row that fits in the table of Section 9.6 counts. `body_hex` stands for bytes that are no text. A header that is not there is not sent, also `Content-Length`. With `Content-Encoding`, `body` is the content before the server compresses it. `in_a_browser` is what a browser does, or null if there is nothing to compare: it shows many files itself, and an app cannot do that. `differs_in` names the browsers that do something else than the standard.",
+  "answer_cases": [
+    {
+      "id": "no_content",
+      "url": "https://app.example/report",
+      "status": 204,
+      "headers": {},
+      "body": "",
+      "expected": {
+        "result": "changes_nothing",
+        "failure": null,
+        "file": null
+      },
+      "in_a_browser": "changes_nothing",
+      "differs_in": {}
+    },
+    {
+      "id": "reset_content",
+      "url": "https://app.example/report",
+      "status": 205,
+      "headers": {},
+      "body": "",
+      "expected": {
+        "result": "changes_nothing",
+        "failure": null,
+        "file": null
+      },
+      "in_a_browser": "changes_nothing",
+      "differs_in": {}
+    },
+    {
+      "id": "no_content_to_save",
+      "url": "https://app.example/report",
+      "status": 204,
+      "headers": {
+        "Content-Disposition": "attachment"
+      },
+      "body": "",
+      "expected": {
+        "result": "changes_nothing",
+        "failure": null,
+        "file": null
+      },
+      "in_a_browser": "saves_it",
+      "differs_in": {
+        "Firefox": "Nothing happens, as in an app"
+      }
+    },
+    {
+      "id": "a_page_to_save",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {
+        "Content-Type": "text/swiftui+vml",
+        "Content-Disposition": "attachment"
+      },
+      "body": "<Text>Hello</Text>",
+      "expected": {
+        "result": "is_a_file",
+        "failure": null,
+        "file": {
+          "name": "report",
+          "type": "text/swiftui+vml",
+          "size": null,
+          "is_attachment": true
+        }
+      },
+      "in_a_browser": "saves_it",
+      "differs_in": {}
+    },
+    {
+      "id": "html_to_save",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {
+        "Content-Type": "text/html",
+        "Content-Disposition": "attachment"
+      },
+      "body": "<!doctype html><title>Sign in</title>",
+      "expected": {
+        "result": "is_a_file",
+        "failure": null,
+        "file": {
+          "name": "report",
+          "type": "text/html",
+          "size": null,
+          "is_attachment": true
+        }
+      },
+      "in_a_browser": "saves_it",
+      "differs_in": {}
+    },
+    {
+      "id": "a_pdf_to_save",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/pdf",
+        "Content-Length": "8",
+        "Content-Disposition": "attachment"
+      },
+      "body": "%PDF-1.7",
+      "expected": {
+        "result": "is_a_file",
+        "failure": null,
+        "file": {
+          "name": "report",
+          "type": "application/pdf",
+          "size": 8,
+          "is_attachment": true
+        }
+      },
+      "in_a_browser": "saves_it",
+      "differs_in": {}
+    },
+    {
+      "id": "a_new_file_to_save",
+      "url": "https://app.example/report",
+      "status": 201,
+      "headers": {
+        "Content-Type": "text/csv",
+        "Content-Disposition": "attachment"
+      },
+      "body": "a,b",
+      "expected": {
+        "result": "is_a_file",
+        "failure": null,
+        "file": {
+          "name": "report",
+          "type": "text/csv",
+          "size": null,
+          "is_attachment": true
+        }
+      },
+      "in_a_browser": "saves_it",
+      "differs_in": {}
+    },
+    {
+      "id": "attachment_in_capitals",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {
+        "Content-Type": "text/csv",
+        "Content-Disposition": "ATTACHMENT"
+      },
+      "body": "a,b",
+      "expected": {
+        "result": "is_a_file",
+        "failure": null,
+        "file": {
+          "name": "report",
+          "type": "text/csv",
+          "size": null,
+          "is_attachment": true
+        }
+      },
+      "in_a_browser": "saves_it",
+      "differs_in": {}
+    },
+    {
+      "id": "an_unknown_word",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {
+        "Content-Type": "text/csv",
+        "Content-Disposition": "keep"
+      },
+      "body": "a,b",
+      "expected": {
+        "result": "is_a_file",
+        "failure": null,
+        "file": {
+          "name": "report",
+          "type": "text/csv",
+          "size": null,
+          "is_attachment": true
+        }
+      },
+      "in_a_browser": "saves_it",
+      "differs_in": {
+        "WebKit": "It only knows `attachment`, and shows the file"
+      }
+    },
+    {
+      "id": "a_name_without_a_word",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {
+        "Content-Type": "text/plain",
+        "Content-Disposition": "filename=\"report\""
+      },
+      "body": "a,b",
+      "expected": {
+        "result": "is_a_file",
+        "failure": null,
+        "file": {
+          "name": "report",
+          "type": "text/plain",
+          "size": null,
+          "is_attachment": false
+        }
+      },
+      "in_a_browser": "shows_it",
+      "differs_in": {}
+    },
+    {
+      "id": "inline_with_a_name",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {
+        "Content-Type": "text/plain",
+        "Content-Disposition": "inline; filename=\"report\""
+      },
+      "body": "a,b",
+      "expected": {
+        "result": "is_a_file",
+        "failure": null,
+        "file": {
+          "name": "report",
+          "type": "text/plain",
+          "size": null,
+          "is_attachment": false
+        }
+      },
+      "in_a_browser": "shows_it",
+      "differs_in": {}
+    },
+    {
+      "id": "a_page",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {
+        "Content-Type": "text/swiftui+vml"
+      },
+      "body": "<Text>Hello</Text>",
+      "expected": {
+        "result": "shows_the_page",
+        "failure": null,
+        "file": null
+      },
+      "in_a_browser": null,
+      "differs_in": {}
+    },
+    {
+      "id": "a_page_with_a_charset",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {
+        "Content-Type": "Text/SwiftUI+VML; charset=utf-8"
+      },
+      "body": "<Text>Hello</Text>",
+      "expected": {
+        "result": "shows_the_page",
+        "failure": null,
+        "file": null
+      },
+      "in_a_browser": null,
+      "differs_in": {}
+    },
+    {
+      "id": "a_page_with_the_old_type",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/swiftui+vml"
+      },
+      "body": "<Text>Hello</Text>",
+      "expected": {
+        "result": "shows_the_page",
+        "failure": null,
+        "file": null
+      },
+      "in_a_browser": null,
+      "differs_in": {}
+    },
+    {
+      "id": "a_page_with_a_name",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {
+        "Content-Type": "text/swiftui+vml",
+        "Content-Disposition": "inline; filename=a.vml"
+      },
+      "body": "<Text>Hello</Text>",
+      "expected": {
+        "result": "shows_the_page",
+        "failure": null,
+        "file": null
+      },
+      "in_a_browser": null,
+      "differs_in": {}
+    },
+    {
+      "id": "a_page_that_says_not_found",
+      "url": "https://app.example/report",
+      "status": 404,
+      "headers": {
+        "Content-Type": "text/swiftui+vml"
+      },
+      "body": "<Text>Hello</Text>",
+      "expected": {
+        "result": "shows_the_page",
+        "failure": null,
+        "file": null
+      },
+      "in_a_browser": null,
+      "differs_in": {}
+    },
+    {
+      "id": "a_page_that_says_what_is_wrong",
+      "url": "https://app.example/report",
+      "status": 422,
+      "headers": {
+        "Content-Type": "text/swiftui+vml"
+      },
+      "body": "<Text>Hello</Text>",
+      "expected": {
+        "result": "shows_the_page",
+        "failure": null,
+        "file": null
+      },
+      "in_a_browser": null,
+      "differs_in": {}
+    },
+    {
+      "id": "a_page_of_a_broken_server",
+      "url": "https://app.example/report",
+      "status": 500,
+      "headers": {
+        "Content-Type": "text/swiftui+vml"
+      },
+      "body": "<Text>Hello</Text>",
+      "expected": {
+        "result": "shows_the_page",
+        "failure": null,
+        "file": null
+      },
+      "in_a_browser": null,
+      "differs_in": {}
+    },
+    {
+      "id": "not_found_without_a_page",
+      "url": "https://app.example/report",
+      "status": 404,
+      "headers": {},
+      "body": "",
+      "expected": {
+        "result": "fails",
+        "failure": {
+          "event_kind": 5,
+          "status_code": 404,
+          "is_offline": false
+        },
+        "file": null
+      },
+      "in_a_browser": null,
+      "differs_in": {}
+    },
+    {
+      "id": "not_found_with_an_empty_page",
+      "url": "https://app.example/report",
+      "status": 404,
+      "headers": {
+        "Content-Type": "text/swiftui+vml"
+      },
+      "body": "",
+      "expected": {
+        "result": "fails",
+        "failure": {
+          "event_kind": 5,
+          "status_code": 404,
+          "is_offline": false
+        },
+        "file": null
+      },
+      "in_a_browser": null,
+      "differs_in": {}
+    },
+    {
+      "id": "not_found_as_plain_text",
+      "url": "https://app.example/report",
+      "status": 404,
+      "headers": {
+        "Content-Type": "text/plain"
+      },
+      "body": "Not found",
+      "expected": {
+        "result": "fails",
+        "failure": {
+          "event_kind": 5,
+          "status_code": 404,
+          "is_offline": false
+        },
+        "file": null
+      },
+      "in_a_browser": "shows_it",
+      "differs_in": {}
+    },
+    {
+      "id": "a_broken_server_without_a_page",
+      "url": "https://app.example/report",
+      "status": 500,
+      "headers": {},
+      "body": "",
+      "expected": {
+        "result": "fails",
+        "failure": {
+          "event_kind": 5,
+          "status_code": 500,
+          "is_offline": false
+        },
+        "file": null
+      },
+      "in_a_browser": null,
+      "differs_in": {}
+    },
+    {
+      "id": "the_error_page_of_a_proxy",
+      "url": "https://app.example/report",
+      "status": 502,
+      "headers": {
+        "Content-Type": "text/html"
+      },
+      "body": "<!doctype html><title>Sign in</title>",
+      "expected": {
+        "result": "fails",
+        "failure": {
+          "event_kind": 5,
+          "status_code": 502,
+          "is_offline": false
+        },
+        "file": null
+      },
+      "in_a_browser": "shows_it",
+      "differs_in": {}
+    },
+    {
+      "id": "an_error_as_a_pdf",
+      "url": "https://app.example/report",
+      "status": 403,
+      "headers": {
+        "Content-Type": "application/pdf"
+      },
+      "body": "%PDF-1.7",
+      "expected": {
+        "result": "fails",
+        "failure": {
+          "event_kind": 5,
+          "status_code": 403,
+          "is_offline": false
+        },
+        "file": null
+      },
+      "in_a_browser": null,
+      "differs_in": {}
+    },
+    {
+      "id": "an_error_to_save",
+      "url": "https://app.example/report",
+      "status": 404,
+      "headers": {
+        "Content-Type": "text/csv",
+        "Content-Disposition": "attachment"
+      },
+      "body": "a,b",
+      "expected": {
+        "result": "fails",
+        "failure": {
+          "event_kind": 5,
+          "status_code": 404,
+          "is_offline": false
+        },
+        "file": null
+      },
+      "in_a_browser": "saves_it",
+      "differs_in": {
+        "Chrome": "It shows an error page of its own",
+        "Firefox": "It saves nothing, and the page stays"
+      }
+    },
+    {
+      "id": "the_page_of_a_proxy",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {
+        "Content-Type": "text/html"
+      },
+      "body": "<!doctype html><title>Sign in</title>",
+      "expected": {
+        "result": "fails",
+        "failure": {
+          "event_kind": 5,
+          "status_code": 200,
+          "is_offline": false
+        },
+        "file": null
+      },
+      "in_a_browser": "shows_it",
+      "differs_in": {}
+    },
+    {
+      "id": "xhtml",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/xhtml+xml"
+      },
+      "body": "<html xmlns=\"http://www.w3.org/1999/xhtml\"/>",
+      "expected": {
+        "result": "fails",
+        "failure": {
+          "event_kind": 5,
+          "status_code": 200,
+          "is_offline": false
+        },
+        "file": null
+      },
+      "in_a_browser": "shows_it",
+      "differs_in": {}
+    },
+    {
+      "id": "a_page_for_another_dialect",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {
+        "Content-Type": "text/jetpack+vml"
+      },
+      "body": "<Text>Hello</Text>",
+      "expected": {
+        "result": "fails",
+        "failure": {
+          "event_kind": 5,
+          "status_code": 200,
+          "is_offline": false
+        },
+        "file": null
+      },
+      "in_a_browser": null,
+      "differs_in": {}
+    },
+    {
+      "id": "html_without_a_type",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {},
+      "body": "<!doctype html><title>Sign in</title>",
+      "expected": {
+        "result": "fails",
+        "failure": {
+          "event_kind": 5,
+          "status_code": 200,
+          "is_offline": false
+        },
+        "file": null
+      },
+      "in_a_browser": "shows_it",
+      "differs_in": {}
+    },
+    {
+      "id": "nothing_at_all",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {},
+      "body": "",
+      "expected": {
+        "result": "fails",
+        "failure": {
+          "event_kind": 5,
+          "status_code": 200,
+          "is_offline": false
+        },
+        "file": null
+      },
+      "in_a_browser": "shows_it",
+      "differs_in": {}
+    },
+    {
+      "id": "a_pdf",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/pdf; version=1.7"
+      },
+      "body": "%PDF-1.7",
+      "expected": {
+        "result": "is_a_file",
+        "failure": null,
+        "file": {
+          "name": "report",
+          "type": "application/pdf",
+          "size": null,
+          "is_attachment": false
+        }
+      },
+      "in_a_browser": null,
+      "differs_in": {}
+    },
+    {
+      "id": "data_instead_of_a_page",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json",
+        "Content-Length": "2"
+      },
+      "body": "{}",
+      "expected": {
+        "result": "is_a_file",
+        "failure": null,
+        "file": {
+          "name": "report",
+          "type": "application/json",
+          "size": 2,
+          "is_attachment": false
+        }
+      },
+      "in_a_browser": "shows_it",
+      "differs_in": {}
+    },
+    {
+      "id": "a_text",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {
+        "Content-Type": "text/plain; charset=utf-8"
+      },
+      "body": "Hello",
+      "expected": {
+        "result": "is_a_file",
+        "failure": null,
+        "file": {
+          "name": "report",
+          "type": "text/plain",
+          "size": null,
+          "is_attachment": false
+        }
+      },
+      "in_a_browser": "shows_it",
+      "differs_in": {}
+    },
+    {
+      "id": "a_picture",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {
+        "Content-Type": "image/png"
+      },
+      "body_hex": "89504e470d0a1a0a00",
+      "expected": {
+        "result": "is_a_file",
+        "failure": null,
+        "file": {
+          "name": "report",
+          "type": "image/png",
+          "size": null,
+          "is_attachment": false
+        }
+      },
+      "in_a_browser": "shows_it",
+      "differs_in": {}
+    },
+    {
+      "id": "an_archive",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/zip"
+      },
+      "body_hex": "504b030400",
+      "expected": {
+        "result": "is_a_file",
+        "failure": null,
+        "file": {
+          "name": "report",
+          "type": "application/zip",
+          "size": null,
+          "is_attachment": false
+        }
+      },
+      "in_a_browser": "saves_it",
+      "differs_in": {}
+    },
+    {
+      "id": "an_unknown_type",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/x-report"
+      },
+      "body": "a,b",
+      "expected": {
+        "result": "is_a_file",
+        "failure": null,
+        "file": {
+          "name": "report",
+          "type": "application/x-report",
+          "size": null,
+          "is_attachment": false
+        }
+      },
+      "in_a_browser": "saves_it",
+      "differs_in": {}
+    },
+    {
+      "id": "any_bytes",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/octet-stream"
+      },
+      "body": "a,b",
+      "expected": {
+        "result": "is_a_file",
+        "failure": null,
+        "file": {
+          "name": "report",
+          "type": "application/octet-stream",
+          "size": null,
+          "is_attachment": false
+        }
+      },
+      "in_a_browser": "saves_it",
+      "differs_in": {}
+    },
+    {
+      "id": "an_empty_file",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {
+        "Content-Type": "text/csv",
+        "Content-Length": "0"
+      },
+      "body": "",
+      "expected": {
+        "result": "is_a_file",
+        "failure": null,
+        "file": {
+          "name": "report",
+          "type": "text/csv",
+          "size": 0,
+          "is_attachment": false
+        }
+      },
+      "in_a_browser": null,
+      "differs_in": {}
+    },
+    {
+      "id": "a_compressed_file",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {
+        "Content-Type": "text/csv",
+        "Content-Encoding": "gzip",
+        "Content-Length": "23"
+      },
+      "body": "a,b",
+      "expected": {
+        "result": "is_a_file",
+        "failure": null,
+        "file": {
+          "name": "report",
+          "type": "text/csv",
+          "size": null,
+          "is_attachment": false
+        }
+      },
+      "in_a_browser": null,
+      "differs_in": {}
+    },
+    {
+      "id": "a_pdf_without_a_type",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {},
+      "body": "%PDF-1.7",
+      "expected": {
+        "result": "is_a_file",
+        "failure": null,
+        "file": {
+          "name": "report",
+          "type": "application/pdf",
+          "size": null,
+          "is_attachment": false
+        }
+      },
+      "in_a_browser": null,
+      "differs_in": {}
+    },
+    {
+      "id": "a_picture_without_a_type",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {},
+      "body_hex": "89504e470d0a1a0a00",
+      "expected": {
+        "result": "is_a_file",
+        "failure": null,
+        "file": {
+          "name": "report",
+          "type": "image/png",
+          "size": null,
+          "is_attachment": false
+        }
+      },
+      "in_a_browser": "shows_it",
+      "differs_in": {}
+    },
+    {
+      "id": "a_text_without_a_type",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {},
+      "body": "a,b",
+      "expected": {
+        "result": "is_a_file",
+        "failure": null,
+        "file": {
+          "name": "report",
+          "type": "text/plain",
+          "size": null,
+          "is_attachment": false
+        }
+      },
+      "in_a_browser": "shows_it",
+      "differs_in": {}
+    },
+    {
+      "id": "bytes_without_a_type",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {},
+      "body_hex": "610062",
+      "expected": {
+        "result": "is_a_file",
+        "failure": null,
+        "file": {
+          "name": "report",
+          "type": "application/octet-stream",
+          "size": null,
+          "is_attachment": false
+        }
+      },
+      "in_a_browser": "saves_it",
+      "differs_in": {}
+    },
+    {
+      "id": "only_the_start_of_a_video",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {},
+      "body_hex": "1a45dfa3428200",
+      "expected": {
+        "result": "is_a_file",
+        "failure": null,
+        "file": {
+          "name": "report",
+          "type": "application/octet-stream",
+          "size": null,
+          "is_attachment": false
+        }
+      },
+      "in_a_browser": "saves_it",
+      "differs_in": {
+        "Chrome": "It takes the first four bytes for a video, and shows it"
+      }
+    },
+    {
+      "id": "a_type_without_a_slash",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {
+        "Content-Type": "csv"
+      },
+      "body": "a,b",
+      "expected": {
+        "result": "is_a_file",
+        "failure": null,
+        "file": {
+          "name": "report",
+          "type": "text/plain",
+          "size": null,
+          "is_attachment": false
+        }
+      },
+      "in_a_browser": "shows_it",
+      "differs_in": {}
+    },
+    {
+      "id": "bytes_as_a_text",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {
+        "Content-Type": "text/plain"
+      },
+      "body_hex": "610062",
+      "expected": {
+        "result": "is_a_file",
+        "failure": null,
+        "file": {
+          "name": "report",
+          "type": "application/octet-stream",
+          "size": null,
+          "is_attachment": false
+        }
+      },
+      "in_a_browser": "saves_it",
+      "differs_in": {}
+    },
+    {
+      "id": "a_picture_with_the_wrong_type",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {
+        "Content-Type": "image/gif"
+      },
+      "body_hex": "89504e470d0a1a0a00",
+      "expected": {
+        "result": "is_a_file",
+        "failure": null,
+        "file": {
+          "name": "report",
+          "type": "image/png",
+          "size": null,
+          "is_attachment": false
+        }
+      },
+      "in_a_browser": "shows_it",
+      "differs_in": {}
+    },
+    {
+      "id": "html_that_nobody_should_guess",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": "<!doctype html><title>Sign in</title>",
+      "expected": {
+        "result": "is_a_file",
+        "failure": null,
+        "file": {
+          "name": "report",
+          "type": "text/plain",
+          "size": null,
+          "is_attachment": false
+        }
+      },
+      "in_a_browser": "shows_it",
+      "differs_in": {
+        "WebKit": "It takes the content for unknown bytes, and saves it"
+      }
+    },
+    {
+      "id": "a_page_with_a_wrong_type",
+      "url": "https://app.example/report",
+      "status": 200,
+      "headers": {
+        "Content-Type": "text/plain"
+      },
+      "body": "<vml><body/></vml>",
+      "expected": {
+        "result": "is_a_file",
+        "failure": null,
+        "file": {
+          "name": "report",
+          "type": "text/plain",
+          "size": null,
+          "is_attachment": false
+        }
+      },
+      "in_a_browser": "shows_it",
+      "differs_in": {}
+    }
+  ],
+  "name_cases_description": "`name` in CRANE_EVENT_FILE. The same rules count for the name that a script gives to fyre.files `save`. `in_a_browser` is the name that the standard leads to, or null if there is nothing to compare. It says that a browser ignores paths and adjusts the name to the system, but each one does that in its own way. `differs_in` has the name that it takes instead.",
+  "name_cases": [
+    {
+      "id": "a_name",
+      "content_disposition": "attachment; filename=a.csv",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "a.csv",
+      "in_a_browser": "a.csv",
+      "differs_in": {}
+    },
+    {
+      "id": "a_name_in_quotes",
+      "content_disposition": "attachment; filename=\"a b;c.csv\"",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "a b;c.csv",
+      "in_a_browser": "a b;c.csv",
+      "differs_in": {}
+    },
+    {
+      "id": "a_name_in_single_quotes",
+      "content_disposition": "attachment; filename='a.csv'",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "'a.csv'",
+      "in_a_browser": "'a.csv'",
+      "differs_in": {}
+    },
+    {
+      "id": "a_quote_in_the_name",
+      "content_disposition": "attachment; filename=\"a\\\"b.csv\"",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "a\"b.csv",
+      "in_a_browser": "a\"b.csv",
+      "differs_in": {
+        "Chrome": "a_b.csv",
+        "Firefox": "a_b.csv"
+      }
+    },
+    {
+      "id": "capitals_and_spaces",
+      "content_disposition": "attachment; FileName = a.csv ; size=3",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "a.csv",
+      "in_a_browser": "a.csv",
+      "differs_in": {}
+    },
+    {
+      "id": "two_names",
+      "content_disposition": "attachment; filename=a.csv; filename=b.csv",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "a.csv",
+      "in_a_browser": "a.csv",
+      "differs_in": {}
+    },
+    {
+      "id": "a_name_with_other_letters",
+      "content_disposition": "attachment; filename*=UTF-8''%C3%9Cbersicht%20%E2%82%AC.csv",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "Übersicht €.csv",
+      "in_a_browser": "Übersicht €.csv",
+      "differs_in": {}
+    },
+    {
+      "id": "both_kinds_of_names",
+      "content_disposition": "attachment; filename=\"EUR.csv\"; filename*=UTF-8''%e2%82%ac.csv",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "€.csv",
+      "in_a_browser": "€.csv",
+      "differs_in": {}
+    },
+    {
+      "id": "both_kinds_the_other_way_round",
+      "content_disposition": "attachment; filename*=utf-8'de'%E2%82%AC.csv; filename=EUR.csv",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "€.csv",
+      "in_a_browser": "€.csv",
+      "differs_in": {}
+    },
+    {
+      "id": "a_name_in_latin_1",
+      "content_disposition": "attachment; filename*=iso-8859-1''%A3.csv",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "£.csv",
+      "in_a_browser": "£.csv",
+      "differs_in": {}
+    },
+    {
+      "id": "a_broken_name_with_other_letters",
+      "content_disposition": "attachment; filename*=UTF-8''%A3.csv; filename=a.csv",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "a.csv",
+      "in_a_browser": "a.csv",
+      "differs_in": {}
+    },
+    {
+      "id": "percent_signs_in_a_name",
+      "content_disposition": "attachment; filename=\"a%20b.csv\"",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "a%20b.csv",
+      "in_a_browser": "a%20b.csv",
+      "differs_in": {
+        "Chrome": "a b.csv",
+        "Firefox": "a b.csv"
+      }
+    },
+    {
+      "id": "other_letters_as_they_are",
+      "content_disposition": "attachment; filename=\"Übersicht.csv\"",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "Übersicht.csv",
+      "in_a_browser": "Übersicht.csv",
+      "differs_in": {}
+    },
+    {
+      "id": "only_the_address",
+      "content_disposition": null,
+      "url": "https://app.example/files/a.csv?as=/b.csv#c.csv",
+      "type": "application/octet-stream",
+      "name": "a.csv",
+      "in_a_browser": "a.csv",
+      "differs_in": {}
+    },
+    {
+      "id": "a_header_without_a_name",
+      "content_disposition": "attachment; size=3",
+      "url": "https://app.example/files/a.csv",
+      "type": "application/octet-stream",
+      "name": "a.csv",
+      "in_a_browser": "a.csv",
+      "differs_in": {}
+    },
+    {
+      "id": "other_letters_in_the_address",
+      "content_disposition": null,
+      "url": "https://app.example/Gr%C3%B6%C3%9Fe%20%231.csv",
+      "type": "application/octet-stream",
+      "name": "Größe #1.csv",
+      "in_a_browser": "Größe #1.csv",
+      "differs_in": {}
+    },
+    {
+      "id": "no_name_anywhere",
+      "content_disposition": null,
+      "url": "https://app.example/",
+      "type": "application/octet-stream",
+      "name": "",
+      "in_a_browser": null,
+      "differs_in": {}
+    },
+    {
+      "id": "a_path",
+      "content_disposition": "attachment; filename=\"../../etc/a.csv\"",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "a.csv",
+      "in_a_browser": "a.csv",
+      "differs_in": {
+        "Chrome": "_.._etc_a.csv",
+        "Firefox": "_.._etc_a.csv",
+        "WebKit": "_.._etc_a.csv"
+      }
+    },
+    {
+      "id": "a_path_of_windows",
+      "content_disposition": "attachment; filename=\"C:\\\\Windows\\\\a.csv\"",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "a.csv",
+      "in_a_browser": "a.csv",
+      "differs_in": {
+        "Chrome": "C__Windows_a.csv",
+        "Firefox": "C__Windows_a.csv",
+        "WebKit": "C_Windowsa.csv"
+      }
+    },
+    {
+      "id": "a_path_in_the_address",
+      "content_disposition": null,
+      "url": "https://app.example/files/..%2F..%2Fa.csv",
+      "type": "application/octet-stream",
+      "name": "a.csv",
+      "in_a_browser": "a.csv",
+      "differs_in": {
+        "Chrome": "_.._a.csv",
+        "Firefox": "_.._a.csv",
+        "WebKit": "-..-a.csv"
+      }
+    },
+    {
+      "id": "only_a_folder",
+      "content_disposition": "attachment; filename=\"files/\"",
+      "url": "https://app.example/a.csv",
+      "type": "application/octet-stream",
+      "name": "a.csv",
+      "in_a_browser": "a.csv",
+      "differs_in": {
+        "Chrome": "files_",
+        "Firefox": "files_",
+        "WebKit": "files_"
+      }
+    },
+    {
+      "id": "only_dots",
+      "content_disposition": "attachment; filename=\"..\"",
+      "url": "https://app.example/a.csv",
+      "type": "application/octet-stream",
+      "name": "a.csv",
+      "in_a_browser": "a.csv",
+      "differs_in": {
+        "Chrome": "download"
+      }
+    },
+    {
+      "id": "an_empty_name",
+      "content_disposition": "attachment; filename=\"\"",
+      "url": "https://app.example/a.csv",
+      "type": "application/octet-stream",
+      "name": "a.csv",
+      "in_a_browser": "a.csv",
+      "differs_in": {}
+    },
+    {
+      "id": "a_hidden_file",
+      "content_disposition": "attachment; filename=\".a.csv\"",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "a.csv",
+      "in_a_browser": "a.csv",
+      "differs_in": {}
+    },
+    {
+      "id": "dots_and_spaces_at_the_end",
+      "content_disposition": "attachment; filename=\"a.csv. . \"",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "a.csv",
+      "in_a_browser": "a.csv",
+      "differs_in": {
+        "Chrome": "a.csv. ._",
+        "WebKit": "a.csv. . "
+      }
+    },
+    {
+      "id": "letters_from_the_right",
+      "content_disposition": "attachment; filename*=UTF-8''invoice%E2%80%AEfdp.exe",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "invoicefdp.exe",
+      "in_a_browser": "invoicefdp.exe",
+      "differs_in": {
+        "Chrome": "invoice_fdp.exe",
+        "Firefox": "invoice_fdp.exe",
+        "WebKit": "invoice‮fdp.exe"
+      }
+    },
+    {
+      "id": "marks_that_nobody_sees",
+      "content_disposition": "attachment; filename*=UTF-8''%E2%81%A6a%D8%9Cb%E2%80%8F.csv",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "ab.csv",
+      "in_a_browser": "ab.csv",
+      "differs_in": {
+        "Chrome": "_a_b_.csv",
+        "Firefox": "_a_b_.csv",
+        "WebKit": "⁦a؜b‏.csv"
+      }
+    },
+    {
+      "id": "a_name_that_is_too_long",
+      "content_disposition": "attachment; filename=\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.csv\"",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.csv",
+      "in_a_browser": null,
+      "differs_in": {}
+    },
+    {
+      "id": "a_letter_is_never_cut_in_two",
+      "content_disposition": "attachment; filename*=UTF-8''%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC.csv",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€.csv",
+      "in_a_browser": null,
+      "differs_in": {}
+    },
+    {
+      "id": "control_characters",
+      "content_disposition": "attachment; filename*=UTF-8''a%00b%0A%1Bc%C2%85.csv",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "abc.csv",
+      "in_a_browser": null,
+      "differs_in": {}
+    }
+  ],
+  "shown_names_description": "The name that a client shows and saves (Section 9.6, Safety). It adds the usual ending of the type if there is none, or if the system would run a file with this ending as a program and the type says that it is something else.",
+  "shown_names": [
+    {
+      "name": "report",
+      "type": "application/pdf",
+      "shown_name": "report.pdf"
+    },
+    {
+      "name": "report.pdf",
+      "type": "application/pdf",
+      "shown_name": "report.pdf"
+    },
+    {
+      "name": "photo.jpeg",
+      "type": "image/jpeg",
+      "shown_name": "photo.jpeg"
+    },
+    {
+      "name": "invoice.pdf.exe",
+      "type": "application/pdf",
+      "shown_name": "invoice.pdf.exe.pdf"
+    },
+    {
+      "name": "setup.exe",
+      "type": "application/octet-stream",
+      "shown_name": "setup.exe"
+    },
+    {
+      "name": "report",
+      "type": "application/octet-stream",
+      "shown_name": "report"
+    }
+  ],
+  "scenarios_description": "How a file is loaded in one tab. The user has opened a page at `/`, unless the first step opens the tab. No page listens for `beforeunload`. `answers` are those of the server to the next requests. With the `ending` `more_follows`, the server sends the rest later, with the step `sends`. `result` says what happens to these bytes: they are `sent`, the engine takes them only `later`, or it has `closed` the connection. With `broken`, the connection ends in the middle. `needs_ms`: so long the server needs until the headers come. Otherwise, time only passes with `time_passes_ms`. `names_a_place` and `refuses_the_file` are the answers of the client to the last CRANE_EVENT_FILE, with and without a `path`, and `retries_the_file` is `retryFile` for the same file. If `something_is_there`, a file with the text `mine` has the same `path`. `app` opens the tab without the user. `expected` lists what happens in this order, as in leaving.json. `on_the_disk` is what is in the file at the end, or null if there is none.",
+  "scenarios": [
+    {
+      "id": "in_one_piece",
+      "description": "The client says where the file goes, and the engine writes it there.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\"",
+                "Content-Length": "10"
+              },
+              "body": "1234567890",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 10,
+                "state": 1
+              }
+            }
+          ]
+        }
+      ],
+      "on_the_disk": "1234567890"
+    },
+    {
+      "id": "in_pieces",
+      "description": "The client hears at most ten times a second how much is there, and once at the end.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\"",
+                "Content-Length": "10"
+              },
+              "body": "1234",
+              "ending": "more_follows",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 0
+              }
+            }
+          ]
+        },
+        {
+          "server": "sends",
+          "body": "56",
+          "ending": "more_follows",
+          "result": "sent",
+          "expected": []
+        },
+        {
+          "time_passes_ms": 99,
+          "expected": []
+        },
+        {
+          "time_passes_ms": 1,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 6,
+                "state": 0
+              }
+            }
+          ]
+        },
+        {
+          "server": "sends",
+          "body": "7",
+          "ending": "more_follows",
+          "result": "sent",
+          "expected": []
+        },
+        {
+          "server": "sends",
+          "body": "890",
+          "ending": "complete",
+          "result": "sent",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 10,
+                "state": 1
+              }
+            }
+          ]
+        }
+      ],
+      "on_the_disk": "1234567890"
+    },
+    {
+      "id": "nothing_goes_on_without_an_answer",
+      "description": "The engine loads no more until the client has answered.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\"",
+                "Content-Length": "10"
+              },
+              "body": "1234",
+              "ending": "more_follows",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "server": "sends",
+          "body": "56",
+          "ending": "more_follows",
+          "result": "later",
+          "expected": []
+        },
+        {
+          "time_passes_ms": 5000,
+          "expected": []
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 0
+              }
+            }
+          ]
+        },
+        {
+          "server": "sends",
+          "body": "567890",
+          "ending": "complete",
+          "result": "sent",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 10,
+                "state": 1
+              }
+            }
+          ]
+        }
+      ],
+      "on_the_disk": "1234567890"
+    },
+    {
+      "id": "without_a_size",
+      "description": "The server does not say how long the file is.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf"
+              },
+              "body": "1234",
+              "ending": "more_follows",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": null,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 0
+              }
+            }
+          ]
+        },
+        {
+          "server": "sends",
+          "body": "56",
+          "ending": "complete",
+          "result": "sent",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 6,
+                "state": 1
+              }
+            }
+          ]
+        }
+      ],
+      "on_the_disk": "123456"
+    },
+    {
+      "id": "the_client_does_not_want_it",
+      "description": "The engine ends the connection, and nothing is on the disk.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\"",
+                "Content-Length": "10"
+              },
+              "body": "1234",
+              "ending": "more_follows",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "refuses_the_file",
+          "expected": []
+        },
+        {
+          "server": "sends",
+          "body": "567890",
+          "ending": "complete",
+          "result": "closed",
+          "expected": []
+        }
+      ],
+      "on_the_disk": null
+    },
+    {
+      "id": "the_user_cancels",
+      "description": "After that, no event comes for this file. What is on the disk is deleted.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\"",
+                "Content-Length": "10"
+              },
+              "body": "1234",
+              "ending": "more_follows",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 0
+              }
+            }
+          ]
+        },
+        {
+          "server": "sends",
+          "body": "56",
+          "ending": "more_follows",
+          "result": "sent",
+          "expected": []
+        },
+        {
+          "client": "refuses_the_file",
+          "expected": []
+        },
+        {
+          "time_passes_ms": 1000,
+          "expected": []
+        },
+        {
+          "server": "sends",
+          "body": "7890",
+          "ending": "complete",
+          "result": "closed",
+          "expected": []
+        }
+      ],
+      "on_the_disk": null
+    },
+    {
+      "id": "the_user_goes_on",
+      "description": "A file belongs to the tab and not to the page.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\"",
+                "Content-Length": "10"
+              },
+              "body": "1234",
+              "ending": "more_follows",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 0
+              }
+            }
+          ]
+        },
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/done",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "text/swiftui+vml"
+              },
+              "body": "<Text>Hello</Text>",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
+              }
+            },
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/done",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ]
+        },
+        {
+          "time_passes_ms": 100,
+          "expected": []
+        },
+        {
+          "server": "sends",
+          "body": "567890",
+          "ending": "complete",
+          "result": "sent",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 10,
+                "state": 1
+              }
+            }
+          ]
+        }
+      ],
+      "on_the_disk": "1234567890"
+    },
+    {
+      "id": "the_tab_closes",
+      "description": "Its files end with it.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\"",
+                "Content-Length": "10"
+              },
+              "body": "1234",
+              "ending": "more_follows",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 0
+              }
+            }
+          ]
+        },
+        {
+          "user": "closes_the_window",
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 16
+              }
+            }
+          ]
+        },
+        {
+          "server": "sends",
+          "body": "567890",
+          "ending": "complete",
+          "result": "closed",
+          "expected": []
+        }
+      ],
+      "on_the_disk": null
+    },
+    {
+      "id": "the_connection_breaks",
+      "description": "The engine asks only for the rest. `If-Range` says that it must be the same file.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\"",
+                "Content-Length": "10"
+              },
+              "body": "1234",
+              "ending": "broken",
+              "needs_ms": 0
+            },
+            {
+              "status": 206,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "Content-Range": "bytes 4-9/10",
+                "ETag": "\"v1\""
+              },
+              "body": "567890",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 0
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report",
+                "range": "bytes=4-",
+                "if_range": "\"v1\""
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 10,
+                "state": 1
+              }
+            }
+          ]
+        }
+      ],
+      "on_the_disk": "1234567890"
+    },
+    {
+      "id": "it_breaks_twice",
+      "description": "A part does not have to repeat what the server has said about the file, so the first date still counts.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "Last-Modified": "Thu, 24 Dec 2026 10:00:00 GMT",
+                "Content-Length": "10"
+              },
+              "body": "1234",
+              "ending": "broken",
+              "needs_ms": 0
+            },
+            {
+              "status": 206,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "Content-Range": "bytes 4-9/10"
+              },
+              "body": "56",
+              "ending": "broken",
+              "needs_ms": 0
+            },
+            {
+              "status": 206,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "Content-Range": "bytes 6-9/10"
+              },
+              "body": "7890",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 0
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report",
+                "range": "bytes=4-",
+                "if_range": "Thu, 24 Dec 2026 10:00:00 GMT"
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report",
+                "range": "bytes=6-",
+                "if_range": "Thu, 24 Dec 2026 10:00:00 GMT"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 10,
+                "state": 1
+              }
+            }
+          ]
+        }
+      ],
+      "on_the_disk": "1234567890"
+    },
+    {
+      "id": "it_ends_too_early",
+      "description": "The connection looks complete, but bytes are missing.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\"",
+                "Content-Length": "10"
+              },
+              "body": "1234",
+              "ending": "complete",
+              "needs_ms": 0
+            },
+            {
+              "status": 206,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "Content-Range": "bytes 4-9/10",
+                "ETag": "\"v1\""
+              },
+              "body": "567890",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 0
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report",
+                "range": "bytes=4-",
+                "if_range": "\"v1\""
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 10,
+                "state": 1
+              }
+            }
+          ]
+        }
+      ],
+      "on_the_disk": "1234567890"
+    },
+    {
+      "id": "the_server_has_another_version",
+      "description": "So it sends all of it, and the engine starts again. `received` gets smaller.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\"",
+                "Content-Length": "10"
+              },
+              "body": "1234",
+              "ending": "broken",
+              "needs_ms": 0
+            },
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v2\"",
+                "Content-Length": "3"
+              },
+              "body": "ABC",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 0
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report",
+                "range": "bytes=4-",
+                "if_range": "\"v1\""
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 3,
+                "state": 1
+              }
+            }
+          ]
+        }
+      ],
+      "on_the_disk": "ABC"
+    },
+    {
+      "id": "the_server_sends_the_wrong_part",
+      "description": "A file with a hole is worse than none.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\"",
+                "Content-Length": "10"
+              },
+              "body": "1234",
+              "ending": "broken",
+              "needs_ms": 0
+            },
+            {
+              "status": 206,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "Content-Range": "bytes 5-9/10",
+                "ETag": "\"v1\""
+              },
+              "body": "67890",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 0
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report",
+                "range": "bytes=4-",
+                "if_range": "\"v1\""
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 2
+              }
+            }
+          ]
+        }
+      ],
+      "on_the_disk": "1234"
+    },
+    {
+      "id": "a_part_of_another_version",
+      "description": "The server should have sent all of it. Half of each version would be worse than none.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\"",
+                "Content-Length": "10"
+              },
+              "body": "1234",
+              "ending": "broken",
+              "needs_ms": 0
+            },
+            {
+              "status": 206,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "Content-Range": "bytes 4-9/10",
+                "ETag": "\"v2\""
+              },
+              "body": "567890",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 0
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report",
+                "range": "bytes=4-",
+                "if_range": "\"v1\""
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 2
+              }
+            }
+          ]
+        }
+      ],
+      "on_the_disk": "1234"
+    },
+    {
+      "id": "the_server_names_a_wrong_size",
+      "description": "More is there already than the whole file would have.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\""
+              },
+              "body": "1234",
+              "ending": "broken",
+              "needs_ms": 0
+            },
+            {
+              "status": 206,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "Content-Range": "bytes 4-9/3",
+                "ETag": "\"v1\""
+              },
+              "body": "567890",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": null,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 0
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report",
+                "range": "bytes=4-",
+                "if_range": "\"v1\""
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 2
+              }
+            }
+          ]
+        }
+      ],
+      "on_the_disk": "1234"
+    },
+    {
+      "id": "the_server_sends_a_page_instead",
+      "description": "For example because the user is no longer signed in.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\"",
+                "Content-Length": "10"
+              },
+              "body": "1234",
+              "ending": "broken",
+              "needs_ms": 0
+            },
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "text/swiftui+vml"
+              },
+              "body": "<Text>Hello</Text>",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 0
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report",
+                "range": "bytes=4-",
+                "if_range": "\"v1\""
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 2
+              }
+            }
+          ]
+        }
+      ],
+      "on_the_disk": "1234"
+    },
+    {
+      "id": "nobody_knows_whether_it_is_the_same",
+      "description": "Without an `ETag` or a `Last-Modified`, the engine does not go on by itself.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "Content-Length": "10"
+              },
+              "body": "1234",
+              "ending": "broken",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 0
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 2
+              }
+            }
+          ]
+        }
+      ],
+      "on_the_disk": "1234"
+    },
+    {
+      "id": "a_retry_goes_on_where_it_has_stopped",
+      "description": "What has come stays on the disk. No second CRANE_EVENT_FILE comes.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\"",
+                "Content-Length": "10"
+              },
+              "body": "1234",
+              "ending": "broken",
+              "needs_ms": 0
+            },
+            {
+              "status": 503,
+              "headers": {},
+              "body": "",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 0
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report",
+                "range": "bytes=4-",
+                "if_range": "\"v1\""
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 2
+              }
+            }
+          ]
+        },
+        {
+          "user": "retries_the_file",
+          "answers": [
+            {
+              "status": 206,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "Content-Range": "bytes 4-9/10",
+                "ETag": "\"v1\""
+              },
+              "body": "567890",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report",
+                "range": "bytes=4-",
+                "if_range": "\"v1\""
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 10,
+                "state": 1
+              }
+            }
+          ]
+        }
+      ],
+      "on_the_disk": "1234567890"
+    },
+    {
+      "id": "a_retry_starts_again_without_a_mark",
+      "description": "Nobody knows whether the server still has the same file.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf"
+              },
+              "body": "1234",
+              "ending": "broken",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": null,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 0
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 2
+              }
+            }
+          ]
+        },
+        {
+          "user": "retries_the_file",
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf"
+              },
+              "body": "ABC",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 3,
+                "state": 1
+              }
+            }
+          ]
+        }
+      ],
+      "on_the_disk": "ABC"
+    },
+    {
+      "id": "a_retry_that_does_not_help",
+      "description": "The server sends a page now. The client can try it once more later.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\"",
+                "Content-Length": "10"
+              },
+              "body": "1234",
+              "ending": "broken",
+              "needs_ms": 0
+            },
+            {
+              "status": 503,
+              "headers": {},
+              "body": "",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 0
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report",
+                "range": "bytes=4-",
+                "if_range": "\"v1\""
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 2
+              }
+            }
+          ]
+        },
+        {
+          "user": "retries_the_file",
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "text/swiftui+vml"
+              },
+              "body": "<Text>Hello</Text>",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report",
+                "range": "bytes=4-",
+                "if_range": "\"v1\""
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 2
+              }
+            }
+          ]
+        },
+        {
+          "user": "retries_the_file",
+          "answers": [
+            {
+              "status": 206,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "Content-Range": "bytes 4-9/10",
+                "ETag": "\"v1\""
+              },
+              "body": "567890",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report",
+                "range": "bytes=4-",
+                "if_range": "\"v1\""
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 10,
+                "state": 1
+              }
+            }
+          ]
+        }
+      ],
+      "on_the_disk": "1234567890"
+    },
+    {
+      "id": "the_client_gives_it_up",
+      "description": "Then the engine deletes what has come, and nothing is left to try.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\"",
+                "Content-Length": "10"
+              },
+              "body": "1234",
+              "ending": "broken",
+              "needs_ms": 0
+            },
+            {
+              "status": 503,
+              "headers": {},
+              "body": "",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 0
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report",
+                "range": "bytes=4-",
+                "if_range": "\"v1\""
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 2
+              }
+            }
+          ]
+        },
+        {
+          "client": "refuses_the_file",
+          "expected": []
+        },
+        {
+          "user": "retries_the_file",
+          "expected": []
+        }
+      ],
+      "on_the_disk": null
+    },
+    {
+      "id": "the_tab_closes_after_it_has_broken_off",
+      "description": "The engine deletes what has come.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\"",
+                "Content-Length": "10"
+              },
+              "body": "1234",
+              "ending": "broken",
+              "needs_ms": 0
+            },
+            {
+              "status": 503,
+              "headers": {},
+              "body": "",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 0
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report",
+                "range": "bytes=4-",
+                "if_range": "\"v1\""
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 2
+              }
+            }
+          ]
+        },
+        {
+          "user": "closes_the_window",
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 16
+              }
+            }
+          ]
+        }
+      ],
+      "on_the_disk": null
+    },
+    {
+      "id": "an_answer_to_a_form",
+      "description": "The data only goes out again if the user says so. After a no, nothing comes.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "sends_the_form",
+          "url": "https://app.example/done",
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\"",
+                "Content-Length": "10"
+              },
+              "body": "1234",
+              "ending": "broken",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "POST",
+                "url": "https://app.example/done"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/done",
+                "name": "done",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 0
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 2
+              }
+            }
+          ]
+        },
+        {
+          "user": "retries_the_file",
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 4,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": false,
+          "expected": []
+        },
+        {
+          "user": "retries_the_file",
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\"",
+                "Content-Length": "10"
+              },
+              "body": "1234567890",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 4,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": true,
+          "expected": [
+            {
+              "server_gets": {
+                "method": "POST",
+                "url": "https://app.example/done"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 10,
+                "state": 1
+              }
+            }
+          ]
+        }
+      ],
+      "on_the_disk": "1234567890"
+    },
+    {
+      "id": "a_full_disk",
+      "description": "The engine deletes what it has written, and nothing is left to try.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "disk_has_room_for": 5,
+          "expected": []
+        },
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\"",
+                "Content-Length": "10"
+              },
+              "body": "1234",
+              "ending": "more_follows",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 0
+              }
+            }
+          ]
+        },
+        {
+          "server": "sends",
+          "body": "567890",
+          "ending": "complete",
+          "result": "sent",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 3
+              }
+            }
+          ]
+        },
+        {
+          "user": "retries_the_file",
+          "expected": []
+        }
+      ],
+      "on_the_disk": null
+    },
+    {
+      "id": "something_is_there_already",
+      "description": "The engine never writes over a file, whoever has put it there.",
+      "something_is_there": true,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\"",
+                "Content-Length": "10"
+              },
+              "body": "1234567890",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 0,
+                "state": 3
+              }
+            }
+          ]
+        }
+      ],
+      "on_the_disk": "mine"
+    },
+    {
+      "id": "one_tap_for_one_file",
+      "description": "The event uses up the tap. The client refuses the second file.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "types",
+          "expected": []
+        },
+        {
+          "script": "location.assign",
+          "url": "https://app.example/report",
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\"",
+                "Content-Length": "10"
+              },
+              "body": "1234567890",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "refuses_the_file",
+          "expected": []
+        },
+        {
+          "script": "location.assign",
+          "url": "https://app.example/report",
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\"",
+                "Content-Length": "10"
+              },
+              "body": "1234567890",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": false
+              }
+            }
+          ]
+        },
+        {
+          "client": "refuses_the_file",
+          "expected": []
+        }
+      ],
+      "on_the_disk": null
+    },
+    {
+      "id": "a_slow_server",
+      "description": "The tap counts if the user has just tapped when the navigation began, however long the server needs.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "types",
+          "expected": []
+        },
+        {
+          "script": "location.assign",
+          "url": "https://app.example/report",
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\"",
+                "Content-Length": "10"
+              },
+              "body": "1234567890",
+              "ending": "complete",
+              "needs_ms": 20000
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "refuses_the_file",
+          "expected": []
+        }
+      ],
+      "on_the_disk": null
+    },
+    {
+      "id": "after_a_redirect",
+      "description": "The last address counts, also for the name.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 302,
+              "headers": {
+                "Location": "https://app.example/files/42"
+              },
+              "body": "",
+              "ending": "complete",
+              "needs_ms": 0
+            },
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\"",
+                "Content-Length": "10"
+              },
+              "body": "1234567890",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/files/42"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/files/42",
+                "name": "42",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 10,
+                "state": 1
+              }
+            }
+          ]
+        }
+      ],
+      "on_the_disk": "1234567890"
+    },
+    {
+      "id": "another_website_answers_to_a_form",
+      "description": "This is the only file that can come from another website.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "sends_the_form",
+          "url": "https://pay.example/receipt",
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\"",
+                "Content-Length": "10"
+              },
+              "body": "1234567890",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "POST",
+                "url": "https://pay.example/receipt"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://pay.example/receipt",
+                "name": "receipt",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 10,
+                "state": 1
+              }
+            }
+          ]
+        }
+      ],
+      "on_the_disk": "1234567890"
+    },
+    {
+      "id": "the_first_address_is_a_file",
+      "description": "The tab has shown no page yet. A retry asks for the address again.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "app": "opens_a_tab",
+          "url": "https://app.example/report",
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\"",
+                "Content-Length": "10"
+              },
+              "body": "1234567890",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "refuses_the_file",
+          "expected": []
+        },
+        {
+          "user": "retries",
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "text/swiftui+vml"
+              },
+              "body": "<Text>Hello</Text>",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/report",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ]
+        }
+      ],
+      "on_the_disk": null
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "TabDestroyed",
+  "event_kind": 16,
+  "tab_id": 2,
+  "byte_length": 8,
+  "sha256": "d86e8112f3c4c4442126f8e9f44f16867da487f29052bf91b810457db34209a4"
+}

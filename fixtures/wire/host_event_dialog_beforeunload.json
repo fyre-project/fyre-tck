@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "DialogRequest",
+  "event_kind": 3,
+  "id": 10,
+  "tab_id": 1,
+  "kind": 3,
+  "kind_name": "beforeunload",
+  "origin": "https://app.example",
+  "message": "",
+  "default_text": "",
+  "byte_length": 48,
+  "sha256": "afe1898870a5a2fd5e2346af76403b80c7b918e3969a5c39251139cadf8ba68d"
+}

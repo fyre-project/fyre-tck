@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "BeforeUnloadBundle",
+  "event_kind": 15,
+  "framing": "u32_count_plus_u32_len_prefixed_frames",
+  "count": 2,
+  "records": [
+    {
+      "tab_id": 1,
+      "entry_index": 2,
+      "byte_length": 12,
+      "hex": "010000000000000002000000"
+    },
+    {
+      "tab_id": 1,
+      "entry_index": -1,
+      "byte_length": 12,
+      "hex": "0100000000000000ffffffff"
+    }
+  ],
+  "byte_length": 36,
+  "sha256": "261596049ac38df974ce175d5da12017b6dab6ba4f4badd2b753e9d762dea3f4"
+}

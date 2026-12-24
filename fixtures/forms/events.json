@@ -2,7 +2,7 @@
   "schema_version": 1,
   "spec_version": "2.0.0",
   "description": "What happens when a form is sent or reset. A page with a <WebForm>, what the user or a script does, and what comes out. client-spec 4.5 and VML 6.5 point to the HTML standard, and `standard` is its section. `vml` and `html` are what is in the <body>. `html` is the same page for a browser: scripts/compare-with-browsers.py has run it in Chrome, Firefox and WebKit. If it is null, `note` says why the result is right. `differs_in` names the browsers that do something else.",
-  "manifest_description": "`elements` is what the manifest says about the elements in the cases (client-spec 3.4). A field that is missing there is empty. `file_modifiers` belongs to the manifest, too. `profile` is the one of the window, which has the time zone of the user.",
+  "manifest_description": "`elements` is what the manifest says about the elements in the cases (client-spec 3.4). A field that is missing there is empty. `file_modifiers` belongs to the manifest, too. `profile` is the one of the window, which has the time zone of the user. A case with a `profile` of its own is about another device.",
   "elements": [
     {
       "tag_name": "WebForm",
@@ -2088,6 +2088,72 @@
       "told": null,
       "dismiss": null,
       "differs_in": {}
+    },
+    {
+      "name": "return_on_a_tv",
+      "standard": "4.10.22.2",
+      "description": "Nothing happens, because the form has a button, and mostly another field follows.",
+      "note": "On a TV, this key is the way out of a field (client-spec 4.5). No browser has that.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses_return",
+          "id": "q"
+        }
+      ],
+      "events": [],
+      "request": null,
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {},
+      "profile": {
+        "input": "focus"
+      }
+    },
+    {
+      "name": "return_on_a_tv_without_a_button",
+      "standard": "4.10.22.2",
+      "description": "The form is sent as everywhere, because there is no other way to send it.",
+      "note": "client-spec 4.5 only names forms with a submit button.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" value=\"cats\"/></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses_return",
+          "id": "q"
+        }
+      ],
+      "events": [
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": null
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?q=cats",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {},
+      "profile": {
+        "input": "focus"
+      }
     },
     {
       "name": "return_without_a_button_in_the_only_field",

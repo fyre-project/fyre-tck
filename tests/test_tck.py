@@ -7,6 +7,7 @@ Run via:
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import datetime
 import hashlib
@@ -25,7 +26,7 @@ import zoneinfo
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 from xml.etree import ElementTree
 from xml.sax.saxutils import unescape
 
@@ -484,6 +485,35 @@ class IndependentWireDecoder:
     def request_cancelled(self) -> dict[str, Any]:
         return {"tab_id": self.u64(), "kind": self.choice("RequestKind", 1), "id": self.u64()}
 
+    def before_unload(self) -> dict[str, Any]:
+        return {"tab_id": self.u64(), "entry_index": self.i32()}
+
+    def tab_destroyed(self) -> dict[str, Any]:
+        return {"tab_id": self.u64()}
+
+    def file_offer(self) -> dict[str, Any]:
+        return {
+            "id": self.u64(),
+            "tab_id": self.u64(),
+            "url": self.utf8_str(),
+            "name": self.utf8_str(),
+            "type": self.utf8_str(),
+            "size": self.opt_u64(),
+            "is_attachment": self.flag(),
+            "has_user_activation": self.flag(),
+        }
+
+    def file_progress(self) -> dict[str, Any]:
+        return {
+            "id": self.u64(),
+            "tab_id": self.u64(),
+            "received": self.u64(),
+            "state": self.choice("FileState", 3),
+        }
+
+    def file_response(self) -> dict[str, Any]:
+        return {"path": self.opt_str()}
+
     def client_profile(self) -> dict[str, Any]:
         return {"dialect": self.utf8_str(), "media_type": self.utf8_str(), "params": self.kv_list()}
 
@@ -610,12 +640,17 @@ RECORD_READERS = {
     "Hover": IndependentWireDecoder.hover,
     "InvalidControls": IndependentWireDecoder.invalid_controls,
     "Dismiss": IndependentWireDecoder.dismiss,
+    "BeforeUnload": IndependentWireDecoder.before_unload,
+    "TabDestroyed": IndependentWireDecoder.tab_destroyed,
+    "FileOffer": IndependentWireDecoder.file_offer,
+    "FileProgress": IndependentWireDecoder.file_progress,
     "ClientProfile": IndependentWireDecoder.client_profile,
     "DialectCapabilities": IndependentWireDecoder.dialect_capabilities,
     "CSSEnv": IndependentWireDecoder.css_env,
     "ReachabilityState": IndependentWireDecoder.reachability_state,
     "DialogResponse": IndependentWireDecoder.dialog_response,
     "CallResponse": IndependentWireDecoder.call_response,
+    "FileResponse": IndependentWireDecoder.file_response,
     "DialectManifest": IndependentWireDecoder.dialect_manifest,
 }
 
@@ -1544,14 +1579,292 @@ def follow_address(case: dict[str, Any]) -> dict[str, Any]:
     return {**result, "result": "open_window" if target == 1 else outside}
 
 
+def computed_type(headers: dict[str, str], body: bytes) -> str:
+    """As much of the MIME Sniffing Standard as the cases need."""
+    supplied = headers.get("Content-Type", "").split(";")[0].strip().lower()
+    can_guess = headers.get("X-Content-Type-Options") != "nosniff"
+    signs = {b"%PDF-": "application/pdf", b"\x89PNG\r\n\x1a\n": "image/png"}
+    known = next((kind for start, kind in signs.items() if body.startswith(start)), None)
+    default = "application/octet-stream" if re.search(rb"[\x00-\x08\x0b\x0e-\x1a\x1c-\x1f]", body) else "text/plain"
+    if not re.fullmatch(r"[\w.+-]+/[\w.+-]+", supplied):
+        is_html = can_guess and re.match(rb"\s*(<!doctype html|<html)[ >]", body, re.IGNORECASE)
+        return "text/html" if is_html else known or default
+    if can_guess and headers["Content-Type"] == "text/plain":
+        return default
+    return known if can_guess and known and supplied.startswith("image/") else supplied
+
+
 def read_answer(case: dict[str, Any]) -> dict[str, Any]:
-    """What the engine does with the answer to a navigation, by its status and its kind (9.1)."""
-    if case["status"] in (204, 205):
-        return {"result": "changes_nothing", "failure": None}
-    kind = (case["content_type"] or "").split(";")[0].strip().lower()
-    if kind in ("text/swiftui+vml", "application/swiftui+vml") and case["body"]:
-        return {"result": "shows_the_page", "failure": None}
-    return {"result": "fails", "failure": {"event_kind": 5, "status_code": case["status"], "is_offline": False}}
+    """What an answer is: the first row that fits in the table of 9.6."""
+    status, headers = case["status"], case["headers"]
+    body = bytes.fromhex(case["body_hex"]) if "body_hex" in case else case["body"].encode()
+    result: dict[str, Any] = {"result": "fails", "failure": None, "file": None}
+    if status in (204, 205):
+        return {**result, "result": "changes_nothing"}
+    kind, disposition = computed_type(headers, body), headers.get("Content-Disposition", "")
+    word = disposition.split(";")[0].strip().lower()
+    is_attachment = re.fullmatch(r"[\w-]+", word) is not None and word != "inline"
+    is_success = 200 <= status < 300
+    if not (is_success and is_attachment):
+        if kind in ("text/swiftui+vml", "application/swiftui+vml") and body:
+            return {**result, "result": "shows_the_page"}
+        is_nothing = not body and not headers.get("Content-Type")
+        if not is_success or is_nothing or kind in ("text/html", "application/xhtml+xml") or kind.endswith("+vml"):
+            return {**result, "failure": {"event_kind": 5, "status_code": status, "is_offline": False}}
+    size = None if "Content-Encoding" in headers else headers.get("Content-Length")
+    file = {"name": name_of_file(disposition, case["url"]), "type": kind, "size": size and int(size), "is_attachment": is_attachment}
+    return {**result, "result": "is_a_file", "file": file}
+
+
+def name_of_file(disposition: str | None, url: str) -> str:
+    """The name that the user sees (9.6, Safety)."""
+    parameters: dict[str, str] = {}
+    for match in re.finditer(r';?\s*(?<![\w*])([\w*]+)\s*=\s*(?:"((?:\\.|[^"\\])*)"|([^;]*))', disposition or ""):
+        quoted, plain = match[2], (match[3] or "").strip()
+        parameters.setdefault(match[1].lower(), plain if quoted is None else re.sub(r"\\(.)", r"\1", quoted))
+    names = [parameters.get("filename", ""), unquote(urlsplit(url).path.split("/")[-1])]
+    extended = re.fullmatch(r"([\w-]+)'[\w-]*'(.*)", parameters.get("filename*", ""))
+    if extended and extended[1].lower() in ("utf-8", "iso-8859-1"):
+        with contextlib.suppress(UnicodeDecodeError):
+            names.insert(0, unquote(extended[2], extended[1], "strict"))
+    for name in names:
+        name = re.split(r"[/\\]", name)[-1]
+        name = re.sub("[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]", "", name).strip(" .\u00a0")
+        if name:
+            stem, dot, ending = name.rpartition(".")
+            if len(name.encode()) <= 200 or not dot:
+                return name.encode()[:200].decode(errors="ignore")
+            return stem.encode()[: 199 - len(ending.encode())].decode(errors="ignore") + dot + ending
+    return ""
+
+
+class PagesThatAsk:
+    """A tab and its history: which page hears `beforeunload`, when the user is asked, and what the client gets (9.5)."""
+
+    PATIENCE_MS = 1000
+
+    def __init__(self, scenario: dict[str, Any]) -> None:
+        pages = [{**page, "has_cancelled": page["listener"] == "cancels", "is_left": False} for page in scenario["pages"]]
+        self.entries = [(page["url"], page) for page in pages]
+        self.current = len(pages) - 1
+        self.is_script_closable = scenario["is_script_closable"]
+        self.log: list[dict[str, Any]] = []
+        self.departure: dict[str, Any] | None = None  # What waits for a page or for the user
+        self.told = self.entry_that_can_ask()
+
+    @property
+    def url(self) -> str:
+        return self.entries[self.current][0]
+
+    @property
+    def front(self) -> dict[str, Any]:
+        return self.entries[self.current][1]
+
+    def first_entry(self, page: dict[str, Any]) -> int:
+        return next(index for index, (_, other) in enumerate(self.entries) if other is page)
+
+    def entry_that_can_ask(self) -> int:
+        if self.front["listener"] and self.front["is_touched"]:
+            return self.first_entry(self.front)
+        covered = {self.first_entry(page) for _, page in self.entries if page is not self.front and self.would_be_missed(page)}
+        below = [entry for entry in covered if entry < self.current]
+        return max(below) if below else min(covered, default=-1)
+
+    def would_be_missed(self, page: dict[str, Any]) -> bool:
+        return page["has_cancelled"] and page["is_touched"] and not page["is_left"]
+
+    # --- What comes out of a step
+
+    def client_gets(self, event_kind: int, **fields: Any) -> None:
+        self.log.append({"client_gets": {"event_kind": event_kind, **fields}})
+
+    def server_gets(self, url: str, method: str = "GET") -> None:
+        self.log.append({"server_gets": {"method": method, "url": url}})
+
+    def navigates(self, kind: int, hint: int = 0, is_restored: bool = False) -> None:
+        where = {"url": self.url, "entry_index": self.current}
+        self.client_gets(2, kind=kind, **where, presentation_hint=hint, is_restored=is_restored)
+
+    def run(self, step: dict[str, Any]) -> list[dict[str, Any]]:
+        self.log = []
+        if "time_passes_ms" in step:
+            self.wait(step["time_passes_ms"])
+        else:
+            self.act(next(step[who] for who in ("user", "script", "app") if who in step), step)
+        entry = self.entry_that_can_ask()
+        if entry != self.told and self.log[-1:] != [{"client_gets": {"event_kind": 16}}]:
+            self.told = entry
+            self.client_gets(15, entry_index=entry)
+        return self.log
+
+    def act(self, action: str, step: dict[str, Any]) -> None:
+        everything = [page for _, page in self.entries]
+        self.is_from_page = "script" in step
+        if action == "types":
+            self.touch()
+        elif action == "addEventListener":
+            self.front.update(listener=step["listener"], answers_after_ms=step["answers_after_ms"])
+        elif action == "removeEventListener":
+            self.front["listener"] = None
+        elif action == "answers":
+            departure, self.departure = self.departure, None
+            self.front["has_refused"] = not step["accepted"]
+            departure["goes_on" if step["accepted"] else "stays"]()
+        elif action == "closes_the_window" and "app" in step:
+            if self.departure:
+                self.client_gets(11, kind=0)
+            for page in everything:
+                if page is not self.front and self.would_be_missed(page):
+                    self.client_gets(4, level=3)
+            self.client_gets(16)
+        elif self.departure:
+            if "by" in step:  # The user has to answer first. The client can have gone back already.
+                self.navigates(3)
+        elif action == "window.close" and not self.is_script_closable:
+            self.client_gets(4)
+        elif action in ("closes_the_window", "window.close"):
+            self.leave(everything, lambda: self.client_gets(16))
+        elif action in ("reloads", "location.reload", "retries"):
+            self.leave([self.front], lambda: self.load_again(step), can_ask="app" not in step)
+        elif action in ("goes_back", "history.back", "goes_to_another_stack"):
+            target = self.current - step["by"]
+            if self.entries[target][1] is self.front:
+                self.current = target
+                self.navigates(3)
+                return
+            over = [page for page in everything if target < self.first_entry(page) <= self.current]
+            lost = [] if action == "goes_to_another_stack" else over
+            self.leave(lost, lambda: self.go_back(target, lost), stays=lambda: self.navigates(3))
+        elif action in ("history.pushState", "history.replaceState"):
+            self.change_address(step["url"], is_new_entry=action == "history.pushState")
+        else:
+            self.open(action, step)
+
+    def open(self, action: str, step: dict[str, Any]) -> None:
+        url, is_form = step["url"], action in ("sends_the_form", "form.submit")
+        if action == "sends_the_form":
+            self.touch()
+        site = "/".join(self.url.split("/")[:3])
+        if not url.startswith(site + "/"):
+            self.client_gets(8, url=url, target=0, has_user_activation=self.front["is_touched"])
+            return
+        if "#" in url and url.split("#")[0] == self.url.split("#")[0]:
+            self.change_address(url, is_new_entry=True)
+            return
+        if is_form and url == self.url:
+            self.leave([self.front], lambda: (self.server_gets(url, "POST"), self.show(url, 2)))
+            return
+        self.server_gets(url, "POST" if is_form else "GET")
+        answer = step["answers"][0] if step["answers"] else None
+        if answer is None:
+            hint = 2 if action == "location.replace" or url == self.url else step.get("presentation_hint", 0)
+            lost = self.lost_with(hint)
+            self.leave(lost, lambda: self.show(url, hint), stays=lambda: self.show_anyway(url, lost) if is_form else None)
+        elif "Content-Type" in answer["headers"]:
+            file = {"name": url.split("/")[-1], "type": answer["headers"]["Content-Type"], "size": None, "is_attachment": False}
+            self.client_gets(17, url=url, **file, has_user_activation=True)
+        elif answer["status"] >= 400:
+            self.client_gets(5, url=url, status_code=answer["status"], is_offline=False)
+
+    def lost_with(self, hint: int) -> list[dict[str, Any]]:
+        """The pages that have no entry any more when the new one is there."""
+        if hint == 5:
+            return [page for _, page in self.entries]
+        rest = [page for _, page in (self.entries[: self.current] if hint == 2 else self.entries[: self.current + 1])]
+        gone = [self.front] if hint == 2 else [page for _, page in self.entries[self.current + 1 :]]
+        return [page for page in gone if not any(page is other for other in rest)]
+
+    # --- Who has to agree
+
+    def leave(self, lost: list[dict[str, Any]], goes_on: Any, stays: Any = lambda: None, can_ask: bool = True) -> None:
+        self.log.append({"page_hears": "beforeunload"})
+        self.front["has_cancelled"] = False
+        self.departure = {"lost": lost, "goes_on": goes_on, "stays": stays, "can_ask": can_ask, "waited_ms": 0, "is_asked": False}
+        self.wait(0)
+
+    def touch(self) -> None:
+        self.front.update(is_touched=True, has_refused=False)
+
+    def wait(self, milliseconds: int) -> None:
+        departure, page = self.departure, self.front
+        if departure is None or departure["is_asked"]:
+            return
+        departure["waited_ms"] += milliseconds
+        needed_ms = math.inf if page["listener"] == "hangs" else page["answers_after_ms"]
+        is_waiting = departure["waited_ms"] < min(needed_ms, self.PATIENCE_MS)
+        if is_waiting and not any(self.would_be_missed(lost) for lost in departure["lost"]):
+            return  # Nobody has to be asked about a covered page anyway.
+        is_late = needed_ms > self.PATIENCE_MS
+        page["has_cancelled"] = page["listener"] == "cancels" and not is_late
+        if any(self.would_be_missed(lost) for lost in departure["lost"]):
+            if self.is_from_page and page.get("has_refused"):
+                self.client_gets(4)
+                self.departure = None
+                departure["stays"]()
+            elif departure["can_ask"]:
+                departure["is_asked"] = True
+                site = "/".join(self.url.split("/")[:3])
+                self.client_gets(3, kind=3, origin=site, message="", default_text="")
+            else:
+                self.departure = None
+            return
+        for lost in departure["lost"]:
+            if (lost["has_cancelled"] and not lost["is_left"]) or (lost is page and is_late):
+                self.client_gets(4, level=3)
+        self.departure = None
+        departure["goes_on"]()
+
+    # --- What happens when everybody agrees
+
+    def new_page(self, url: str) -> tuple[str, dict[str, Any]]:
+        page = {"listener": None, "answers_after_ms": 0, "is_touched": False, "has_cancelled": False, "is_left": False}
+        return url, page
+
+    def show(self, url: str, hint: int) -> None:
+        if hint == 5:
+            self.entries, self.current = [], 0
+        elif hint == 2:
+            del self.entries[self.current]
+        else:
+            self.current += 1
+            del self.entries[self.current :]
+        self.entries.insert(self.current, self.new_page(url))
+        self.navigates(0, hint)
+
+    def show_anyway(self, url: str, lost: list[dict[str, Any]]) -> None:
+        """The user has said no, but the data of the form is with the server already."""
+        for page in lost:
+            if self.would_be_missed(page) and page is not self.front:
+                self.client_gets(4, level=3)
+        self.show(url, 0)
+
+    def load_again(self, step: dict[str, Any]) -> None:
+        self.server_gets(self.url)
+        if step["answers"]:
+            self.client_gets(5, url=self.url, status_code=step["answers"][0]["status"], is_offline=False)
+            return
+        self.entries[self.current] = self.new_page(self.url)
+        self.navigates(0)
+
+    def go_back(self, target: int, lost: list[dict[str, Any]]) -> None:
+        for page in lost:
+            page["is_left"] = True
+        self.current = target
+        self.front["is_left"] = False
+        self.navigates(0, is_restored=True)
+
+    def change_address(self, url: str, is_new_entry: bool) -> None:
+        page = self.front
+        if is_new_entry:
+            for lost in self.lost_with(0):  # A script does not wait there.
+                if self.would_be_missed(lost):
+                    self.client_gets(4, level=3)
+            self.current += 1
+            del self.entries[self.current :]
+            self.entries.append((url, page))
+        else:
+            self.entries[self.current] = (url, page)
+        self.navigates(1 if is_new_entry else 2)
 
 
 class SavedScreens:
@@ -1777,6 +2090,7 @@ class OpenRequests:
     def __init__(self) -> None:
         self.dialogs: list[int] = []  # The first one is on the screen
         self.calls: list[int] = []
+        self.pickers: list[int] = []  # The calls that show a dialog of the system
 
     def answer(self, kind: str, waiting: list[int], request_id: int) -> dict[str, Any] | None:
         if request_id not in waiting:
@@ -1790,6 +2104,12 @@ class OpenRequests:
             self.dialogs.append(event["id"])
         elif event.get("event_kind") == 9:
             self.calls.append(event["id"])
+            if event["target"] == "fyre.filePicker":
+                self.pickers.append(event["id"])
+        elif event.get("event_kind") == 1 and not event["is_copy_of_the_same_page"]:
+            # What the engine has not cancelled belongs to a page that is only covered. Nobody can use a picker any more.
+            open_pickers = [call for call in self.pickers if call in self.calls]
+            sends = self.answer("call", self.calls, open_pickers[0]) if open_pickers else None
         elif event.get("event_kind") == 11:
             self.answer(event["kind"], {"dialog": self.dialogs, "call": self.calls}[event["kind"]], event["id"])
         elif "user_answers_the_dialog" in step:
@@ -1913,7 +2233,7 @@ class TestWireGoldenFixtures(unittest.TestCase):
         kinds = {entry["record_kind"].removesuffix("Bundle") for entry in valid}
         self.assertEqual(kinds, set(RECORD_READERS))
         event_kinds = {entry["event_kind"] for entry in valid if "event_kind" in entry}
-        self.assertEqual(event_kinds, set(range(1, 15)))
+        self.assertEqual(event_kinds, set(range(1, 19)))
 
     def test_the_root_of_every_page_is_its_body(self) -> None:
         def roots(value: Any) -> list[str]:
@@ -2114,6 +2434,7 @@ class TestWireNegativeFixtures(unittest.TestCase):
         "invalid_input_tag_7_attribute_mutation": "InvalidTag",
         "invalid_open_url_target": "InvalidTag",
         "invalid_request_cancelled_kind": "InvalidTag",
+        "invalid_file_state": "InvalidTag",
         "invalid_element_state": "InvalidTag",
         "invalid_form_role": "InvalidTag",
         "invalid_call_response_tag_3": "InvalidTag",
@@ -2153,6 +2474,11 @@ class TestWireNegativeFixtures(unittest.TestCase):
         self.assertEqual(cancelled[8], 2)
         cancelled[8] = 1
         decode_record("RequestCancelled", bytes(cancelled))
+
+        progress = bytearray((WIRE_DIR / "invalid_file_state.bin").read_bytes())
+        self.assertEqual(progress[-1], 4)
+        progress[-1] = 3
+        decode_record("FileProgress", bytes(progress))
 
         whole = (WIRE_DIR / "host_event_call.bin").read_bytes()
         cut = (WIRE_DIR / "truncated_call.bin").read_bytes()
@@ -2266,9 +2592,12 @@ class TestTyping(unittest.TestCase):
 
 
 class TestStyleEventNames(unittest.TestCase):
-    NAMES = """click dblclick contextmenu input beforeinput change submit reset focus blur focusin focusout
-        dismiss close cancel toggle refresh load error scroll wheel select selectionchange copy cut paste drop invalid
-        formdata""".split()
+    NAMES = """click dblclick auxclick contextmenu input beforeinput textInput change submit reset invalid formdata focus
+        blur focusin focusout DOMActivate DOMFocusIn DOMFocusOut select selectionchange copy cut paste drop scroll scrollend
+        wheel gotpointercapture lostpointercapture load error abort toggle close cancel dismiss refresh success failure
+        DOMContentLoaded readystatechange pageshow pagehide pagereveal pageswap visibilitychange beforeunload unload popstate
+        hashchange message messageerror storage online offline resize languagechange beforeprint afterprint
+        unhandledrejection rejectionhandled""".split()
     PREFIXES = "key mouse pointer touch drag composition".split()
 
     def setUp(self) -> None:
@@ -2280,7 +2609,8 @@ class TestStyleEventNames(unittest.TestCase):
 
     def is_refused(self, name: str) -> bool:
         lower = name.encode().lower()  # bytes.lower() only changes ASCII letters
-        return lower.decode() in self.NAMES or lower.startswith(tuple(prefix.encode() for prefix in self.PREFIXES))
+        names = {name.lower().encode() for name in self.NAMES}
+        return lower in names or lower.startswith(tuple(prefix.encode() for prefix in self.PREFIXES))
 
     def test_cases_follow_the_rule(self) -> None:
         for case in self.doc["cases"]:
@@ -2299,6 +2629,8 @@ class TestStyleEventNames(unittest.TestCase):
     def test_every_name_is_covered(self) -> None:
         refused = [case["name"] for case in self.doc["cases"] if case["refused"]]
         self.assertLessEqual(set(self.NAMES), set(refused))
+        # Also a name with capital letters in small ones, and the other way round
+        self.assertLessEqual({"domcontentloaded", "textinput", "BeforeUnload"}, set(refused))
         for prefix in self.PREFIXES:
             self.assertTrue(any(name.startswith(prefix) for name in refused), prefix)
             self.assertTrue(any(name.startswith(prefix.upper()) for name in refused), prefix)
@@ -2441,10 +2773,11 @@ class TestForms(unittest.TestCase):
     def test_every_case_is_complete(self) -> None:
         names = [case["name"] for case in self.cases]
         self.assertEqual(len(names), len(set(names)))
+        self.assertEqual([case["profile"] for case in self.cases if "profile" in case], [{"input": "focus"}] * 2)
         for case in self.cases:
             with self.subTest(case["name"]):
                 self.assertEqual(
-                    list(case),
+                    [field for field in case if field != "profile"],
                     ["name", "standard", "description", "note", "url", "vml", "html", "listeners", "steps", "events"]
                     + ["request", "invalid_controls", "told", "dismiss", "differs_in"],
                 )
@@ -2635,6 +2968,9 @@ class TestPreparedModifiers(unittest.TestCase):
                 for step in scenario["steps"]:
                     self.assertEqual(model.run(step), step["expected"])
                     operations.update(op["op"] for op in step["ops"])
+                    # A client may always prepare an element that would lose something, such as a <TextField>.
+                    tags = {node["tag_name"] for node in model.client.nodes.values()}
+                    self.assertLessEqual(tags, {"body", "VStack", "Image", "Text"})
         self.assertLessEqual(
             {"reset_document", "insert_subtree", "set_attribute", "set_interned_styles", "set_prepared_modifiers"},
             operations,
@@ -2754,15 +3090,128 @@ class TestOwnSites(unittest.TestCase):
         self.assertEqual(results, set(self.doc["results"]))
         self.assertEqual({case["via"] for case in self.doc["cases"]}, set(self.doc["via"]))
 
-    def test_answers_follow_the_rule(self) -> None:
+
+class TestLeaving(unittest.TestCase):
+    def setUp(self) -> None:
+        self.doc = load_json("navigation", "leaving.json")
+
+    def test_scenarios_follow_the_rules(self) -> None:
+        for scenario in self.doc["scenarios"]:
+            with self.subTest(scenario["id"]):
+                model = PagesThatAsk(scenario)
+                self.assertEqual(model.told, scenario["entry_that_can_ask"])
+                for step in scenario["steps"]:
+                    if "client_waits" in step:
+                        # A step back or the window goes over a page that can ask.
+                        target = model.current - step["by"] if "by" in step else -1
+                        self.assertEqual(target < model.told <= model.current, step["client_waits"], step)
+                    self.assertEqual(model.run(step), step["expected"], step)
+
+    def test_every_row_of_the_table_is_covered(self) -> None:
+        """With a yes, a no, a page that does not answer, and one on which the user has done nothing."""
+        ends: dict[str, set[str]] = {}
+        for scenario in self.doc["scenarios"]:
+            ends.setdefault(scenario["what_happens"], set()).add(scenario["how_it_ends"])
+        self.assertEqual(set(ends), set(self.doc["what_happens"]))
+        for name, row in self.doc["what_happens"].items():
+            with self.subTest(name):
+                everything = {"asked": {"yes", "no", "hangs", "untouched"}, "heard": {"not_asked", "hangs"}, "silent": {"not_asked"}}
+                kind = "asked" if row["the_user_can_be_asked"] else "heard" if row["the_page_hears_it"] else "silent"
+                self.assertLessEqual(everything[kind], ends[name])
+
+    def test_a_question_is_answered_or_the_window_is_gone(self) -> None:
+        def names(step: dict[str, Any]) -> list[Any]:
+            return [entry.get("page_hears") or entry.get("client_gets", {}).get("event_kind") for entry in step["expected"]]
+
+        for scenario in self.doc["scenarios"]:
+            with self.subTest(scenario["id"]):
+                steps = scenario["steps"]
+                asked = [index for index, step in enumerate(steps) if 3 in names(step)]
+                ends = [index for index, step in enumerate(steps) if step.get("user") == "answers" or 16 in names(step)]
+                self.assertEqual(len([index for index in asked if not any(end > index for end in ends)]), 0)
+
+    def test_the_readme_has_the_right_numbers(self) -> None:
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f"{len(self.doc['scenarios'])} scenarios for leaving a page", readme)
+        self.assertIn(f"{len(self.doc['browser_cases'])} cases for a browser", readme)
+
+    def test_browser_cases(self) -> None:
+        cases = self.doc["browser_cases"]
+        self.assertEqual(len({case["id"] for case in cases}), len(cases))
+        for case in cases:
+            with self.subTest(case["id"]):
+                self.assertIn(case["the_page_hears_it"], ("before_the_request", "without_a_request", "no"))
+                self.assertLessEqual(set(case["differs_in"]), {"Chrome", "Firefox", "WebKit"})
+                if case["the_user_is_asked"]:
+                    self.assertTrue(case["the_page_hears_it"] != "no" and case["is_touched"] and case["listener"])
+
+
+class TestFiles(unittest.TestCase):
+    def setUp(self) -> None:
+        self.doc = load_json("navigation", "files.json")
+
+    def test_answers_follow_the_table(self) -> None:
         cases = self.doc["answer_cases"]
         for case in cases:
             with self.subTest(case["id"]):
                 self.assertEqual(read_answer(case), case["expected"])
-        self.assertEqual({case["expected"]["result"] for case in cases}, {"shows_the_page", "fails", "changes_nothing"})
+                self.assertIn(case["in_a_browser"], ("shows_it", "saves_it", "changes_nothing", None))
+        found = {(case["status"], case["expected"]["result"]) for case in cases}
+        self.assertEqual({result for _, result in found}, set(self.doc["results"]))
         # The status alone does not decide: 200 can fail, and 404 can be shown.
-        self.assertIn((200, "fails"), {(case["status"], case["expected"]["result"]) for case in cases})
-        self.assertIn((404, "shows_the_page"), {(case["status"], case["expected"]["result"]) for case in cases})
+        self.assertLessEqual({(200, "fails"), (404, "shows_the_page"), (404, "fails"), (201, "is_a_file")}, found)
+
+    def test_names_follow_the_rules(self) -> None:
+        for case in self.doc["name_cases"]:
+            with self.subTest(case["id"]):
+                self.assertEqual(name_of_file(case["content_disposition"], case["url"]), case["name"])
+                self.assertLessEqual(len(case["name"].encode()), 200)
+                self.assertNotRegex(case["name"], "^[. ]|[. ]$|[/\\\\\x00-\x1f\u202e]")
+
+    def test_loading_follows_the_rules(self) -> None:
+        for scenario in self.doc["scenarios"]:
+            with self.subTest(scenario["id"]):
+                now_ms, received, reports, states, is_wanted = 0, 0, [], [], True
+                for step in scenario["steps"]:
+                    now_ms += step.get("time_passes_ms", 0)
+                    messages = [entry["client_gets"] for entry in step["expected"] if "client_gets" in entry]
+                    progress = [message for message in messages if message["event_kind"] == 18]
+                    if step.get("client") == "refuses_the_file":
+                        is_wanted = False
+                    self.assertFalse(progress and not is_wanted, "Nothing comes about a file that the client does not want.")
+                    reports += [now_ms for message in progress if message["state"] == 0]
+                    if any(message["event_kind"] == 17 for message in messages):
+                        reports, is_wanted = [], True
+                    states += [message["state"] for message in progress if message["state"] != 0]
+                    received = progress[-1]["received"] if progress else received
+                    is_open = not any(message["event_kind"] == 16 for message in messages)
+                self.assertTrue(all(later - earlier >= 100 for earlier, later in itertools.pairwise(reports)))
+                # What has come stays, also after a broken connection, but only as long as the client wants it.
+                if states[-1:] == [1] or (states[-1:] == [2] and is_wanted and is_open):
+                    self.assertEqual(len(scenario["on_the_disk"].encode()), received)
+                elif not scenario["something_is_there"]:
+                    self.assertIsNone(scenario["on_the_disk"])
+
+    def test_the_readme_has_the_right_numbers(self) -> None:
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        for name, text in (("answer_cases", "answers of a server"), ("name_cases", "names of files"), ("scenarios", "scenarios for loading")):
+            self.assertIn(f"{len(self.doc[name])} {text}", readme)
+
+    def test_every_way_to_end_is_covered(self) -> None:
+        messages = [
+            entry["client_gets"]
+            for scenario in self.doc["scenarios"]
+            for step in scenario["steps"]
+            for entry in step["expected"]
+            if "client_gets" in entry
+        ]
+        self.assertEqual({message["state"] for message in messages if message["event_kind"] == 18}, {0, 1, 2, 3})
+        self.assertEqual({message["has_user_activation"] for message in messages if message["event_kind"] == 17}, {True, False})
+        # After a broken connection, the client tries it again, gives it up, or closes the tab.
+        last = {scenario["id"]: scenario["steps"][-1] for scenario in self.doc["scenarios"]}
+        self.assertEqual(last["the_client_gives_it_up"], {"user": "retries_the_file", "expected": []})
+        self.assertIn("a_retry_goes_on_where_it_has_stopped", last)
+        self.assertIn("a_retry_starts_again_without_a_mark", last)
 
 
 class TestSavedScreens(unittest.TestCase):
@@ -2826,6 +3275,9 @@ class TestPageCalls(unittest.TestCase):
         self.assertLessEqual(
             {(11, "dialog", None), (11, "call", None), (1, None, True), (1, None, False)}, received
         )
+        # A call of a covered page goes on, and only its picker closes.
+        covered = load_json("calls", "cancelled_requests.json")["scenarios"][-1]["steps"]
+        self.assertIn({"dialog_shown": None, "open_calls": [13], "sends": {"kind": "call", "id": 12}}, [step["expected"] for step in covered])
 
     def test_the_table_names_every_capability_call(self) -> None:
         schemas = load_json("capabilities", "schemas.json")["capabilities"]

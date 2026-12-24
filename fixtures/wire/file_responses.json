@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "FileResponseBundle",
+  "framing": "u32_count_plus_u32_len_prefixed_frames",
+  "count": 2,
+  "records": [
+    {
+      "path": "/private/var/tmp/files/14/file",
+      "byte_length": 35,
+      "hex": "011e0000002f707269766174652f7661722f746d702f66696c65732f31342f66696c65"
+    },
+    {
+      "path": null,
+      "byte_length": 1,
+      "hex": "00"
+    }
+  ],
+  "byte_length": 48,
+  "sha256": "e6eeee8fd905848a0a4f162c2bbf08ca12cfc3064190eeeb1596247000e2ffed"
+}

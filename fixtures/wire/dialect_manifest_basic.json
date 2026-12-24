@@ -22,6 +22,8 @@
       "min_attributes": [],
       "max_attributes": [],
       "step_attributes": [],
+      "default_min": null,
+      "default_max": null,
       "state_attributes": [],
       "selection_start_attribute": "",
       "selection_end_attribute": "",
@@ -47,6 +49,8 @@
       "min_attributes": [],
       "max_attributes": [],
       "step_attributes": [],
+      "default_min": null,
+      "default_max": null,
       "state_attributes": [],
       "selection_start_attribute": "",
       "selection_end_attribute": "",
@@ -77,6 +81,8 @@
       "min_attributes": [],
       "max_attributes": [],
       "step_attributes": [],
+      "default_min": null,
+      "default_max": null,
       "state_attributes": [],
       "selection_start_attribute": "",
       "selection_end_attribute": "",
@@ -105,6 +111,8 @@
       "min_attributes": [],
       "max_attributes": [],
       "step_attributes": [],
+      "default_min": null,
+      "default_max": null,
       "state_attributes": [
         {
           "state": 1,
@@ -176,6 +184,8 @@
       "min_attributes": [],
       "max_attributes": [],
       "step_attributes": [],
+      "default_min": null,
+      "default_max": null,
       "state_attributes": [],
       "selection_start_attribute": "",
       "selection_end_attribute": "",
@@ -217,6 +227,8 @@
       "step_attributes": [
         "step"
       ],
+      "default_min": "0",
+      "default_max": "1",
       "state_attributes": [],
       "selection_start_attribute": "",
       "selection_end_attribute": "",
@@ -249,6 +261,8 @@
         "MaxRating"
       ],
       "step_attributes": [],
+      "default_min": null,
+      "default_max": null,
       "state_attributes": [],
       "selection_start_attribute": "",
       "selection_end_attribute": "",
@@ -273,6 +287,8 @@
       "min_attributes": [],
       "max_attributes": [],
       "step_attributes": [],
+      "default_min": null,
+      "default_max": null,
       "state_attributes": [
         {
           "state": 0,
@@ -331,6 +347,8 @@
       "min_attributes": [],
       "max_attributes": [],
       "step_attributes": [],
+      "default_min": null,
+      "default_max": null,
       "state_attributes": [],
       "selection_start_attribute": "",
       "selection_end_attribute": "",
@@ -355,6 +373,8 @@
       "min_attributes": [],
       "max_attributes": [],
       "step_attributes": [],
+      "default_min": null,
+      "default_max": null,
       "state_attributes": [],
       "selection_start_attribute": "",
       "selection_end_attribute": "",
@@ -377,6 +397,8 @@
       "min_attributes": [],
       "max_attributes": [],
       "step_attributes": [],
+      "default_min": null,
+      "default_max": null,
       "state_attributes": [],
       "selection_start_attribute": "",
       "selection_end_attribute": "",
@@ -399,6 +421,8 @@
       "min_attributes": [],
       "max_attributes": [],
       "step_attributes": [],
+      "default_min": null,
+      "default_max": null,
       "state_attributes": [],
       "selection_start_attribute": "",
       "selection_end_attribute": "",
@@ -423,6 +447,8 @@
       "min_attributes": [],
       "max_attributes": [],
       "step_attributes": [],
+      "default_min": null,
+      "default_max": null,
       "state_attributes": [
         {
           "state": 2,
@@ -454,6 +480,8 @@
       "min_attributes": [],
       "max_attributes": [],
       "step_attributes": [],
+      "default_min": null,
+      "default_max": null,
       "state_attributes": [
         {
           "state": 8,
@@ -472,6 +500,39 @@
           "state_name": "time_only",
           "name": "displayedComponents",
           "value": "hourAndMinute"
+        }
+      ],
+      "selection_start_attribute": "",
+      "selection_end_attribute": "",
+      "default_aria_role": "",
+      "template_slots": [],
+      "context_specific_modifiers": false,
+      "js_properties": [],
+      "js_methods": [],
+      "dispatched_events": []
+    },
+    {
+      "tag_name": "ColorPicker",
+      "observed_attributes": [],
+      "form_role": 2,
+      "control_state_schema": 7,
+      "value_attributes": [
+        "selection"
+      ],
+      "presence_attributes": [],
+      "default_value": "#000000",
+      "value_is_secret": false,
+      "min_attributes": [],
+      "max_attributes": [],
+      "step_attributes": [],
+      "default_min": null,
+      "default_max": null,
+      "state_attributes": [
+        {
+          "state": 10,
+          "state_name": "opaque",
+          "name": "supportsOpacity",
+          "value": "false"
         }
       ],
       "selection_start_attribute": "",
@@ -526,6 +587,6 @@
       "value": "Use at least {minlength} characters. There are only {length}."
     }
   ],
-  "byte_length": 2471,
-  "sha256": "f262ed370ed5d04f70a5fb5755be339006f676766a9a2c9e3363e12a2212a8de"
+  "byte_length": 2641,
+  "sha256": "d5778d40f287d70b907e1c25692c9103a5b959638950666e9cd940801adc4955"
 }

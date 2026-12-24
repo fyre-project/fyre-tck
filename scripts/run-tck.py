@@ -613,10 +613,12 @@ class StrictWireDecoder:
         min_attributes = self.read_str_list()
         max_attributes = self.read_str_list()
         step_attributes = self.read_str_list()
+        default_min = self.read_opt_str()
+        default_max = self.read_opt_str()
         state_count = self.read_u32()
         self.check_list_prealloc(state_count, MAX_LIST_ITEMS, 6)
         state_attributes = [
-            {"state": self.read_enum("ElementState", 9), "name": self.read_str(), "value": self.read_opt_str()}
+            {"state": self.read_enum("ElementState", 10), "name": self.read_str(), "value": self.read_opt_str()}
             for _ in range(state_count)
         ]
         selection_start_attribute = self.read_str()
@@ -639,6 +641,8 @@ class StrictWireDecoder:
             "min_attributes": min_attributes,
             "max_attributes": max_attributes,
             "step_attributes": step_attributes,
+            "default_min": default_min,
+            "default_max": default_max,
             "state_attributes": state_attributes,
             "selection_start_attribute": selection_start_attribute,
             "selection_end_attribute": selection_end_attribute,
@@ -932,6 +936,8 @@ test "fyre-tck fields arrive where crane-mock expects them" {
         try expectEqualStrings("min", slider.min_attributes[0]);
         try expectEqualStrings("max", slider.max_attributes[0]);
         try expectEqualStrings("step", slider.step_attributes[0]);
+        try expectEqualStrings("0", slider.default_min.?);
+        try expectEqualStrings("1", slider.default_max.?);
         try expectEqualStrings("slider", slider.default_aria_role);
         const toggle = manifest.elements[8];
         try expectEqualStrings("Toggle", toggle.tag_name);

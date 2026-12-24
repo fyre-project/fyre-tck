@@ -527,7 +527,7 @@ class IndependentWireDecoder:
         count = self.u32()
         self._check_prealloc(count, MAX_LIST_ITEMS, 6)
         return [
-            {"state": self.choice("ElementState", 9), "name": self.utf8_str(), "value": self.opt_str()}
+            {"state": self.choice("ElementState", 10), "name": self.utf8_str(), "value": self.opt_str()}
             for _ in range(count)
         ]
 
@@ -558,6 +558,8 @@ class IndependentWireDecoder:
                 "min_attributes": self.str_list(),
                 "max_attributes": self.str_list(),
                 "step_attributes": self.str_list(),
+                "default_min": self.opt_str(),
+                "default_max": self.opt_str(),
                 "state_attributes": self.state_attributes(),
                 "selection_start_attribute": self.utf8_str(),
                 "selection_end_attribute": self.utf8_str(),
@@ -1933,13 +1935,15 @@ class TestWireGoldenFixtures(unittest.TestCase):
         self.assertEqual(presence, {"Toggle": ["checked"]})
         self.assertEqual(elements["Toggle"]["value_attributes"], ["isOn", "checked"])
         defaults = {name: spec["default_value"] for name, spec in elements.items() if spec["default_value"] is not None}
-        self.assertEqual(defaults, {"Section": "true", "DatePicker": "now"})
+        self.assertEqual(defaults, {"Section": "true", "DatePicker": "now", "ColorPicker": "#000000"})
+        ends = {name: (spec["default_min"], spec["default_max"]) for name, spec in elements.items() if spec["default_min"] is not None}
+        self.assertEqual(ends, {"Slider": ("0", "1")})
 
     def test_manifest_names_the_states(self) -> None:
         raw, _ = self.load("dialect_manifest_basic")
         elements = {spec["tag_name"]: spec for spec in decode_record("DialectManifest", raw)["elements"]}
         states = [item for spec in elements.values() for item in spec["state_attributes"]]
-        self.assertEqual({item["state"] for item in states}, set(range(10)))
+        self.assertEqual({item["state"] for item in states}, set(range(11)))
         # An empty name: the element is always like that.
         always = [name for name, spec in elements.items() if any(item["name"] == "" for item in spec["state_attributes"])]
         self.assertEqual(always, ["TextEditor"])
@@ -1960,7 +1964,7 @@ class TestWireGoldenFixtures(unittest.TestCase):
         for spec in manifest["elements"]:
             roles.setdefault(spec["form_role"], []).append(spec["tag_name"])
         self.assertEqual(roles[1], ["WebForm"])
-        self.assertEqual(roles[2], ["TextField", "SecureField", "Slider", "Toggle", "TextEditor", "DatePicker"])
+        self.assertEqual(roles[2], ["TextField", "SecureField", "Slider", "Toggle", "TextEditor", "DatePicker", "ColorPicker"])
         self.assertEqual(roles[3], ["Button"])
         self.assertEqual(manifest["file_modifiers"], ["fileImporter", "photosPicker"])
         self.assertEqual([text["key"] for text in manifest["validation_messages"]], ["valueMissing", "tooShort"])

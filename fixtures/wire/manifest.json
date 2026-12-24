@@ -288,8 +288,8 @@
       "bin": "dialect_manifest_basic.bin",
       "json": "dialect_manifest_basic.json",
       "record_kind": "DialectManifest",
-      "byte_length": 2471,
-      "sha256": "f262ed370ed5d04f70a5fb5755be339006f676766a9a2c9e3363e12a2212a8de"
+      "byte_length": 2641,
+      "sha256": "d5778d40f287d70b907e1c25692c9103a5b959638950666e9cd940801adc4955"
     }
   ],
   "invalid": [
@@ -355,9 +355,9 @@
       "expected_errors": [
         "InvalidTag"
       ],
-      "reason": "The state 10 of an attribute is unknown; only 0 (disabled) to 9 (time_only) are valid.",
-      "byte_length": 628,
-      "sha256": "92f30c67419ced8990583820332b8056fed455f020d56cbf217595dea0452e39"
+      "reason": "The state 11 of an attribute is unknown; only 0 (disabled) to 10 (opaque) are valid.",
+      "byte_length": 630,
+      "sha256": "0d9dda59504af401db7e08f8ab7b7f4d23f321e23799358b3b802da06cf14778"
     },
     {
       "name": "invalid_form_role",
@@ -367,8 +367,8 @@
         "InvalidTag"
       ],
       "reason": "The form_role 4 is unknown; only 0 (none), 1 (form), 2 (control) and 3 (button) are valid.",
-      "byte_length": 607,
-      "sha256": "fb298df041df37de823aca1363d4840f8733d7318d2d1ef648b36a99eeb81bc8"
+      "byte_length": 609,
+      "sha256": "8e226a9514070a3a1620747a073579aaa537f79ac5ebecee8a4ff27f6d065d0c"
     },
     {
       "name": "invalid_call_response_tag_3",

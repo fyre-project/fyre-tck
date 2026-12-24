@@ -447,6 +447,8 @@ class WireEncoder:
         self.write_str_list(spec.get("min_attributes", []))
         self.write_str_list(spec.get("max_attributes", []))
         self.write_str_list(spec.get("step_attributes", []))
+        self.write_opt_str(spec.get("default_min"))
+        self.write_opt_str(spec.get("default_max"))
         state_attributes = spec.get("state_attributes", [])
         self.write_u32(len(state_attributes))
         for item in state_attributes:
@@ -531,6 +533,7 @@ def state_attribute(state: str, name: str, value: str | None = None) -> dict[str
         "placeholder",
         "day_only",
         "time_only",
+        "opaque",
     ]
     return {"state": names.index(state), "state_name": state, "name": name, "value": value}
 
@@ -1287,6 +1290,8 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             "min_attributes": [],
             "max_attributes": [],
             "step_attributes": [],
+            "default_min": None,
+            "default_max": None,
             "state_attributes": [],
             "selection_start_attribute": "",
             "selection_end_attribute": "",
@@ -1361,6 +1366,9 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 min_attributes=["min", "lowerBound", "in"],
                 max_attributes=["max", "upperBound", "in"],
                 step_attributes=["step"],
+                # The range without any of them
+                default_min="0",
+                default_max="1",
                 default_aria_role="slider",
                 js_properties=["value", "disabled"],
                 dispatched_events=["input", "change"],
@@ -1418,6 +1426,14 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                     state_attribute("day_only", "displayedComponents", ".date"),
                     state_attribute("time_only", "displayedComponents", "hourAndMinute"),
                 ],
+            ),
+            definition(
+                "ColorPicker",
+                form_role=2,
+                control_state_schema=7,
+                value_attributes=["selection"],
+                default_value="#000000",
+                state_attributes=[state_attribute("opaque", "supportsOpacity", "false")],
             ),
         ],
         "modifiers": [
@@ -1521,7 +1537,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         "RequestCancelled kind 2 is unknown; only 0 (dialog) and 1 (call) are valid.",
     )
 
-    unknown_state = {**state_attribute("placeholder", "PlaceholderText"), "state": 10}
+    unknown_state = {**state_attribute("placeholder", "PlaceholderText"), "state": 11}
     add_invalid(
         "invalid_element_state",
         "DialectManifest",
@@ -1530,7 +1546,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             {**manifest_record, "elements": [definition("TextBox", state_attributes=[unknown_state])]},
         ),
         ["InvalidTag"],
-        "The state 10 of an attribute is unknown; only 0 (disabled) to 9 (time_only) are valid.",
+        "The state 11 of an attribute is unknown; only 0 (disabled) to 10 (opaque) are valid.",
     )
 
     add_invalid(

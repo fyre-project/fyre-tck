@@ -774,7 +774,7 @@
     },
     {
       "id": "states_of_any_dialect",
-      "description": "The manifest says which attributes mean that an element is disabled, checked, required and so on. With a `value`, the attribute counts if it has this value, in upper or lower case. Without one, it only has to be there (VML 3.4), and `True` counts, too. A placeholder is a text. `disabled` means the same for every element. A name that the manifest does not have means nothing.",
+      "description": "The manifest says which attributes mean that an element is disabled, checked, required and so on. With a `value`, the attribute counts if it has this value, in upper or lower case. Without one, it only has to be there (VML 3.4), and `True` counts, too. A placeholder is a text. `disabled` means the same for every element. `aria-invalid` says nothing about `:invalid`, which follows the checks of a form (VSS 5.1). A name that the manifest does not have means nothing.",
       "elements": [
         {
           "tag_name": "Button",
@@ -811,6 +811,7 @@
             "Text"
           ],
           "value_is_secret": false,
+          "form_role": 2,
           "state_attributes": [
             {
               "state": 7,
@@ -829,17 +830,11 @@
               "state_name": "read_only",
               "name": "IsReadOnly",
               "value": null
-            },
-            {
-              "state": 2,
-              "state_name": "invalid",
-              "name": "HasError",
-              "value": null
             }
           ]
         }
       ],
-      "vml": "<VStack>\n  <Button id=\"xaml_disabled\" IsEnabled=\"False\"/>\n  <Button id=\"xaml_lower_case\" IsEnabled=\"false\"/>\n  <Button id=\"xaml_enabled\" IsEnabled=\"True\"/>\n  <Button id=\"disabled\" disabled=\"\"/>\n  <Text id=\"unknown_name\" IsEnabled=\"False\">A</Text>\n  <ToggleMenuItem id=\"checked\" IsChecked=\"True\"/>\n  <ToggleMenuItem id=\"unchecked\" IsChecked=\"False\"/>\n  <ToggleMenuItem id=\"selected\" IsSelected=\"1\"/>\n  <ToggleMenuItem id=\"unknown_checked\" checked=\"\"/>\n  <TextBox id=\"placeholder\" PlaceholderText=\"0\"/>\n  <TextBox id=\"typed\" PlaceholderText=\"Name\" Text=\"Ada\"/>\n  <TextBox id=\"empty_placeholder\" PlaceholderText=\"\"/>\n  <TextBox id=\"required\" IsRequired=\"True\"/>\n  <TextBox id=\"not_required\" IsRequired=\"maybe\"/>\n  <TextBox id=\"read_only\" IsRequired=\"True\" IsReadOnly=\"True\"/>\n  <TextBox id=\"invalid\" HasError=\"True\" IsReadOnly=\"True\"/>\n</VStack>\n",
+      "vml": "<VStack>\n  <Button id=\"xaml_disabled\" IsEnabled=\"False\"/>\n  <Button id=\"xaml_lower_case\" IsEnabled=\"false\"/>\n  <Button id=\"xaml_enabled\" IsEnabled=\"True\"/>\n  <Button id=\"disabled\" disabled=\"\"/>\n  <Text id=\"unknown_name\" IsEnabled=\"False\">A</Text>\n  <ToggleMenuItem id=\"checked\" IsChecked=\"True\"/>\n  <ToggleMenuItem id=\"unchecked\" IsChecked=\"False\"/>\n  <ToggleMenuItem id=\"selected\" IsSelected=\"1\"/>\n  <ToggleMenuItem id=\"unknown_checked\" checked=\"\"/>\n  <TextBox id=\"placeholder\" PlaceholderText=\"0\"/>\n  <TextBox id=\"typed\" PlaceholderText=\"Name\" Text=\"Ada\"/>\n  <TextBox id=\"empty_placeholder\" PlaceholderText=\"\"/>\n  <TextBox id=\"required\" IsRequired=\"True\"/>\n  <TextBox id=\"not_required\" IsRequired=\"maybe\"/>\n  <TextBox id=\"read_only\" IsRequired=\"True\" IsReadOnly=\"True\"/>\n  <TextBox id=\"aria_invalid\" aria-invalid=\"true\"/>\n</VStack>\n",
       "vss": ":disabled { opacity(0.1); }\n:checked { opacity(0.2); }\n:invalid { opacity(0.3); }\n:placeholder-shown { opacity(0.4); }\n",
       "expected": {
         "resolved_styles_by_id": {
@@ -872,8 +867,188 @@
           ],
           "not_required": [],
           "read_only": [],
-          "invalid": [
+          "aria_invalid": []
+        }
+      }
+    },
+    {
+      "id": "selectors_of_forms",
+      "description": "`:required`, `:optional`, `:valid` and `:invalid` match the controls of a form as in HTML, also without a form. A form is invalid if one of its controls is, wherever that is on the page. A control that is never checked matches neither `:valid` nor `:invalid`. `required` means nothing for a control that always has a value. Of the buttons, only one with `type=\"submit\"` can be valid. `:user-valid` and `:user-invalid` match nothing before the user has done something (VSS 5.1).",
+      "elements": [
+        {
+          "tag_name": "WebForm",
+          "form_role": 1
+        },
+        {
+          "tag_name": "TextField",
+          "control_state_schema": 1,
+          "value_attributes": [
+            "value",
+            "text"
+          ],
+          "value_is_secret": false,
+          "form_role": 2
+        },
+        {
+          "tag_name": "Toggle",
+          "form_role": 2,
+          "control_state_schema": 2,
+          "value_attributes": [
+            "isOn"
+          ]
+        },
+        {
+          "tag_name": "Slider",
+          "form_role": 2,
+          "control_state_schema": 4,
+          "value_attributes": [
+            "value"
+          ]
+        },
+        {
+          "tag_name": "Button",
+          "form_role": 3
+        }
+      ],
+      "vml": "<VStack>\n  <WebForm id=\"wrong_form\">\n    <TextField id=\"empty\" required=\"true\"/>\n    <TextField id=\"filled\" required=\"true\" value=\"Ada\"/>\n    <TextField id=\"free\"/>\n    <TextField id=\"no_email\" type=\"email\" value=\"ada\"/>\n    <TextField id=\"read_only\" required=\"true\" readonly=\"true\"/>\n    <TextField id=\"disabled\" required=\"true\" disabled=\"true\"/>\n    <TextField id=\"hidden\" required=\"true\" hidden=\"true\"/>\n    <Toggle id=\"off\" required=\"true\"/>\n    <Toggle id=\"on\" required=\"true\" isOn=\"true\"/>\n    <Slider id=\"slider\" required=\"true\"/>\n    <Button id=\"send\" type=\"submit\" required=\"true\"/>\n    <Button id=\"button\"/>\n    <Text id=\"text\" required=\"true\">A</Text>\n  </WebForm>\n  <WebForm id=\"right_form\"><TextField id=\"right\" value=\"Ada\"/></WebForm>\n  <WebForm id=\"far_form\"/>\n  <TextField id=\"far\" form=\"far_form\" required=\"true\"/>\n  <TextField id=\"alone\" required=\"true\" aria-invalid=\"true\" value=\"Ada\"/>\n</VStack>\n",
+      "vss": ":required { opacity(0.1); }\n:optional { opacity(0.2); }\n:valid { opacity(0.3); }\n:invalid { opacity(0.4); }\n:user-valid { opacity(0.5); }\n:user-invalid { opacity(0.6); }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "wrong_form": [
+            "opacity(0.4)"
+          ],
+          "empty": [
+            "opacity(0.1)",
+            "opacity(0.4)"
+          ],
+          "filled": [
+            "opacity(0.1)",
             "opacity(0.3)"
+          ],
+          "free": [
+            "opacity(0.2)",
+            "opacity(0.3)"
+          ],
+          "no_email": [
+            "opacity(0.2)",
+            "opacity(0.4)"
+          ],
+          "read_only": [
+            "opacity(0.1)"
+          ],
+          "disabled": [
+            "opacity(0.1)"
+          ],
+          "hidden": [
+            "opacity(0.1)"
+          ],
+          "off": [
+            "opacity(0.1)",
+            "opacity(0.4)"
+          ],
+          "on": [
+            "opacity(0.1)",
+            "opacity(0.3)"
+          ],
+          "slider": [
+            "opacity(0.3)"
+          ],
+          "send": [
+            "opacity(0.3)"
+          ],
+          "button": [],
+          "text": [],
+          "right_form": [
+            "opacity(0.3)"
+          ],
+          "right": [
+            "opacity(0.2)",
+            "opacity(0.3)"
+          ],
+          "far_form": [
+            "opacity(0.4)"
+          ],
+          "far": [
+            "opacity(0.1)",
+            "opacity(0.4)"
+          ],
+          "alone": [
+            "opacity(0.1)",
+            "opacity(0.3)"
+          ]
+        }
+      }
+    },
+    {
+      "id": "controls_in_a_disabled_element",
+      "description": "A control inside a disabled element is disabled, too, and so it is never checked. Everything else in there is not (VSS 5.1).",
+      "elements": [
+        {
+          "tag_name": "WebForm",
+          "form_role": 1
+        },
+        {
+          "tag_name": "TextField",
+          "control_state_schema": 1,
+          "value_attributes": [
+            "value",
+            "text"
+          ],
+          "value_is_secret": false,
+          "form_role": 2
+        },
+        {
+          "tag_name": "Toggle",
+          "form_role": 2,
+          "control_state_schema": 2,
+          "value_attributes": [
+            "isOn"
+          ]
+        },
+        {
+          "tag_name": "Slider",
+          "form_role": 2,
+          "control_state_schema": 4,
+          "value_attributes": [
+            "value"
+          ]
+        },
+        {
+          "tag_name": "Button",
+          "form_role": 3
+        }
+      ],
+      "vml": "<VStack>\n  <VStack id=\"box\" disabled=\"true\">\n    <WebForm id=\"form\">\n      <TextField id=\"field\" required=\"true\"/>\n      <HStack id=\"row\"><Button id=\"button\"/></HStack>\n      <Text id=\"text\">A</Text>\n    </WebForm>\n  </VStack>\n  <HStack id=\"aria\" aria-disabled=\"true\"><Toggle id=\"toggle\" disabled=\"false\"/></HStack>\n  <Button id=\"other\"/>\n</VStack>\n",
+      "vss": ":disabled { opacity(0.1); }\n:enabled { opacity(0.2); }\n:valid { opacity(0.3); }\n:invalid { opacity(0.4); }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "box": [
+            "opacity(0.1)"
+          ],
+          "form": [
+            "opacity(0.2)",
+            "opacity(0.3)"
+          ],
+          "field": [
+            "opacity(0.1)"
+          ],
+          "row": [
+            "opacity(0.2)"
+          ],
+          "button": [
+            "opacity(0.1)"
+          ],
+          "text": [
+            "opacity(0.2)"
+          ],
+          "aria": [
+            "opacity(0.1)"
+          ],
+          "toggle": [
+            "opacity(0.1)"
+          ],
+          "other": [
+            "opacity(0.2)"
           ]
         }
       }

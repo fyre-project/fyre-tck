@@ -13,7 +13,7 @@
         "spacing",
         "alignment"
       ],
-      "form_associated": false,
+      "form_role": 0,
       "control_state_schema": 0,
       "value_attributes": [],
       "presence_attributes": [],
@@ -22,6 +22,8 @@
       "min_attributes": [],
       "max_attributes": [],
       "step_attributes": [],
+      "default_min": null,
+      "default_max": null,
       "state_attributes": [],
       "selection_start_attribute": "",
       "selection_end_attribute": "",
@@ -38,7 +40,7 @@
         "destination",
         "href"
       ],
-      "form_associated": false,
+      "form_role": 0,
       "control_state_schema": 0,
       "value_attributes": [],
       "presence_attributes": [],
@@ -47,6 +49,8 @@
       "min_attributes": [],
       "max_attributes": [],
       "step_attributes": [],
+      "default_min": null,
+      "default_max": null,
       "state_attributes": [],
       "selection_start_attribute": "",
       "selection_end_attribute": "",
@@ -68,7 +72,7 @@
       "observed_attributes": [
         "aria-level"
       ],
-      "form_associated": false,
+      "form_role": 0,
       "control_state_schema": 0,
       "value_attributes": [],
       "presence_attributes": [],
@@ -77,6 +81,8 @@
       "min_attributes": [],
       "max_attributes": [],
       "step_attributes": [],
+      "default_min": null,
+      "default_max": null,
       "state_attributes": [],
       "selection_start_attribute": "",
       "selection_end_attribute": "",
@@ -93,7 +99,7 @@
         "placeholder",
         "disabled"
       ],
-      "form_associated": true,
+      "form_role": 2,
       "control_state_schema": 1,
       "value_attributes": [
         "value",
@@ -105,6 +111,8 @@
       "min_attributes": [],
       "max_attributes": [],
       "step_attributes": [],
+      "default_min": null,
+      "default_max": null,
       "state_attributes": [
         {
           "state": 1,
@@ -114,9 +122,9 @@
         },
         {
           "state": 2,
-          "state_name": "invalid",
-          "name": "invalid",
-          "value": null
+          "state_name": "multiline",
+          "name": "axis",
+          "value": "vertical"
         },
         {
           "state": 6,
@@ -164,7 +172,7 @@
         "placeholder",
         "disabled"
       ],
-      "form_associated": true,
+      "form_role": 2,
       "control_state_schema": 1,
       "value_attributes": [
         "value",
@@ -176,6 +184,8 @@
       "min_attributes": [],
       "max_attributes": [],
       "step_attributes": [],
+      "default_min": null,
+      "default_max": null,
       "state_attributes": [],
       "selection_start_attribute": "",
       "selection_end_attribute": "",
@@ -196,7 +206,7 @@
         "step",
         "disabled"
       ],
-      "form_associated": true,
+      "form_role": 2,
       "control_state_schema": 4,
       "value_attributes": [
         "value"
@@ -206,15 +216,19 @@
       "value_is_secret": false,
       "min_attributes": [
         "min",
-        "lowerBound"
+        "lowerBound",
+        "in"
       ],
       "max_attributes": [
         "max",
-        "upperBound"
+        "upperBound",
+        "in"
       ],
       "step_attributes": [
         "step"
       ],
+      "default_min": "0",
+      "default_max": "1",
       "state_attributes": [],
       "selection_start_attribute": "",
       "selection_end_attribute": "",
@@ -234,7 +248,7 @@
     {
       "tag_name": "RatingControl",
       "observed_attributes": [],
-      "form_associated": false,
+      "form_role": 0,
       "control_state_schema": 4,
       "value_attributes": [
         "Value"
@@ -247,6 +261,8 @@
         "MaxRating"
       ],
       "step_attributes": [],
+      "default_min": null,
+      "default_max": null,
       "state_attributes": [],
       "selection_start_attribute": "",
       "selection_end_attribute": "",
@@ -260,7 +276,7 @@
     {
       "tag_name": "OrderList",
       "observed_attributes": [],
-      "form_associated": false,
+      "form_role": 0,
       "control_state_schema": 3,
       "value_attributes": [
         "SelectedItems"
@@ -271,6 +287,8 @@
       "min_attributes": [],
       "max_attributes": [],
       "step_attributes": [],
+      "default_min": null,
+      "default_max": null,
       "state_attributes": [
         {
           "state": 0,
@@ -315,7 +333,7 @@
     {
       "tag_name": "Toggle",
       "observed_attributes": [],
-      "form_associated": true,
+      "form_role": 2,
       "control_state_schema": 2,
       "value_attributes": [
         "isOn",
@@ -329,6 +347,8 @@
       "min_attributes": [],
       "max_attributes": [],
       "step_attributes": [],
+      "default_min": null,
+      "default_max": null,
       "state_attributes": [],
       "selection_start_attribute": "",
       "selection_end_attribute": "",
@@ -342,7 +362,7 @@
     {
       "tag_name": "Section",
       "observed_attributes": [],
-      "form_associated": false,
+      "form_role": 0,
       "control_state_schema": 2,
       "value_attributes": [
         "isExpanded"
@@ -353,7 +373,168 @@
       "min_attributes": [],
       "max_attributes": [],
       "step_attributes": [],
+      "default_min": null,
+      "default_max": null,
       "state_attributes": [],
+      "selection_start_attribute": "",
+      "selection_end_attribute": "",
+      "default_aria_role": "",
+      "template_slots": [],
+      "context_specific_modifiers": false,
+      "js_properties": [],
+      "js_methods": [],
+      "dispatched_events": []
+    },
+    {
+      "tag_name": "WebForm",
+      "observed_attributes": [],
+      "form_role": 1,
+      "control_state_schema": 0,
+      "value_attributes": [],
+      "presence_attributes": [],
+      "default_value": null,
+      "value_is_secret": false,
+      "min_attributes": [],
+      "max_attributes": [],
+      "step_attributes": [],
+      "default_min": null,
+      "default_max": null,
+      "state_attributes": [],
+      "selection_start_attribute": "",
+      "selection_end_attribute": "",
+      "default_aria_role": "",
+      "template_slots": [],
+      "context_specific_modifiers": false,
+      "js_properties": [],
+      "js_methods": [],
+      "dispatched_events": []
+    },
+    {
+      "tag_name": "Button",
+      "observed_attributes": [],
+      "form_role": 3,
+      "control_state_schema": 0,
+      "value_attributes": [],
+      "presence_attributes": [],
+      "default_value": null,
+      "value_is_secret": false,
+      "min_attributes": [],
+      "max_attributes": [],
+      "step_attributes": [],
+      "default_min": null,
+      "default_max": null,
+      "state_attributes": [],
+      "selection_start_attribute": "",
+      "selection_end_attribute": "",
+      "default_aria_role": "button",
+      "template_slots": [],
+      "context_specific_modifiers": false,
+      "js_properties": [],
+      "js_methods": [],
+      "dispatched_events": []
+    },
+    {
+      "tag_name": "TextEditor",
+      "observed_attributes": [],
+      "form_role": 2,
+      "control_state_schema": 1,
+      "value_attributes": [
+        "value"
+      ],
+      "presence_attributes": [],
+      "default_value": null,
+      "value_is_secret": false,
+      "min_attributes": [],
+      "max_attributes": [],
+      "step_attributes": [],
+      "default_min": null,
+      "default_max": null,
+      "state_attributes": [
+        {
+          "state": 2,
+          "state_name": "multiline",
+          "name": "",
+          "value": null
+        }
+      ],
+      "selection_start_attribute": "",
+      "selection_end_attribute": "",
+      "default_aria_role": "",
+      "template_slots": [],
+      "context_specific_modifiers": false,
+      "js_properties": [],
+      "js_methods": [],
+      "dispatched_events": []
+    },
+    {
+      "tag_name": "DatePicker",
+      "observed_attributes": [],
+      "form_role": 2,
+      "control_state_schema": 5,
+      "value_attributes": [
+        "selection"
+      ],
+      "presence_attributes": [],
+      "default_value": "now",
+      "value_is_secret": false,
+      "min_attributes": [],
+      "max_attributes": [],
+      "step_attributes": [],
+      "default_min": null,
+      "default_max": null,
+      "state_attributes": [
+        {
+          "state": 8,
+          "state_name": "day_only",
+          "name": "displayedComponents",
+          "value": "date"
+        },
+        {
+          "state": 8,
+          "state_name": "day_only",
+          "name": "displayedComponents",
+          "value": ".date"
+        },
+        {
+          "state": 9,
+          "state_name": "time_only",
+          "name": "displayedComponents",
+          "value": "hourAndMinute"
+        }
+      ],
+      "selection_start_attribute": "",
+      "selection_end_attribute": "",
+      "default_aria_role": "",
+      "template_slots": [],
+      "context_specific_modifiers": false,
+      "js_properties": [],
+      "js_methods": [],
+      "dispatched_events": []
+    },
+    {
+      "tag_name": "ColorPicker",
+      "observed_attributes": [],
+      "form_role": 2,
+      "control_state_schema": 7,
+      "value_attributes": [
+        "selection"
+      ],
+      "presence_attributes": [],
+      "default_value": "#000000",
+      "value_is_secret": false,
+      "min_attributes": [],
+      "max_attributes": [],
+      "step_attributes": [],
+      "default_min": null,
+      "default_max": null,
+      "state_attributes": [
+        {
+          "state": 10,
+          "state_name": "opaque",
+          "name": "supportsOpacity",
+          "value": "false"
+        }
+      ],
       "selection_start_attribute": "",
       "selection_end_attribute": "",
       "default_aria_role": "",
@@ -382,6 +563,10 @@
     "scaleEffect",
     "rotationEffect"
   ],
+  "file_modifiers": [
+    "fileImporter",
+    "photosPicker"
+  ],
   "native_functions": [
     "hapticFeedback"
   ],
@@ -392,6 +577,16 @@
     "fyre.share",
     "fyre.haptics"
   ],
-  "byte_length": 1850,
-  "sha256": "799f783726713cbbdf01bea52eec418d5937732349d6f1e0baee7307803a92bb"
+  "validation_messages": [
+    {
+      "key": "valueMissing",
+      "value": "Fill out this field."
+    },
+    {
+      "key": "tooShort",
+      "value": "Use at least {minlength} characters. There are only {length}."
+    }
+  ],
+  "byte_length": 2641,
+  "sha256": "d5778d40f287d70b907e1c25692c9103a5b959638950666e9cd940801adc4955"
 }

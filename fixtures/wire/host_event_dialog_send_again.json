@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "DialogRequest",
+  "event_kind": 3,
+  "id": 10,
+  "tab_id": 1,
+  "kind": 4,
+  "kind_name": "send a form again",
+  "origin": "https://app.example",
+  "message": "",
+  "default_text": "",
+  "byte_length": 48,
+  "sha256": "af5889cd56e71fee1e572cd101305dfb8fedf75215461fdfbcf0c8efc2842c07"
+}

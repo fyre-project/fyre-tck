@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "spec_version": "2.0.0",
-  "description": "What the engine reads as the value of a control, and what it says about one that it cannot read (client SPEC.md Section 3.4). `elements` is what the manifest says about the elements. A field that is missing there is empty. `vml` is all that the page has in its <body>. `control_state` is the state that the client gets. `warnings` lists the messages of CRANE_EVENT_CONSOLE with the level 3, in this order. Each one has every text of `contains` and none of `hides`.",
+  "description": "What the engine reads as the value of a control, how it writes it, and what it says about one that it cannot read (client SPEC.md Section 3.4). `elements` is what the manifest says about the elements. A field that is missing there is empty. `profile` is the one of the window, with the time zone of the user, and `now` is the moment when each page is opened. `vml` is all that the page has in its <body>. `control_state` is the state that the client gets. `warnings` lists the messages of CRANE_EVENT_CONSOLE with the level 3, in this order. Each one has every text of `contains` and none of `hides`.",
   "elements": [
     {
       "tag_name": "Toggle",
@@ -60,14 +60,38 @@
       ],
       "min_attributes": [
         "min",
-        "lowerBound"
+        "lowerBound",
+        "in"
       ],
       "max_attributes": [
         "max",
-        "upperBound"
+        "upperBound",
+        "in"
       ],
       "step_attributes": [
         "step"
+      ],
+      "default_min": "0",
+      "default_max": "1"
+    },
+    {
+      "tag_name": "Stepper",
+      "control_state_schema": 4,
+      "value_attributes": [
+        "value"
+      ],
+      "min_attributes": [
+        "min"
+      ],
+      "max_attributes": [
+        "max"
+      ]
+    },
+    {
+      "tag_name": "Picker",
+      "control_state_schema": 3,
+      "value_attributes": [
+        "selection"
       ]
     },
     {
@@ -91,6 +115,29 @@
       "control_state_schema": 5,
       "value_attributes": [
         "selection"
+      ],
+      "default_value": "now",
+      "min_attributes": [
+        "start",
+        "min"
+      ],
+      "max_attributes": [
+        "end",
+        "max"
+      ],
+      "state_attributes": [
+        {
+          "state": 8,
+          "state_name": "day_only",
+          "name": "displayedComponents",
+          "value": "date"
+        },
+        {
+          "state": 9,
+          "state_name": "time_only",
+          "name": "displayedComponents",
+          "value": "hourAndMinute"
+        }
       ]
     },
     {
@@ -98,6 +145,14 @@
       "control_state_schema": 6,
       "value_attributes": [
         "selection"
+      ],
+      "min_attributes": [
+        "start",
+        "min"
+      ],
+      "max_attributes": [
+        "end",
+        "max"
       ]
     },
     {
@@ -105,9 +160,30 @@
       "control_state_schema": 7,
       "value_attributes": [
         "selection"
+      ],
+      "default_value": "#000000",
+      "state_attributes": [
+        {
+          "state": 10,
+          "state_name": "opaque",
+          "name": "supportsOpacity",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "tag_name": "ColorWell",
+      "control_state_schema": 7,
+      "value_attributes": [
+        "color"
       ]
     }
   ],
+  "profile": {
+    "dir": "ltr",
+    "tz": "Europe/Berlin"
+  },
+  "now": "2026-12-24T17:30:15Z",
   "cases": [
     {
       "vml": "<Toggle/>",
@@ -620,12 +696,84 @@
       }
     },
     {
-      "vml": "<Slider/>",
+      "vml": "<Picker selection=\"\"><Text tag=\"s\">Small</Text></Picker>",
+      "expected": {
+        "control_state": {
+          "kind": "selection",
+          "values": []
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Picker selection=\"\"><Text tag=\"\">Any</Text><Text tag=\"s\">Small</Text></Picker>",
+      "expected": {
+        "control_state": {
+          "kind": "selection",
+          "values": [
+            ""
+          ]
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Picker><Section><Text tag=\"\">Any</Text></Section><Text tag=\"s\">Small</Text></Picker>",
+      "expected": {
+        "control_state": {
+          "kind": "selection",
+          "values": [
+            ""
+          ]
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Picker selection=\"s\"><Text tag=\"\">Any</Text><Text tag=\"s\">Small</Text></Picker>",
+      "expected": {
+        "control_state": {
+          "kind": "selection",
+          "values": [
+            "s"
+          ]
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Stepper/>",
       "expected": {
         "control_state": {
           "kind": "numeric",
           "value": 0.0,
           "min": null,
+          "max": null,
+          "step": null
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Stepper value=\"7\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "numeric",
+          "value": 7.0,
+          "min": null,
+          "max": null,
+          "step": null
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Stepper min=\"2\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "numeric",
+          "value": 2.0,
+          "min": 2.0,
           "max": null,
           "step": null
         },
@@ -646,13 +794,13 @@
       }
     },
     {
-      "vml": "<Slider value=\"\" min=\"1\"/>",
+      "vml": "<Slider value=\"\" min=\"1\" max=\"5\"/>",
       "expected": {
         "control_state": {
           "kind": "numeric",
           "value": 1.0,
           "min": 1.0,
-          "max": null,
+          "max": 5.0,
           "step": null
         },
         "warnings": []
@@ -672,13 +820,13 @@
       }
     },
     {
-      "vml": "<Slider value=\"loud\" min=\"1\"/>",
+      "vml": "<Slider value=\"loud\" min=\"1\" max=\"5\"/>",
       "expected": {
         "control_state": {
           "kind": "numeric",
           "value": 1.0,
           "min": 1.0,
-          "max": null,
+          "max": 5.0,
           "step": null
         },
         "warnings": [
@@ -695,7 +843,7 @@
       }
     },
     {
-      "vml": "<Slider value=\"NaN\"/>",
+      "vml": "<Stepper value=\"NaN\"/>",
       "expected": {
         "control_state": {
           "kind": "numeric",
@@ -707,7 +855,7 @@
         "warnings": [
           {
             "contains": [
-              "Slider",
+              "Stepper",
               "value",
               "NaN",
               "0"
@@ -718,7 +866,7 @@
       }
     },
     {
-      "vml": "<Slider value=\"Infinity\"/>",
+      "vml": "<Stepper value=\"Infinity\"/>",
       "expected": {
         "control_state": {
           "kind": "numeric",
@@ -730,7 +878,7 @@
         "warnings": [
           {
             "contains": [
-              "Slider",
+              "Stepper",
               "value",
               "Infinity",
               "0"
@@ -741,7 +889,7 @@
       }
     },
     {
-      "vml": "<Slider value=\"0x10\"/>",
+      "vml": "<Stepper value=\"0x10\"/>",
       "expected": {
         "control_state": {
           "kind": "numeric",
@@ -753,7 +901,7 @@
         "warnings": [
           {
             "contains": [
-              "Slider",
+              "Stepper",
               "value",
               "0x10",
               "0"
@@ -764,7 +912,7 @@
       }
     },
     {
-      "vml": "<Slider value=\"1e999\"/>",
+      "vml": "<Stepper value=\"1e999\"/>",
       "expected": {
         "control_state": {
           "kind": "numeric",
@@ -776,7 +924,7 @@
         "warnings": [
           {
             "contains": [
-              "Slider",
+              "Stepper",
               "value",
               "1e999",
               "0"
@@ -787,7 +935,7 @@
       }
     },
     {
-      "vml": "<Slider value=\"1,5\"/>",
+      "vml": "<Stepper value=\"1,5\"/>",
       "expected": {
         "control_state": {
           "kind": "numeric",
@@ -799,7 +947,7 @@
         "warnings": [
           {
             "contains": [
-              "Slider",
+              "Stepper",
               "value",
               "1,5",
               "0"
@@ -810,13 +958,87 @@
       }
     },
     {
-      "vml": "<Slider id=\"volume\" value=\"5\" min=\"NaN\" max=\"loud\" step=\"a\"/>",
+      "vml": "<Slider/>",
       "expected": {
         "control_state": {
           "kind": "numeric",
-          "value": 5.0,
-          "min": null,
-          "max": null,
+          "value": 0.0,
+          "min": 0.0,
+          "max": 1.0,
+          "step": null
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Slider value=\"7\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "numeric",
+          "value": 1.0,
+          "min": 0.0,
+          "max": 1.0,
+          "step": null
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Slider value=\"7\" max=\"10\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "numeric",
+          "value": 7.0,
+          "min": 0.0,
+          "max": 10.0,
+          "step": null
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Slider value=\"0.5\" min=\"0.25\" lowerBound=\"NaN\" max=\"\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "numeric",
+          "value": 0.5,
+          "min": 0.25,
+          "max": 1.0,
+          "step": null
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Slider value=\"2\" min=\"3\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "numeric",
+          "value": 2.0,
+          "min": 1.0,
+          "max": 3.0,
+          "step": null
+        },
+        "warnings": [
+          {
+            "contains": [
+              "Slider",
+              "min",
+              "3"
+            ],
+            "hides": []
+          }
+        ]
+      }
+    },
+    {
+      "vml": "<Slider id=\"volume\" value=\"0.5\" min=\"NaN\" max=\"loud\" step=\"a\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "numeric",
+          "value": 0.5,
+          "min": 0.0,
+          "max": 1.0,
           "step": null
         },
         "warnings": [
@@ -848,19 +1070,6 @@
             "hides": []
           }
         ]
-      }
-    },
-    {
-      "vml": "<Slider value=\"5\" min=\"1\" lowerBound=\"NaN\" max=\"\"/>",
-      "expected": {
-        "control_state": {
-          "kind": "numeric",
-          "value": 5.0,
-          "min": 1.0,
-          "max": null,
-          "step": null
-        },
-        "warnings": []
       }
     },
     {
@@ -913,27 +1122,174 @@
       }
     },
     {
-      "vml": "<DatePicker/>",
+      "vml": "<Slider value=\"12\" min=\"0\" max=\"10\"/>",
       "expected": {
         "control_state": {
-          "kind": "date",
-          "value": ""
+          "kind": "numeric",
+          "value": 10.0,
+          "min": 0.0,
+          "max": 10.0,
+          "step": null
         },
         "warnings": []
       }
     },
     {
-      "vml": "<DatePicker selection=\"\"/>",
+      "vml": "<Slider value=\"-1\" min=\"0\" max=\"10\"/>",
       "expected": {
         "control_state": {
-          "kind": "date",
-          "value": ""
+          "kind": "numeric",
+          "value": 0.0,
+          "min": 0.0,
+          "max": 10.0,
+          "step": null
         },
         "warnings": []
       }
     },
     {
-      "vml": "<DatePicker selection=\" 2026-12-24 \"/>",
+      "vml": "<Slider value=\"10\" min=\"0\" max=\"10\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "numeric",
+          "value": 10.0,
+          "min": 0.0,
+          "max": 10.0,
+          "step": null
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Slider value=\"0.3\" min=\"0\" max=\"1\" step=\"0.25\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "numeric",
+          "value": 0.3,
+          "min": 0.0,
+          "max": 1.0,
+          "step": 0.25
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Slider in=\"2...5\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "numeric",
+          "value": 2.0,
+          "min": 2.0,
+          "max": 5.0,
+          "step": null
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Slider value=\"7\" in=\" -5.5 ... 5 \"/>",
+      "expected": {
+        "control_state": {
+          "kind": "numeric",
+          "value": 5.0,
+          "min": -5.5,
+          "max": 5.0,
+          "step": null
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Slider value=\"7\" min=\"1\" in=\"0...5\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "numeric",
+          "value": 5.0,
+          "min": 1.0,
+          "max": 5.0,
+          "step": null
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Slider value=\"7\" in=\"loud\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "numeric",
+          "value": 1.0,
+          "min": 0.0,
+          "max": 1.0,
+          "step": null
+        },
+        "warnings": [
+          {
+            "contains": [
+              "Slider",
+              "in",
+              "loud"
+            ],
+            "hides": []
+          }
+        ]
+      }
+    },
+    {
+      "vml": "<Slider value=\"12\" min=\"10\" max=\"0\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "numeric",
+          "value": 10.0,
+          "min": 0.0,
+          "max": 10.0,
+          "step": null
+        },
+        "warnings": [
+          {
+            "contains": [
+              "Slider",
+              "min",
+              "10",
+              "max",
+              "0"
+            ],
+            "hides": []
+          }
+        ]
+      }
+    },
+    {
+      "vml": "<DatePicker selection=\"2026-12-24T18:30\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "2026-12-24T18:30"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker selection=\" 2026-12-24 18:30:59.5 \"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "2026-12-24T18:30"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker selection=\"2026-12-24\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "2026-12-24T00:00"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker selection=\"2026-12-24\" displayedComponents=\"date\"/>",
       "expected": {
         "control_state": {
           "kind": "date",
@@ -943,11 +1299,71 @@
       }
     },
     {
-      "vml": "<DatePicker selection=\"2026-12-24T18:30:00Z\"/>",
+      "vml": "<DatePicker selection=\"2026-12-24T18:30\" displayedComponents=\"date\"/>",
       "expected": {
         "control_state": {
           "kind": "date",
-          "value": "2026-12-24T18:30:00Z"
+          "value": "2026-12-24"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker selection=\"18:30\" displayedComponents=\"hourAndMinute\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "18:30"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker selection=\"2026-12-24T18:30:15\" displayedComponents=\"hourAndMinute\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "18:30"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker selection=\"2026-12-24\" displayedComponents=\"hourAndMinute\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "00:00"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker selection=\"2026-12-24T18:30\" displayedComponents=\"date, hourAndMinute\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "2026-12-24T18:30"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker selection=\"2026-12-24T17:30:00Z\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "2026-12-24T18:30"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker selection=\"2026-07-01T17:30:00Z\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "2026-07-01T19:30"
         },
         "warnings": []
       }
@@ -957,17 +1373,67 @@
       "expected": {
         "control_state": {
           "kind": "date",
-          "value": "2026-12-24T18:30:00.5+01:00"
+          "value": "2026-12-24T18:30"
         },
         "warnings": []
       }
     },
     {
-      "vml": "<DatePicker selection=\"2026-12-24 18:30\"/>",
+      "vml": "<DatePicker selection=\"2026-12-31T18:30-05:00\"/>",
       "expected": {
         "control_state": {
           "kind": "date",
-          "value": "2026-12-24 18:30"
+          "value": "2027-01-01T00:30"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker selection=\"2026-12-24T23:30:00Z\" displayedComponents=\"date\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "2026-12-25"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "2026-12-24T18:30"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker selection=\"\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "2026-12-24T18:30"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker displayedComponents=\"date\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "2026-12-24"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker displayedComponents=\"hourAndMinute\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "18:30"
         },
         "warnings": []
       }
@@ -977,7 +1443,7 @@
       "expected": {
         "control_state": {
           "kind": "date",
-          "value": ""
+          "value": "2026-12-24T18:30"
         },
         "warnings": [
           {
@@ -996,7 +1462,7 @@
       "expected": {
         "control_state": {
           "kind": "date",
-          "value": ""
+          "value": "2026-12-24T18:30"
         },
         "warnings": [
           {
@@ -1011,11 +1477,49 @@
       }
     },
     {
+      "vml": "<DatePicker selection=\"18:30\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "2026-12-24T18:30"
+        },
+        "warnings": [
+          {
+            "contains": [
+              "DatePicker",
+              "selection",
+              "18:30"
+            ],
+            "hides": []
+          }
+        ]
+      }
+    },
+    {
+      "vml": "<DatePicker selection=\"09:00\" displayedComponents=\"date\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "2026-12-24"
+        },
+        "warnings": [
+          {
+            "contains": [
+              "DatePicker",
+              "selection",
+              "09:00"
+            ],
+            "hides": []
+          }
+        ]
+      }
+    },
+    {
       "vml": "<DatePicker selection=\"2026-02-29\"/>",
       "expected": {
         "control_state": {
           "kind": "date",
-          "value": ""
+          "value": "2026-12-24T18:30"
         },
         "warnings": [
           {
@@ -1034,7 +1538,7 @@
       "expected": {
         "control_state": {
           "kind": "date",
-          "value": ""
+          "value": "2026-12-24T18:30"
         },
         "warnings": [
           {
@@ -1042,6 +1546,85 @@
               "DatePicker",
               "selection",
               "2026-12-24T24:30"
+            ],
+            "hides": []
+          }
+        ]
+      }
+    },
+    {
+      "vml": "<DatePicker selection=\"2026-12-24T18:30\" min=\"2026-12-24T20:00\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "2026-12-24T20:00"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker selection=\"2026-12-24T18:30\" max=\"2026-12-24T17:00:00Z\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "2026-12-24T18:00"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker selection=\"2026-12-24\" min=\"2027-01-01\" displayedComponents=\"date\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "2027-01-01"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker selection=\"2026-12-24\" max=\"2026-12-24\" displayedComponents=\"date\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "2026-12-24"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker selection=\"18:30\" start=\"08:00\" end=\"12:15\" displayedComponents=\"hourAndMinute\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "12:15"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker min=\"2027-01-01T09:00\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "2027-01-01T09:00"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker selection=\"2026-12-24T18:30\" min=\"soon\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "2026-12-24T18:30"
+        },
+        "warnings": [
+          {
+            "contains": [
+              "DatePicker",
+              "min",
+              "soon"
             ],
             "hides": []
           }
@@ -1072,13 +1655,25 @@
       }
     },
     {
-      "vml": "<MultiDatePicker selection='[\"2026-12-24\", \"2026-12-31\"]'/>",
+      "vml": "<MultiDatePicker selection='[\"2026-12-31\", \"2026-12-24\"]'/>",
       "expected": {
         "control_state": {
           "kind": "multi_date",
           "values": [
             "2026-12-24",
             "2026-12-31"
+          ]
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<MultiDatePicker selection=\"2026-12-24T23:30:00Z\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "multi_date",
+          "values": [
+            "2026-12-25"
           ]
         },
         "warnings": []
@@ -1125,11 +1720,25 @@
       }
     },
     {
-      "vml": "<ColorPicker/>",
+      "vml": "<MultiDatePicker selection=\"2026-12-10, 2026-12-24\" min=\"2026-12-20\"/>",
       "expected": {
         "control_state": {
-          "kind": "color",
-          "value": ""
+          "kind": "multi_date",
+          "values": [
+            "2026-12-24"
+          ]
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<MultiDatePicker selection=\"2026-12-20, 2026-12-21\" max=\"2026-12-20\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "multi_date",
+          "values": [
+            "2026-12-20"
+          ]
         },
         "warnings": []
       }
@@ -1139,7 +1748,17 @@
       "expected": {
         "control_state": {
           "kind": "color",
-          "value": "#FF9500"
+          "value": "#ff9500"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<ColorPicker selection=\"#F90\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "color",
+          "value": "#ff9900"
         },
         "warnings": []
       }
@@ -1149,17 +1768,97 @@
       "expected": {
         "control_state": {
           "kind": "color",
-          "value": "RebeccaPurple"
+          "value": "#663399"
         },
         "warnings": []
       }
     },
     {
-      "vml": "<ColorPicker selection=\"rgb(255 149 0 / 50%)\"/>",
+      "vml": "<ColorPicker selection=\"rgb(26 43 60)\"/>",
       "expected": {
         "control_state": {
           "kind": "color",
-          "value": "rgb(255 149 0 / 50%)"
+          "value": "#1a2b3c"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<ColorPicker selection=\"rgb(26 43 60 / 100%)\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "color",
+          "value": "#1a2b3c"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<ColorPicker selection=\"rgb(255 128 0 / 40%)\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "color",
+          "value": "color(srgb 1 0.501961 0 / 0.4)"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<ColorPicker selection=\"#FF950080\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "color",
+          "value": "color(srgb 1 0.584314 0 / 0.501961)"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<ColorPicker selection=\"#0000\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "color",
+          "value": "color(srgb 0 0 0 / 0)"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<ColorPicker selection=\"rgb(255 128 0 / 40%)\" supportsOpacity=\"false\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "color",
+          "value": "#ff8000"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<ColorPicker selection=\"rgb(255 128 0 / 40%)\" supportsOpacity=\"true\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "color",
+          "value": "color(srgb 1 0.501961 0 / 0.4)"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<ColorPicker/>",
+      "expected": {
+        "control_state": {
+          "kind": "color",
+          "value": "#000000"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<ColorPicker selection=\"\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "color",
+          "value": "#000000"
         },
         "warnings": []
       }
@@ -1169,7 +1868,7 @@
       "expected": {
         "control_state": {
           "kind": "color",
-          "value": ""
+          "value": "#000000"
         },
         "warnings": [
           {
@@ -1188,13 +1887,42 @@
       "expected": {
         "control_state": {
           "kind": "color",
-          "value": ""
+          "value": "#000000"
         },
         "warnings": [
           {
             "contains": [
               "ColorPicker",
               "selection",
+              "reddish"
+            ],
+            "hides": []
+          }
+        ]
+      }
+    },
+    {
+      "vml": "<ColorWell/>",
+      "expected": {
+        "control_state": {
+          "kind": "color",
+          "value": ""
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<ColorWell color=\"reddish\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "color",
+          "value": ""
+        },
+        "warnings": [
+          {
+            "contains": [
+              "ColorWell",
+              "color",
               "reddish"
             ],
             "hides": []
@@ -1476,13 +2204,13 @@
       "description": "They do not take the value of the user away.",
       "steps": [
         {
-          "loads": "<Slider value=\"2\"/>",
+          "loads": "<Slider value=\"2\" max=\"10\"/>",
           "expected": {
             "control_state": {
               "kind": "numeric",
               "value": 2.0,
-              "min": null,
-              "max": null,
+              "min": 0.0,
+              "max": 10.0,
               "step": null
             },
             "warnings": []
@@ -1492,16 +2220,16 @@
           "user_changes": {
             "kind": "numeric",
             "value": 7.0,
-            "min": null,
-            "max": null,
+            "min": 0.0,
+            "max": 10.0,
             "step": null
           },
           "expected": {
             "control_state": {
               "kind": "numeric",
               "value": 7.0,
-              "min": null,
-              "max": null,
+              "min": 0.0,
+              "max": 10.0,
               "step": null
             },
             "warnings": []
@@ -1517,8 +2245,159 @@
               "kind": "numeric",
               "value": 7.0,
               "min": 3.0,
-              "max": null,
+              "max": 10.0,
               "step": null
+            },
+            "warnings": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "a_range_that_changes_after_an_edit",
+      "description": "The value moves to the nearest end of the new range, and stays there.",
+      "steps": [
+        {
+          "loads": "<Slider value=\"2\" max=\"10\"/>",
+          "expected": {
+            "control_state": {
+              "kind": "numeric",
+              "value": 2.0,
+              "min": 0.0,
+              "max": 10.0,
+              "step": null
+            },
+            "warnings": []
+          }
+        },
+        {
+          "user_changes": {
+            "kind": "numeric",
+            "value": 7.0,
+            "min": 0.0,
+            "max": 10.0,
+            "step": null
+          },
+          "expected": {
+            "control_state": {
+              "kind": "numeric",
+              "value": 7.0,
+              "min": 0.0,
+              "max": 10.0,
+              "step": null
+            },
+            "warnings": []
+          }
+        },
+        {
+          "page_sets": {
+            "name": "max",
+            "value": "5"
+          },
+          "expected": {
+            "control_state": {
+              "kind": "numeric",
+              "value": 5.0,
+              "min": 0.0,
+              "max": 5.0,
+              "step": null
+            },
+            "warnings": []
+          }
+        },
+        {
+          "page_sets": {
+            "name": "max",
+            "value": "10"
+          },
+          "expected": {
+            "control_state": {
+              "kind": "numeric",
+              "value": 5.0,
+              "min": 0.0,
+              "max": 10.0,
+              "step": null
+            },
+            "warnings": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "a_date_that_the_page_takes_away",
+      "description": "The default is the moment when the element came into the page, also later.",
+      "steps": [
+        {
+          "loads": "<DatePicker selection=\"2027-01-01T09:00\"/>",
+          "expected": {
+            "control_state": {
+              "kind": "date",
+              "value": "2027-01-01T09:00"
+            },
+            "warnings": []
+          }
+        },
+        {
+          "page_removes": "selection",
+          "expected": {
+            "control_state": {
+              "kind": "date",
+              "value": "2026-12-24T18:30"
+            },
+            "warnings": []
+          }
+        },
+        {
+          "page_sets": {
+            "name": "displayedComponents",
+            "value": "date"
+          },
+          "expected": {
+            "control_state": {
+              "kind": "date",
+              "value": "2026-12-24"
+            },
+            "warnings": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "a_color_that_the_user_changes",
+      "description": "A client can send any color of CSS. The engine writes it like every other.",
+      "steps": [
+        {
+          "loads": "<ColorPicker selection=\"red\"/>",
+          "expected": {
+            "control_state": {
+              "kind": "color",
+              "value": "#ff0000"
+            },
+            "warnings": []
+          }
+        },
+        {
+          "user_changes": {
+            "kind": "color",
+            "value": "rgb(26 43 60)"
+          },
+          "expected": {
+            "control_state": {
+              "kind": "color",
+              "value": "#1a2b3c"
+            },
+            "warnings": []
+          }
+        },
+        {
+          "script_changes": {
+            "kind": "color",
+            "value": "RebeccaPurple"
+          },
+          "expected": {
+            "control_state": {
+              "kind": "color",
+              "value": "#663399"
             },
             "warnings": []
           }
@@ -1530,13 +2409,13 @@
       "description": "Without a value, the number follows the lowest one, and `multiple` makes a list of the text.",
       "steps": [
         {
-          "loads": "<Slider/>",
+          "loads": "<Slider max=\"10\"/>",
           "expected": {
             "control_state": {
               "kind": "numeric",
               "value": 0.0,
-              "min": null,
-              "max": null,
+              "min": 0.0,
+              "max": 10.0,
               "step": null
             },
             "warnings": []
@@ -1552,7 +2431,7 @@
               "kind": "numeric",
               "value": 3.0,
               "min": 3.0,
-              "max": null,
+              "max": 10.0,
               "step": null
             },
             "warnings": []

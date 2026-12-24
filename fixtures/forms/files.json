@@ -1,0 +1,1224 @@
+{
+  "schema_version": 1,
+  "spec_version": "2.0.0",
+  "description": "Files in a form. A page with a <WebForm>, what the user or a script does, and what comes out. client-spec 4.5 and VML 6.5 point to the HTML standard, and `standard` is its section. `vml` and `html` are what is in the <body>. `html` is the same page for a browser: scripts/compare-with-browsers.py has run it in Chrome, Firefox and WebKit. If it is null, `note` says why the result is right. `differs_in` names the browsers that do something else.",
+  "manifest_description": "`elements` is what the manifest says about the elements in the cases (client-spec 3.4). A field that is missing there is empty. `file_modifiers` belongs to the manifest, too. `profile` is the one of the window, which has the time zone of the user.",
+  "elements": [
+    {
+      "tag_name": "WebForm",
+      "form_role": 1
+    },
+    {
+      "tag_name": "Button",
+      "form_role": 3
+    },
+    {
+      "tag_name": "TextField",
+      "form_role": 2,
+      "control_state_schema": 1,
+      "value_attributes": [
+        "value",
+        "text"
+      ],
+      "state_attributes": [
+        {
+          "state": 2,
+          "state_name": "multiline",
+          "name": "axis",
+          "value": "vertical"
+        }
+      ]
+    },
+    {
+      "tag_name": "SecureField",
+      "form_role": 2,
+      "control_state_schema": 1,
+      "value_attributes": [
+        "value",
+        "text"
+      ],
+      "value_is_secret": true
+    },
+    {
+      "tag_name": "TextEditor",
+      "form_role": 2,
+      "control_state_schema": 1,
+      "value_attributes": [
+        "value",
+        "text"
+      ],
+      "state_attributes": [
+        {
+          "state": 2,
+          "state_name": "multiline",
+          "name": "",
+          "value": null
+        }
+      ]
+    },
+    {
+      "tag_name": "Toggle",
+      "form_role": 2,
+      "control_state_schema": 2,
+      "value_attributes": [
+        "isOn",
+        "checked"
+      ],
+      "presence_attributes": [
+        "checked"
+      ]
+    },
+    {
+      "tag_name": "Picker",
+      "form_role": 2,
+      "control_state_schema": 3,
+      "value_attributes": [
+        "selection",
+        "value"
+      ]
+    },
+    {
+      "tag_name": "List",
+      "form_role": 2,
+      "control_state_schema": 3,
+      "value_attributes": [
+        "selection"
+      ],
+      "state_attributes": [
+        {
+          "state": 5,
+          "state_name": "multiple",
+          "name": "multiple",
+          "value": null
+        }
+      ]
+    },
+    {
+      "tag_name": "Table",
+      "form_role": 2,
+      "control_state_schema": 3,
+      "value_attributes": [
+        "selection"
+      ],
+      "state_attributes": [
+        {
+          "state": 5,
+          "state_name": "multiple",
+          "name": "multiple",
+          "value": null
+        }
+      ]
+    },
+    {
+      "tag_name": "Slider",
+      "form_role": 2,
+      "control_state_schema": 4,
+      "value_attributes": [
+        "value"
+      ],
+      "min_attributes": [
+        "min",
+        "lowerBound",
+        "in"
+      ],
+      "max_attributes": [
+        "max",
+        "upperBound",
+        "in"
+      ],
+      "step_attributes": [
+        "step"
+      ],
+      "default_min": "0",
+      "default_max": "1"
+    },
+    {
+      "tag_name": "Stepper",
+      "form_role": 2,
+      "control_state_schema": 4,
+      "value_attributes": [
+        "value"
+      ],
+      "min_attributes": [
+        "min",
+        "lowerBound",
+        "in"
+      ],
+      "max_attributes": [
+        "max",
+        "upperBound",
+        "in"
+      ],
+      "step_attributes": [
+        "step"
+      ]
+    },
+    {
+      "tag_name": "DatePicker",
+      "form_role": 2,
+      "control_state_schema": 5,
+      "value_attributes": [
+        "selection",
+        "value",
+        "date"
+      ],
+      "default_value": "now",
+      "min_attributes": [
+        "start",
+        "min"
+      ],
+      "max_attributes": [
+        "end",
+        "max"
+      ],
+      "state_attributes": [
+        {
+          "state": 8,
+          "state_name": "day_only",
+          "name": "displayedComponents",
+          "value": "date"
+        },
+        {
+          "state": 9,
+          "state_name": "time_only",
+          "name": "displayedComponents",
+          "value": "hourAndMinute"
+        }
+      ]
+    },
+    {
+      "tag_name": "MultiDatePicker",
+      "form_role": 2,
+      "control_state_schema": 6,
+      "value_attributes": [
+        "selection",
+        "values",
+        "value",
+        "dates"
+      ],
+      "min_attributes": [
+        "start",
+        "min"
+      ],
+      "max_attributes": [
+        "end",
+        "max"
+      ]
+    },
+    {
+      "tag_name": "ColorPicker",
+      "form_role": 2,
+      "control_state_schema": 7,
+      "value_attributes": [
+        "selection",
+        "value",
+        "color"
+      ],
+      "default_value": "#000000",
+      "state_attributes": [
+        {
+          "state": 10,
+          "state_name": "opaque",
+          "name": "supportsOpacity",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "tag_name": "DisclosureGroup",
+      "form_role": 0
+    },
+    {
+      "tag_name": "Form",
+      "form_role": 0
+    },
+    {
+      "tag_name": "HStack",
+      "form_role": 0
+    },
+    {
+      "tag_name": "Section",
+      "form_role": 0
+    },
+    {
+      "tag_name": "Tab",
+      "form_role": 0
+    },
+    {
+      "tag_name": "TableColumn",
+      "form_role": 0
+    },
+    {
+      "tag_name": "TableRow",
+      "form_role": 0
+    },
+    {
+      "tag_name": "TabView",
+      "form_role": 0
+    },
+    {
+      "tag_name": "Text",
+      "form_role": 0
+    },
+    {
+      "tag_name": "ToolbarItem",
+      "form_role": 0
+    },
+    {
+      "tag_name": "VStack",
+      "form_role": 0
+    }
+  ],
+  "file_modifiers": [
+    "fileImporter",
+    "photosPicker"
+  ],
+  "profile": {
+    "dir": "ltr",
+    "tz": "Europe/Berlin"
+  },
+  "steps_description": "`listeners` are there from the start: when `on` hears `event`, its script does something. `steps` come one after the other. The user `presses` a button, `presses_return` in a field, `chooses_files` in the dialog of an element, or `edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing there is null. A `script` is a method of the element `id`, or of the event or its `formData`. `setValue` sets the property `value`. If the script gets a result or an error, `returns` or `throws` says which one.",
+  "results_description": "`events` lists each click, submit, invalid, formdata and reset that the page hears, in this order, with the element and, for `submit`, the button. A `click` only counts from a button. `request` is what is sent, or null. For `multipart/form-data`, take what comes after `boundary=` in the content type, and write BOUNDARY in its place, there and in the body. Then compare the texts. `invalid_controls` lists the wrong controls that the engine reports in the last step (CRANE_EVENT_INVALID_CONTROLS), and `told` is the one of them that the user sees a message about. `dismiss` is what the engine reports for `method=\"dialog\"` (CRANE_EVENT_DISMISS): the form, and the value of the button.",
+  "cases": [
+    {
+      "name": "a_file",
+      "standard": "4.10.22.8",
+      "description": "Its part has the name, the type and what is in it.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><Button id=\"file\" name=\"file\" choosing=\"false\" style=\"fileImporter(isPresented: attr(choosing), allowedContentTypes: [.plainText], onCompletion: chosen)\">Choose</Button><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><input type=\"file\" id=\"file\" name=\"file\" choosing=\"false\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "chooses_files",
+          "id": "file",
+          "files": [
+            {
+              "name": "cat.txt",
+              "type": "text/plain",
+              "content": "Meow"
+            }
+          ]
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://app.example/send",
+        "content_type": "multipart/form-data; boundary=BOUNDARY",
+        "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"cat.txt\"\r\nContent-Type: text/plain\r\n\r\nMeow\r\n--BOUNDARY--\r\n"
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "no_file",
+      "standard": "4.10.22.4",
+      "description": "An empty file without a name is sent.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><Button id=\"file\" name=\"file\" choosing=\"false\" style=\"fileImporter(isPresented: attr(choosing), allowedContentTypes: [.plainText], onCompletion: chosen)\">Choose</Button><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><input type=\"file\" id=\"file\" name=\"file\" choosing=\"false\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://app.example/send",
+        "content_type": "multipart/form-data; boundary=BOUNDARY",
+        "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"\"\r\nContent-Type: application/octet-stream\r\n\r\n\r\n--BOUNDARY--\r\n"
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "several_files",
+      "standard": "4.10.22.4",
+      "description": "Each one is a part of its own.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><Button id=\"file\" name=\"file\" choosing=\"false\" style=\"fileImporter(isPresented: attr(choosing), allowedContentTypes: [.plainText], allowsMultipleSelection: true, onCompletion: chosen)\">Choose</Button><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><input type=\"file\" id=\"file\" name=\"file\" choosing=\"false\" multiple=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "chooses_files",
+          "id": "file",
+          "files": [
+            {
+              "name": "cat.txt",
+              "type": "text/plain",
+              "content": "Meow"
+            },
+            {
+              "name": "dog.txt",
+              "type": "text/plain",
+              "content": "Woof"
+            }
+          ]
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://app.example/send",
+        "content_type": "multipart/form-data; boundary=BOUNDARY",
+        "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"cat.txt\"\r\nContent-Type: text/plain\r\n\r\nMeow\r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"dog.txt\"\r\nContent-Type: text/plain\r\n\r\nWoof\r\n--BOUNDARY--\r\n"
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "another_file",
+      "standard": "4.10.5.1.17",
+      "description": "It takes the place of the first one, and is not added to it.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><Button id=\"file\" name=\"file\" choosing=\"false\" style=\"fileImporter(isPresented: attr(choosing), allowedContentTypes: [.plainText], allowsMultipleSelection: true, onCompletion: chosen)\">Choose</Button><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><input type=\"file\" id=\"file\" name=\"file\" choosing=\"false\" multiple=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "chooses_files",
+          "id": "file",
+          "files": [
+            {
+              "name": "cat.txt",
+              "type": "text/plain",
+              "content": "Meow"
+            }
+          ]
+        },
+        {
+          "user": "chooses_files",
+          "id": "file",
+          "files": [
+            {
+              "name": "dog.txt",
+              "type": "text/plain",
+              "content": "Woof"
+            }
+          ]
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://app.example/send",
+        "content_type": "multipart/form-data; boundary=BOUNDARY",
+        "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"dog.txt\"\r\nContent-Type: text/plain\r\n\r\nWoof\r\n--BOUNDARY--\r\n"
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_file_without_a_type",
+      "standard": "4.10.22.8",
+      "description": "It is `application/octet-stream`.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><Button id=\"file\" name=\"file\" choosing=\"false\" style=\"fileImporter(isPresented: attr(choosing), allowedContentTypes: [.plainText], onCompletion: chosen)\">Choose</Button><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><input type=\"file\" id=\"file\" name=\"file\" choosing=\"false\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "chooses_files",
+          "id": "file",
+          "files": [
+            {
+              "name": "notes",
+              "type": "",
+              "content": "Meow"
+            }
+          ]
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://app.example/send",
+        "content_type": "multipart/form-data; boundary=BOUNDARY",
+        "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"notes\"\r\nContent-Type: application/octet-stream\r\n\r\nMeow\r\n--BOUNDARY--\r\n"
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "signs_in_the_name_of_a_file",
+      "standard": "4.10.22.8",
+      "description": "Only the double quote is replaced, as in every name.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><Button id=\"file\" name=\"file\" choosing=\"false\" style=\"fileImporter(isPresented: attr(choosing), allowedContentTypes: [.plainText], onCompletion: chosen)\">Choose</Button><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><input type=\"file\" id=\"file\" name=\"file\" choosing=\"false\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "chooses_files",
+          "id": "file",
+          "files": [
+            {
+              "name": "a \"b\" é\\c%.txt",
+              "type": "text/plain",
+              "content": "x"
+            }
+          ]
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://app.example/send",
+        "content_type": "multipart/form-data; boundary=BOUNDARY",
+        "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a %22b%22 é\\c%.txt\"\r\nContent-Type: text/plain\r\n\r\nx\r\n--BOUNDARY--\r\n"
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "line_breaks_in_a_file",
+      "standard": "4.10.22.8",
+      "description": "What is in a file is sent as it is.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><Button id=\"file\" name=\"file\" choosing=\"false\" style=\"fileImporter(isPresented: attr(choosing), allowedContentTypes: [.plainText], onCompletion: chosen)\">Choose</Button><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><input type=\"file\" id=\"file\" name=\"file\" choosing=\"false\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "chooses_files",
+          "id": "file",
+          "files": [
+            {
+              "name": "lines.txt",
+              "type": "text/plain",
+              "content": "a\nb\r\nc"
+            }
+          ]
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://app.example/send",
+        "content_type": "multipart/form-data; boundary=BOUNDARY",
+        "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"lines.txt\"\r\nContent-Type: text/plain\r\n\r\na\nb\r\nc\r\n--BOUNDARY--\r\n"
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_file_with_get",
+      "standard": "4.10.22.6",
+      "description": "Only its name is sent, and not what is in it.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"get\"><Button id=\"file\" name=\"file\" choosing=\"false\" style=\"fileImporter(isPresented: attr(choosing), allowedContentTypes: [.plainText], onCompletion: chosen)\">Choose</Button><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"get\"><input type=\"file\" id=\"file\" name=\"file\" choosing=\"false\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "chooses_files",
+          "id": "file",
+          "files": [
+            {
+              "name": "my cat.txt",
+              "type": "text/plain",
+              "content": "Meow"
+            }
+          ]
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?file=my+cat.txt",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_file_urlencoded",
+      "standard": "4.10.22.6",
+      "description": "Only its name is sent, and not what is in it.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\"><Button id=\"file\" name=\"file\" choosing=\"false\" style=\"fileImporter(isPresented: attr(choosing), allowedContentTypes: [.plainText], onCompletion: chosen)\">Choose</Button><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"post\"><input type=\"file\" id=\"file\" name=\"file\" choosing=\"false\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "chooses_files",
+          "id": "file",
+          "files": [
+            {
+              "name": "my cat.txt",
+              "type": "text/plain",
+              "content": "Meow"
+            }
+          ]
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://app.example/send",
+        "content_type": "application/x-www-form-urlencoded",
+        "body": "file=my+cat.txt"
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_file_in_plain_text",
+      "standard": "4.10.22.6",
+      "description": "Only its name is sent, and not what is in it.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\" enctype=\"text/plain\"><Button id=\"file\" name=\"file\" choosing=\"false\" style=\"fileImporter(isPresented: attr(choosing), allowedContentTypes: [.plainText], onCompletion: chosen)\">Choose</Button><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"post\" enctype=\"text/plain\"><input type=\"file\" id=\"file\" name=\"file\" choosing=\"false\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "chooses_files",
+          "id": "file",
+          "files": [
+            {
+              "name": "my cat.txt",
+              "type": "text/plain",
+              "content": "Meow"
+            }
+          ]
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://app.example/send",
+        "content_type": "text/plain",
+        "body": "file=my cat.txt\r\n"
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "no_file_with_get",
+      "standard": "4.10.22.6",
+      "description": "The value is empty.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"get\"><Button id=\"file\" name=\"file\" choosing=\"false\" style=\"fileImporter(isPresented: attr(choosing), allowedContentTypes: [.plainText], onCompletion: chosen)\">Choose</Button><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"get\"><input type=\"file\" id=\"file\" name=\"file\" choosing=\"false\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?file=",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_photo",
+      "standard": "4.10.5.1.17",
+      "description": "`photosPicker` works in the same way as `fileImporter`.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><Button id=\"file\" name=\"file\" choosing=\"false\" style=\"photosPicker(isPresented: attr(choosing), selection: attr(photo), matching: .images)\">Choose</Button><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><input type=\"file\" id=\"file\" name=\"file\" choosing=\"false\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "chooses_files",
+          "id": "file",
+          "files": [
+            {
+              "name": "cat.png",
+              "type": "image/png",
+              "content": "Meow"
+            }
+          ]
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://app.example/send",
+        "content_type": "multipart/form-data; boundary=BOUNDARY",
+        "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"cat.png\"\r\nContent-Type: image/png\r\n\r\nMeow\r\n--BOUNDARY--\r\n"
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_disabled_element_with_a_file",
+      "standard": "4.10.19.5",
+      "description": "It sends nothing.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><Button id=\"file\" name=\"file\" choosing=\"false\" style=\"fileImporter(isPresented: attr(choosing), allowedContentTypes: [.plainText], onCompletion: chosen)\" disabled=\"true\">Choose</Button><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><input type=\"file\" id=\"file\" name=\"file\" choosing=\"false\" disabled=\"\"/><input name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://app.example/send",
+        "content_type": "multipart/form-data; boundary=BOUNDARY",
+        "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"q\"\r\n\r\ncats\r\n--BOUNDARY--\r\n"
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_control_that_also_takes_files",
+      "standard": "4.10.5.1.17",
+      "description": "A control sends its own value, and no files.",
+      "note": "HTML has no such control. VML 6.5 says that only an element that sends nothing by itself is a file field.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><TextField id=\"file\" name=\"file\" value=\"cats\" choosing=\"false\" style=\"fileImporter(isPresented: attr(choosing), allowedContentTypes: [.plainText], onCompletion: chosen)\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "chooses_files",
+          "id": "file",
+          "files": [
+            {
+              "name": "cat.txt",
+              "type": "text/plain",
+              "content": "Meow"
+            }
+          ]
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://app.example/send",
+        "content_type": "multipart/form-data; boundary=BOUNDARY",
+        "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"\r\n\r\ncats\r\n--BOUNDARY--\r\n"
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_submit_button_that_also_takes_files",
+      "standard": "4.10.5.1.17",
+      "description": "It sends its own value, and no files.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><Button id=\"file\" type=\"submit\" name=\"file\" value=\"now\" choosing=\"false\" style=\"fileImporter(isPresented: attr(choosing), allowedContentTypes: [.plainText], onCompletion: chosen)\">Send</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><button id=\"file\" type=\"submit\" name=\"file\" choosing=\"false\" value=\"now\">Send</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "file"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "file",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "file"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://app.example/send",
+        "content_type": "multipart/form-data; boundary=BOUNDARY",
+        "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"\r\n\r\nnow\r\n--BOUNDARY--\r\n"
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_file_that_is_missing",
+      "standard": "4.10.5.1.17",
+      "description": "With `required`, the user has to choose one.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><Button id=\"file\" name=\"file\" choosing=\"false\" style=\"fileImporter(isPresented: attr(choosing), allowedContentTypes: [.plainText], onCompletion: chosen)\" required=\"true\">Choose</Button><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><input type=\"file\" id=\"file\" name=\"file\" choosing=\"false\" required=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "invalid",
+          "id": "file",
+          "submitter": null
+        }
+      ],
+      "request": null,
+      "invalid_controls": [
+        {
+          "id": "file",
+          "mistake": "valueMissing"
+        }
+      ],
+      "told": {
+        "id": "file",
+        "mistake": "valueMissing"
+      },
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_file_that_is_not_missing",
+      "standard": "4.10.5.1.17",
+      "description": "The user has chosen one.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><Button id=\"file\" name=\"file\" choosing=\"false\" style=\"fileImporter(isPresented: attr(choosing), allowedContentTypes: [.plainText], onCompletion: chosen)\" required=\"true\">Choose</Button><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><input type=\"file\" id=\"file\" name=\"file\" choosing=\"false\" required=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "chooses_files",
+          "id": "file",
+          "files": [
+            {
+              "name": "cat.txt",
+              "type": "text/plain",
+              "content": "Meow"
+            }
+          ]
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://app.example/send",
+        "content_type": "multipart/form-data; boundary=BOUNDARY",
+        "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"cat.txt\"\r\nContent-Type: text/plain\r\n\r\nMeow\r\n--BOUNDARY--\r\n"
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_reset_of_a_file",
+      "standard": "4.10.5.1.17",
+      "description": "No file is chosen after that.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><Button id=\"file\" name=\"file\" choosing=\"false\" style=\"fileImporter(isPresented: attr(choosing), allowedContentTypes: [.plainText], onCompletion: chosen)\">Choose</Button><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><input type=\"file\" id=\"file\" name=\"file\" choosing=\"false\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "chooses_files",
+          "id": "file",
+          "files": [
+            {
+              "name": "cat.txt",
+              "type": "text/plain",
+              "content": "Meow"
+            }
+          ]
+        },
+        {
+          "script": "reset",
+          "id": "form"
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "reset",
+          "id": "form",
+          "submitter": null
+        },
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://app.example/send",
+        "content_type": "multipart/form-data; boundary=BOUNDARY",
+        "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"\"\r\nContent-Type: application/octet-stream\r\n\r\n\r\n--BOUNDARY--\r\n"
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    }
+  ]
+}

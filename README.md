@@ -20,20 +20,21 @@ Executable conformance test vectors, golden binary wire fixtures, and static-aud
 
 ---
 
-## The Ten Conformance Suites
+## The Eleven Conformance Suites
 
 | # | Suite Directory | Files | Purpose |
 |---|---|---|---|
-| 1 | `fixtures/wire/` | `manifest.json`, 30 valid `.bin`+`.json` pairs, 15 invalid `.bin` files | One golden `FYRE_WIRE_V2` fixture for every record in section 4.2 of the client spec, and 15 that a decoder must refuse. See [below](#wire-fixtures). |
+| 1 | `fixtures/wire/` | `manifest.json`, 33 valid `.bin`+`.json` pairs, 16 invalid `.bin` files | One golden `FYRE_WIRE_V2` fixture for every record in section 4.2 of the client spec, and 16 that a decoder must refuse. See [below](#wire-fixtures). |
 | 2 | `fixtures/store/` | `sequence_and_atomicity.json` | `cases`: 7 `FyreNodeStore` vectors for sequence numbers, atomic rollback, and `edit_revision`/`acknowledged_edit_revision` reconciliation without client DOM attribute writeback. `scenarios`: 30 vectors in one common format for the repair after lost commits and for commits that are applied as a whole or not at all. `typing_scenarios`: 20 vectors for what a text field shows when answers of the page are late, and which part of it is selected. |
-| 3 | `fixtures/vss/` | `vss_conformance.json`, `media_features.json`, `prepared_modifiers.json` | 32 VSS vectors: PascalCase `<Link>`/`<Title>` preservation & styling, `disabled="false"`/`"0"` and `aria-disabled` vs `:disabled`, one-way `attr(accent type(<color>), #007AFF)`, `var()` cycle & billion-laughs bomb caps, `@supports` modifier probing, also of names with dots, what `attr()` inserts with and without a type, missing attributes, arguments that take a name, `attr()` in an address, secrets of any dialect, the value of a hidden element, `media` of a `<style>`, stylesheets with `disabled`, their order, the states of an element in any dialect, `:checked` and the value of a control, and the order of modifiers that only fit one type of element. And 127 media queries on six devices, with every parameter of the client profile. And 7 scenarios for modifiers for which a client has to prepare an element. |
+| 3 | `fixtures/vss/` | `vss_conformance.json`, `media_features.json`, `prepared_modifiers.json` | 34 VSS vectors: PascalCase `<Link>`/`<Title>` preservation & styling, `disabled="false"`/`"0"` and `aria-disabled` vs `:disabled`, one-way `attr(accent type(<color>), #007AFF)`, `var()` cycle & billion-laughs bomb caps, `@supports` modifier probing, also of names with dots, what `attr()` inserts with and without a type, missing attributes, arguments that take a name, `attr()` in an address, secrets of any dialect, the value of a hidden element, `media` of a `<style>`, stylesheets with `disabled`, their order, the states of an element in any dialect, `:checked` and the value of a control, the selectors of forms such as `:invalid`, controls in a disabled element, and the order of modifiers that only fit one type of element. And 127 media queries on six devices, with every parameter of the client profile. And 7 scenarios for modifiers for which a client has to prepare an element. |
 | 4 | `fixtures/security/` | `url_and_injection.json` | 185 addresses, each with its page, its use (`navigation_link`, `deep_link`, `link`, `share_link`, `image`, `font`) and its redirects. The client resolves each one with the WHATWG URL algorithm, which the engine offers as `crane_resolve_url`, and then allows or refuses it. |
 | 5 | `fixtures/capabilities/` | `schemas.json` | Machine-checkable contracts for all 8 canonical capability IDs (`fyre.clipboard`, `fyre.filePicker`, `fyre.files`, `fyre.share`, `fyre.haptics`, `fyre.geolocation`, `fyre.motion`, `fyre.notifications`), forbidden aliases, forbidden `fyre.filePicker.list`, forbidden fake coordinates, strict finite-float checks, and 17 answers with files, because a page gets a file record and never a path. |
 | 6 | `fixtures/unidirectional/` | `banned_patterns.json` | Static-audit regex rules enforcing zero forbidden two-way binding identifiers across specs, `crane-mock`, bridges, and client repositories. |
-| 7 | `fixtures/navigation/` | `own_sites.json`, `saved_screens.json`, `back_and_forward.json` | Which addresses are the app's own sites, and 41 cases for what happens to an address: `via` says what leads to it, `sites` lists the own sites in either form of their names, `has_user_activation` is the tap, and `expected` says what must happen. And 10 scenarios for the lifecycle screens that a client keeps for 30 days: a page from a cache changes nothing in them. And 18 scenarios for "back" and "forward", to a page that has waited in the engine and to one that was built again, and for a reload: what was typed, which views stay, which fonts the client loads again, and how a scroll view, a list and a list that grows later get back to their places. |
+| 7 | `fixtures/navigation/` | `own_sites.json`, `saved_screens.json`, `back_and_forward.json` | Which addresses are the app's own sites, and 55 cases for what happens to an address: `via` says what leads to it, `sites` lists the own sites in either form of their names, `has_user_activation` is the tap, and `expected` says what must happen. And 15 answers of a server, each with whether the app shows it: its kind decides, and not its status. And 10 scenarios for the lifecycle screens that a client keeps for 30 days: a page from a cache changes nothing in them. And 18 scenarios for "back" and "forward", to a page that has waited in the engine and to one that was built again, and for a reload: what was typed, which views stay, which fonts the client loads again, and how a scroll view, a list and a list that grows later get back to their places. |
 | 8 | `fixtures/calls/` | `page_calls.json`, `cancelled_requests.json` | Which capability calls need a tap, the five error names, and 54 calls from a page with the one answer that each must get. `file_reads` and `saved_names` say how many bytes `fyre.files` returns, and which file name it offers. And 7 scenarios for calls and dialogs that nobody waits for any more, because their page is gone. |
 | 9 | `fixtures/events/` | `style_event_names.json`, `hover.json`, `fonts.json` | Event names that a modifier in a style must refuse, in other letter cases too, and names that are fine. And 6 scenarios for the pointer: a client only reports it while the page needs it. And 13 for the fonts of a page: which file a name stands for, and when an element hears `load` or `error`. |
-| 10 | `fixtures/vml/` | `boolean_attributes.json`, `raw_text.json`, `page_body.json`, `control_values.json` | 85 values of boolean attributes, and 15 documents with raw text in `<style>` and `<script>`, each with what the parser must return. And 6 pages with what a client shows of them: the root is always the `<body>`, and only its content is shown. And 79 controls with the value that the engine reads from their attributes, also if it is missing, wrong or a list, and 9 scenarios for what a page, a script and the user change later. They also say which values the engine warns about, and that no warning contains a secret. |
+| 10 | `fixtures/vml/` | `boolean_attributes.json`, `raw_text.json`, `page_body.json`, `control_values.json` | 85 values of boolean attributes, and 15 documents with raw text in `<style>` and `<script>`, each with what the parser must return. And 6 pages with what a client shows of them: the root is always the `<body>`, and only its content is shown. And 132 controls with the value that the engine reads from their attributes, also if it is missing, wrong, a list or outside of its range, and 12 scenarios for what a page, a script and the user change later. A date, a number and a color are always written in the same way, a date in the time zone of the user. They also say which values the engine warns about, and that no warning contains a secret. |
+| 11 | `fixtures/forms/` | `data.json`, `requests.json`, `events.json`, `checks.json`, `files.json` | 329 cases for `<WebForm>`, which works like a form in a browser: what it sends (`data.json`) (97), how it sends it (`requests.json`) (46), which events the page hears (`events.json`) (70), which values are wrong (`checks.json`) (98), and files (`files.json`) (18). 304 of them have the same page for a browser, and Chrome 159, Firefox 161 and WebKit of macOS 27.3 have shown that the results are right. See [below](#forms). |
 
 ### Wire Fixtures
 
@@ -46,11 +47,32 @@ A `record_kind` that ends in `Bundle` stands for several records of one kind: `u
 | `SubtreeNode`, `ControlState` | `subtree_node`, `control_states_all_8_tags` |
 | `RenderCommit` (host event 1) | `render_commit_basic`, `render_commit_animation`, `render_commit_all_14_ops`, `render_commit_lifecycle_templates`, `render_commit_u64_max`, `deep_tree_2000` |
 | `InputEvent` | `input_events_all_7_tags`, `input_events_text_editing` |
-| Host events 2 to 6 | `host_event_navigation`, `host_event_navigation_restored`, `host_event_dialog_request`, `host_event_console`, `host_event_navigation_failure`, `host_event_connection_state` |
+| Host events 2 to 6 | `host_event_navigation`, `host_event_navigation_restored`, `host_event_dialog_request`, `host_event_dialog_send_again`, `host_event_console`, `host_event_navigation_failure`, `host_event_connection_state` |
 | Host event 7 | `font_face_binary`, `font_face_without_address` |
 | Host events 8 to 12 | `host_event_open_url`, `host_event_call`, `host_event_measure`, `host_event_request_cancelled`, `host_event_hover` |
+| Host events 13 and 14 | `host_event_invalid_controls`, `host_event_dismiss` |
 | What else a client sends | `client_profile`, `dialect_capabilities`, `css_env_physical`, `reachability_state`, `dialog_response`, `call_responses_all_3_tags`, `dialect_manifest_basic` |
-| Must be refused | `invalid_magic`, `invalid_magic_v1`, `invalid_input_tag_7_attribute_mutation`, `invalid_open_url_target`, `invalid_request_cancelled_kind`, `invalid_element_state`, `invalid_call_response_tag_3`, `invalid_utf8_in_string`, `oom_prealloc_bomb_str_list`, `oom_prealloc_bomb_ops`, `oom_prealloc_bomb_children`, `oom_prealloc_bomb_templates`, `trailing_bytes`, `truncated_frame`, `truncated_call` |
+| Must be refused | `invalid_magic`, `invalid_magic_v1`, `invalid_input_tag_7_attribute_mutation`, `invalid_open_url_target`, `invalid_request_cancelled_kind`, `invalid_element_state`, `invalid_form_role`, `invalid_call_response_tag_3`, `invalid_utf8_in_string`, `oom_prealloc_bomb_str_list`, `oom_prealloc_bomb_ops`, `oom_prealloc_bomb_children`, `oom_prealloc_bomb_templates`, `trailing_bytes`, `truncated_frame`, `truncated_call` |
+
+### Forms
+
+A case is a page, what happens there, and what has to come out. Every case has all of these fields:
+
+| Field | What it says |
+|---|---|
+| `name`, `standard`, `description`, `note` | What the case is about, and the section of the [HTML standard](https://html.spec.whatwg.org/multipage/forms.html) that says it |
+| `url`, `vml` | The address of the page, and what is in its `<body>` |
+| `listeners` | What scripts of the page do when they hear an event, such as `preventDefault` |
+| `steps` | What the user or a script does, one after the other |
+| `events` | Each `click` of a button, `submit`, `invalid`, `formdata` and `reset` that the page hears, in this order |
+| `request` | The method, the whole address, the content type and the body, or null if nothing is sent |
+| `invalid_controls`, `told` | The controls with a wrong value that the engine reports in the last step, and the one that the user sees a message about |
+| `dismiss` | What the engine reports when the form closes the sheet around it (`method="dialog"`), or null |
+| `html`, `differs_in` | The same page for a browser, and the browsers that do something else than the standard |
+
+For an engine, `elements`, `file_modifiers` and `profile` at the top of each file say what a client for SwiftUI has told it.
+
+The boundary of a `multipart/form-data` body is a different one each time. Take it from the content type, where it comes after `boundary=`, and write `BOUNDARY` in its place, there and in the body. Then both are plain texts.
 
 ---
 
@@ -63,7 +85,7 @@ fyre-tck/
 ├── generator/
 │   └── generate_fixtures.py      # Deterministic stdlib-only Python 3 generator
 ├── fixtures/
-│   ├── wire/                     # manifest.json + 30 valid (.bin/.json) + 15 invalid (.bin)
+│   ├── wire/                     # manifest.json + 33 valid (.bin/.json) + 16 invalid (.bin)
 │   ├── store/sequence_and_atomicity.json
 │   ├── vss/                      # vss_conformance.json + media_features.json + prepared_modifiers.json
 │   ├── security/url_and_injection.json
@@ -72,9 +94,12 @@ fyre-tck/
 │   ├── navigation/               # own_sites.json + saved_screens.json + back_and_forward.json
 │   ├── calls/                    # page_calls.json + cancelled_requests.json
 │   ├── events/                   # style_event_names.json + hover.json + fonts.json
-│   └── vml/                      # boolean_attributes.json + raw_text.json + page_body.json + control_values.json
+│   ├── vml/                      # boolean_attributes.json + raw_text.json + page_body.json + control_values.json
+│   └── forms/                    # data.json + requests.json + events.json + checks.json + files.json
 ├── scripts/
-│   └── run-tck.py                # Conformance runner & static auditor (stdlib-only)
+│   ├── run-tck.py                # Conformance runner & static auditor (stdlib-only)
+│   ├── compare-with-browsers.py  # Runs the cases for forms in Chrome, Firefox and WebKit (macOS)
+│   └── web-view.swift            # The WKWebView for it, which nobody sees
 └── tests/
     └── test_tck.py               # Independent Python decoder & self-test suite
 ```
@@ -92,7 +117,8 @@ All tooling uses **Python 3 standard library only** (zero `pip` dependencies). I
 python3 generator/generate_fixtures.py
 
 # Run full TCK self-test (validates JSON suites, byte-identical regeneration,
-# independent Python wire decoder, and the wire format, the addresses and the values of controls in crane-mock itself)
+# independent Python wire decoder, and in crane-mock itself the wire format, the addresses, the values of controls,
+# the states that selectors find, what follows from an answer, and all cases of forms)
 ./scripts/run-tck.py --self-test
 
 # The same with a crane-mock that lies right next to fyre-tck
@@ -104,6 +130,18 @@ python3 generator/generate_fixtures.py
 # Run unittest suite
 python3 -m unittest discover -s tests -v
 ```
+
+### Comparing the Forms With Browsers
+
+```bash
+# Runs every case that has a page for a browser in Chrome, Firefox and WebKit
+./scripts/compare-with-browsers.py
+
+# Only some of them
+./scripts/compare-with-browsers.py --browser firefox --case return_
+```
+
+It needs macOS, Google Chrome and Firefox in `/Applications`, and Xcode for the WKWebView. No window appears, nothing makes a sound, and each browser gets a new profile that is removed at the end. It says where a browser does something else than a case. Exit code `0` means that every such difference is in `differs_in`.
 
 ### Auditing & Testing Clients
 
@@ -136,7 +174,7 @@ When `scripts/run-tck.py` invokes the hook:
 - The adapter MUST execute the client's native conformance tests against `$FYRE_TCK_DIR/fixtures/` covering:
   1. Decoding every valid golden binary fixture in `$FYRE_TCK_DIR/fixtures/wire/` and asserting exact field equality against the companion `.json`.
   2. Rejecting every invalid binary fixture in `$FYRE_TCK_DIR/fixtures/wire/` cleanly with no panic, crash, leak, or OOM.
-  3. Verifying `$FYRE_TCK_DIR/fixtures/store/sequence_and_atomicity.json`, `vss/vss_conformance.json`, `vss/media_features.json`, `vss/prepared_modifiers.json`, `security/url_and_injection.json`, `capabilities/schemas.json`, `navigation/own_sites.json`, `navigation/saved_screens.json`, `navigation/back_and_forward.json`, `calls/page_calls.json`, `calls/cancelled_requests.json`, `events/style_event_names.json`, `events/hover.json`, `events/fonts.json`, `vml/boolean_attributes.json`, `vml/raw_text.json`, `vml/page_body.json`, and `vml/control_values.json`.
+  3. Verifying `$FYRE_TCK_DIR/fixtures/store/sequence_and_atomicity.json`, `vss/vss_conformance.json`, `vss/media_features.json`, `vss/prepared_modifiers.json`, `security/url_and_injection.json`, `capabilities/schemas.json`, `navigation/own_sites.json`, `navigation/saved_screens.json`, `navigation/back_and_forward.json`, `calls/page_calls.json`, `calls/cancelled_requests.json`, `events/style_event_names.json`, `events/hover.json`, `events/fonts.json`, `vml/boolean_attributes.json`, `vml/raw_text.json`, `vml/page_body.json`, `vml/control_values.json`, `forms/data.json`, `forms/requests.json`, `forms/events.json`, `forms/checks.json`, and `forms/files.json`.
 - Exit code `0` signals `PASS`; any non-zero exit code signals `FAIL`.
 
 ---

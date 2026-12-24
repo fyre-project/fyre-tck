@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "InvalidControlsBundle",
+  "event_kind": 13,
+  "framing": "u32_count_plus_u32_len_prefixed_frames",
+  "count": 2,
+  "records": [
+    {
+      "tab_id": 1,
+      "controls": [
+        {
+          "node_id": 21,
+          "message": "Fülle dieses Feld aus."
+        },
+        {
+          "node_id": 18446744073709551615,
+          "message": "Der Name „Ada“ ist vergeben."
+        }
+      ],
+      "byte_length": 91,
+      "hex": "01000000000000000200000015000000000000001700000046c3bc6c6c65206469657365732046656c64206175732effffffffffffffff20000000446572204e616d6520e2809e416461e2809c2069737420766572676562656e2e"
+    },
+    {
+      "tab_id": 1,
+      "controls": [],
+      "byte_length": 12,
+      "hex": "010000000000000000000000"
+    }
+  ],
+  "byte_length": 115,
+  "sha256": "746214f49770d4f598d9c170ac4bef8abd36f78d81fa299d0201ed16901367bc"
+}

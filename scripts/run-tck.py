@@ -22,6 +22,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
 
@@ -472,7 +473,7 @@ class StrictWireDecoder:
         return {
             "id": self.read_u64(),
             "tab_id": self.read_u64(),
-            "kind": self.read_enum("DialogKind", 2),
+            "kind": self.read_enum("DialogKind", 4),
             "origin": self.read_str(),
             "message": self.read_str(),
             "default_text": self.read_str(),
@@ -548,6 +549,18 @@ class StrictWireDecoder:
     def read_request_cancelled(self) -> dict[str, Any]:
         return {"tab_id": self.read_u64(), "kind": self.read_enum("RequestKind", 1), "id": self.read_u64()}
 
+    def read_invalid_controls(self) -> dict[str, Any]:
+        tab_id = self.read_u64()
+        count = self.read_u32()
+        self.check_list_prealloc(count, MAX_LIST_ITEMS, 12)
+        return {
+            "tab_id": tab_id,
+            "controls": [{"node_id": self.read_u64(), "message": self.read_str()} for _ in range(count)],
+        }
+
+    def read_dismiss(self) -> dict[str, Any]:
+        return {"tab_id": self.read_u64(), "node_id": self.read_u64(), "return_value": self.read_opt_str()}
+
     def read_client_profile(self) -> dict[str, Any]:
         return {"dialect": self.read_str(), "media_type": self.read_str(), "params": self.read_kv_list()}
 
@@ -590,7 +603,7 @@ class StrictWireDecoder:
     def read_element_definition_spec(self) -> dict[str, Any]:
         tag_name = self.read_str()
         observed = self.read_str_list()
-        form_assoc = self.read_bool()
+        form_role = self.read_enum("FormRole", 3)
         schema = self.read_u8()
         if schema > 7:
             raise WireDecodeError("InvalidTag", f"Invalid ControlStateSchema {schema}")
@@ -601,10 +614,12 @@ class StrictWireDecoder:
         min_attributes = self.read_str_list()
         max_attributes = self.read_str_list()
         step_attributes = self.read_str_list()
+        default_min = self.read_opt_str()
+        default_max = self.read_opt_str()
         state_count = self.read_u32()
         self.check_list_prealloc(state_count, MAX_LIST_ITEMS, 6)
         state_attributes = [
-            {"state": self.read_enum("ElementState", 7), "name": self.read_str(), "value": self.read_opt_str()}
+            {"state": self.read_enum("ElementState", 10), "name": self.read_str(), "value": self.read_opt_str()}
             for _ in range(state_count)
         ]
         selection_start_attribute = self.read_str()
@@ -618,7 +633,7 @@ class StrictWireDecoder:
         return {
             "tag_name": tag_name,
             "observed_attributes": observed,
-            "form_associated": form_assoc,
+            "form_role": form_role,
             "control_state_schema": schema,
             "value_attributes": value_attributes,
             "presence_attributes": presence_attributes,
@@ -627,6 +642,8 @@ class StrictWireDecoder:
             "min_attributes": min_attributes,
             "max_attributes": max_attributes,
             "step_attributes": step_attributes,
+            "default_min": default_min,
+            "default_max": default_max,
             "state_attributes": state_attributes,
             "selection_start_attribute": selection_start_attribute,
             "selection_end_attribute": selection_end_attribute,
@@ -652,8 +669,10 @@ class StrictWireDecoder:
         modifiers = self.read_str_list()
         attribute_references = self.read_str_list()
         prepared_modifiers = self.read_str_list()
+        file_modifiers = self.read_str_list()
         native_functions = self.read_str_list()
         capability_ids = self.read_str_list()
+        validation_messages = self.read_kv_list()
         return {
             "dialect": dialect,
             "content_type": content_type,
@@ -662,8 +681,10 @@ class StrictWireDecoder:
             "modifiers": modifiers,
             "attribute_references": attribute_references,
             "prepared_modifiers": prepared_modifiers,
+            "file_modifiers": file_modifiers,
             "native_functions": native_functions,
             "capability_ids": capability_ids,
+            "validation_messages": validation_messages,
         }
 
 
@@ -683,6 +704,8 @@ RECORD_READERS = {
     "Measure": StrictWireDecoder.read_measure,
     "RequestCancelled": StrictWireDecoder.read_request_cancelled,
     "Hover": StrictWireDecoder.read_hover,
+    "InvalidControls": StrictWireDecoder.read_invalid_controls,
+    "Dismiss": StrictWireDecoder.read_dismiss,
     "ClientProfile": StrictWireDecoder.read_client_profile,
     "DialectCapabilities": StrictWireDecoder.read_dialect_capabilities,
     "CSSEnv": StrictWireDecoder.read_css_env,
@@ -914,6 +937,8 @@ test "fyre-tck fields arrive where crane-mock expects them" {
         try expectEqualStrings("min", slider.min_attributes[0]);
         try expectEqualStrings("max", slider.max_attributes[0]);
         try expectEqualStrings("step", slider.step_attributes[0]);
+        try expectEqualStrings("0", slider.default_min.?);
+        try expectEqualStrings("1", slider.default_max.?);
         try expectEqualStrings("slider", slider.default_aria_role);
         const toggle = manifest.elements[8];
         try expectEqualStrings("Toggle", toggle.tag_name);
@@ -923,7 +948,21 @@ test "fyre-tck fields arrive where crane-mock expects them" {
         try expectEqualStrings("true", manifest.elements[9].default_value.?);
         try expectEqualStrings("sheet.isPresented", manifest.attribute_references[0]);
         try expectEqualStrings("scaleEffect", manifest.prepared_modifiers[0]);
+        try expectEqualStrings("fileImporter", manifest.file_modifiers[0]);
         try expectEqualStrings("hapticFeedback", manifest.native_functions[0]);
+        try expectEqualStrings("tooShort", manifest.validation_messages[1].key);
+        for (manifest.elements) |element| {
+            const role: @TypeOf(element.form_role) = if (std.mem.eql(u8, element.tag_name, "WebForm"))
+                .form
+            else if (std.mem.eql(u8, element.tag_name, "Button"))
+                .button
+            else if (element.control_state_schema != .none and !std.mem.eql(u8, element.tag_name, "Section") and
+                !std.mem.eql(u8, element.tag_name, "RatingControl") and !std.mem.eql(u8, element.tag_name, "OrderList"))
+                .control
+            else
+                .none;
+            try expectEqual(role, element.form_role);
+        }
     }
     {
         var dec = wire.Decoder.init(@embedFile("css_env_physical.bin"));
@@ -1032,6 +1071,7 @@ const Step = struct {
 };
 const Suite = struct {
     elements: []types.ElementDefinitionSpec,
+    profile: std.json.ArrayHashMap([]const u8),
     cases: []const struct { vml: []const u8, expected: Expected },
     scenarios: []const struct { id: []const u8, steps: []const Step },
 };
@@ -1104,7 +1144,11 @@ test "fyre-tck values of controls are read as the kit says" {
     defer client.host.destroy();
     client.host.start();
     try client.host.registerDialectManifest(&.{ .dialect = "swiftui", .elements = suite.elements });
-    client.tab_id = try client.host.createTab(null, null);
+    client.host.setTime(%NOW%);
+    var params: std.ArrayList(types.KeyValue) = .empty;
+    var profile = suite.profile.map.iterator();
+    while (profile.next()) |entry| try params.append(arena.allocator(), .{ .key = entry.key_ptr.*, .value = entry.value_ptr.* });
+    client.tab_id = try client.host.createTab(null, &.{ .params = params.items });
     for (suite.cases) |case| {
         errdefer std.debug.print("in {s}\n", .{case.vml});
         try client.run(.{ .loads = case.vml, .expected = case.expected });
@@ -1115,6 +1159,587 @@ test "fyre-tck values of controls are read as the kit says" {
     };
 }
 """
+
+
+ZIG_FORMS_VERIFY = r"""
+const std = @import("std");
+const capi = @import("capi.zig");
+const types = @import("types.zig");
+const wire = @import("wire.zig");
+
+const State = struct {
+    kind: std.meta.Tag(types.ControlState),
+    value: std.json.Value = .null,
+    values: []const []const u8 = &.{},
+
+    fn read(self: State) types.ControlState {
+        return switch (self.kind) {
+            .none => .none,
+            .text => .{ .text = .{ .value = self.value.string } },
+            .checked => .{ .checked = self.value.bool },
+            .selection => .{ .selection = self.values },
+            .numeric => .{ .numeric = .{ .value = switch (self.value) {
+                .integer => |number| @floatFromInt(number),
+                else => self.value.float,
+            } } },
+            .date => .{ .date = self.value.string },
+            .multi_date => .{ .multi_date = self.values },
+            .color => .{ .color = self.value.string },
+        };
+    }
+};
+const File = struct { name: []const u8, type: []const u8, content: []const u8 };
+/// A step, or what a listener does when `on` hears `event`
+const Action = struct {
+    on: []const u8 = "",
+    event: []const u8 = "",
+    user: ?[]const u8 = null,
+    script: ?[]const u8 = null,
+    id: []const u8 = "",
+    name: ?[]const u8 = null,
+    value: ?[]const u8 = null,
+    submitter: ?[]const u8 = null,
+    control_state: ?State = null,
+    files: []const File = &.{},
+    returns: ?bool = null,
+    throws: ?[]const u8 = null,
+};
+const Event = struct { event: []const u8, id: []const u8, submitter: ?[]const u8 };
+const Request = struct { method: []const u8, url: []const u8, content_type: ?[]const u8, body: ?[]const u8 };
+const InvalidControl = struct { id: []const u8, mistake: []const u8 };
+const Dismiss = struct { id: []const u8, return_value: ?[]const u8 };
+const Case = struct {
+    name: []const u8,
+    url: []const u8,
+    vml: []const u8,
+    listeners: []const Action,
+    steps: []const Action,
+    events: []const Event,
+    request: ?Request,
+    invalid_controls: []const InvalidControl,
+    dismiss: ?Dismiss,
+};
+const Suite = struct {
+    elements: []types.ElementDefinitionSpec,
+    file_modifiers: []const []const u8,
+    profile: std.json.ArrayHashMap([]const u8),
+    cases: []const Case,
+};
+
+/// The texts for the user. Here, each one is its own key.
+const messages = blk: {
+    const keys = [_][]const u8{
+        "badInput",        "valueMissing",          "valueMissing.checked", "valueMissing.selection", "valueMissing.files",
+        "typeMismatch.email", "typeMismatch.url",   "patternMismatch",      "patternMismatch.title",  "tooLong",
+        "tooShort",        "rangeUnderflow",        "rangeOverflow",        "stepMismatch",
+    };
+    var list: [keys.len]types.KeyValue = undefined;
+    for (&list, keys) |*entry, key| entry.* = .{ .key = key, .value = key };
+    break :blk list;
+};
+
+/// The client, the scripts of the page and the server
+const World = struct {
+    arena: std.mem.Allocator,
+    host: @typeInfo(@TypeOf(capi.crane_mock_host_create)).@"fn".return_type.?,
+    tab_id: u64 = 0,
+    case: *const Case = undefined,
+    /// The `id` of each element, and the other way round
+    names: std.AutoHashMapUnmanaged(u64, []const u8) = .empty,
+    nodes: std.StringHashMapUnmanaged(u64) = .empty,
+    files: std.ArrayList(File) = .empty,
+    last_edit: u64 = 0,
+    events: std.ArrayList(Event) = .empty,
+    requests: std.ArrayList(Request) = .empty,
+    invalid_controls: std.ArrayList(InvalidControl) = .empty,
+    dismiss: ?Dismiss = null,
+    /// What else has gone wrong
+    mistake: ?[]const u8 = null,
+
+    fn of(ctx: ?*anyopaque) *World {
+        return @ptrCast(@alignCast(ctx.?));
+    }
+
+    fn copy(self: *World, text: []const u8) []const u8 {
+        return self.arena.dupe(u8, text) catch @panic("out of memory");
+    }
+
+    fn nameOf(self: *World, node_id: u64) []const u8 {
+        return self.names.get(node_id) orelse "?";
+    }
+
+    fn encode(self: *World) wire.Encoder {
+        return .init(self.arena);
+    }
+
+    // --- What the client gets
+
+    fn onEvent(ctx: ?*anyopaque, kind: u32, _: u64, payload: capi.CBytes) callconv(.c) void {
+        const self = of(ctx);
+        self.hear(kind, payload.toSlice().?) catch |err| std.debug.panic("{t}", .{err});
+    }
+
+    fn hear(self: *World, kind: u32, payload: []const u8) !void {
+        var dec = wire.Decoder.init(payload);
+        switch (kind) {
+            5 => {
+                const failure = try dec.readNavigationFailure(self.arena);
+                self.mistake = try std.fmt.allocPrint(self.arena, "{s} fails: {s}", .{ failure.url, failure.message });
+            },
+            9 => {
+                const call = try dec.readCall(self.arena);
+                const argument = try std.json.parseFromSliceLeaky(struct { id: []const u8, offset: usize, length: usize }, self.arena, call.argument_json, .{});
+                const content = self.files.items[try std.fmt.parseInt(usize, argument.id, 10)].content;
+                var enc = self.encode();
+                try enc.writeCallResponse(&.{ .bytes = content[argument.offset..][0..argument.length] });
+                capi.crane_mock_host_respond_call(self.host, call.id, .fromSlice(enc.buf.items));
+            },
+            13 => {
+                self.invalid_controls.clearRetainingCapacity();
+                const invalid = try dec.readInvalidControls(self.arena);
+                for (invalid.controls) |control| {
+                    // Everything else is a text of the page.
+                    const is_known = for (messages) |message| {
+                        if (std.mem.eql(u8, message.key, control.message)) break true;
+                    } else false;
+                    const end = std.mem.indexOfScalar(u8, control.message, '.') orelse control.message.len;
+                    try self.invalid_controls.append(self.arena, .{
+                        .id = self.nameOf(control.node_id),
+                        .mistake = if (is_known) control.message[0..end] else "customError",
+                    });
+                }
+            },
+            14 => {
+                const dismiss = try dec.readDismiss(self.arena);
+                self.dismiss = .{ .id = self.nameOf(dismiss.node_id), .return_value = dismiss.return_value };
+            },
+            else => {},
+        }
+    }
+
+    // --- What the server gets
+
+    fn onRequest(ctx: ?*anyopaque, request_wire: capi.CBytes) callconv(.c) capi.COwnedBytes {
+        const self = of(ctx);
+        var dec = wire.Decoder.init(request_wire.toSlice().?);
+        const asked = dec.readRouteRequest(self.arena) catch @panic("a broken request");
+        var content_type = asked.content_type;
+        var body: ?[]const u8 = if (std.mem.eql(u8, asked.method, "POST")) asked.body else null;
+        const key = "boundary=";
+        if (content_type) |written| if (std.mem.indexOf(u8, written, key)) |start| {
+            const boundary = written[start + key.len ..];
+            body = std.mem.replaceOwned(u8, self.arena, body.?, boundary, "BOUNDARY") catch @panic("out of memory");
+            content_type = std.mem.replaceOwned(u8, self.arena, written, boundary, "BOUNDARY") catch @panic("out of memory");
+        };
+        self.requests.append(self.arena, .{ .method = asked.method, .url = asked.url, .content_type = content_type, .body = body }) catch @panic("out of memory");
+
+        // The page stays, so that more can happen on it.
+        var enc = self.encode();
+        enc.writeRouteResponse(&.{ .status = 204 }) catch @panic("out of memory");
+        const answer = capi.crane_alloc_bytes(enc.buf.items.len);
+        @memcpy(answer.ptr.?[0..answer.len], enc.buf.items);
+        return answer;
+    }
+
+    // --- What the page hears
+
+    fn onPageEvent(ctx: ?*anyopaque, _: u64, event_wire: capi.CBytes) callconv(.c) bool {
+        const self = of(ctx);
+        var dec = wire.Decoder.init(event_wire.toSlice().?);
+        const event = dec.readPageEvent(self.arena) catch @panic("a broken event");
+        const id = self.nameOf(event.node_id);
+        for ([_][]const u8{ "click", "submit", "invalid", "formdata", "reset" }) |name| {
+            if (!std.mem.eql(u8, event.name, name)) continue;
+            const submitter = if (event.submitter) |button| self.nameOf(button) else null;
+            self.events.append(self.arena, .{ .event = event.name, .id = id, .submitter = submitter }) catch @panic("out of memory");
+        }
+        var is_canceled = false;
+        for (self.case.listeners) |listener| {
+            if (!std.mem.eql(u8, listener.on, id) or !std.mem.eql(u8, listener.event, event.name)) continue;
+            if (std.mem.eql(u8, listener.script.?, "preventDefault")) {
+                is_canceled = true;
+            } else self.runScript(listener, event.node_id) catch |err| std.debug.panic("{t}", .{err});
+        }
+        return is_canceled;
+    }
+
+    // --- What happens on the page
+
+    fn dispatch(self: *World, event: types.InputEvent) !void {
+        var enc = self.encode();
+        try enc.writeInputEvent(&event);
+        capi.crane_mock_host_dispatch_input(self.host, self.tab_id, .fromSlice(enc.buf.items));
+    }
+
+    fn emit(self: *World, op: types.RenderOp) !void {
+        var enc = self.encode();
+        try enc.writeU32(1);
+        try enc.writeRenderOp(&op);
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_emit_ops(self.host, self.tab_id, .fromSlice(enc.buf.items), .fromSlice(""), false, 0, null));
+    }
+
+    fn act(self: *World, step: Action) !void {
+        const action = step.user orelse return self.runScript(step, 0);
+        const node_id = self.nodes.get(step.id).?;
+        if (std.mem.eql(u8, action, "presses")) return self.dispatch(.{ .activate = node_id });
+        if (std.mem.eql(u8, action, "edits")) {
+            self.last_edit += 1;
+            return self.dispatch(.{ .edit_control = .{ .node_id = node_id, .state = step.control_state.?.read(), .edit_revision = self.last_edit, .is_final = true } });
+        }
+        // An on-screen keyboard tells nothing about the key.
+        if (std.mem.eql(u8, action, "presses_return")) return self.dispatch(.{ .custom_event = .{ .node_id = node_id, .name = "submit", .detail_json = null, .is_from_user = true } });
+        try std.testing.expectEqualStrings("chooses_files", action);
+
+        const Record = struct { id: []const u8, name: []const u8, type: []const u8, size: usize };
+        const records = try self.arena.alloc(Record, step.files.len);
+        for (step.files, records) |file, *record| {
+            record.* = .{ .id = try std.fmt.allocPrint(self.arena, "{d}", .{self.files.items.len}), .name = file.name, .type = file.type, .size = file.content.len };
+            try self.files.append(self.arena, file);
+        }
+        // `fileImporter` names its event, and `photosPicker` does not.
+        const start = std.mem.indexOf(u8, self.case.vml, "onCompletion: ");
+        const name = if (start) |i| self.case.vml[i + "onCompletion: ".len ..] else "change";
+        const end = std.mem.indexOfNone(u8, name, std.ascii.letters) orelse name.len;
+        const detail = try std.json.Stringify.valueAlloc(self.arena, .{ .success = true, .files = records, .text = [_][]const u8{} }, .{});
+        try self.dispatch(.{ .custom_event = .{ .node_id = node_id, .name = name[0..end], .detail_json = detail, .is_from_user = true } });
+    }
+
+    /// `target` is the element that hears the event right now. The methods of the event belong to it.
+    fn runScript(self: *World, action: Action, target: u64) !void {
+        const script = action.script.?;
+        const node_id = if (action.id.len > 0) self.nodes.get(action.id).? else target;
+        if (std.mem.eql(u8, script, "setAttribute")) return self.emit(.{ .set_attribute = .{ .node_id = node_id, .name = action.name.?, .value = action.value.? } });
+        if (std.mem.eql(u8, script, "removeAttribute")) return self.emit(.{ .remove_attribute = .{ .node_id = node_id, .name = action.name.? } });
+        if (std.mem.eql(u8, script, "remove")) return self.emit(.{ .remove_node = node_id });
+
+        var arguments: std.ArrayList([]const u8) = .empty;
+        if (action.name) |name| try arguments.append(self.arena, name);
+        if (action.value) |value| try arguments.append(self.arena, value);
+        if (action.submitter) |button| try arguments.append(self.arena, try std.fmt.allocPrint(self.arena, "{d}", .{self.nodes.get(button).?}));
+        var enc = self.encode();
+        try enc.writeStrList(arguments.items);
+        const method = if (std.mem.eql(u8, script, "setValue")) "value" else script;
+        var answer: capi.COwnedBytes = undefined;
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_run_script(self.host, self.tab_id, node_id, .fromSlice(method), .fromSlice(enc.buf.items), &answer));
+        defer capi.crane_bytes_free(answer);
+        var dec = wire.Decoder.init(answer.ptr.?[0..answer.len]);
+        const response = try dec.readCallResponse(self.arena);
+        const found = switch (response) {
+            .value => |json| json,
+            .@"error" => |exception| exception.name,
+            .bytes => unreachable,
+        };
+        const expected = if (action.throws) |name| name else if (action.returns) |value| (if (value) "true" else "false") else found;
+        if (!std.mem.eql(u8, expected, found) or (response == .@"error") != (action.throws != null)) {
+            self.mistake = try std.fmt.allocPrint(self.arena, "{s} returns {s} and not {s}", .{ script, found, expected });
+        }
+    }
+
+    fn run(self: *World, case: *const Case, profile_wire: []const u8) !void {
+        self.case = case;
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_create_tab(self.host, .fromSlice(""), .fromSlice(profile_wire), &self.tab_id));
+        defer capi.crane_mock_host_close_tab(self.host, self.tab_id);
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_load_vml(self.host, self.tab_id, .fromSlice(case.url), .fromSlice(case.vml), null));
+
+        var tree: capi.COwnedBytes = undefined;
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_query(self.host, 3, self.tab_id, &tree));
+        defer capi.crane_bytes_free(tree);
+        var dec = wire.Decoder.init(tree.ptr.?[0..tree.len]);
+        var stack: std.ArrayList(types.SubtreeNode) = .empty;
+        try stack.append(self.arena, try dec.readSubtreeNode(self.arena));
+        while (stack.pop()) |node| {
+            // The first element with an `id` counts.
+            var i = node.children.len;
+            while (i > 0) : (i -= 1) try stack.append(self.arena, node.children[i - 1]);
+            const id = node.getAttribute("id") orelse continue;
+            try self.names.put(self.arena, node.id, id);
+            if (!self.nodes.contains(id)) try self.nodes.put(self.arena, id, node.id);
+        }
+        for (case.steps) |step| {
+            self.invalid_controls.clearRetainingCapacity();
+            try self.act(step);
+        }
+    }
+
+    fn check(self: *World) !void {
+        try std.testing.expectEqual(null, self.mistake);
+        try std.testing.expectEqualDeep(self.case.events, self.events.items);
+        try std.testing.expectEqualDeep(self.case.invalid_controls, self.invalid_controls.items);
+        try std.testing.expectEqualDeep(self.case.dismiss, self.dismiss);
+        const expected: []const Request = if (self.case.request) |*request| request[0..1] else &.{};
+        try std.testing.expectEqualDeep(expected, self.requests.items);
+    }
+};
+
+fn runForms(comptime file: []const u8) !void {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const suite = try std.json.parseFromSliceLeaky(Suite, arena, @embedFile(file), .{ .ignore_unknown_fields = true });
+
+    var manifest = wire.Encoder.init(arena);
+    try manifest.writeDialectManifest(&.{ .dialect = "swiftui", .elements = suite.elements, .file_modifiers = suite.file_modifiers, .validation_messages = @constCast(&messages) });
+    var params: std.ArrayList(types.KeyValue) = .empty;
+    var profile = suite.profile.map.iterator();
+    while (profile.next()) |entry| try params.append(arena, .{ .key = entry.key_ptr.*, .value = entry.value_ptr.* });
+    var profile_wire = wire.Encoder.init(arena);
+    try profile_wire.writeClientProfile(&.{ .params = params.items });
+
+    var failures: usize = 0;
+    for (suite.cases) |*case| {
+        var world = World{ .arena = arena, .host = undefined };
+        const options = capi.MockHostOptions{ .struct_size = @sizeOf(capi.MockHostOptions), .mode = 0, .dialect = .fromSlice("swiftui"), .on_event = World.onEvent, .event_ctx = &world };
+        world.host = capi.crane_mock_host_create(&options);
+        defer capi.crane_mock_host_destroy(world.host);
+        _ = capi.crane_mock_host_start(world.host);
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_register_dialect_manifest(world.host, .fromSlice(manifest.buf.items)));
+        capi.crane_mock_host_set_event_hook(world.host, World.onPageEvent, &world, null);
+        // Every other address fails.
+        for ([_][]const u8{ "https://app.example/send", if (case.request) |request| request.url else "/send" }) |url| {
+            _ = capi.crane_mock_host_register_dynamic_route(world.host, .fromSlice(url), World.onRequest, &world, null, false);
+        }
+        try world.run(case, profile_wire.buf.items);
+        world.check() catch {
+            failures += 1;
+            std.debug.print("in {s}: {f}\n", .{ case.name, std.json.fmt(.{
+                .mistake = world.mistake,
+                .events = world.events.items,
+                .requests = world.requests.items,
+                .invalid_controls = world.invalid_controls.items,
+                .dismiss = world.dismiss,
+            }, .{}) });
+        };
+    }
+    std.debug.print("{s}: {d} of {d} cases pass\n", .{ file, suite.cases.len - failures, suite.cases.len });
+    try std.testing.expectEqual(0, failures);
+}
+
+test "fyre-tck what a form sends" {
+    try runForms("forms_data.json");
+}
+
+test "fyre-tck how a form is sent" {
+    try runForms("forms_requests.json");
+}
+
+test "fyre-tck what happens when a form is sent or reset" {
+    try runForms("forms_events.json");
+}
+
+test "fyre-tck which values of a form are wrong" {
+    try runForms("forms_checks.json");
+}
+
+test "fyre-tck files in a form" {
+    try runForms("forms_files.json");
+}
+"""
+
+# What the engine does with an answer, and where the data of a form goes. The other cases are about the client.
+ZIG_NAVIGATION_VERIFY = r"""
+const std = @import("std");
+const capi = @import("capi.zig");
+const types = @import("types.zig");
+const wire = @import("wire.zig");
+
+const Answer = struct { status: u16, content_type: ?[]const u8 = null, location: ?[]const u8 = null, body: []const u8 = "<Text/>" };
+const Failure = struct { event_kind: u32, status_code: ?i32, is_offline: bool };
+const OpenURL = struct { event_kind: u32, url: []const u8, target: u8, has_user_activation: bool };
+const Suite = struct {
+    answer_cases: []const struct {
+        id: []const u8,
+        status: u16,
+        content_type: ?[]const u8,
+        body: []const u8,
+        expected: struct { result: []const u8, failure: ?Failure },
+    },
+    cases: []const struct {
+        id: []const u8,
+        sites: []const []const u8,
+        address: []const u8,
+        via: []const u8,
+        has_user_activation: bool,
+        answers: []const Answer = &.{},
+        expected: struct { result: []const u8, engine_sends: ?OpenURL },
+    },
+};
+
+/// The server and the client of an app with one tab
+const App = struct {
+    arena: std.mem.Allocator,
+    host: @typeInfo(@TypeOf(capi.crane_mock_host_create)).@"fn".return_type.? = undefined,
+    tab_id: u64 = 0,
+    answers: []const Answer = &.{},
+    pages: usize = 0,
+    failure: ?Failure = null,
+    open_url: ?OpenURL = null,
+
+    fn start(self: *App, sites: []const []const u8, page: []const u8) !void {
+        const options = capi.MockHostOptions{ .struct_size = @sizeOf(capi.MockHostOptions), .mode = 0, .dialect = .fromSlice("swiftui"), .on_event = onEvent, .event_ctx = self };
+        self.host = capi.crane_mock_host_create(&options);
+        _ = capi.crane_mock_host_start(self.host);
+        var elements = [_]types.ElementDefinitionSpec{
+            .{ .tag_name = "WebForm", .form_role = .form },
+            .{ .tag_name = "Button", .form_role = .button },
+            .{ .tag_name = "TextField", .form_role = .control, .control_state_schema = .text, .value_attributes = &.{"value"} },
+        };
+        var enc = wire.Encoder.init(self.arena);
+        try enc.writeDialectManifest(&.{ .dialect = "swiftui", .elements = &elements });
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_register_dialect_manifest(self.host, .fromSlice(enc.buf.items)));
+        enc.buf.clearRetainingCapacity();
+        try enc.writeStrList(sites);
+        capi.crane_mock_host_set_sites(self.host, .fromSlice(enc.buf.items));
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_create_tab(self.host, .{}, .{}, &self.tab_id));
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_load_vml(self.host, self.tab_id, .fromSlice("https://app.example/"), .fromSlice(page), null));
+        self.pages = 0;
+    }
+
+    fn serve(self: *App, url: []const u8) !void {
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_register_dynamic_route(self.host, .fromSlice(url), onRequest, self, null, false));
+    }
+
+    fn onRequest(ctx: ?*anyopaque, _: capi.CBytes) callconv(.c) capi.COwnedBytes {
+        const self: *App = @ptrCast(@alignCast(ctx.?));
+        const answer = if (self.answers.len > 0) self.answers[0] else Answer{ .status = 200 };
+        if (self.answers.len > 0) self.answers = self.answers[1..];
+        var enc = wire.Encoder.init(self.arena);
+        enc.writeRouteResponse(&.{ .status = answer.status, .content_type = answer.content_type, .location = answer.location, .body = answer.body }) catch return .{};
+        const copy = capi.crane_alloc_bytes(enc.buf.items.len);
+        @memcpy(copy.ptr.?[0..copy.len], enc.buf.items);
+        return copy;
+    }
+
+    fn onEvent(ctx: ?*anyopaque, kind: u32, _: u64, payload: capi.CBytes) callconv(.c) void {
+        const self: *App = @ptrCast(@alignCast(ctx.?));
+        self.hear(kind, payload.toSlice().?) catch @panic("a broken event");
+    }
+
+    fn hear(self: *App, kind: u32, payload: []const u8) !void {
+        var dec = wire.Decoder.init(payload);
+        switch (kind) {
+            2 => self.pages += 1,
+            5 => {
+                const failure = try dec.readNavigationFailure(self.arena);
+                self.failure = .{ .event_kind = kind, .status_code = failure.status_code, .is_offline = failure.is_offline };
+            },
+            8 => {
+                const open_url = try dec.readOpenURL(self.arena);
+                self.open_url = .{ .event_kind = kind, .url = open_url.url, .target = @intFromEnum(open_url.target), .has_user_activation = open_url.has_user_activation };
+            },
+            else => {},
+        }
+    }
+};
+
+test "fyre-tck what the engine does with an answer" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const suite = try std.json.parseFromSliceLeaky(Suite, arena, @embedFile("own_sites.json"), .{ .ignore_unknown_fields = true });
+    for (suite.answer_cases) |case| {
+        errdefer std.debug.print("in {s}\n", .{case.id});
+        var app = App{ .arena = arena, .answers = &.{.{ .status = case.status, .content_type = case.content_type, .body = case.body }} };
+        try app.start(&.{"https://app.example"}, "<Text/>");
+        defer capi.crane_mock_host_destroy(app.host);
+        try app.serve("https://app.example/next");
+        capi.crane_mock_host_navigate(app.host, app.tab_id, .fromSlice("https://app.example/next"));
+        try std.testing.expectEqual(@intFromBool(std.mem.eql(u8, case.expected.result, "shows_the_page")), app.pages);
+        try std.testing.expectEqualDeep(case.expected.failure, app.failure);
+    }
+}
+
+test "fyre-tck where the data of a form goes" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const suite = try std.json.parseFromSliceLeaky(Suite, arena, @embedFile("own_sites.json"), .{ .ignore_unknown_fields = true });
+    for (suite.cases) |case| {
+        if (!std.mem.startsWith(u8, case.via, "form_")) continue;
+        errdefer std.debug.print("in {s}\n", .{case.id});
+        const end = std.mem.indexOfScalar(u8, case.address, '?') orelse case.address.len;
+        const field = if (end < case.address.len) "<TextField name=\"q\" value=\"cats\"/>" else "";
+        const page = try std.fmt.allocPrint(arena, "<WebForm action=\"{s}\" method=\"{s}\"><Button type=\"submit\"/>{s}</WebForm>", .{ case.address[0..end], case.via["form_".len..], field });
+        var app = App{ .arena = arena, .answers = case.answers };
+        try app.start(case.sites, page);
+        defer capi.crane_mock_host_destroy(app.host);
+        for ([_][]const u8{ case.address, "https://bank.example/pay", "https://app.example/thanks" }) |url| try app.serve(url);
+        // The document is the first node, then come the form and its button.
+        if (case.has_user_activation) {
+            var enc = wire.Encoder.init(arena);
+            try enc.writeInputEvent(&.{ .activate = 3 });
+            capi.crane_mock_host_dispatch_input(app.host, app.tab_id, .fromSlice(enc.buf.items));
+        } else try std.testing.expectEqual(.ok, capi.crane_mock_host_run_script(app.host, app.tab_id, 2, .fromSlice("submit"), .{}, null));
+        try std.testing.expectEqual(@intFromBool(std.mem.eql(u8, case.expected.result, "navigate_tab")), app.pages);
+        try std.testing.expectEqualDeep(case.expected.engine_sends, app.open_url);
+        try std.testing.expectEqual(null, app.failure);
+    }
+}
+"""
+
+# Only the cases with a manifest. The others are about the client.
+ZIG_STYLES_VERIFY = r"""
+const std = @import("std");
+const capi = @import("capi.zig");
+const types = @import("types.zig");
+const wire = @import("wire.zig");
+
+/// Some of the cases that are left out do not have every field.
+const Case = struct {
+    id: []const u8,
+    vml: []const u8 = "",
+    vss: ?[]const u8 = null,
+    elements: ?[]types.ElementDefinitionSpec = null,
+    expected: struct { resolved_styles_by_id: std.json.ArrayHashMap([]const []const u8) = .{} } = .{},
+};
+
+fn find(node: *const types.SubtreeNode, id: []const u8) ?*const types.SubtreeNode {
+    if (std.mem.eql(u8, node.getAttribute("id") orelse "", id)) return node;
+    return for (node.children) |*child| {
+        if (find(child, id)) |found| break found;
+    } else null;
+}
+
+test "fyre-tck the styles of the elements in a manifest" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const suite = try std.json.parseFromSliceLeaky(struct { cases: []const Case }, arena, @embedFile("vss_conformance.json"), .{ .ignore_unknown_fields = true });
+    var failures: usize = 0;
+    for (suite.cases) |case| {
+        const elements = case.elements orelse continue;
+        const options = capi.MockHostOptions{ .struct_size = @sizeOf(capi.MockHostOptions), .mode = 0, .dialect = .fromSlice("swiftui"), .on_event = null, .event_ctx = null };
+        const host = capi.crane_mock_host_create(&options);
+        defer capi.crane_mock_host_destroy(host);
+        _ = capi.crane_mock_host_start(host);
+        var manifest = wire.Encoder.init(arena);
+        try manifest.writeDialectManifest(&.{ .dialect = "swiftui", .elements = elements });
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_register_dialect_manifest(host, .fromSlice(manifest.buf.items)));
+        var tab_id: u64 = 0;
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_create_tab(host, .{}, .{}, &tab_id));
+        const page = try std.fmt.allocPrint(arena, "<vml><head><style>{s}</style></head><body>{s}</body></vml>", .{ case.vss.?, case.vml });
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_load_vml(host, tab_id, .fromSlice("https://app.example/"), .fromSlice(page), null));
+
+        var tree: capi.COwnedBytes = undefined;
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_query(host, 3, tab_id, &tree));
+        defer capi.crane_bytes_free(tree);
+        var dec = wire.Decoder.init(tree.ptr.?[0..tree.len]);
+        const root = try dec.readSubtreeNode(arena);
+        var expected = case.expected.resolved_styles_by_id.map.iterator();
+        while (expected.next()) |entry| {
+            const styles = find(&root, entry.key_ptr.*).?.resolved_style_statements orelse &.{};
+            if (types.stringSliceEql(styles, entry.value_ptr.*)) continue;
+            failures += 1;
+            std.debug.print("in {s}: {s} has {f}\n", .{ case.id, entry.key_ptr.*, std.json.fmt(styles, .{}) });
+        }
+    }
+    try std.testing.expectEqual(0, failures);
+}
+"""
+
+
+def zig_control_values_source(suite: dict[str, Any]) -> str:
+    now = datetime.fromisoformat(suite["now"])
+    return ZIG_CONTROL_VALUES_VERIFY.replace("%NOW%", str(int(now.timestamp())))
 
 
 def zig_string(text: str) -> str:
@@ -1173,13 +1798,21 @@ def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str
         wire_dir = repo_root / "fixtures" / "wire"
         for bin_file in wire_dir.glob("*.bin"):
             shutil.copy2(bin_file, tmp_path / bin_file.name)
-        shutil.copy2(repo_root / "fixtures" / "vml" / "control_values.json", tmp_path)
+        control_values = repo_root / "fixtures" / "vml" / "control_values.json"
+        shutil.copy2(control_values, tmp_path)
+        for file in ("vss/vss_conformance.json", "navigation/own_sites.json"):
+            shutil.copy2(repo_root / "fixtures" / file, tmp_path)
+        for forms_file in (repo_root / "fixtures" / "forms").glob("*.json"):
+            shutil.copy2(forms_file, tmp_path / f"forms_{forms_file.name}")
         manifest = json.loads((wire_dir / "manifest.json").read_text(encoding="utf-8"))
         security = json.loads((repo_root / "fixtures" / "security" / "url_and_injection.json").read_text(encoding="utf-8"))
         checks = {
             "tck_verify.zig": zig_wire_verify_source(manifest),
             "tck_addresses.zig": zig_address_verify_source(security["address_cases"]),
-            "tck_control_values.zig": ZIG_CONTROL_VALUES_VERIFY,
+            "tck_forms.zig": ZIG_FORMS_VERIFY,
+            "tck_navigation.zig": ZIG_NAVIGATION_VERIFY,
+            "tck_styles.zig": ZIG_STYLES_VERIFY,
+            "tck_control_values.zig": zig_control_values_source(json.loads(control_values.read_text(encoding="utf-8"))),
         }
         for name, source_text in checks.items():
             (tmp_path / name).write_text(source_text, encoding="utf-8")
@@ -1223,6 +1856,11 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
         "vml/raw_text.json",
         "vml/page_body.json",
         "vml/control_values.json",
+        "forms/data.json",
+        "forms/requests.json",
+        "forms/events.json",
+        "forms/checks.json",
+        "forms/files.json",
         "vss/vss_conformance.json",
         "vss/media_features.json",
         "vss/prepared_modifiers.json",

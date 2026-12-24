@@ -119,6 +119,15 @@
       "sha256": "b9e89ee5b1e4cd7cf04ad5e1f701a9d5e4af476fb295da4bcd86de5b3df8a49c"
     },
     {
+      "name": "host_event_dialog_send_again",
+      "bin": "host_event_dialog_send_again.bin",
+      "json": "host_event_dialog_send_again.json",
+      "record_kind": "DialogRequest",
+      "event_kind": 3,
+      "byte_length": 48,
+      "sha256": "af5889cd56e71fee1e572cd101305dfb8fedf75215461fdfbcf0c8efc2842c07"
+    },
+    {
       "name": "host_event_console",
       "bin": "host_event_console.bin",
       "json": "host_event_console.json",
@@ -209,6 +218,24 @@
       "sha256": "63158abcce73fefa072a45e4c4c5e38ddc5232945fcf34dde79b2f7b314da272"
     },
     {
+      "name": "host_event_invalid_controls",
+      "bin": "host_event_invalid_controls.bin",
+      "json": "host_event_invalid_controls.json",
+      "record_kind": "InvalidControlsBundle",
+      "event_kind": 13,
+      "byte_length": 115,
+      "sha256": "746214f49770d4f598d9c170ac4bef8abd36f78d81fa299d0201ed16901367bc"
+    },
+    {
+      "name": "host_event_dismiss",
+      "bin": "host_event_dismiss.bin",
+      "json": "host_event_dismiss.json",
+      "record_kind": "DismissBundle",
+      "event_kind": 14,
+      "byte_length": 81,
+      "sha256": "79102434bdeefec3f1660d0ccbf91ba92ee71a7442763369e3f7eda89c3242a0"
+    },
+    {
       "name": "client_profile",
       "bin": "client_profile.bin",
       "json": "client_profile.json",
@@ -261,8 +288,8 @@
       "bin": "dialect_manifest_basic.bin",
       "json": "dialect_manifest_basic.json",
       "record_kind": "DialectManifest",
-      "byte_length": 1850,
-      "sha256": "799f783726713cbbdf01bea52eec418d5937732349d6f1e0baee7307803a92bb"
+      "byte_length": 2641,
+      "sha256": "d5778d40f287d70b907e1c25692c9103a5b959638950666e9cd940801adc4955"
     }
   ],
   "invalid": [
@@ -328,9 +355,20 @@
       "expected_errors": [
         "InvalidTag"
       ],
-      "reason": "The state 8 of an attribute is unknown; only 0 (disabled) to 7 (placeholder) are valid.",
-      "byte_length": 471,
-      "sha256": "aa5acd0ce43ca750181d993c03cad5144b345311e371a404d6a0ace2b9c96fbf"
+      "reason": "The state 11 of an attribute is unknown; only 0 (disabled) to 10 (opaque) are valid.",
+      "byte_length": 630,
+      "sha256": "0d9dda59504af401db7e08f8ab7b7f4d23f321e23799358b3b802da06cf14778"
+    },
+    {
+      "name": "invalid_form_role",
+      "bin": "invalid_form_role.bin",
+      "record_kind": "DialectManifest",
+      "expected_errors": [
+        "InvalidTag"
+      ],
+      "reason": "The form_role 4 is unknown; only 0 (none), 1 (form), 2 (control) and 3 (button) are valid.",
+      "byte_length": 609,
+      "sha256": "8e226a9514070a3a1620747a073579aaa537f79ac5ebecee8a4ff27f6d065d0c"
     },
     {
       "name": "invalid_call_response_tag_3",

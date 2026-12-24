@@ -814,7 +814,9 @@
       "invalid_controls": [],
       "told": null,
       "dismiss": null,
-      "differs_in": {}
+      "differs_in": {
+        "Firefox": "It sends the form."
+      }
     },
     {
       "name": "a_value_that_changes_in_click",

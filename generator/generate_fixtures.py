@@ -7397,6 +7397,7 @@ def form_event_cases() -> list[dict[str, Any]]:
             page(cats),
             [script("dispatchEvent", "form", value="submit")],
             "submit form",
+            differs_in={"Firefox": "It sends the form."},
         ),
         # Changes on the way
         form_case(

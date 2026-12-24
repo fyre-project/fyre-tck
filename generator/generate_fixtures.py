@@ -5646,7 +5646,17 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
             "min_attributes": ["min", "lowerBound", "in"],
             "max_attributes": ["max", "upperBound", "in"],
             "step_attributes": ["step"],
+            "default_min": "0",
+            "default_max": "1",
         },
+        {
+            "tag_name": "Stepper",
+            "control_state_schema": 4,
+            "value_attributes": ["value"],
+            "min_attributes": ["min"],
+            "max_attributes": ["max"],
+        },
+        {"tag_name": "Picker", "control_state_schema": 3, "value_attributes": ["selection"]},
         {"tag_name": "RatingControl", "control_state_schema": 4, "value_attributes": ["Value"], "default_value": "3"},
         {"tag_name": "PinField", "control_state_schema": 4, "value_attributes": ["value"], "value_is_secret": True},
         {
@@ -5668,7 +5678,13 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
             "min_attributes": ["start", "min"],
             "max_attributes": ["end", "max"],
         },
-        {"tag_name": "ColorPicker", "control_state_schema": 7, "value_attributes": ["selection"], "default_value": "#000000"},
+        {
+            "tag_name": "ColorPicker",
+            "control_state_schema": 7,
+            "value_attributes": ["selection"],
+            "default_value": "#000000",
+            "state_attributes": [{"state": 10, "state_name": "opaque", "name": "supportsOpacity", "value": "false"}],
+        },
         {"tag_name": "ColorWell", "control_state_schema": 7, "value_attributes": ["color"]},
     ]
 
@@ -5743,27 +5759,39 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<List selection="[1, 2]"/>', gives(chosen("[1, 2]"))),
         ('<List selection="[draft]"/>', gives(chosen("[draft]"))),
         ("<List selection='[\"inbox\"'/>", gives(chosen('["inbox"'))),
+        # An empty selection selects nothing, unless something inside has an empty tag.
+        ('<Picker selection=""><Text tag="s">Small</Text></Picker>', gives(chosen())),
+        ('<Picker selection=""><Text tag="">Any</Text><Text tag="s">Small</Text></Picker>', gives(chosen(""))),
+        ('<Picker><Section><Text tag="">Any</Text></Section><Text tag="s">Small</Text></Picker>', gives(chosen(""))),
+        ('<Picker selection="s"><Text tag="">Any</Text><Text tag="s">Small</Text></Picker>', gives(chosen("s"))),
         # Without a value and a default, a number is the lowest one of its range, or 0.
-        ("<Slider/>", gives(number(0.0))),
+        ("<Stepper/>", gives(number(0.0))),
+        ('<Stepper value="7"/>', gives(number(7.0))),
+        ('<Stepper min="2"/>', gives(number(2.0, 2.0))),
         ('<Slider min="-2" max="2" step="0.5"/>', gives(number(-2.0, -2.0, 2.0, 0.5))),
-        ('<Slider value="" min="1"/>', gives(number(1.0, 1.0))),
+        ('<Slider value="" min="1" max="5"/>', gives(number(1.0, 1.0, 5.0))),
         ('<Slider value=" 42.5 " lowerBound="1" upperBound="1e2"/>', gives(number(42.5, 1.0, 100.0))),
-        ('<Slider value="loud" min="1"/>', gives(number(1.0, 1.0), warning("Slider", "value", "loud", "1"))),
-        ('<Slider value="NaN"/>', gives(number(0.0), warning("Slider", "value", "NaN", "0"))),
-        ('<Slider value="Infinity"/>', gives(number(0.0), warning("Slider", "value", "Infinity", "0"))),
-        ('<Slider value="0x10"/>', gives(number(0.0), warning("Slider", "value", "0x10", "0"))),
-        ('<Slider value="1e999"/>', gives(number(0.0), warning("Slider", "value", "1e999", "0"))),
-        ('<Slider value="1,5"/>', gives(number(0.0), warning("Slider", "value", "1,5", "0"))),
+        ('<Slider value="loud" min="1" max="5"/>', gives(number(1.0, 1.0, 5.0), warning("Slider", "value", "loud", "1"))),
+        ('<Stepper value="NaN"/>', gives(number(0.0), warning("Stepper", "value", "NaN", "0"))),
+        ('<Stepper value="Infinity"/>', gives(number(0.0), warning("Stepper", "value", "Infinity", "0"))),
+        ('<Stepper value="0x10"/>', gives(number(0.0), warning("Stepper", "value", "0x10", "0"))),
+        ('<Stepper value="1e999"/>', gives(number(0.0), warning("Stepper", "value", "1e999", "0"))),
+        ('<Stepper value="1,5"/>', gives(number(0.0), warning("Stepper", "value", "1,5", "0"))),
+        # The manifest can say where a range ends without an attribute, or with one that cannot be read.
+        ("<Slider/>", gives(number(0.0, 0.0, 1.0))),
+        ('<Slider value="7"/>', gives(number(1.0, 0.0, 1.0))),
+        ('<Slider value="7" max="10"/>', gives(number(7.0, 0.0, 10.0))),
+        ('<Slider value="0.5" min="0.25" lowerBound="NaN" max=""/>', gives(number(0.5, 0.25, 1.0))),
+        ('<Slider value="2" min="3"/>', gives(number(2.0, 1.0, 3.0), warning("Slider", "min", "3"))),
         (
-            '<Slider id="volume" value="5" min="NaN" max="loud" step="a"/>',
+            '<Slider id="volume" value="0.5" min="NaN" max="loud" step="a"/>',
             gives(
-                number(5.0),
+                number(0.5, 0.0, 1.0),
                 warning("Slider", "volume", "min", "NaN"),
                 warning("Slider", "volume", "max", "loud"),
                 warning("Slider", "volume", "step", "a"),
             ),
         ),
-        ('<Slider value="5" min="1" lowerBound="NaN" max=""/>', gives(number(5.0, 1.0))),
         ("<RatingControl/>", gives(number(3.0))),
         ('<RatingControl Value="0"/>', gives(number(0.0))),
         ('<RatingControl Value="good"/>', gives(number(3.0), warning("RatingControl", "Value", "good", "3"))),
@@ -5776,7 +5804,7 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<Slider in="2...5"/>', gives(number(2.0, 2.0, 5.0))),
         ('<Slider value="7" in=" -5.5 ... 5 "/>', gives(number(5.0, -5.5, 5.0))),
         ('<Slider value="7" min="1" in="0...5"/>', gives(number(5.0, 1.0, 5.0))),
-        ('<Slider value="7" in="loud"/>', gives(number(7.0), warning("Slider", "in", "loud"))),
+        ('<Slider value="7" in="loud"/>', gives(number(1.0, 0.0, 1.0), warning("Slider", "in", "loud"))),
         (
             '<Slider value="12" min="10" max="0"/>',
             gives(number(10.0, 0.0, 10.0), warning("Slider", "min", "10", "max", "0")),
@@ -5789,6 +5817,7 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<DatePicker selection="2026-12-24T18:30" displayedComponents="date"/>', gives(date("2026-12-24"))),
         ('<DatePicker selection="18:30" displayedComponents="hourAndMinute"/>', gives(date("18:30"))),
         ('<DatePicker selection="2026-12-24T18:30:15" displayedComponents="hourAndMinute"/>', gives(date("18:30"))),
+        ('<DatePicker selection="2026-12-24" displayedComponents="hourAndMinute"/>', gives(date("00:00"))),
         ('<DatePicker selection="2026-12-24T18:30" displayedComponents="date, hourAndMinute"/>', gives(date("2026-12-24T18:30"))),
         # Berlin is one hour ahead in winter, and two in summer. So it can be another day there.
         ('<DatePicker selection="2026-12-24T17:30:00Z"/>', gives(date("2026-12-24T18:30"))),
@@ -5803,6 +5832,11 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<DatePicker displayedComponents="hourAndMinute"/>', gives(date("18:30"))),
         ('<DatePicker selection="tomorrow"/>', gives(date("2026-12-24T18:30"), warning("DatePicker", "selection", "tomorrow"))),
         ('<DatePicker selection="24.12.2026"/>', gives(date("2026-12-24T18:30"), warning("DatePicker", "selection", "24.12.2026"))),
+        ('<DatePicker selection="18:30"/>', gives(date("2026-12-24T18:30"), warning("DatePicker", "selection", "18:30"))),
+        (
+            '<DatePicker selection="09:00" displayedComponents="date"/>',
+            gives(date("2026-12-24"), warning("DatePicker", "selection", "09:00")),
+        ),
         ('<DatePicker selection="2026-02-29"/>', gives(date("2026-12-24T18:30"), warning("DatePicker", "selection", "2026-02-29"))),
         (
             '<DatePicker selection="2026-12-24T24:30"/>',
@@ -5830,7 +5864,7 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ),
         ('<MultiDatePicker selection="tomorrow"/>', gives(dates(), warning("MultiDatePicker", "selection", "tomorrow"))),
         ('<MultiDatePicker selection="2026-12-10, 2026-12-24" min="2026-12-20"/>', gives(dates("2026-12-24"))),
-        ('<MultiDatePicker selection="2026-12-10, 2026-12-24" max="2026-12-20"/>', gives(dates("2026-12-10"))),
+        ('<MultiDatePicker selection="2026-12-20, 2026-12-21" max="2026-12-20"/>', gives(dates("2026-12-20"))),
         # A color is one that CSS knows. It is written as in HTML, and with the opacity only if it is translucent.
         ('<ColorPicker selection="#FF9500"/>', gives(color("#ff9500"))),
         ('<ColorPicker selection="#F90"/>', gives(color("#ff9900"))),
@@ -5840,6 +5874,8 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<ColorPicker selection="rgb(255 128 0 / 40%)"/>', gives(color("color(srgb 1 0.501961 0 / 0.4)"))),
         ('<ColorPicker selection="#FF950080"/>', gives(color("color(srgb 1 0.584314 0 / 0.501961)"))),
         ('<ColorPicker selection="#0000"/>', gives(color("color(srgb 0 0 0 / 0)"))),
+        ('<ColorPicker selection="rgb(255 128 0 / 40%)" supportsOpacity="false"/>', gives(color("#ff8000"))),
+        ('<ColorPicker selection="rgb(255 128 0 / 40%)" supportsOpacity="true"/>', gives(color("color(srgb 1 0.501961 0 / 0.4)"))),
         # Without a color, the default of the manifest counts. A control that has none can be empty.
         ("<ColorPicker/>", gives(color("#000000"))),
         ('<ColorPicker selection=""/>', gives(color("#000000"))),
@@ -5912,19 +5948,19 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
             "id": "other_attributes_after_an_edit",
             "description": "They do not take the value of the user away.",
             "steps": [
-                loads('<Slider value="2"/>', gives(number(2.0))),
-                user_changes(number(7.0)),
-                page_sets("min", "3", gives(number(7.0, 3.0))),
+                loads('<Slider value="2" max="10"/>', gives(number(2.0, 0.0, 10.0))),
+                user_changes(number(7.0, 0.0, 10.0)),
+                page_sets("min", "3", gives(number(7.0, 3.0, 10.0))),
             ],
         },
         {
             "id": "a_range_that_changes_after_an_edit",
             "description": "The value moves to the nearest end of the new range, and stays there.",
             "steps": [
-                loads('<Slider value="2" max="10"/>', gives(number(2.0, high=10.0))),
-                user_changes(number(7.0, high=10.0)),
-                page_sets("max", "5", gives(number(5.0, high=5.0))),
-                page_sets("max", "10", gives(number(5.0, high=10.0))),
+                loads('<Slider value="2" max="10"/>', gives(number(2.0, 0.0, 10.0))),
+                user_changes(number(7.0, 0.0, 10.0)),
+                page_sets("max", "5", gives(number(5.0, 0.0, 5.0))),
+                page_sets("max", "10", gives(number(5.0, 0.0, 10.0))),
             ],
         },
         {
@@ -5949,8 +5985,8 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
             "id": "other_attributes_without_an_edit",
             "description": "Without a value, the number follows the lowest one, and `multiple` makes a list of the text.",
             "steps": [
-                loads("<Slider/>", gives(number(0.0))),
-                page_sets("min", "3", gives(number(3.0, 3.0))),
+                loads('<Slider max="10"/>', gives(number(0.0, 0.0, 10.0))),
+                page_sets("min", "3", gives(number(3.0, 3.0, 10.0))),
                 loads('<List selection="inbox, archive"/>', gives(chosen("inbox, archive"))),
                 page_sets("multiple", "", gives(chosen("inbox", "archive"))),
             ],
@@ -6037,6 +6073,8 @@ def html_of(element: ElementTree.Element) -> str:
     if selection is not None and element.tag in ("DatePicker", "ColorPicker"):
         value = selection
     picked = [] if not selection else json.loads(selection) if selection.startswith("[") else [selection]
+    if not picked and any(inside.get("tag") == "" for inside in element.iter()):
+        picked = [""]
 
     def with_value(**more: str | None) -> dict[str, str]:
         more = {"value": value, **more}
@@ -6046,7 +6084,7 @@ def html_of(element: ElementTree.Element) -> str:
         choices = []
         for row in rows:
             choice = row.get("tag", row.get("id"))
-            selected = {"selected": ""} if (choice or row.text) in picked else {}
+            selected = {"selected": ""} if (row.text if choice is None else choice) in picked else {}
             choices.append(tag("option", ({} if choice is None else {"value": choice}) | selected, escape(row.text or "")))
         return "".join(choices)
 
@@ -6083,6 +6121,7 @@ def html_of(element: ElementTree.Element) -> str:
             kind = {"date": "date", "hourAndMinute": "time"}.get(shown, "datetime-local")
             return tag("input", {"type": kind} | with_value())
         case "ColorPicker":
+            given.pop("supportsOpacity", None)
             return tag("input", {"type": "color"} | with_value())
         case "Picker":
             # With this size, a browser does not choose the first option by itself.
@@ -6726,11 +6765,42 @@ def form_data_cases() -> list[dict[str, Any]]:
             "size=",
         ),
         sends(
+            "an_empty_selection",
+            entry_list,
+            "It selects nothing, unless there is a choice with an empty `tag`. Then this is the choice, as the user sees it.",
+            f'<Picker name="a" selection="">{sizes}</Picker>'
+            '<Picker name="b" selection=""><Text tag="">Any</Text><Text tag="s">Small</Text></Picker>',
+            "b=",
+        ),
+        sends(
+            "a_picker_that_begins_with_please_choose",
+            entry_list,
+            "Without a `selection`, the choice with an empty `tag` counts, too.",
+            '<Picker name="size"><Text tag="">Please choose</Text><Text tag="s">Small</Text></Picker>',
+            "size=",
+        ),
+        sends(
             "several_rows",
             entry_list,
             "A list sends one entry for each selected row.",
             f'<List name="row" selection=\'["a", "c"]\'>{rows}</List>',
             "row=a&row=c",
+        ),
+        sends(
+            "rows_in_the_order_of_the_page",
+            entry_list,
+            "The order of the rows counts, and not the one in `selection`.",
+            f'<List name="row" selection=\'["c", "a"]\'>{rows}</List>',
+            "row=a&row=c",
+        ),
+        sends(
+            "a_row_that_is_not_in_the_page",
+            entry_list,
+            "The page says that it is selected, so it is sent, after all rows that are there.",
+            f'<List name="row" selection=\'["x", "c", "a"]\'>{rows}</List>',
+            "row=a&row=c&row=x",
+            html=None,
+            note="A `<select>` in a browser can only select options that it has.",
         ),
         sends(
             "rows_of_a_table",
@@ -6779,6 +6849,15 @@ def form_data_cases() -> list[dict[str, Any]]:
             "start=2026-12-24T18%3A30",
         ),
         sends(
+            "a_day_without_a_time",
+            "4.10.5.1.11",
+            "If the picker also shows a time, it is midnight.",
+            '<DatePicker name="start" selection="2026-12-24"/>',
+            "start=2026-12-24T00%3A00",
+            html=None,
+            note="A control for a day and a time in a browser needs both, and would be empty.",
+        ),
+        sends(
             "a_date_with_more_than_the_picker_shows",
             entry_list,
             "What is sent is what the user sees.",
@@ -6813,9 +6892,10 @@ def form_data_cases() -> list[dict[str, Any]]:
         sends(
             "days_outside_of_their_range",
             entry_list,
-            "They are left out.",
-            '<MultiDatePicker name="day" selection=\'["2026-12-10", "2026-12-24"]\' min="2026-12-20"/>',
-            "day=2026-12-24",
+            "They are left out. `min` and `max` themselves can be selected.",
+            '<MultiDatePicker name="day" selection=\'["2026-12-10", "2026-12-20", "2026-12-24", "2026-12-31"]\' '
+            'min="2026-12-20" max="2026-12-24"/>',
+            "day=2026-12-20&day=2026-12-24",
             html=None,
             note="HTML has no such control, and the user could not select these days.",
         ),
@@ -6843,6 +6923,15 @@ def form_data_cases() -> list[dict[str, Any]]:
             "A slider cannot be there. It sends the nearest end of its range.",
             '<Slider name="a" value="12" min="0" max="10"/><Slider name="b" value="-1" min="0" max="10"/>',
             "a=10&b=0",
+        ),
+        sends(
+            "a_number_outside_of_the_default_range",
+            "4.10.5.1.13",
+            "A slider goes from 0 to 1 if the page says nothing else. The manifest says so in `default_min` and `default_max`.",
+            '<Slider name="a" value="7"/><Slider name="b" value="-7"/>',
+            "a=1&b=0",
+            html=None,
+            note="In a browser, a slider goes from 0 to 100.",
         ),
         sends(
             "a_range_in_one_attribute",
@@ -6915,6 +7004,13 @@ def form_data_cases() -> list[dict[str, Any]]:
             html='<form id="form" action="/send"><input type="color" name="a" value="rgb(255 128 0 / 50%)" alpha=""/>'
             '<button id="go" type="submit">Go</button></form>',
             differs_in={browser: "It does not know `alpha` and sends `#ff8000`." for browser in ("Chrome", "Firefox")},
+        ),
+        sends(
+            "a_color_that_cannot_be_translucent",
+            "4.10.5.1.14",
+            'With `supportsOpacity="false"`, the user sees an opaque color, and it is sent like that.',
+            '<ColorPicker name="a" selection="rgb(255 128 0 / 40%)" supportsOpacity="false"/>',
+            "a=%23ff8000",
         ),
         # What the user and scripts have changed
         sends(
@@ -7016,6 +7112,7 @@ def form_request_cases() -> list[dict[str, Any]]:
     in_xml = {'"': "&quot;", "\n": "&#10;"}
     of_signs = f'<TextField name="{escape(signs, in_xml)}" value="{escape(signs, in_xml)}"/><TextField name="a b" value="1 2 "/>'
     of_letters = '<TextField name="\u00e9" value="\u00fc"/><TextField name="\u0627\u0633\u0645" value="\u0645\u0631\u062d\u0628\u0627"/><TextField name="\U0001f600" value="\U0001f44d\U0001f3fd"/>'
+    encoded_letters = "%C3%A9=%C3%BC&%D8%A7%D8%B3%D9%85=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7&%F0%9F%98%80=%F0%9F%91%8D%F0%9F%8F%BD"
     of_lines = '<TextEditor name="a&#10;b" value="1&#10;2"/><TextEditor name="c" value="&#10;"/>'
     return [
         # GET
@@ -7164,10 +7261,7 @@ def form_request_cases() -> list[dict[str, Any]]:
             "4.10.22.7",
             "Every other letter is written as its bytes in UTF-8.",
             'action="/send"',
-            get(
-                "/send?%C3%A9=%C3%BC&%D8%A7%D8%B3%D9%85=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7"
-                "&%F0%9F%98%80=%F0%9F%91%8D%F0%9F%8F%BD"
-            ),
+            get(f"/send?{encoded_letters}"),
             controls=of_letters,
         ),
         goes(
@@ -7175,8 +7269,8 @@ def form_request_cases() -> list[dict[str, Any]]:
             "4.10.22.7",
             "The body looks like a query, with `+` for a space, and with CR and LF for each line break.",
             'action="/send" method="post" enctype="application/x-www-form-urlencoded"',
-            post("/send", f"{encoded_signs}={encoded_signs}&a+b=1+2+&%C3%A9=%C3%BC&a%0D%0Ab=1%0D%0A2&c=%0D%0A"),
-            controls=of_signs + '<TextField name="\u00e9" value="\u00fc"/>' + of_lines,
+            post("/send", f"{encoded_signs}={encoded_signs}&a+b=1+2+&{encoded_letters}&a%0D%0Ab=1%0D%0A2&c=%0D%0A"),
+            controls=of_signs + of_letters + of_lines,
         ),
         goes(
             "an_unknown_encoding_type",
@@ -7235,8 +7329,14 @@ def form_request_cases() -> list[dict[str, Any]]:
             "4.10.22.9",
             "Each entry is a line. Nothing is replaced but line breaks.",
             'action="/send" method="post" enctype="text/plain"',
-            post("/send", f"{signs}={signs}\r\na b=1 2 \r\n\u00e9=\u00fc\r\na\r\nb=1\r\n2\r\nc=\r\n\r\n", "text/plain"),
-            controls=of_signs + '<TextField name="\u00e9" value="\u00fc"/>' + of_lines,
+            post(
+                "/send",
+                f"{signs}={signs}\r\na b=1 2 \r\n"
+                "\u00e9=\u00fc\r\n\u0627\u0633\u0645=\u0645\u0631\u062d\u0628\u0627\r\n\U0001f600=\U0001f44d\U0001f3fd\r\n"
+                "a\r\nb=1\r\n2\r\nc=\r\n\r\n",
+                "text/plain",
+            ),
+            controls=of_signs + of_letters + of_lines,
         ),
         goes(
             "plain_text_without_data",
@@ -9050,7 +9150,7 @@ def form_file_cases() -> list[dict[str, Any]]:
 
 def form_elements() -> list[dict[str, Any]]:
     """What the manifest of a client for SwiftUI says about the elements in the cases (client-spec 3.4)."""
-    states = {"multiline": 2, "multiple": 5, "day_only": 8, "time_only": 9}
+    states = {"multiline": 2, "multiple": 5, "day_only": 8, "time_only": 9, "opaque": 10}
 
     def state(name: str, attribute: str, value: str | None = None) -> dict[str, Any]:
         return {"state": states[name], "state_name": name, "name": attribute, "value": value}
@@ -9072,11 +9172,19 @@ def form_elements() -> list[dict[str, Any]]:
         control("Picker", 3, "selection", "value"),
         control("List", 3, "selection", state_attributes=[state("multiple", "multiple")]),
         control("Table", 3, "selection", state_attributes=[state("multiple", "multiple")]),
-        control("Slider", 4, "value", **a_range),
+        control("Slider", 4, "value", **a_range, default_min="0", default_max="1"),
         control("Stepper", 4, "value", **a_range),
         control("DatePicker", 5, "selection", "value", "date", default_value="now", **of_days, state_attributes=shown),
         control("MultiDatePicker", 6, "selection", "values", "value", "dates", **of_days),
-        control("ColorPicker", 7, "selection", "value", "color", default_value="#000000"),
+        control(
+            "ColorPicker",
+            7,
+            "selection",
+            "value",
+            "color",
+            default_value="#000000",
+            state_attributes=[state("opaque", "supportsOpacity", "false")],
+        ),
         *({"tag_name": name, "form_role": 0} for name in others),
     ]
 

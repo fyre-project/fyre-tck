@@ -128,7 +128,9 @@
       ],
       "step_attributes": [
         "step"
-      ]
+      ],
+      "default_min": "0",
+      "default_max": "1"
     },
     {
       "tag_name": "Stepper",
@@ -212,7 +214,15 @@
         "value",
         "color"
       ],
-      "default_value": "#000000"
+      "default_value": "#000000",
+      "state_attributes": [
+        {
+          "state": 10,
+          "state_name": "opaque",
+          "name": "supportsOpacity",
+          "value": "false"
+        }
+      ]
     },
     {
       "tag_name": "DisclosureGroup",

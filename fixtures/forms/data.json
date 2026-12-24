@@ -128,7 +128,9 @@
       ],
       "step_attributes": [
         "step"
-      ]
+      ],
+      "default_min": "0",
+      "default_max": "1"
     },
     {
       "tag_name": "Stepper",
@@ -212,7 +214,15 @@
         "value",
         "color"
       ],
-      "default_value": "#000000"
+      "default_value": "#000000",
+      "state_attributes": [
+        {
+          "state": 10,
+          "state_name": "opaque",
+          "name": "supportsOpacity",
+          "value": "false"
+        }
+      ]
     },
     {
       "tag_name": "DisclosureGroup",
@@ -2909,7 +2919,93 @@
       "note": null,
       "url": "https://app.example/page",
       "vml": "<WebForm id=\"form\" action=\"/send\"><Picker name=\"size\" selection='[\"\"]'><Text tag=\"\">Any</Text><Text tag=\"s\">Small</Text></Picker><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
-      "html": "<form id=\"form\" action=\"/send\"><select name=\"size\"><option value=\"\">Any</option><option value=\"s\">Small</option></select><button id=\"go\" type=\"submit\">Go</button></form>",
+      "html": "<form id=\"form\" action=\"/send\"><select name=\"size\"><option value=\"\" selected=\"\">Any</option><option value=\"s\">Small</option></select><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?size=",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "an_empty_selection",
+      "standard": "4.10.22.4",
+      "description": "It selects nothing, unless there is a choice with an empty `tag`. Then this is the choice, as the user sees it.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><Picker name=\"a\" selection=\"\"><Text tag=\"s\">Small</Text><Text tag=\"m\">Medium</Text><Text tag=\"l\">Large</Text></Picker><Picker name=\"b\" selection=\"\"><Text tag=\"\">Any</Text><Text tag=\"s\">Small</Text></Picker><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><select name=\"a\" size=\"2\"><option value=\"s\">Small</option><option value=\"m\">Medium</option><option value=\"l\">Large</option></select><select name=\"b\"><option value=\"\" selected=\"\">Any</option><option value=\"s\">Small</option></select><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?b=",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_picker_that_begins_with_please_choose",
+      "standard": "4.10.22.4",
+      "description": "Without a `selection`, the choice with an empty `tag` counts, too.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><Picker name=\"size\"><Text tag=\"\">Please choose</Text><Text tag=\"s\">Small</Text></Picker><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><select name=\"size\"><option value=\"\" selected=\"\">Please choose</option><option value=\"s\">Small</option></select><button id=\"go\" type=\"submit\">Go</button></form>",
       "listeners": [],
       "steps": [
         {
@@ -2980,6 +3076,92 @@
       "request": {
         "method": "GET",
         "url": "https://app.example/send?row=a&row=c",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "rows_in_the_order_of_the_page",
+      "standard": "4.10.22.4",
+      "description": "The order of the rows counts, and not the one in `selection`.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><List name=\"row\" selection='[\"c\", \"a\"]'><Text tag=\"a\">Inbox</Text><Text tag=\"b\">Drafts</Text><Text tag=\"c\">Archive</Text></List><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><select name=\"row\" multiple=\"\"><option value=\"a\" selected=\"\">Inbox</option><option value=\"b\">Drafts</option><option value=\"c\" selected=\"\">Archive</option></select><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?row=a&row=c",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_row_that_is_not_in_the_page",
+      "standard": "4.10.22.4",
+      "description": "The page says that it is selected, so it is sent, after all rows that are there.",
+      "note": "A `<select>` in a browser can only select options that it has.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><List name=\"row\" selection='[\"x\", \"c\", \"a\"]'><Text tag=\"a\">Inbox</Text><Text tag=\"b\">Drafts</Text><Text tag=\"c\">Archive</Text></List><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?row=a&row=c&row=x",
         "content_type": null,
         "body": null
       },
@@ -3247,6 +3429,49 @@
       "differs_in": {}
     },
     {
+      "name": "a_day_without_a_time",
+      "standard": "4.10.5.1.11",
+      "description": "If the picker also shows a time, it is midnight.",
+      "note": "A control for a day and a time in a browser needs both, and would be empty.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><DatePicker name=\"start\" selection=\"2026-12-24\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?start=2026-12-24T00%3A00",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
       "name": "a_date_with_more_than_the_picker_shows",
       "standard": "4.10.22.4",
       "description": "What is sent is what the user sees.",
@@ -3378,10 +3603,10 @@
     {
       "name": "days_outside_of_their_range",
       "standard": "4.10.22.4",
-      "description": "They are left out.",
+      "description": "They are left out. `min` and `max` themselves can be selected.",
       "note": "HTML has no such control, and the user could not select these days.",
       "url": "https://app.example/page",
-      "vml": "<WebForm id=\"form\" action=\"/send\"><MultiDatePicker name=\"day\" selection='[\"2026-12-10\", \"2026-12-24\"]' min=\"2026-12-20\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><MultiDatePicker name=\"day\" selection='[\"2026-12-10\", \"2026-12-20\", \"2026-12-24\", \"2026-12-31\"]' min=\"2026-12-20\" max=\"2026-12-24\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
       "html": null,
       "listeners": [],
       "steps": [
@@ -3409,7 +3634,7 @@
       ],
       "request": {
         "method": "GET",
-        "url": "https://app.example/send?day=2026-12-24",
+        "url": "https://app.example/send?day=2026-12-20&day=2026-12-24",
         "content_type": null,
         "body": null
       },
@@ -3539,6 +3764,49 @@
       "request": {
         "method": "GET",
         "url": "https://app.example/send?a=10&b=0",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_number_outside_of_the_default_range",
+      "standard": "4.10.5.1.13",
+      "description": "A slider goes from 0 to 1 if the page says nothing else. The manifest says so in `default_min` and `default_max`.",
+      "note": "In a browser, a slider goes from 0 to 100.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><Slider name=\"a\" value=\"7\"/><Slider name=\"b\" value=\"-7\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?a=1&b=0",
         "content_type": null,
         "body": null
       },
@@ -3896,6 +4164,49 @@
         "Chrome": "It does not know `alpha` and sends `#ff8000`.",
         "Firefox": "It does not know `alpha` and sends `#ff8000`."
       }
+    },
+    {
+      "name": "a_color_that_cannot_be_translucent",
+      "standard": "4.10.5.1.14",
+      "description": "With `supportsOpacity=\"false\"`, the user sees an opaque color, and it is sent like that.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><ColorPicker name=\"a\" selection=\"rgb(255 128 0 / 40%)\" supportsOpacity=\"false\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input type=\"color\" name=\"a\" value=\"rgb(255 128 0 / 40%)\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?a=%23ff8000",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
     },
     {
       "name": "what_the_user_has_typed",

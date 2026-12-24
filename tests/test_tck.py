@@ -2139,7 +2139,8 @@ class TestTyping(unittest.TestCase):
 
 class TestStyleEventNames(unittest.TestCase):
     NAMES = """click dblclick contextmenu input beforeinput change submit reset focus blur focusin focusout
-        dismiss close cancel toggle refresh load error scroll wheel select copy cut paste drop""".split()
+        dismiss close cancel toggle refresh load error scroll wheel select selectionchange copy cut paste drop invalid
+        formdata""".split()
     PREFIXES = "key mouse pointer touch drag composition".split()
 
     def setUp(self) -> None:
@@ -2149,12 +2150,23 @@ class TestStyleEventNames(unittest.TestCase):
         self.assertEqual(self.doc["refused_names"], self.NAMES)
         self.assertEqual(self.doc["refused_prefixes"], self.PREFIXES)
 
+    def is_refused(self, name: str) -> bool:
+        lower = name.encode().lower()  # bytes.lower() only changes ASCII letters
+        return lower.decode() in self.NAMES or lower.startswith(tuple(prefix.encode() for prefix in self.PREFIXES))
+
     def test_cases_follow_the_rule(self) -> None:
         for case in self.doc["cases"]:
             with self.subTest(case["name"]):
-                name = case["name"].encode().lower()  # bytes.lower() only changes ASCII letters
-                refused = name.decode() in self.NAMES or name.startswith(tuple(p.encode() for p in self.PREFIXES))
+                self.assertEqual(self.is_refused(case["name"]), case["refused"])
+
+    def test_modifiers_follow_the_rule(self) -> None:
+        for case in self.doc["modifier_cases"]:
+            with self.subTest(case["style"]):
+                name = re.search(r"(?:action|perform): (\w+)", case["style"])
+                # Without a name, only `refreshable()` sends something: the event `refresh`, as a user would.
+                refused = self.is_refused(name[1]) if name else case["style"] != "refreshable()"
                 self.assertEqual(refused, case["refused"])
+        self.assertEqual({case["refused"] for case in self.doc["modifier_cases"]}, {True, False})
 
     def test_every_name_is_covered(self) -> None:
         refused = [case["name"] for case in self.doc["cases"] if case["refused"]]

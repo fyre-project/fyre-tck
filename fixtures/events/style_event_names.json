@@ -26,10 +26,13 @@
     "scroll",
     "wheel",
     "select",
+    "selectionchange",
     "copy",
     "cut",
     "paste",
-    "drop"
+    "drop",
+    "invalid",
+    "formdata"
   ],
   "refused_prefixes": [
     "key",
@@ -129,6 +132,10 @@
       "refused": true
     },
     {
+      "name": "selectionchange",
+      "refused": true
+    },
+    {
       "name": "copy",
       "refused": true
     },
@@ -142,6 +149,14 @@
     },
     {
       "name": "drop",
+      "refused": true
+    },
+    {
+      "name": "invalid",
+      "refused": true
+    },
+    {
+      "name": "formdata",
       "refused": true
     },
     {
@@ -279,6 +294,33 @@
     {
       "name": "clicK",
       "refused": false
+    }
+  ],
+  "modifier_cases_description": "Modifiers of SwiftUI, with and without a name for their event. `refreshable()` is the only one that sends an event of the list, because the client sends `refresh` anyway when the user does the same thing. `onSubmit()` has no name of its own, because a page could take its `submit` for that of a form.",
+  "modifier_cases": [
+    {
+      "style": "refreshable()",
+      "refused": false
+    },
+    {
+      "style": "onSubmit()",
+      "refused": true
+    },
+    {
+      "style": "onSubmit(action: submit)",
+      "refused": true
+    },
+    {
+      "style": "onSubmit(action: entered)",
+      "refused": false
+    },
+    {
+      "style": "onSubmit(of: .search, action: searched)",
+      "refused": false
+    },
+    {
+      "style": "onTapGesture(perform: formdata)",
+      "refused": true
     }
   ]
 }

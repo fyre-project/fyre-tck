@@ -5071,7 +5071,8 @@ def generate_style_event_names_suite(out_dir: Path) -> dict[str, Any]:
     refused_names = [
         "click", "dblclick", "contextmenu", "input", "beforeinput", "change", "submit", "reset",
         "focus", "blur", "focusin", "focusout", "dismiss", "close", "cancel", "toggle", "refresh",
-        "load", "error", "scroll", "wheel", "select", "copy", "cut", "paste", "drop",
+        "load", "error", "scroll", "wheel", "select", "selectionchange", "copy", "cut", "paste", "drop",
+        "invalid", "formdata",
     ]
     refused_prefixes = ["key", "mouse", "pointer", "touch", "drag", "composition"]
 
@@ -5092,6 +5093,14 @@ def generate_style_event_names_suite(out_dir: Path) -> dict[str, Any]:
         "größeChanged",
         "clic\u212a",  # The Kelvin sign, which Unicode turns into a "k" in lower case
     ]
+    modifiers = {
+        "refreshable()": False,
+        "onSubmit()": True,
+        "onSubmit(action: submit)": True,
+        "onSubmit(action: entered)": False,
+        "onSubmit(of: .search, action: searched)": False,
+        "onTapGesture(perform: formdata)": True,
+    }
     doc = {
         "schema_version": 1,
         "spec_version": CLIENT_SPEC_VERSION,
@@ -5101,6 +5110,8 @@ def generate_style_event_names_suite(out_dir: Path) -> dict[str, Any]:
         "refused_prefixes": refused_prefixes,
         "cases": [{"name": name, "refused": True} for name in refused]
         + [{"name": name, "refused": False} for name in allowed],
+        "modifier_cases_description": "Modifiers of SwiftUI, with and without a name for their event. `refreshable()` is the only one that sends an event of the list, because the client sends `refresh` anyway when the user does the same thing. `onSubmit()` has no name of its own, because a page could take its `submit` for that of a form.",
+        "modifier_cases": [{"style": style, "refused": refused} for style, refused in modifiers.items()],
     }
     write_json(out_dir / "events" / "style_event_names.json", doc)
     return doc

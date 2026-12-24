@@ -4696,7 +4696,7 @@
       "id": "while_the_question_is_open",
       "what_happens": "the_user_closes_the_window",
       "how_it_ends": "not_asked",
-      "description": "The engine ignores everything else that leads out of the page, and no time counts. Only `closeTab` with `promptUnload = false` still works.",
+      "description": "The engine ignores everything else that leads out of the page, and no time counts. A step back ends where it has begun. Only `closeTab` with `promptUnload = false` still works.",
       "pages": [
         {
           "url": "https://app.example/",
@@ -4743,6 +4743,23 @@
           "expected": []
         },
         {
+          "user": "goes_back",
+          "by": 1,
+          "client_waits": true,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 3,
+                "url": "https://app.example/form",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ]
+        },
+        {
           "time_passes_ms": 60000,
           "expected": []
         },
@@ -4758,6 +4775,384 @@
             {
               "client_gets": {
                 "event_kind": 16
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_script_asks_again_too_soon",
+      "what_happens": "a_script_reloads",
+      "how_it_ends": "no",
+      "description": "Otherwise a script could hold the user with one question after the other. After the next key, it can ask again.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 1,
+      "steps": [
+        {
+          "script": "location.reload",
+          "answers": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 3,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": false,
+          "expected": []
+        },
+        {
+          "script": "location.reload",
+          "answers": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        },
+        {
+          "user": "types",
+          "expected": []
+        },
+        {
+          "script": "location.reload",
+          "answers": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 3,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": false,
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "a_page_that_hangs_over_one_with_a_draft",
+      "what_happens": "the_user_closes_the_window",
+      "how_it_ends": "yes",
+      "description": "The user has to be asked about the covered page anyway, so nobody waits for the one in front.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "hangs",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 1,
+      "steps": [
+        {
+          "user": "closes_the_window",
+          "client_waits": true,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 3,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": true,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 16
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "push_state_in_another_stack",
+      "what_happens": "push_state",
+      "how_it_ends": "not_asked",
+      "description": "A script does not wait there. The page in the other stack has to go for the new entry, and the console says so.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 1,
+      "steps": [
+        {
+          "user": "goes_to_another_stack",
+          "by": 1,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": true
+              }
+            }
+          ]
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/?page=2",
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4,
+                "level": 3
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/?page=2",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 15,
+                "entry_index": -1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "back_in_another_stack",
+      "what_happens": "the_user_goes_back",
+      "how_it_ends": "not_asked",
+      "description": "The page that can ask is in the stack of another tab, so the client does not wait.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/done",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 2,
+      "steps": [
+        {
+          "user": "goes_to_another_stack",
+          "by": 1,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/done",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": true
+              }
+            }
+          ]
+        },
+        {
+          "user": "goes_back",
+          "by": 1,
+          "client_waits": false,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "the_answer_to_a_form_after_a_no",
+      "what_happens": "a_form_to_another_page",
+      "how_it_ends": "no",
+      "description": "The data is with the server already, so its answer comes. The page in the other stack is lost, and the console says so.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 1,
+      "steps": [
+        {
+          "user": "goes_to_another_stack",
+          "by": 1,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": true
+              }
+            }
+          ]
+        },
+        {
+          "user": "sends_the_form",
+          "url": "https://app.example/done",
+          "answers": [],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "POST",
+                "url": "https://app.example/done"
+              }
+            },
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 3,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": false,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4,
+                "level": 3
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/done",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 15,
+                "entry_index": -1
               }
             }
           ]

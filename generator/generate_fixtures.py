@@ -4877,9 +4877,29 @@ def generate_leaving_suite(out_dir: Path) -> dict[str, Any]:
         step(link(done), server(done), hears, question), answers(False),
         step(link(done), server(done), hears, question), answers(True, navigation(done, 1), nobody))  # fmt: skip
     add("while_the_question_is_open", "the_user_closes_the_window", "not_asked",
-        "The engine ignores everything else that leads out of the page, and no time counts. Only `closeTab` with `promptUnload = false` still works.",
-        step(close(), hears, question), step(reload), step(script("location.reload", answers=[])), after(60_000),
+        "The engine ignores everything else that leads out of the page, and no time counts. A step back ends where it has begun. Only `closeTab` with `promptUnload = false` still works.",
+        step(close(), hears, question), step(reload), step(script("location.reload", answers=[])), step(back(), stays), after(60_000),
         step({"app": "closes_the_window"}, client(11, kind=0), closed))  # fmt: skip
+    script_reloads = script("location.reload", answers=[])
+    add("a_script_asks_again_too_soon", "a_script_reloads", "no",
+        "Otherwise a script could hold the user with one question after the other. After the next key, it can ask again.",
+        step(script_reloads, hears, question), answers(False), step(script_reloads, hears, client(4)),
+        step({"user": "types"}), step(script_reloads, hears, question), answers(False))  # fmt: skip
+    add("a_page_that_hangs_over_one_with_a_draft", "the_user_closes_the_window", "yes",
+        "The user has to be asked about the covered page anyway, so nobody waits for the one in front.",
+        step(close(), hears, question), answers(True, closed), pages=[with_draft, hanging])  # fmt: skip
+    add("push_state_in_another_stack", "push_state", "not_asked",
+        "A script does not wait there. The page in the other stack has to go for the new entry, and the console says so.",
+        step(other_stack, hears, first_page_again),
+        step(script("history.pushState", f"{start}?page=2"), warning, navigation(f"{start}?page=2", 1, kind=1), nobody))  # fmt: skip
+    add("back_in_another_stack", "the_user_goes_back", "not_asked", "The page that can ask is in the stack of another tab, so the client does not wait.",
+        step(other_stack, hears, navigation(done, 1, is_restored=True)), step(back(waits=False), hears, first_page_again),
+        pages=[below, page(done), front], entry=2)  # fmt: skip
+    add("the_answer_to_a_form_after_a_no", "a_form_to_another_page", "no",
+        "The data is with the server already, so its answer comes. The page in the other stack is lost, and the console says so.",
+        step(other_stack, hears, first_page_again),
+        step({"user": "sends_the_form", "url": done, "answers": []}, server(done, "POST"), hears, question),
+        answers(False, warning, navigation(done, 1), nobody))  # fmt: skip
     add("the_window_is_already_gone", "the_user_closes_the_window", "not_asked",
         "No page hears anything. The console says that the covered page has cancelled the event before.",
         step({"app": "closes_the_window"}, warning, closed), pages=[with_draft, front])  # fmt: skip
@@ -5119,6 +5139,7 @@ def generate_files_suite(out_dir: Path) -> dict[str, Any]:
         return client(18, received=received, state=state)
 
     complete, broken_off, cannot_be_written = 1, 2, 3
+    send_again = client(3, kind=4, origin=app, message="", default_text="")
     rest = server(range="bytes=4-", if_range='"v1"')
 
     # What somebody does
@@ -5126,8 +5147,8 @@ def generate_files_suite(out_dir: Path) -> dict[str, Any]:
         named = {"Content-Type": pdf, **{name.replace("_", "-"): value for name, value in headers.items()}}
         return {"status": status, "headers": named, "body": body, "ending": ending, "needs_ms": needs_ms}
 
-    def part(body: str, content_range: str) -> dict[str, Any]:
-        return sends(body, status=206, Content_Range=content_range, ETag='"v1"')
+    def part(body: str, content_range: str, ending: str = "complete", **headers: str) -> dict[str, Any]:
+        return sends(body, ending, status=206, Content_Range=content_range, **headers)
 
     def step(action: dict[str, Any], *expected: dict[str, Any]) -> dict[str, Any]:
         return {**action, "expected": list(expected)}
@@ -5144,6 +5165,11 @@ def generate_files_suite(out_dir: Path) -> dict[str, Any]:
     page_answer = {"status": 200, "headers": {"Content-Type": vml}, "body": page, "ending": "complete", "needs_ms": 0}
     names, refuses = {"client": "names_a_place"}, {"client": "refuses_the_file"}
     closes = {"user": "closes_the_window"}
+    the_rest = part("567890", "bytes 4-9/10", ETag='"v1"')
+    busy = {"status": 503, "headers": {}, "body": "", "ending": "complete", "needs_ms": 0}
+
+    def retries(*answers: dict[str, Any]) -> dict[str, Any]:
+        return {"user": "retries_the_file", "answers": list(answers)}
 
     def after(milliseconds: int, *expected: dict[str, Any]) -> dict[str, Any]:
         return step({"time_passes_ms": milliseconds}, *expected)
@@ -5161,6 +5187,9 @@ def generate_files_suite(out_dir: Path) -> dict[str, Any]:
 
     offered = step(opens(begins), server(), offer())
     started = step(names, progress(4))
+    # The engine has tried to go on by itself, but the server is away for a while.
+    broken = [step(opens(breaks, busy), server(), offer()), step(names, progress(4), rest, progress(4, broken_off))]
+    date = "Thu, 24 Dec 2026 10:00:00 GMT"
     posts = {"user": "sends_the_form", "url": done, "answers": [sends("1234", "broken", **tagged)]}
     scenarios = [
         scenario("in_one_piece", "The client says where the file goes, and the engine writes it there.",
@@ -5188,37 +5217,54 @@ def generate_files_suite(out_dir: Path) -> dict[str, Any]:
             offered, started, step(closes, {"page_hears": "beforeunload"}, client(16)),
             step(then_sends("567890", result="closed"))),
         scenario("the_connection_breaks", "The engine asks only for the rest. `If-Range` says that it must be the same file.",
-            step(opens(breaks, part("567890", "bytes 4-9/10")), server(), offer()),
+            step(opens(breaks, the_rest), server(), offer()),
             step(names, progress(4), rest, progress(10, complete)), on_the_disk="1234567890"),
+        scenario("it_breaks_twice", "A part does not have to repeat what the server has said about the file, so the first date still counts.",
+            step(opens(sends("1234", "broken", Last_Modified=date, Content_Length="10"),
+                       part("56", "bytes 4-9/10", "broken"), part("7890", "bytes 6-9/10")), server(), offer()),
+            step(names, progress(4), server(range="bytes=4-", if_range=date), server(range="bytes=6-", if_range=date),
+                 progress(10, complete)), on_the_disk="1234567890"),
         scenario("it_ends_too_early", "The connection looks complete, but bytes are missing.",
-            step(opens(sends("1234", **tagged), part("567890", "bytes 4-9/10")), server(), offer()),
+            step(opens(sends("1234", **tagged), the_rest), server(), offer()),
             step(names, progress(4), rest, progress(10, complete)), on_the_disk="1234567890"),
         scenario("the_server_has_another_version", "So it sends all of it, and the engine starts again. `received` gets smaller.",
             step(opens(breaks, sends("ABC", ETag='"v2"', Content_Length="3")), server(), offer()),
             step(names, progress(4), rest, progress(3, complete)), on_the_disk="ABC"),
         scenario("the_server_sends_the_wrong_part", "A file with a hole is worse than none.",
-            step(opens(breaks, part("67890", "bytes 5-9/10")), server(), offer()),
-            step(names, progress(4), rest, progress(4, broken_off))),
+            step(opens(breaks, part("67890", "bytes 5-9/10", ETag='"v1"')), server(), offer()),
+            step(names, progress(4), rest, progress(4, broken_off)), on_the_disk="1234"),
+        scenario("a_part_of_another_version", "The server should have sent all of it. Half of each version would be worse than none.",
+            step(opens(breaks, part("567890", "bytes 4-9/10", ETag='"v2"')), server(), offer()),
+            step(names, progress(4), rest, progress(4, broken_off)), on_the_disk="1234"),
         scenario("the_server_names_a_wrong_size", "More is there already than the whole file would have.",
-            step(opens(sends("1234", "broken", ETag='"v1"'), part("567890", "bytes 4-9/3")), server(), offer(size=None)),
-            step(names, progress(4), rest, progress(4, broken_off))),
+            step(opens(sends("1234", "broken", ETag='"v1"'), part("567890", "bytes 4-9/3", ETag='"v1"')), server(), offer(size=None)),
+            step(names, progress(4), rest, progress(4, broken_off)), on_the_disk="1234"),
         scenario("the_server_sends_a_page_instead", "For example because the user is no longer signed in.",
-            step(opens(breaks, page_answer), server(), offer()), step(names, progress(4), rest, progress(4, broken_off))),
-        scenario("nobody_knows_whether_it_is_the_same", "Without an `ETag` or a `Last-Modified`, the engine cannot go on.",
+            step(opens(breaks, page_answer), server(), offer()), step(names, progress(4), rest, progress(4, broken_off)),
+            on_the_disk="1234"),
+        scenario("nobody_knows_whether_it_is_the_same", "Without an `ETag` or a `Last-Modified`, the engine does not go on by itself.",
             step(opens(sends("1234", "broken", Content_Length="10")), server(), offer()),
-            step(names, progress(4), progress(4, broken_off))),
-        scenario("the_user_tries_again", "A file that has broken off counts as a navigation that has failed.",
+            step(names, progress(4), progress(4, broken_off)), on_the_disk="1234"),
+        scenario("a_retry_goes_on_where_it_has_stopped", "What has come stays on the disk. No second CRANE_EVENT_FILE comes.",
+            *broken, step(retries(the_rest), rest, progress(10, complete)), on_the_disk="1234567890"),
+        scenario("a_retry_starts_again_without_a_mark", "Nobody knows whether the server still has the same file.",
             step(opens(sends("1234", "broken")), server(), offer(size=None)), step(names, progress(4), progress(4, broken_off)),
-            step({"app": "retries", "answers": []}),
-            step({"user": "retries", "answers": [whole]}, server(), offer()), step(names, progress(10, complete)),
-            on_the_disk="1234567890"),
-        scenario("an_answer_to_a_form", "The data only goes out again if the user says so.",
+            step(retries(sends("ABC")), server(), progress(3, complete)), on_the_disk="ABC"),
+        scenario("a_retry_that_does_not_help", "The server sends a page now. The client can try it once more later.",
+            *broken, step(retries(page_answer), rest, progress(4, broken_off)),
+            step(retries(the_rest), rest, progress(10, complete)), on_the_disk="1234567890"),
+        scenario("the_client_gives_it_up", "Then the engine deletes what has come, and nothing is left to try.",
+            *broken, step(refuses), step({"user": "retries_the_file"})),
+        scenario("the_tab_closes_after_it_has_broken_off", "The engine deletes what has come.",
+            *broken, step(closes, {"page_hears": "beforeunload"}, client(16))),
+        scenario("an_answer_to_a_form", "The data only goes out again if the user says so. After a no, nothing comes.",
             step(posts, server(done, "POST"), offer(done)), step(names, progress(4), progress(4, broken_off)),
-            step({"user": "retries", "answers": [whole]}, client(3, kind=4, origin=app, message="", default_text="")),
-            step({"user": "answers", "accepted": True}, server(done, "POST"), offer(done)),
-            step(names, progress(10, complete)), on_the_disk="1234567890"),
-        scenario("a_full_disk", "The engine deletes what it has written.",
-            step({"disk_has_room_for": 5}), offered, started, step(then_sends("567890"), progress(4, cannot_be_written))),
+            step(retries(), send_again), step({"user": "answers", "accepted": False}),
+            step(retries(whole), send_again), step({"user": "answers", "accepted": True}, server(done, "POST"), progress(10, complete)),
+            on_the_disk="1234567890"),
+        scenario("a_full_disk", "The engine deletes what it has written, and nothing is left to try.",
+            step({"disk_has_room_for": 5}), offered, started, step(then_sends("567890"), progress(4, cannot_be_written)),
+            step({"user": "retries_the_file"})),
         scenario("something_is_there_already", "The engine never writes over a file, whoever has put it there.",
             step(opens(whole), server(), offer()), step(names, progress(0, cannot_be_written)),
             on_the_disk="mine", something_is_there=True),
@@ -5269,7 +5315,7 @@ def generate_files_suite(out_dir: Path) -> dict[str, Any]:
             {"name": "setup.exe", "type": "application/octet-stream", "shown_name": "setup.exe"},
             {"name": "report", "type": "application/octet-stream", "shown_name": "report"},
         ],
-        "scenarios_description": "How a file is loaded in one tab. The user has opened a page at `/`, unless the first step opens the tab. No page listens for `beforeunload`. `answers` are those of the server to the next requests. With the `ending` `more_follows`, the server sends the rest later, with the step `sends`. `result` says what happens to these bytes: they are `sent`, the engine takes them only `later`, or it has `closed` the connection. With `broken`, the connection ends in the middle. `needs_ms`: so long the server needs until the headers come. Otherwise, time only passes with `time_passes_ms`. `names_a_place` and `refuses_the_file` are the answers of the client to the last CRANE_EVENT_FILE, with and without a `path`. If `something_is_there`, a file with the text `mine` has the same `path`. `app` stands for what the client does without the user: it opens the tab, or calls `retry(tabID, false)`. `expected` lists what happens in this order, as in leaving.json. `on_the_disk` is what is in the file at the end, or null if there is none.",
+        "scenarios_description": "How a file is loaded in one tab. The user has opened a page at `/`, unless the first step opens the tab. No page listens for `beforeunload`. `answers` are those of the server to the next requests. With the `ending` `more_follows`, the server sends the rest later, with the step `sends`. `result` says what happens to these bytes: they are `sent`, the engine takes them only `later`, or it has `closed` the connection. With `broken`, the connection ends in the middle. `needs_ms`: so long the server needs until the headers come. Otherwise, time only passes with `time_passes_ms`. `names_a_place` and `refuses_the_file` are the answers of the client to the last CRANE_EVENT_FILE, with and without a `path`, and `retries_the_file` is `retryFile` for the same file. If `something_is_there`, a file with the text `mine` has the same `path`. `app` opens the tab without the user. `expected` lists what happens in this order, as in leaving.json. `on_the_disk` is what is in the file at the end, or null if there is none.",
         "scenarios": scenarios,
     }
     write_json(out_dir / "navigation" / "files.json", doc)
@@ -7095,6 +7141,7 @@ def form_case(
     dismiss: dict[str, Any] | None = None,
     note: str | None = None,
     differs_in: dict[str, str] | None = None,
+    profile: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """`events` is written like "click go, submit form go". `wrong` has the id of each wrong control and its mistake, and
     the user is told about the first one, unless `told` names another one or nobody."""
@@ -7120,6 +7167,7 @@ def form_case(
         "told": next((control for control in controls if control["id"] == told), None),
         "dismiss": dismiss,
         "differs_in": differs_in or {},
+        **({"profile": profile} if profile else {}),
     }
 
 
@@ -8884,6 +8932,28 @@ def form_event_cases() -> list[dict[str, Any]]:
             note="In a browser, there is no `submit` without a form. This one is an event of VML (VML 6.2).",
         ),
         form_case(
+            "return_on_a_tv",
+            implicit,
+            "Nothing happens, because the form has a button, and mostly another field follows.",
+            page(cats, named("save")),
+            [press_return("q")],
+            html=None,
+            note="On a TV, this key is the way out of a field (client-spec 4.5). No browser has that.",
+            profile={"input": "focus"},
+        ),
+        form_case(
+            "return_on_a_tv_without_a_button",
+            implicit,
+            "The form is sent as everywhere, because there is no other way to send it.",
+            page(cats, ""),
+            [press_return("q")],
+            "submit form, formdata form",
+            get("/send?q=cats"),
+            html=None,
+            note="client-spec 4.5 only names forms with a submit button.",
+            profile={"input": "focus"},
+        ),
+        form_case(
             "return_without_a_button_in_the_only_field",
             implicit,
             "The form is sent, and `submit` names no button.",
@@ -10156,7 +10226,7 @@ def generate_forms(out_dir: Path) -> dict[str, dict[str, Any]]:
     manifest = (
         "`elements` is what the manifest says about the elements in the cases (client-spec 3.4). A field that is missing there "
         "is empty. `file_modifiers` belongs to the manifest, too. `profile` is the one of the window, which has the time zone "
-        "of the user."
+        "of the user. A case with a `profile` of its own is about another device."
     )
     steps = (
         "`listeners` are there from the start: when `on` hears `event`, its script does something. `steps` come one after the "

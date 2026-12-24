@@ -1699,14 +1699,16 @@ class PagesThatAsk:
 
     def act(self, action: str, step: dict[str, Any]) -> None:
         everything = [page for _, page in self.entries]
+        self.is_from_page = "script" in step
         if action == "types":
-            self.front["is_touched"] = True
+            self.touch()
         elif action == "addEventListener":
             self.front.update(listener=step["listener"], answers_after_ms=step["answers_after_ms"])
         elif action == "removeEventListener":
             self.front["listener"] = None
         elif action == "answers":
             departure, self.departure = self.departure, None
+            self.front["has_refused"] = not step["accepted"]
             departure["goes_on" if step["accepted"] else "stays"]()
         elif action == "closes_the_window" and "app" in step:
             if self.departure:
@@ -1716,7 +1718,8 @@ class PagesThatAsk:
                     self.client_gets(4, level=3)
             self.client_gets(16)
         elif self.departure:
-            pass  # The user has to answer first.
+            if "by" in step:  # The user has to answer first. The client can have gone back already.
+                self.navigates(3)
         elif action == "window.close" and not self.is_script_closable:
             self.client_gets(4)
         elif action in ("closes_the_window", "window.close"):
@@ -1739,7 +1742,8 @@ class PagesThatAsk:
 
     def open(self, action: str, step: dict[str, Any]) -> None:
         url, is_form = step["url"], action in ("sends_the_form", "form.submit")
-        self.front["is_touched"] |= action == "sends_the_form"
+        if action == "sends_the_form":
+            self.touch()
         site = "/".join(self.url.split("/")[:3])
         if not url.startswith(site + "/"):
             self.client_gets(8, url=url, target=0, has_user_activation=self.front["is_touched"])
@@ -1754,7 +1758,8 @@ class PagesThatAsk:
         answer = step["answers"][0] if step["answers"] else None
         if answer is None:
             hint = 2 if action == "location.replace" or url == self.url else step.get("presentation_hint", 0)
-            self.leave(self.lost_with(hint), lambda: self.show(url, hint))
+            lost = self.lost_with(hint)
+            self.leave(lost, lambda: self.show(url, hint), stays=lambda: self.show_anyway(url, lost) if is_form else None)
         elif "Content-Type" in answer["headers"]:
             file = {"name": url.split("/")[-1], "type": answer["headers"]["Content-Type"], "size": None, "is_attachment": False}
             self.client_gets(17, url=url, **file, has_user_activation=True)
@@ -1773,8 +1778,12 @@ class PagesThatAsk:
 
     def leave(self, lost: list[dict[str, Any]], goes_on: Any, stays: Any = lambda: None, can_ask: bool = True) -> None:
         self.log.append({"page_hears": "beforeunload"})
+        self.front["has_cancelled"] = False
         self.departure = {"lost": lost, "goes_on": goes_on, "stays": stays, "can_ask": can_ask, "waited_ms": 0, "is_asked": False}
         self.wait(0)
+
+    def touch(self) -> None:
+        self.front.update(is_touched=True, has_refused=False)
 
     def wait(self, milliseconds: int) -> None:
         departure, page = self.departure, self.front
@@ -1782,12 +1791,17 @@ class PagesThatAsk:
             return
         departure["waited_ms"] += milliseconds
         needed_ms = math.inf if page["listener"] == "hangs" else page["answers_after_ms"]
-        if departure["waited_ms"] < min(needed_ms, self.PATIENCE_MS):
-            return
+        is_waiting = departure["waited_ms"] < min(needed_ms, self.PATIENCE_MS)
+        if is_waiting and not any(self.would_be_missed(lost) for lost in departure["lost"]):
+            return  # Nobody has to be asked about a covered page anyway.
         is_late = needed_ms > self.PATIENCE_MS
         page["has_cancelled"] = page["listener"] == "cancels" and not is_late
         if any(self.would_be_missed(lost) for lost in departure["lost"]):
-            if departure["can_ask"]:
+            if self.is_from_page and page.get("has_refused"):
+                self.client_gets(4)
+                self.departure = None
+                departure["stays"]()
+            elif departure["can_ask"]:
                 departure["is_asked"] = True
                 site = "/".join(self.url.split("/")[:3])
                 self.client_gets(3, kind=3, origin=site, message="", default_text="")
@@ -1817,6 +1831,13 @@ class PagesThatAsk:
         self.entries.insert(self.current, self.new_page(url))
         self.navigates(0, hint)
 
+    def show_anyway(self, url: str, lost: list[dict[str, Any]]) -> None:
+        """The user has said no, but the data of the form is with the server already."""
+        for page in lost:
+            if self.would_be_missed(page) and page is not self.front:
+                self.client_gets(4, level=3)
+        self.show(url, 0)
+
     def load_again(self, step: dict[str, Any]) -> None:
         self.server_gets(self.url)
         if step["answers"]:
@@ -1835,6 +1856,9 @@ class PagesThatAsk:
     def change_address(self, url: str, is_new_entry: bool) -> None:
         page = self.front
         if is_new_entry:
+            for lost in self.lost_with(0):  # A script does not wait there.
+                if self.would_be_missed(lost):
+                    self.client_gets(4, level=3)
             self.current += 1
             del self.entries[self.current :]
             self.entries.append((url, page))
@@ -2749,10 +2773,11 @@ class TestForms(unittest.TestCase):
     def test_every_case_is_complete(self) -> None:
         names = [case["name"] for case in self.cases]
         self.assertEqual(len(names), len(set(names)))
+        self.assertEqual([case["profile"] for case in self.cases if "profile" in case], [{"input": "focus"}] * 2)
         for case in self.cases:
             with self.subTest(case["name"]):
                 self.assertEqual(
-                    list(case),
+                    [field for field in case if field != "profile"],
                     ["name", "standard", "description", "note", "url", "vml", "html", "listeners", "steps", "events"]
                     + ["request", "invalid_controls", "told", "dismiss", "differs_in"],
                 )
@@ -3146,7 +3171,7 @@ class TestFiles(unittest.TestCase):
     def test_loading_follows_the_rules(self) -> None:
         for scenario in self.doc["scenarios"]:
             with self.subTest(scenario["id"]):
-                now_ms, reports, states, is_wanted = 0, [], [], True
+                now_ms, received, reports, states, is_wanted = 0, 0, [], [], True
                 for step in scenario["steps"]:
                     now_ms += step.get("time_passes_ms", 0)
                     messages = [entry["client_gets"] for entry in step["expected"] if "client_gets" in entry]
@@ -3158,10 +3183,11 @@ class TestFiles(unittest.TestCase):
                     if any(message["event_kind"] == 17 for message in messages):
                         reports, is_wanted = [], True
                     states += [message["state"] for message in progress if message["state"] != 0]
-                    received = progress[-1]["received"] if progress else None
+                    received = progress[-1]["received"] if progress else received
+                    is_open = not any(message["event_kind"] == 16 for message in messages)
                 self.assertTrue(all(later - earlier >= 100 for earlier, later in itertools.pairwise(reports)))
-                # Only a complete file stays, with as many bytes as the last message says.
-                if states[-1:] == [1]:
+                # What has come stays, also after a broken connection, but only as long as the client wants it.
+                if states[-1:] == [1] or (states[-1:] == [2] and is_wanted and is_open):
                     self.assertEqual(len(scenario["on_the_disk"].encode()), received)
                 elif not scenario["something_is_there"]:
                     self.assertIsNone(scenario["on_the_disk"])
@@ -3181,6 +3207,11 @@ class TestFiles(unittest.TestCase):
         ]
         self.assertEqual({message["state"] for message in messages if message["event_kind"] == 18}, {0, 1, 2, 3})
         self.assertEqual({message["has_user_activation"] for message in messages if message["event_kind"] == 17}, {True, False})
+        # After a broken connection, the client tries it again, gives it up, or closes the tab.
+        last = {scenario["id"]: scenario["steps"][-1] for scenario in self.doc["scenarios"]}
+        self.assertEqual(last["the_client_gives_it_up"], {"user": "retries_the_file", "expected": []})
+        self.assertIn("a_retry_goes_on_where_it_has_stopped", last)
+        self.assertIn("a_retry_starts_again_without_a_mark", last)
 
 
 class TestSavedScreens(unittest.TestCase):

@@ -1252,6 +1252,8 @@ const Case = struct {
     request: ?Request,
     invalid_controls: []const InvalidControl,
     dismiss: ?Dismiss,
+    /// Null if it is the one of all others
+    profile: ?std.json.ArrayHashMap([]const u8) = null,
 };
 const Suite = struct {
     elements: []types.ElementDefinitionSpec,
@@ -1505,6 +1507,14 @@ const World = struct {
     }
 };
 
+fn encodeProfile(arena: std.mem.Allocator, profile: *const std.json.ArrayHashMap([]const u8)) ![]const u8 {
+    var params: std.ArrayList(types.KeyValue) = .empty;
+    for (profile.map.keys(), profile.map.values()) |key, value| try params.append(arena, .{ .key = key, .value = value });
+    var enc = wire.Encoder.init(arena);
+    try enc.writeClientProfile(&.{ .params = params.items });
+    return enc.buf.items;
+}
+
 fn runForms(comptime file: []const u8) !void {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
@@ -1513,12 +1523,6 @@ fn runForms(comptime file: []const u8) !void {
 
     var manifest = wire.Encoder.init(arena);
     try manifest.writeDialectManifest(&.{ .dialect = "swiftui", .elements = suite.elements, .file_modifiers = suite.file_modifiers, .validation_messages = @constCast(&messages) });
-    var params: std.ArrayList(types.KeyValue) = .empty;
-    var profile = suite.profile.map.iterator();
-    while (profile.next()) |entry| try params.append(arena, .{ .key = entry.key_ptr.*, .value = entry.value_ptr.* });
-    var profile_wire = wire.Encoder.init(arena);
-    try profile_wire.writeClientProfile(&.{ .params = params.items });
-
     var failures: usize = 0;
     for (suite.cases) |*case| {
         var world = World{ .arena = arena, .host = undefined };
@@ -1532,7 +1536,7 @@ fn runForms(comptime file: []const u8) !void {
         for ([_][]const u8{ "https://app.example/send", if (case.request) |request| request.url else "/send" }) |url| {
             _ = capi.crane_mock_host_register_dynamic_route(world.host, .fromSlice(url), World.onRequest, &world, null, false);
         }
-        try world.run(case, profile_wire.buf.items);
+        try world.run(case, try encodeProfile(arena, if (case.profile) |*own| own else &suite.profile));
         world.check() catch {
             failures += 1;
             std.debug.print("in {s}: {f}\n", .{ case.name, std.json.fmt(.{
@@ -1839,7 +1843,7 @@ const App = struct {
             const result = capi.crane_mock_host_send_body(host, self.request, .fromSlice(step.body), @intFromEnum(step.ending));
             return std.testing.expectEqualStrings(step.result, @tagName(result));
         }
-        const Action = enum { types, follows_a_link, sends_the_form, goes_back, goes_to_another_stack, reloads, retries, closes_the_window, answers, opens_a_tab, names_a_place, refuses_the_file };
+        const Action = enum { types, follows_a_link, sends_the_form, goes_back, goes_to_another_stack, reloads, retries, retries_the_file, closes_the_window, answers, opens_a_tab, names_a_place, refuses_the_file };
         switch (std.meta.stringToEnum(Action, step.user orelse step.app orelse step.client.?).?) {
             .types => try self.dispatch(.{ .key = .{ .node_id = null, .key = "a", .code = "KeyA", .is_down = true, .modifiers = 0 } }),
             .follows_a_link => if (step.presentation_hint == 0)
@@ -1854,6 +1858,7 @@ const App = struct {
             .goes_to_another_stack => capi.crane_mock_host_go_history(host, tab_id, -step.by, false),
             .reloads => capi.crane_mock_host_reload(host, tab_id),
             .retries => capi.crane_mock_host_retry(host, tab_id, step.user != null),
+            .retries_the_file => capi.crane_mock_host_retry_file(host, self.file),
             .closes_the_window => capi.crane_mock_host_close_tab(host, tab_id, step.user != null),
             .answers => {
                 var enc = wire.Encoder.init(self.arena);

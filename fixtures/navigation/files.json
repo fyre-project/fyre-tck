@@ -1321,7 +1321,7 @@
       "shown_name": "report"
     }
   ],
-  "scenarios_description": "How a file is loaded in one tab. The user has opened a page at `/`, unless the first step opens the tab. No page listens for `beforeunload`. `answers` are those of the server to the next requests. With the `ending` `more_follows`, the server sends the rest later, with the step `sends`. `result` says what happens to these bytes: they are `sent`, the engine takes them only `later`, or it has `closed` the connection. With `broken`, the connection ends in the middle. `needs_ms`: so long the server needs until the headers come. Otherwise, time only passes with `time_passes_ms`. `names_a_place` and `refuses_the_file` are the answers of the client to the last CRANE_EVENT_FILE, with and without a `path`. If `something_is_there`, a file with the text `mine` has the same `path`. `app` stands for what the client does without the user: it opens the tab, or calls `retry(tabID, false)`. `expected` lists what happens in this order, as in leaving.json. `on_the_disk` is what is in the file at the end, or null if there is none.",
+  "scenarios_description": "How a file is loaded in one tab. The user has opened a page at `/`, unless the first step opens the tab. No page listens for `beforeunload`. `answers` are those of the server to the next requests. With the `ending` `more_follows`, the server sends the rest later, with the step `sends`. `result` says what happens to these bytes: they are `sent`, the engine takes them only `later`, or it has `closed` the connection. With `broken`, the connection ends in the middle. `needs_ms`: so long the server needs until the headers come. Otherwise, time only passes with `time_passes_ms`. `names_a_place` and `refuses_the_file` are the answers of the client to the last CRANE_EVENT_FILE, with and without a `path`, and `retries_the_file` is `retryFile` for the same file. If `something_is_there`, a file with the text `mine` has the same `path`. `app` opens the tab without the user. `expected` lists what happens in this order, as in leaving.json. `on_the_disk` is what is in the file at the end, or null if there is none.",
   "scenarios": [
     {
       "id": "in_one_piece",
@@ -2044,6 +2044,106 @@
       "on_the_disk": "1234567890"
     },
     {
+      "id": "it_breaks_twice",
+      "description": "A part does not have to repeat what the server has said about the file, so the first date still counts.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "Last-Modified": "Thu, 24 Dec 2026 10:00:00 GMT",
+                "Content-Length": "10"
+              },
+              "body": "1234",
+              "ending": "broken",
+              "needs_ms": 0
+            },
+            {
+              "status": 206,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "Content-Range": "bytes 4-9/10"
+              },
+              "body": "56",
+              "ending": "broken",
+              "needs_ms": 0
+            },
+            {
+              "status": 206,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "Content-Range": "bytes 6-9/10"
+              },
+              "body": "7890",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 0
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report",
+                "range": "bytes=4-",
+                "if_range": "Thu, 24 Dec 2026 10:00:00 GMT"
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report",
+                "range": "bytes=6-",
+                "if_range": "Thu, 24 Dec 2026 10:00:00 GMT"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 10,
+                "state": 1
+              }
+            }
+          ]
+        }
+      ],
+      "on_the_disk": "1234567890"
+    },
+    {
       "id": "it_ends_too_early",
       "description": "The connection looks complete, but bytes are missing.",
       "something_is_there": false,
@@ -2290,7 +2390,90 @@
           ]
         }
       ],
-      "on_the_disk": null
+      "on_the_disk": "1234"
+    },
+    {
+      "id": "a_part_of_another_version",
+      "description": "The server should have sent all of it. Half of each version would be worse than none.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\"",
+                "Content-Length": "10"
+              },
+              "body": "1234",
+              "ending": "broken",
+              "needs_ms": 0
+            },
+            {
+              "status": 206,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "Content-Range": "bytes 4-9/10",
+                "ETag": "\"v2\""
+              },
+              "body": "567890",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 0
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report",
+                "range": "bytes=4-",
+                "if_range": "\"v1\""
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 2
+              }
+            }
+          ]
+        }
+      ],
+      "on_the_disk": "1234"
     },
     {
       "id": "the_server_names_a_wrong_size",
@@ -2372,7 +2555,7 @@
           ]
         }
       ],
-      "on_the_disk": null
+      "on_the_disk": "1234"
     },
     {
       "id": "the_server_sends_a_page_instead",
@@ -2453,11 +2636,11 @@
           ]
         }
       ],
-      "on_the_disk": null
+      "on_the_disk": "1234"
     },
     {
       "id": "nobody_knows_whether_it_is_the_same",
-      "description": "Without an `ETag` or a `Last-Modified`, the engine cannot go on.",
+      "description": "Without an `ETag` or a `Last-Modified`, the engine does not go on by itself.",
       "something_is_there": false,
       "steps": [
         {
@@ -2516,11 +2699,123 @@
           ]
         }
       ],
-      "on_the_disk": null
+      "on_the_disk": "1234"
     },
     {
-      "id": "the_user_tries_again",
-      "description": "A file that has broken off counts as a navigation that has failed.",
+      "id": "a_retry_goes_on_where_it_has_stopped",
+      "description": "What has come stays on the disk. No second CRANE_EVENT_FILE comes.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\"",
+                "Content-Length": "10"
+              },
+              "body": "1234",
+              "ending": "broken",
+              "needs_ms": 0
+            },
+            {
+              "status": 503,
+              "headers": {},
+              "body": "",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 0
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report",
+                "range": "bytes=4-",
+                "if_range": "\"v1\""
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 2
+              }
+            }
+          ]
+        },
+        {
+          "user": "retries_the_file",
+          "answers": [
+            {
+              "status": 206,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "Content-Range": "bytes 4-9/10",
+                "ETag": "\"v1\""
+              },
+              "body": "567890",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report",
+                "range": "bytes=4-",
+                "if_range": "\"v1\""
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 10,
+                "state": 1
+              }
+            }
+          ]
+        }
+      ],
+      "on_the_disk": "1234567890"
+    },
+    {
+      "id": "a_retry_starts_again_without_a_mark",
+      "description": "Nobody knows whether the server still has the same file.",
       "something_is_there": false,
       "steps": [
         {
@@ -2578,12 +2873,46 @@
           ]
         },
         {
-          "app": "retries",
-          "answers": [],
-          "expected": []
-        },
+          "user": "retries_the_file",
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf"
+              },
+              "body": "ABC",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 3,
+                "state": 1
+              }
+            }
+          ]
+        }
+      ],
+      "on_the_disk": "ABC"
+    },
+    {
+      "id": "a_retry_that_does_not_help",
+      "description": "The server sends a page now. The client can try it once more later.",
+      "something_is_there": false,
+      "steps": [
         {
-          "user": "retries",
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
           "answers": [
             {
               "status": 200,
@@ -2592,7 +2921,14 @@
                 "ETag": "\"v1\"",
                 "Content-Length": "10"
               },
-              "body": "1234567890",
+              "body": "1234",
+              "ending": "broken",
+              "needs_ms": 0
+            },
+            {
+              "status": 503,
+              "headers": {},
+              "body": "",
               "ending": "complete",
               "needs_ms": 0
             }
@@ -2623,6 +2959,85 @@
             {
               "client_gets": {
                 "event_kind": 18,
+                "received": 4,
+                "state": 0
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report",
+                "range": "bytes=4-",
+                "if_range": "\"v1\""
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 2
+              }
+            }
+          ]
+        },
+        {
+          "user": "retries_the_file",
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "text/swiftui+vml"
+              },
+              "body": "<Text>Hello</Text>",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report",
+                "range": "bytes=4-",
+                "if_range": "\"v1\""
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 2
+              }
+            }
+          ]
+        },
+        {
+          "user": "retries_the_file",
+          "answers": [
+            {
+              "status": 206,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "Content-Range": "bytes 4-9/10",
+                "ETag": "\"v1\""
+              },
+              "body": "567890",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report",
+                "range": "bytes=4-",
+                "if_range": "\"v1\""
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 18,
                 "received": 10,
                 "state": 1
               }
@@ -2633,8 +3048,187 @@
       "on_the_disk": "1234567890"
     },
     {
+      "id": "the_client_gives_it_up",
+      "description": "Then the engine deletes what has come, and nothing is left to try.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\"",
+                "Content-Length": "10"
+              },
+              "body": "1234",
+              "ending": "broken",
+              "needs_ms": 0
+            },
+            {
+              "status": 503,
+              "headers": {},
+              "body": "",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 0
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report",
+                "range": "bytes=4-",
+                "if_range": "\"v1\""
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 2
+              }
+            }
+          ]
+        },
+        {
+          "client": "refuses_the_file",
+          "expected": []
+        },
+        {
+          "user": "retries_the_file",
+          "expected": []
+        }
+      ],
+      "on_the_disk": null
+    },
+    {
+      "id": "the_tab_closes_after_it_has_broken_off",
+      "description": "The engine deletes what has come.",
+      "something_is_there": false,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/report",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf",
+                "ETag": "\"v1\"",
+                "Content-Length": "10"
+              },
+              "body": "1234",
+              "ending": "broken",
+              "needs_ms": 0
+            },
+            {
+              "status": 503,
+              "headers": {},
+              "body": "",
+              "ending": "complete",
+              "needs_ms": 0
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/report",
+                "name": "report",
+                "type": "application/pdf",
+                "size": 10,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        },
+        {
+          "client": "names_a_place",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 0
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/report",
+                "range": "bytes=4-",
+                "if_range": "\"v1\""
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 18,
+                "received": 4,
+                "state": 2
+              }
+            }
+          ]
+        },
+        {
+          "user": "closes_the_window",
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 16
+              }
+            }
+          ]
+        }
+      ],
+      "on_the_disk": null
+    },
+    {
       "id": "an_answer_to_a_form",
-      "description": "The data only goes out again if the user says so.",
+      "description": "The data only goes out again if the user says so. After a no, nothing comes.",
       "something_is_there": false,
       "steps": [
         {
@@ -2693,7 +3287,27 @@
           ]
         },
         {
-          "user": "retries",
+          "user": "retries_the_file",
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 4,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": false,
+          "expected": []
+        },
+        {
+          "user": "retries_the_file",
           "answers": [
             {
               "status": 200,
@@ -2731,22 +3345,6 @@
             },
             {
               "client_gets": {
-                "event_kind": 17,
-                "url": "https://app.example/done",
-                "name": "done",
-                "type": "application/pdf",
-                "size": 10,
-                "is_attachment": false,
-                "has_user_activation": true
-              }
-            }
-          ]
-        },
-        {
-          "client": "names_a_place",
-          "expected": [
-            {
-              "client_gets": {
                 "event_kind": 18,
                 "received": 10,
                 "state": 1
@@ -2759,7 +3357,7 @@
     },
     {
       "id": "a_full_disk",
-      "description": "The engine deletes what it has written.",
+      "description": "The engine deletes what it has written, and nothing is left to try.",
       "something_is_there": false,
       "steps": [
         {
@@ -2829,6 +3427,10 @@
               }
             }
           ]
+        },
+        {
+          "user": "retries_the_file",
+          "expected": []
         }
       ],
       "on_the_disk": null

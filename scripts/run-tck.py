@@ -22,6 +22,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
 
@@ -1070,6 +1071,7 @@ const Step = struct {
 };
 const Suite = struct {
     elements: []types.ElementDefinitionSpec,
+    profile: std.json.ArrayHashMap([]const u8),
     cases: []const struct { vml: []const u8, expected: Expected },
     scenarios: []const struct { id: []const u8, steps: []const Step },
 };
@@ -1142,7 +1144,11 @@ test "fyre-tck values of controls are read as the kit says" {
     defer client.host.destroy();
     client.host.start();
     try client.host.registerDialectManifest(&.{ .dialect = "swiftui", .elements = suite.elements });
-    client.tab_id = try client.host.createTab(null, null);
+    client.host.setTime(%NOW%);
+    var params: std.ArrayList(types.KeyValue) = .empty;
+    var profile = suite.profile.map.iterator();
+    while (profile.next()) |entry| try params.append(arena.allocator(), .{ .key = entry.key_ptr.*, .value = entry.value_ptr.* });
+    client.tab_id = try client.host.createTab(null, &.{ .params = params.items });
     for (suite.cases) |case| {
         errdefer std.debug.print("in {s}\n", .{case.vml});
         try client.run(.{ .loads = case.vml, .expected = case.expected });
@@ -1153,6 +1159,11 @@ test "fyre-tck values of controls are read as the kit says" {
     };
 }
 """
+
+
+def zig_control_values_source(suite: dict[str, Any]) -> str:
+    now = datetime.fromisoformat(suite["now"])
+    return ZIG_CONTROL_VALUES_VERIFY.replace("%NOW%", str(int(now.timestamp())))
 
 
 def zig_string(text: str) -> str:
@@ -1211,13 +1222,14 @@ def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str
         wire_dir = repo_root / "fixtures" / "wire"
         for bin_file in wire_dir.glob("*.bin"):
             shutil.copy2(bin_file, tmp_path / bin_file.name)
-        shutil.copy2(repo_root / "fixtures" / "vml" / "control_values.json", tmp_path)
+        control_values = repo_root / "fixtures" / "vml" / "control_values.json"
+        shutil.copy2(control_values, tmp_path)
         manifest = json.loads((wire_dir / "manifest.json").read_text(encoding="utf-8"))
         security = json.loads((repo_root / "fixtures" / "security" / "url_and_injection.json").read_text(encoding="utf-8"))
         checks = {
             "tck_verify.zig": zig_wire_verify_source(manifest),
             "tck_addresses.zig": zig_address_verify_source(security["address_cases"]),
-            "tck_control_values.zig": ZIG_CONTROL_VALUES_VERIFY,
+            "tck_control_values.zig": zig_control_values_source(json.loads(control_values.read_text(encoding="utf-8"))),
         }
         for name, source_text in checks.items():
             (tmp_path / name).write_text(source_text, encoding="utf-8")
@@ -1265,6 +1277,7 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
         "forms/requests.json",
         "forms/events.json",
         "forms/checks.json",
+        "forms/files.json",
         "vss/vss_conformance.json",
         "vss/media_features.json",
         "vss/prepared_modifiers.json",

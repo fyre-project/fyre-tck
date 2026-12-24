@@ -20,7 +20,7 @@ Executable conformance test vectors, golden binary wire fixtures, and static-aud
 
 ---
 
-## The Ten Conformance Suites
+## The Eleven Conformance Suites
 
 | # | Suite Directory | Files | Purpose |
 |---|---|---|---|
@@ -34,6 +34,7 @@ Executable conformance test vectors, golden binary wire fixtures, and static-aud
 | 8 | `fixtures/calls/` | `page_calls.json`, `cancelled_requests.json` | Which capability calls need a tap, the five error names, and 54 calls from a page with the one answer that each must get. `file_reads` and `saved_names` say how many bytes `fyre.files` returns, and which file name it offers. And 7 scenarios for calls and dialogs that nobody waits for any more, because their page is gone. |
 | 9 | `fixtures/events/` | `style_event_names.json`, `hover.json`, `fonts.json` | Event names that a modifier in a style must refuse, in other letter cases too, and names that are fine. And 6 scenarios for the pointer: a client only reports it while the page needs it. And 13 for the fonts of a page: which file a name stands for, and when an element hears `load` or `error`. |
 | 10 | `fixtures/vml/` | `boolean_attributes.json`, `raw_text.json`, `page_body.json`, `control_values.json` | 85 values of boolean attributes, and 15 documents with raw text in `<style>` and `<script>`, each with what the parser must return. And 6 pages with what a client shows of them: the root is always the `<body>`, and only its content is shown. And 79 controls with the value that the engine reads from their attributes, also if it is missing, wrong or a list, and 9 scenarios for what a page, a script and the user change later. They also say which values the engine warns about, and that no warning contains a secret. |
+| 11 | `fixtures/forms/` | `data.json`, `requests.json`, `events.json`, `checks.json` | 273 cases for `<WebForm>`, which works like a form in a browser: what it sends (`data.json`) (73), how it sends it (`requests.json`) (45), which events the page hears (`events.json`) (60), and which values are wrong (`checks.json`) (95). 266 of them have the same page for a browser, so that Chrome, Firefox and WebKit can show whether the results are right. See [below](#forms). |
 
 ### Wire Fixtures
 
@@ -51,6 +52,24 @@ A `record_kind` that ends in `Bundle` stands for several records of one kind: `u
 | Host events 8 to 12 | `host_event_open_url`, `host_event_call`, `host_event_measure`, `host_event_request_cancelled`, `host_event_hover` |
 | What else a client sends | `client_profile`, `dialect_capabilities`, `css_env_physical`, `reachability_state`, `dialog_response`, `call_responses_all_3_tags`, `dialect_manifest_basic` |
 | Must be refused | `invalid_magic`, `invalid_magic_v1`, `invalid_input_tag_7_attribute_mutation`, `invalid_open_url_target`, `invalid_request_cancelled_kind`, `invalid_element_state`, `invalid_call_response_tag_3`, `invalid_utf8_in_string`, `oom_prealloc_bomb_str_list`, `oom_prealloc_bomb_ops`, `oom_prealloc_bomb_children`, `oom_prealloc_bomb_templates`, `trailing_bytes`, `truncated_frame`, `truncated_call` |
+
+### Forms
+
+A case is a page, what happens there, and what has to come out:
+
+| Field | What it says |
+|---|---|
+| `name`, `standard`, `description`, `note` | What the case is about, and the section of the [HTML standard](https://html.spec.whatwg.org/multipage/forms.html) that says it |
+| `url`, `vml` | The address of the page, and what is in its `<body>` |
+| `listeners` | What scripts of the page do when they hear an event, such as `preventDefault` |
+| `steps` | What the user or a script does, one after the other |
+| `events` | Each `click` of a button, `submit`, `invalid`, `formdata` and `reset` that the page hears, in this order |
+| `request` | The method, the whole address, the content type and the body, or null if nothing is sent |
+| `invalid_controls`, `told` | The controls with a wrong value that the engine reports in the last step, and the one that the user sees a message about |
+| `dismiss` | What `method="dialog"` closes, or null |
+| `html`, `differs_in` | The same page for a browser, and the browsers that do something else than the standard |
+
+The boundary of a `multipart/form-data` body is a different one each time. Take it from the content type, where it comes after `boundary=`, and write `BOUNDARY` in its place, there and in the body. Then both are plain texts.
 
 ---
 
@@ -72,9 +91,12 @@ fyre-tck/
 │   ├── navigation/               # own_sites.json + saved_screens.json + back_and_forward.json
 │   ├── calls/                    # page_calls.json + cancelled_requests.json
 │   ├── events/                   # style_event_names.json + hover.json + fonts.json
-│   └── vml/                      # boolean_attributes.json + raw_text.json + page_body.json + control_values.json
+│   ├── vml/                      # boolean_attributes.json + raw_text.json + page_body.json + control_values.json
+│   └── forms/                    # data.json + requests.json + events.json + checks.json
 ├── scripts/
-│   └── run-tck.py                # Conformance runner & static auditor (stdlib-only)
+│   ├── run-tck.py                # Conformance runner & static auditor (stdlib-only)
+│   ├── compare-with-browsers.py  # Runs the cases for forms in Chrome, Firefox and WebKit (macOS)
+│   └── web-view.swift            # The WKWebView for it, which nobody sees
 └── tests/
     └── test_tck.py               # Independent Python decoder & self-test suite
 ```
@@ -104,6 +126,18 @@ python3 generator/generate_fixtures.py
 # Run unittest suite
 python3 -m unittest discover -s tests -v
 ```
+
+### Comparing the Forms With Browsers
+
+```bash
+# Runs every case that has a page for a browser in Chrome, Firefox and WebKit
+./scripts/compare-with-browsers.py
+
+# Only some of them
+./scripts/compare-with-browsers.py --browser firefox --case return_
+```
+
+It needs macOS, Google Chrome and Firefox in `/Applications`, and Xcode for the WKWebView. No window appears, nothing makes a sound, and each browser gets a new profile that is removed at the end. It says where a browser does something else than a case. Exit code `0` means that every such difference is in `differs_in`.
 
 ### Auditing & Testing Clients
 
@@ -136,7 +170,7 @@ When `scripts/run-tck.py` invokes the hook:
 - The adapter MUST execute the client's native conformance tests against `$FYRE_TCK_DIR/fixtures/` covering:
   1. Decoding every valid golden binary fixture in `$FYRE_TCK_DIR/fixtures/wire/` and asserting exact field equality against the companion `.json`.
   2. Rejecting every invalid binary fixture in `$FYRE_TCK_DIR/fixtures/wire/` cleanly with no panic, crash, leak, or OOM.
-  3. Verifying `$FYRE_TCK_DIR/fixtures/store/sequence_and_atomicity.json`, `vss/vss_conformance.json`, `vss/media_features.json`, `vss/prepared_modifiers.json`, `security/url_and_injection.json`, `capabilities/schemas.json`, `navigation/own_sites.json`, `navigation/saved_screens.json`, `navigation/back_and_forward.json`, `calls/page_calls.json`, `calls/cancelled_requests.json`, `events/style_event_names.json`, `events/hover.json`, `events/fonts.json`, `vml/boolean_attributes.json`, `vml/raw_text.json`, `vml/page_body.json`, and `vml/control_values.json`.
+  3. Verifying `$FYRE_TCK_DIR/fixtures/store/sequence_and_atomicity.json`, `vss/vss_conformance.json`, `vss/media_features.json`, `vss/prepared_modifiers.json`, `security/url_and_injection.json`, `capabilities/schemas.json`, `navigation/own_sites.json`, `navigation/saved_screens.json`, `navigation/back_and_forward.json`, `calls/page_calls.json`, `calls/cancelled_requests.json`, `events/style_event_names.json`, `events/hover.json`, `events/fonts.json`, `vml/boolean_attributes.json`, `vml/raw_text.json`, `vml/page_body.json`, `vml/control_values.json`, `forms/data.json`, `forms/requests.json`, `forms/events.json`, and `forms/checks.json`.
 - Exit code `0` signals `PASS`; any non-zero exit code signals `FAIL`.
 
 ---

@@ -6240,7 +6240,8 @@ def sends(name: str, standard: str, description: str, controls: str, query: str,
 
 
 def form_data_cases() -> list[dict[str, Any]]:
-    """What is sent."""
+    """What is sent. Web platform tests about it: constructing-form-data-set.html, form_attribute.html, dirname-*.html,
+    hidden-charset-case-sensitive.html, newline-normalization.html."""
     entry_list, owner, naming, disabling = "4.10.22.4", "4.10.18.3", "4.10.19.1", "4.10.19.5"
     sizes = '<Text tag="s">Small</Text><Text tag="m">Medium</Text><Text tag="l">Large</Text>'
     rows = '<Text tag="a">Inbox</Text><Text tag="b">Drafts</Text><Text tag="c">Archive</Text>'
@@ -6704,7 +6705,8 @@ def form_data_cases() -> list[dict[str, Any]]:
             "the_direction_that_a_text_has_by_itself",
             "4.10.19.2",
             'With `dir="auto"`, the first letter with a direction decides.',
-            '<TextField name="a" value="1 \u05d0 b" dirname="a.dir" dir="auto"/><TextField name="b" value="1 b \u05d0" dirname="b.dir" dir="auto"/>',
+            '<TextField name="a" value="1 \u05d0 b" dirname="a.dir" dir="auto"/>'
+            '<TextField name="b" value="1 b \u05d0" dirname="b.dir" dir="auto"/>',
             "a=1+%D7%90+b&a.dir=rtl&b=1+b+%D7%90&b.dir=ltr",
         ),
         sends(
@@ -6866,7 +6868,8 @@ def form_data_cases() -> list[dict[str, Any]]:
             '<DatePicker name="start" selection="2026-12-24T18:30:15"/>',
             "day=2026-12-24&at=18%3A30&start=2026-12-24T18%3A30",
             html=None,
-            note="In a browser, a control for a day would be empty with such a value, and one with a time would show the seconds.",
+            note="In a browser, a control for only a day or only a time would be empty with such a value, and one for both would "
+            "send the seconds, too.",
         ),
         sends(
             "a_date_with_a_time_zone",
@@ -7081,7 +7084,8 @@ def form_data_cases() -> list[dict[str, Any]]:
 
 
 def form_request_cases() -> list[dict[str, Any]]:
-    """How it is sent."""
+    """How it is sent. Web platform tests about it: urlencoded2.window.js, multipart-formdata.window.js, text-plain.window.js,
+    form-action-submission.html, submit-entity-body.html."""
     algorithm, attributes, charset = "4.10.22.3", "4.10.19.6", "4.10.22.5"
     cats = '<TextField name="q" value="cats"/>'
     cart = f"{APP}/shop/cart?step=1#top"
@@ -7111,7 +7115,10 @@ def form_request_cases() -> list[dict[str, Any]]:
     encoded_signs = "%21%22%23%24%25%26%27%28%29*%2B%2C-.%2F%3A%3B%3C%3D%3E%3F%40%5B%5C%5D%5E_%60%7B%7C%7D%7E"
     in_xml = {'"': "&quot;", "\n": "&#10;"}
     of_signs = f'<TextField name="{escape(signs, in_xml)}" value="{escape(signs, in_xml)}"/><TextField name="a b" value="1 2 "/>'
-    of_letters = '<TextField name="\u00e9" value="\u00fc"/><TextField name="\u0627\u0633\u0645" value="\u0645\u0631\u062d\u0628\u0627"/><TextField name="\U0001f600" value="\U0001f44d\U0001f3fd"/>'
+    of_letters = (
+        '<TextField name="\u00e9" value="\u00fc"/><TextField name="\u0627\u0633\u0645" value="\u0645\u0631\u062d\u0628\u0627"/>'
+        '<TextField name="\U0001f600" value="\U0001f44d\U0001f3fd"/>'
+    )
     encoded_letters = "%C3%A9=%C3%BC&%D8%A7%D8%B3%D9%85=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7&%F0%9F%98%80=%F0%9F%91%8D%F0%9F%8F%BD"
     of_lines = '<TextEditor name="a&#10;b" value="1&#10;2"/><TextEditor name="c" value="&#10;"/>'
     return [
@@ -7476,7 +7483,7 @@ def form_request_cases() -> list[dict[str, Any]]:
                 f'action="{address}"',
                 None,
                 html=None,
-                note="A browser runs or shows such an address. In a Fyre app, no page can go to one (VML 2.3).",
+                note="No page of a Fyre app can go to such an address (VML 2.3).",
             )
             for scheme, address in (("javascript", "javascript:alert(1)"), ("data", "data:text/html,Hello"))
         ),
@@ -7487,14 +7494,14 @@ def form_request_cases() -> list[dict[str, Any]]:
             'action="http://app.example/send" method="post"',
             None,
             html=None,
-            note="A browser sends it, but asks the user first. In a Fyre app, only a page that comes from `http:` on the same "
-            "computer can do this (client-spec 4.5).",
+            note="In a Fyre app, only a page that comes from `http:` on the same computer can do this (client-spec 4.5).",
         ),
     ]
 
 
 def form_event_cases() -> list[dict[str, Any]]:
-    """What happens."""
+    """What happens. Web platform tests about it: form-submission-algorithm.html, form-double-submit*.html, reset-form.html,
+    implicit-submission.optional.html, dialog-form-submission.html."""
     algorithm, implicit, resetting, buttons = "4.10.22.3", "4.10.22.2", "4.10.23", "4.10.6"
     dialogs = algorithm
     cats = '<TextField id="q" name="q" value="cats"/>'
@@ -7932,7 +7939,7 @@ def form_event_cases() -> list[dict[str, Any]]:
             [press_return("alone")],
             "submit alone",
             html=None,
-            note="In a browser, the page would hear nothing. This is an event of VML (VML 6.2).",
+            note="In a browser, there is no `submit` without a form. This one is an event of VML (VML 6.2).",
         ),
         form_case(
             "return_without_a_button_in_the_only_field",
@@ -8206,7 +8213,8 @@ def form_event_cases() -> list[dict[str, Any]]:
 
 
 def form_check_cases() -> list[dict[str, Any]]:
-    """What is checked."""
+    """What is checked. Web platform tests about it: form-validation-*.html, pattern_attribute_v_flag.html,
+    form-submit-invalid.html."""
     required, lengths, pattern, limits, steps = "4.10.5.3.4", "4.10.19.4", "4.10.5.3.6", "4.10.5.3.7", "4.10.5.3.8"
     validation, custom = "4.10.21.2", "4.10.21.3"
     needed = '<TextField id="q" name="q" required="true"/>'
@@ -8215,11 +8223,18 @@ def form_check_cases() -> list[dict[str, Any]]:
         return f'<WebForm id="form" action="/send">{controls}{buttons}</WebForm>'
 
     def fails(
-        name: str, standard: str, description: str, control: str, mistake: str, *before: dict[str, Any], **more: Any
+        name: str,
+        standard: str,
+        description: str,
+        control: str,
+        mistake: str,
+        *before: dict[str, Any],
+        events: str = "click go, invalid q",
+        **more: Any,
     ) -> dict[str, Any]:
         """The control `q` is wrong, so the button sends nothing."""
         steps = [*before, press("go")]
-        return form_case(name, standard, description, page(control), steps, "click go, invalid q", wrong={"q": mistake}, **more)
+        return form_case(name, standard, description, page(control), steps, events, wrong={"q": mistake}, **more)
 
     def field(more: str) -> str:
         return f'<TextField id="q" name="q" {more}/>'
@@ -8863,8 +8878,8 @@ def form_check_cases() -> list[dict[str, Any]]:
             "customError",
             script("setCustomValidity", "q", value="This name is taken."),
             script("reset", "form"),
-        )
-        | {"events": [{"event": name, "id": target, "submitter": None} for name, target in (("reset", "form"), ("click", "go"), ("invalid", "q"))]},
+            events="reset form, click go, invalid q",
+        ),
         # Several mistakes
         form_case(
             "two_wrong_controls",
@@ -9021,15 +9036,15 @@ def form_file_cases() -> list[dict[str, Any]]:
         uploads_as("a_file", multipart, "Its part has the name, the type and what is in it.", picker(), part(*cat), cat),
         uploads_as("no_file", entry_list, "An empty file without a name is sent.", picker(), nothing),
         uploads_as("several_files", entry_list, "Each one is a part of its own.", several, part(*cat) + part(*dog), cat, dog),
-        uploads_as(
+        form_case(
             "another_file",
             uploads,
             "It takes the place of the first one, and is not added to it.",
-            several,
-            part(*dog),
-            dog,
-        )
-        | {"steps": [choose_files("file", cat), choose_files("file", dog), press("go")]},
+            page(several),
+            [choose_files("file", cat), choose_files("file", dog), press("go")],
+            SENT,
+            post("/send", f"{part(*dog)}--BOUNDARY--\r\n", MULTIPART),
+        ),
         uploads_as(
             "a_file_without_a_type",
             multipart,

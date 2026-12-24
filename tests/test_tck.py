@@ -1219,7 +1219,8 @@ class ControlModel:
         except ValueError:
             return None
         if zone:
-            moment = datetime.datetime.fromisoformat(f"{moment.isoformat()}{zone.upper()}").astimezone(self.zone)
+            offset = zone.upper().replace("Z", "+00:00")
+            moment = datetime.datetime.fromisoformat(f"{moment.isoformat()}{offset}").astimezone(self.zone)
         is_day, is_time = self.is_in_state("day_only"), self.is_in_state("time_only")
         return moment.strftime("%Y-%m-%d" if is_day or self.kind == "multi_date" else "%H:%M" if is_time else "%Y-%m-%dT%H:%M")
 
@@ -2859,6 +2860,13 @@ class TestSuitesAndRunner(unittest.TestCase):
             "input_event_tag = 7",
         ):
             self.assertTrue(any(rx.search(sample) for rx in compiled), f"Banned sample not matched: {sample}")
+
+    def test_the_comparison_with_browsers_starts(self) -> None:
+        script = REPO_ROOT / "scripts" / "compare-with-browsers.py"
+        proc = subprocess.run([sys.executable, str(script), "--help"], capture_output=True, text=True, check=False)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        for browser in ("chrome", "firefox", "webkit"):
+            self.assertIn(browser, proc.stdout)
 
     def test_runner_cli_self_test_and_synthetic_clients(self) -> None:
         runner = REPO_ROOT / "scripts" / "run-tck.py"

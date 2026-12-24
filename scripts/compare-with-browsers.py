@@ -47,6 +47,7 @@ PATIENCE = 90  # Seconds for one answer. A busy Mac can be very slow.
 RECORDER = """
 window.kit = {
   events: [], invalid: [], dismiss: null, inputs: 0, isLeft: false, isSettled: false,
+  // The first one counts, as in the table of client-spec 4.5.
   mistakes: ["customError", "badInput", "valueMissing", "typeMismatch", "patternMismatch", "tooLong", "tooShort",
              "rangeUnderflow", "rangeOverflow", "stepMismatch"],
   element: id => document.getElementById(id),
@@ -108,16 +109,20 @@ window.kit = {
     const {left, top, width, height} = element.getBoundingClientRect();
     return [left + width / 2, top + height / 2, !element.matches(":disabled")];
   },
-  // The navigation of a form that is sent begins in a task of its own, a little later.
+  // Waits until nothing more can happen. A form is only sent after `formdata`, but then a browser can need a while until
+  // it leaves the page. Only a few cases stop a form that late, so only they have to wait for the whole time.
   async settle() {
-    for (let round = 0; round < 6; round++) await new Promise(done => setTimeout(done, 10));
+    const start = performance.now();
+    const canBeSent = () => kit.events.some(({event}) => event == "formdata") && !kit.dismiss;
+    for (let round = 0; round < 6 || (canBeSent() && performance.now() < start + 3000); round++) {
+      await new Promise(done => setTimeout(done, 10));
+    }
     kit.isSettled = true;
-    onbeforeunload = null; // Otherwise Chrome asks this page before it opens the next one, and can wait forever.
   },
   // The controls with a wrong value that the page has heard about in the last step, and the one that has the focus: a
   // browser gives it to the control that it tells the user about.
   wrong() {
-    const controls = kit.invalid.filter(({event}) => !event.defaultPrevented).map(({event}) => event.target);
+    const controls = kit.invalid.filter(event => !event.defaultPrevented).map(event => event.target);
     const describe = element => ({id: element.id, mistake: kit.mistakes.find(mistake => element.validity[mistake])});
     const told = controls.find(element => element == document.activeElement);
     return {invalid_controls: controls.map(describe), told: told ? describe(told) : null};
@@ -128,7 +133,7 @@ for (const name of ["click", "submit", "invalid", "formdata", "reset"]) {
   addEventListener(name, event => {
     if (name == "click" && event.target.localName != "button") return;
     kit.events.push({event: name, id: event.target.id, submitter: event.submitter ? event.submitter.id : null});
-    if (name == "invalid") kit.invalid.push({event});
+    if (name == "invalid") kit.invalid.push(event);
     sessionStorage.events = JSON.stringify(kit.events);
   }, true);
 }
@@ -137,7 +142,7 @@ addEventListener("close", ({target}) => {
   kit.dismiss = {id: target.querySelector("form").id, return_value: value == "nothing" ? null : value};
 }, true);
 for (const name of ["keyup", "mouseup"]) addEventListener(name, () => { kit.inputs += 1; }, true);
-onbeforeunload = () => { kit.isLeft = true; };
+navigation.addEventListener("navigate", () => { kit.isLeft = true; });
 """
 
 # Null while a page is loading, or while nobody knows yet whether the form is sent.
@@ -234,7 +239,12 @@ class WebSocket:
 
     def write(self, opcode: int, payload: bytes) -> None:
         size, mask = len(payload), os.urandom(4)
-        length = bytes([128 | size]) if size < 126 else bytes([128 | 126]) + size.to_bytes(2) if size < 1 << 16 else bytes([255]) + size.to_bytes(8)
+        if size < 126:
+            length = bytes([128 | size])
+        elif size < 1 << 16:
+            length = bytes([128 | 126]) + size.to_bytes(2, "big")
+        else:
+            length = bytes([128 | 127]) + size.to_bytes(8, "big")
         masked = bytes(byte ^ mask[index % 4] for index, byte in enumerate(payload))
         self.connection.sendall(bytes([128 | opcode]) + length + mask + masked)
 
@@ -244,7 +254,7 @@ class WebSocket:
             first, second = self.stream.read(2)
             size = second & 127
             if size > 125:
-                size = int.from_bytes(self.stream.read(2 if size == 126 else 8))
+                size = int.from_bytes(self.stream.read(2 if size == 126 else 8), "big")
             payload = self.stream.read(size)
             if first & 15 == 8:
                 raise BrowserError("the browser has closed the connection")
@@ -280,7 +290,10 @@ class Browser:
         # With another home, the program saves nothing in the library of the user.
         environment = {**os.environ, "HOME": str(self.folder), "CFFIXED_USER_HOME": str(self.folder)}
         options = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, **options}
-        self.process = subprocess.Popen(command, cwd=self.folder, env=environment, **options)
+        try:
+            self.process = subprocess.Popen(command, cwd=self.folder, env=environment, **options)
+        except FileNotFoundError as error:
+            raise SystemExit(f"{self.name} is not there: {error.filename}") from error
 
     def close(self) -> None:
         if self.process is None:
@@ -337,13 +350,12 @@ class Chrome(Browser):
         flags = [
             "--headless", "--remote-debugging-port=0", f"--user-data-dir={self.folder}", "--no-first-run",
             "--no-default-browser-check", "--allow-pre-commit-input", "--disable-background-networking",
-            "--disable-component-update",
-            "--disable-default-apps", "--disable-extensions", "--disable-sync", "--disable-breakpad", "--mute-audio",
-            "--password-store=basic", "--use-mock-keychain", "--disable-features=MediaRouter,Translate",
+            "--disable-component-update", "--disable-default-apps", "--disable-extensions", "--disable-sync",
+            "--disable-breakpad", "--mute-audio", "--password-store=basic", "--use-mock-keychain",
         ]  # fmt: skip
         self.start([CHROME, *flags, "about:blank"])
         file = self.folder / "DevToolsActivePort"
-        port, path = wait_for("Chrome", lambda: file.exists() and file.read_text().count("\n") and file.read_text().split("\n"))
+        port, path = wait_for("Chrome", lambda: file.exists() and re.findall(r"^\d+$|^/.+$", file.read_text(), re.MULTILINE))
         self.socket = WebSocket(int(port), path)
         self.version = self.socket.call("Browser.getVersion", {})["product"].split("/")[1]
         target = self.socket.call("Target.createTarget", {"url": "about:blank"})["targetId"]
@@ -558,7 +570,7 @@ def run(browser: Browser, site: Site, case: dict[str, Any]) -> dict[str, Any]:
     wait_for("the page", lambda: browser.ask("document.readyState == 'complete' && window.kit != undefined"))
     browser.evaluate(f"kit.listen({json.dumps(case['listeners'])})")
     surprises = [take_step(browser, step) for step in case["steps"]]
-    browser.evaluate("window.kit && void kit.settle()")
+    browser.evaluate("void (window.kit && kit.settle())")
 
     def result() -> Any:
         try:
@@ -568,35 +580,40 @@ def run(browser: Browser, site: Site, case: dict[str, Any]) -> dict[str, Any]:
 
     found = wait_for("the end of the case", result)
     url = found.pop("url")
-    request = None
-    if url:
-        # Without a request, the browser has gone somewhere by itself.
-        request = {**(site.requests or [{"method": None, "content_type": None, "body": None}])[-1], "url": url.replace(site.origin, APP)}
-        content_type, body = request["content_type"], request["body"]
-        if content_type and "boundary=" in content_type:
-            boundary = content_type.split("boundary=")[1]
-            request["content_type"] = content_type.replace(boundary, "BOUNDARY")
-            body = body.replace(boundary.encode(), b"BOUNDARY")
-        request["body"] = None if body is None else body.decode()
+    if len(site.requests) != (1 if url else 0):
+        surprises.append(f"{len(site.requests)} requests, and the browser shows {url or 'the page of the case'}")
     if browser.name in ("Chrome", "WebKit"):
         found["events"] = without_habits(case, found["events"], found["dismiss"])
-    return {**found, "request": request, "scripts": [surprise for surprise in surprises if surprise]}
+    request = as_in_a_case(site.requests[-1], url.replace(site.origin, APP)) if url and site.requests else None
+    return {**found, "request": request, "surprises": [surprise for surprise in surprises if surprise]}
 
 
-def without_habits(case: dict[str, Any], events: list[dict[str, Any]], dismiss: dict[str, Any] | None) -> list[dict[str, Any]]:
+def as_in_a_case(request: dict[str, Any], url: str) -> dict[str, Any]:
+    content_type, body = request["content_type"], request["body"]
+    if content_type and "boundary=" in content_type:
+        boundary = content_type.split("boundary=")[1]
+        content_type, body = content_type.replace(boundary, "BOUNDARY"), body.replace(boundary.encode(), b"BOUNDARY")
+    body = None if body is None else body.decode()
+    return {"method": request["method"], "url": url, "content_type": content_type, "body": body}
+
+
+def without_habits(
+    case: dict[str, Any], events: list[dict[str, Any]], dismiss: dict[str, Any] | None
+) -> list[dict[str, Any]]:
     """Chrome and WebKit do two things with `formdata` that the standard does not say. One case names each of them. In all
     others they are left out here, so that they do not hide another difference."""
     if case["name"] in ("formdata_comes_once", "a_dialog"):
         return events
     if dismiss:  # They send none if the form only closes a dialog.
         return [*events, {"event": "formdata", "id": dismiss["id"], "submitter": None}]
-    if re.search(r'<form[^>]* method="post"', case["html"], re.IGNORECASE) and [event["event"] for event in events[-2:]] == ["formdata"] * 2:
+    is_post = re.search(r'<form[^>]* method="post"', case["html"], re.IGNORECASE)
+    if is_post and [event["event"] for event in events[-2:]] == ["formdata", "formdata"]:
         return events[:-1]  # They send a second one for `post`, because their event `navigate` needs the data, too.
     return events
 
 
 def differences(case: dict[str, Any], found: dict[str, Any]) -> list[str]:
-    lines = [f"script: {surprise}" for surprise in found["scripts"]]
+    lines = list(found["surprises"])
     for key in ("events", "request", "invalid_controls", "told", "dismiss"):
         if found[key] != case[key]:
             lines.append(f"{key}: {json.dumps(found[key], ensure_ascii=False)}")

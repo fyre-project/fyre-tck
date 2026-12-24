@@ -3475,7 +3475,7 @@
       "name": "a_date_with_more_than_the_picker_shows",
       "standard": "4.10.22.4",
       "description": "What is sent is what the user sees.",
-      "note": "In a browser, a control for a day would be empty with such a value, and one with a time would show the seconds.",
+      "note": "In a browser, a control for only a day or only a time would be empty with such a value, and one for both would send the seconds, too.",
       "url": "https://app.example/page",
       "vml": "<WebForm id=\"form\" action=\"/send\"><DatePicker name=\"day\" selection=\"2026-12-24T18:30:15\" displayedComponents=\"date\"/><DatePicker name=\"at\" selection=\"2026-12-24T18:30:15\" displayedComponents=\"hourAndMinute\"/><DatePicker name=\"start\" selection=\"2026-12-24T18:30:15\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
       "html": null,

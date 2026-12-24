@@ -5397,16 +5397,22 @@ def generate_cancelled_requests_suite(out_dir: Path) -> dict[str, Any]:
 
 
 def generate_style_event_names_suite(out_dir: Path) -> dict[str, Any]:
-    refused_names = [
-        "click", "dblclick", "contextmenu", "input", "beforeinput", "change", "submit", "reset",
-        "focus", "blur", "focusin", "focusout", "dismiss", "close", "cancel", "toggle", "refresh",
-        "load", "error", "scroll", "wheel", "select", "selectionchange", "copy", "cut", "paste", "drop",
-        "invalid", "formdata",
+    of_elements = [
+        "click", "dblclick", "auxclick", "contextmenu", "input", "beforeinput", "textInput", "change", "submit", "reset",
+        "invalid", "formdata", "focus", "blur", "focusin", "focusout", "DOMActivate", "DOMFocusIn", "DOMFocusOut", "select",
+        "selectionchange", "copy", "cut", "paste", "drop", "scroll", "scrollend", "wheel", "gotpointercapture",
+        "lostpointercapture", "load", "error", "abort", "toggle", "close", "cancel", "dismiss", "refresh", "success", "failure",
     ]
+    of_the_page = [
+        "DOMContentLoaded", "readystatechange", "pageshow", "pagehide", "pagereveal", "pageswap", "visibilitychange",
+        "beforeunload", "unload", "popstate", "hashchange", "message", "messageerror", "storage", "online", "offline", "resize",
+        "languagechange", "beforeprint", "afterprint", "unhandledrejection", "rejectionhandled",
+    ]
+    refused_names = of_elements + of_the_page
     refused_prefixes = ["key", "mouse", "pointer", "touch", "drag", "composition"]
 
     refused = refused_names + refused_prefixes
-    refused += ["CLICK", "Submit", "dblClick", "focusIn"]
+    refused += ["CLICK", "Submit", "dblClick", "focusIn", "domcontentloaded", "textinput", "BeforeUnload"]
     refused += ["keydown", "keyboardShown", "mouseenter", "pointerup", "touchstart", "dragover", "compositionend"]
     refused += [f"{prefix.upper()}Moved" for prefix in refused_prefixes]
     allowed = [
@@ -5417,6 +5423,8 @@ def generate_style_event_names_suite(out_dir: Path) -> dict[str, Any]:
         "double-click",
         "loaded",
         "dropped",
+        "messageSent",
+        "resized",
         "monkey",
         "swipe",
         "größeChanged",
@@ -5429,11 +5437,13 @@ def generate_style_event_names_suite(out_dir: Path) -> dict[str, Any]:
         "onSubmit(action: entered)": False,
         "onSubmit(of: .search, action: searched)": False,
         "onTapGesture(perform: formdata)": True,
+        "onDisappear(perform: visibilitychange)": True,
+        "onDisappear(perform: chapterClosed)": False,
     }
     doc = {
         "schema_version": 1,
         "spec_version": CLIENT_SPEC_VERSION,
-        "description": "Event names that a modifier must refuse with FYRE-MOD-002, and names that it accepts (SPEC.md Section 4.2, Events From Styles). The comparison ignores the case of ASCII letters only, so the last case is fine: it ends in a Kelvin sign (U+212A), not in a K.",
+        "description": "Event names that a modifier must refuse with FYRE-MOD-002, and names that it accepts (SPEC.md Section 4.2, Events From Styles). First come the names of events on elements, and then those of the page: an event of an element also reaches the window, so a style could tell the page that the user has left it. The comparison ignores the case of ASCII letters only, so the last case is fine: it ends in a Kelvin sign (U+212A), not in a K.",
         "diagnostic": "FYRE-MOD-002",
         "refused_names": refused_names,
         "refused_prefixes": refused_prefixes,

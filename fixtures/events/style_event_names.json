@@ -1,38 +1,71 @@
 {
   "schema_version": 1,
   "spec_version": "2.0.0",
-  "description": "Event names that a modifier must refuse with FYRE-MOD-002, and names that it accepts (SPEC.md Section 4.2, Events From Styles). The comparison ignores the case of ASCII letters only, so the last case is fine: it ends in a Kelvin sign (U+212A), not in a K.",
+  "description": "Event names that a modifier must refuse with FYRE-MOD-002, and names that it accepts (SPEC.md Section 4.2, Events From Styles). First come the names of events on elements, and then those of the page: an event of an element also reaches the window, so a style could tell the page that the user has left it. The comparison ignores the case of ASCII letters only, so the last case is fine: it ends in a Kelvin sign (U+212A), not in a K.",
   "diagnostic": "FYRE-MOD-002",
   "refused_names": [
     "click",
     "dblclick",
+    "auxclick",
     "contextmenu",
     "input",
     "beforeinput",
+    "textInput",
     "change",
     "submit",
     "reset",
+    "invalid",
+    "formdata",
     "focus",
     "blur",
     "focusin",
     "focusout",
-    "dismiss",
-    "close",
-    "cancel",
-    "toggle",
-    "refresh",
-    "load",
-    "error",
-    "scroll",
-    "wheel",
+    "DOMActivate",
+    "DOMFocusIn",
+    "DOMFocusOut",
     "select",
     "selectionchange",
     "copy",
     "cut",
     "paste",
     "drop",
-    "invalid",
-    "formdata"
+    "scroll",
+    "scrollend",
+    "wheel",
+    "gotpointercapture",
+    "lostpointercapture",
+    "load",
+    "error",
+    "abort",
+    "toggle",
+    "close",
+    "cancel",
+    "dismiss",
+    "refresh",
+    "success",
+    "failure",
+    "DOMContentLoaded",
+    "readystatechange",
+    "pageshow",
+    "pagehide",
+    "pagereveal",
+    "pageswap",
+    "visibilitychange",
+    "beforeunload",
+    "unload",
+    "popstate",
+    "hashchange",
+    "message",
+    "messageerror",
+    "storage",
+    "online",
+    "offline",
+    "resize",
+    "languagechange",
+    "beforeprint",
+    "afterprint",
+    "unhandledrejection",
+    "rejectionhandled"
   ],
   "refused_prefixes": [
     "key",
@@ -52,6 +85,10 @@
       "refused": true
     },
     {
+      "name": "auxclick",
+      "refused": true
+    },
+    {
       "name": "contextmenu",
       "refused": true
     },
@@ -64,6 +101,10 @@
       "refused": true
     },
     {
+      "name": "textInput",
+      "refused": true
+    },
+    {
       "name": "change",
       "refused": true
     },
@@ -73,6 +114,14 @@
     },
     {
       "name": "reset",
+      "refused": true
+    },
+    {
+      "name": "invalid",
+      "refused": true
+    },
+    {
+      "name": "formdata",
       "refused": true
     },
     {
@@ -92,39 +141,15 @@
       "refused": true
     },
     {
-      "name": "dismiss",
+      "name": "DOMActivate",
       "refused": true
     },
     {
-      "name": "close",
+      "name": "DOMFocusIn",
       "refused": true
     },
     {
-      "name": "cancel",
-      "refused": true
-    },
-    {
-      "name": "toggle",
-      "refused": true
-    },
-    {
-      "name": "refresh",
-      "refused": true
-    },
-    {
-      "name": "load",
-      "refused": true
-    },
-    {
-      "name": "error",
-      "refused": true
-    },
-    {
-      "name": "scroll",
-      "refused": true
-    },
-    {
-      "name": "wheel",
+      "name": "DOMFocusOut",
       "refused": true
     },
     {
@@ -152,11 +177,151 @@
       "refused": true
     },
     {
-      "name": "invalid",
+      "name": "scroll",
       "refused": true
     },
     {
-      "name": "formdata",
+      "name": "scrollend",
+      "refused": true
+    },
+    {
+      "name": "wheel",
+      "refused": true
+    },
+    {
+      "name": "gotpointercapture",
+      "refused": true
+    },
+    {
+      "name": "lostpointercapture",
+      "refused": true
+    },
+    {
+      "name": "load",
+      "refused": true
+    },
+    {
+      "name": "error",
+      "refused": true
+    },
+    {
+      "name": "abort",
+      "refused": true
+    },
+    {
+      "name": "toggle",
+      "refused": true
+    },
+    {
+      "name": "close",
+      "refused": true
+    },
+    {
+      "name": "cancel",
+      "refused": true
+    },
+    {
+      "name": "dismiss",
+      "refused": true
+    },
+    {
+      "name": "refresh",
+      "refused": true
+    },
+    {
+      "name": "success",
+      "refused": true
+    },
+    {
+      "name": "failure",
+      "refused": true
+    },
+    {
+      "name": "DOMContentLoaded",
+      "refused": true
+    },
+    {
+      "name": "readystatechange",
+      "refused": true
+    },
+    {
+      "name": "pageshow",
+      "refused": true
+    },
+    {
+      "name": "pagehide",
+      "refused": true
+    },
+    {
+      "name": "pagereveal",
+      "refused": true
+    },
+    {
+      "name": "pageswap",
+      "refused": true
+    },
+    {
+      "name": "visibilitychange",
+      "refused": true
+    },
+    {
+      "name": "beforeunload",
+      "refused": true
+    },
+    {
+      "name": "unload",
+      "refused": true
+    },
+    {
+      "name": "popstate",
+      "refused": true
+    },
+    {
+      "name": "hashchange",
+      "refused": true
+    },
+    {
+      "name": "message",
+      "refused": true
+    },
+    {
+      "name": "messageerror",
+      "refused": true
+    },
+    {
+      "name": "storage",
+      "refused": true
+    },
+    {
+      "name": "online",
+      "refused": true
+    },
+    {
+      "name": "offline",
+      "refused": true
+    },
+    {
+      "name": "resize",
+      "refused": true
+    },
+    {
+      "name": "languagechange",
+      "refused": true
+    },
+    {
+      "name": "beforeprint",
+      "refused": true
+    },
+    {
+      "name": "afterprint",
+      "refused": true
+    },
+    {
+      "name": "unhandledrejection",
+      "refused": true
+    },
+    {
+      "name": "rejectionhandled",
       "refused": true
     },
     {
@@ -197,6 +362,18 @@
     },
     {
       "name": "focusIn",
+      "refused": true
+    },
+    {
+      "name": "domcontentloaded",
+      "refused": true
+    },
+    {
+      "name": "textinput",
+      "refused": true
+    },
+    {
+      "name": "BeforeUnload",
       "refused": true
     },
     {
@@ -280,6 +457,14 @@
       "refused": false
     },
     {
+      "name": "messageSent",
+      "refused": false
+    },
+    {
+      "name": "resized",
+      "refused": false
+    },
+    {
       "name": "monkey",
       "refused": false
     },
@@ -321,6 +506,14 @@
     {
       "style": "onTapGesture(perform: formdata)",
       "refused": true
+    },
+    {
+      "style": "onDisappear(perform: visibilitychange)",
+      "refused": true
+    },
+    {
+      "style": "onDisappear(perform: chapterClosed)",
+      "refused": false
     }
   ]
 }

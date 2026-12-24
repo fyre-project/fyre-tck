@@ -2306,9 +2306,12 @@ class TestTyping(unittest.TestCase):
 
 
 class TestStyleEventNames(unittest.TestCase):
-    NAMES = """click dblclick contextmenu input beforeinput change submit reset focus blur focusin focusout
-        dismiss close cancel toggle refresh load error scroll wheel select selectionchange copy cut paste drop invalid
-        formdata""".split()
+    NAMES = """click dblclick auxclick contextmenu input beforeinput textInput change submit reset invalid formdata focus
+        blur focusin focusout DOMActivate DOMFocusIn DOMFocusOut select selectionchange copy cut paste drop scroll scrollend
+        wheel gotpointercapture lostpointercapture load error abort toggle close cancel dismiss refresh success failure
+        DOMContentLoaded readystatechange pageshow pagehide pagereveal pageswap visibilitychange beforeunload unload popstate
+        hashchange message messageerror storage online offline resize languagechange beforeprint afterprint
+        unhandledrejection rejectionhandled""".split()
     PREFIXES = "key mouse pointer touch drag composition".split()
 
     def setUp(self) -> None:
@@ -2320,7 +2323,8 @@ class TestStyleEventNames(unittest.TestCase):
 
     def is_refused(self, name: str) -> bool:
         lower = name.encode().lower()  # bytes.lower() only changes ASCII letters
-        return lower.decode() in self.NAMES or lower.startswith(tuple(prefix.encode() for prefix in self.PREFIXES))
+        names = {name.lower().encode() for name in self.NAMES}
+        return lower in names or lower.startswith(tuple(prefix.encode() for prefix in self.PREFIXES))
 
     def test_cases_follow_the_rule(self) -> None:
         for case in self.doc["cases"]:
@@ -2339,6 +2343,8 @@ class TestStyleEventNames(unittest.TestCase):
     def test_every_name_is_covered(self) -> None:
         refused = [case["name"] for case in self.doc["cases"] if case["refused"]]
         self.assertLessEqual(set(self.NAMES), set(refused))
+        # Also a name with capital letters in small ones, and the other way round
+        self.assertLessEqual({"domcontentloaded", "textinput", "BeforeUnload"}, set(refused))
         for prefix in self.PREFIXES:
             self.assertTrue(any(name.startswith(prefix) for name in refused), prefix)
             self.assertTrue(any(name.startswith(prefix.upper()) for name in refused), prefix)

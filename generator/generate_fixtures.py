@@ -14,9 +14,12 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import struct
 from pathlib import Path
 from typing import Any, Callable
+from xml.etree import ElementTree
+from xml.sax.saxutils import escape
 
 CLIENT_SPEC_VERSION = "2.0.0"
 VML_SPEC_VERSION = "2.2.0"
@@ -5162,7 +5165,8 @@ def generate_style_event_names_suite(out_dir: Path) -> dict[str, Any]:
     refused_names = [
         "click", "dblclick", "contextmenu", "input", "beforeinput", "change", "submit", "reset",
         "focus", "blur", "focusin", "focusout", "dismiss", "close", "cancel", "toggle", "refresh",
-        "load", "error", "scroll", "wheel", "select", "copy", "cut", "paste", "drop",
+        "load", "error", "scroll", "wheel", "select", "selectionchange", "copy", "cut", "paste", "drop",
+        "invalid", "formdata",
     ]
     refused_prefixes = ["key", "mouse", "pointer", "touch", "drag", "composition"]
 
@@ -5183,6 +5187,14 @@ def generate_style_event_names_suite(out_dir: Path) -> dict[str, Any]:
         "größeChanged",
         "clic\u212a",  # The Kelvin sign, which Unicode turns into a "k" in lower case
     ]
+    modifiers = {
+        "refreshable()": False,
+        "onSubmit()": True,
+        "onSubmit(action: submit)": True,
+        "onSubmit(action: entered)": False,
+        "onSubmit(of: .search, action: searched)": False,
+        "onTapGesture(perform: formdata)": True,
+    }
     doc = {
         "schema_version": 1,
         "spec_version": CLIENT_SPEC_VERSION,
@@ -5192,6 +5204,8 @@ def generate_style_event_names_suite(out_dir: Path) -> dict[str, Any]:
         "refused_prefixes": refused_prefixes,
         "cases": [{"name": name, "refused": True} for name in refused]
         + [{"name": name, "refused": False} for name in allowed],
+        "modifier_cases_description": "Modifiers of SwiftUI, with and without a name for their event. `refreshable()` is the only one that sends an event of the list, because the client sends `refresh` anyway when the user does the same thing. `onSubmit()` has no name of its own, because a page could take its `submit` for that of a form.",
+        "modifier_cases": [{"style": style, "refused": refused} for style, refused in modifiers.items()],
     }
     write_json(out_dir / "events" / "style_event_names.json", doc)
     return doc
@@ -5676,15 +5690,33 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
             "tag_name": "Slider",
             "control_state_schema": 4,
             "value_attributes": ["value"],
-            "min_attributes": ["min", "lowerBound"],
-            "max_attributes": ["max", "upperBound"],
+            "min_attributes": ["min", "lowerBound", "in"],
+            "max_attributes": ["max", "upperBound", "in"],
             "step_attributes": ["step"],
         },
         {"tag_name": "RatingControl", "control_state_schema": 4, "value_attributes": ["Value"], "default_value": "3"},
         {"tag_name": "PinField", "control_state_schema": 4, "value_attributes": ["value"], "value_is_secret": True},
-        {"tag_name": "DatePicker", "control_state_schema": 5, "value_attributes": ["selection"]},
-        {"tag_name": "MultiDatePicker", "control_state_schema": 6, "value_attributes": ["selection"]},
-        {"tag_name": "ColorPicker", "control_state_schema": 7, "value_attributes": ["selection"]},
+        {
+            "tag_name": "DatePicker",
+            "control_state_schema": 5,
+            "value_attributes": ["selection"],
+            "default_value": "now",
+            "min_attributes": ["start", "min"],
+            "max_attributes": ["end", "max"],
+            "state_attributes": [
+                {"state": 8, "state_name": "day_only", "name": "displayedComponents", "value": "date"},
+                {"state": 9, "state_name": "time_only", "name": "displayedComponents", "value": "hourAndMinute"},
+            ],
+        },
+        {
+            "tag_name": "MultiDatePicker",
+            "control_state_schema": 6,
+            "value_attributes": ["selection"],
+            "min_attributes": ["start", "min"],
+            "max_attributes": ["end", "max"],
+        },
+        {"tag_name": "ColorPicker", "control_state_schema": 7, "value_attributes": ["selection"], "default_value": "#000000"},
+        {"tag_name": "ColorWell", "control_state_schema": 7, "value_attributes": ["color"]},
     ]
 
     def warning(*contains: str, hides: str | None = None) -> dict[str, Any]:
@@ -5783,32 +5815,85 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<RatingControl Value="0"/>', gives(number(0.0))),
         ('<RatingControl Value="good"/>', gives(number(3.0), warning("RatingControl", "Value", "good", "3"))),
         # A date is a day, with or without a time.
-        ("<DatePicker/>", gives(date(""))),
-        ('<DatePicker selection=""/>', gives(date(""))),
-        ('<DatePicker selection=" 2026-12-24 "/>', gives(date("2026-12-24"))),
-        ('<DatePicker selection="2026-12-24T18:30:00Z"/>', gives(date("2026-12-24T18:30:00Z"))),
-        ('<DatePicker selection="2026-12-24T18:30:00.5+01:00"/>', gives(date("2026-12-24T18:30:00.5+01:00"))),
-        ('<DatePicker selection="2026-12-24 18:30"/>', gives(date("2026-12-24 18:30"))),
-        ('<DatePicker selection="tomorrow"/>', gives(date(""), warning("DatePicker", "selection", "tomorrow"))),
-        ('<DatePicker selection="24.12.2026"/>', gives(date(""), warning("DatePicker", "selection", "24.12.2026"))),
-        ('<DatePicker selection="2026-02-29"/>', gives(date(""), warning("DatePicker", "selection", "2026-02-29"))),
-        ('<DatePicker selection="2026-12-24T24:30"/>', gives(date(""), warning("DatePicker", "selection", "2026-12-24T24:30"))),
-        # Of several dates, only the wrong ones are left out.
+        # A number is never outside of its range. `in` has both ends of it.
+        ('<Slider value="12" min="0" max="10"/>', gives(number(10.0, 0.0, 10.0))),
+        ('<Slider value="-1" min="0" max="10"/>', gives(number(0.0, 0.0, 10.0))),
+        ('<Slider value="10" min="0" max="10"/>', gives(number(10.0, 0.0, 10.0))),
+        ('<Slider value="0.3" min="0" max="1" step="0.25"/>', gives(number(0.3, 0.0, 1.0, 0.25))),
+        ('<Slider in="2...5"/>', gives(number(2.0, 2.0, 5.0))),
+        ('<Slider value="7" in=" -5.5 ... 5 "/>', gives(number(5.0, -5.5, 5.0))),
+        ('<Slider value="7" min="1" in="0...5"/>', gives(number(5.0, 1.0, 5.0))),
+        ('<Slider value="7" in="loud"/>', gives(number(7.0), warning("Slider", "in", "loud"))),
+        (
+            '<Slider value="12" min="10" max="0"/>',
+            gives(number(10.0, 0.0, 10.0), warning("Slider", "min", "10", "max", "0")),
+        ),
+        # A date is written as the control shows it, in the time zone of the user and without seconds.
+        ('<DatePicker selection="2026-12-24T18:30"/>', gives(date("2026-12-24T18:30"))),
+        ('<DatePicker selection=" 2026-12-24 18:30:59.5 "/>', gives(date("2026-12-24T18:30"))),
+        ('<DatePicker selection="2026-12-24"/>', gives(date("2026-12-24T00:00"))),
+        ('<DatePicker selection="2026-12-24" displayedComponents="date"/>', gives(date("2026-12-24"))),
+        ('<DatePicker selection="2026-12-24T18:30" displayedComponents="date"/>', gives(date("2026-12-24"))),
+        ('<DatePicker selection="18:30" displayedComponents="hourAndMinute"/>', gives(date("18:30"))),
+        ('<DatePicker selection="2026-12-24T18:30:15" displayedComponents="hourAndMinute"/>', gives(date("18:30"))),
+        ('<DatePicker selection="2026-12-24T18:30" displayedComponents="date, hourAndMinute"/>', gives(date("2026-12-24T18:30"))),
+        # Berlin is one hour ahead in winter, and two in summer. So it can be another day there.
+        ('<DatePicker selection="2026-12-24T17:30:00Z"/>', gives(date("2026-12-24T18:30"))),
+        ('<DatePicker selection="2026-07-01T17:30:00Z"/>', gives(date("2026-07-01T19:30"))),
+        ('<DatePicker selection="2026-12-24T18:30:00.5+01:00"/>', gives(date("2026-12-24T18:30"))),
+        ('<DatePicker selection="2026-12-31T18:30-05:00"/>', gives(date("2027-01-01T00:30"))),
+        ('<DatePicker selection="2026-12-24T23:30:00Z" displayedComponents="date"/>', gives(date("2026-12-25"))),
+        # It cannot be empty. Without a date, it has the moment when it came into the page.
+        ("<DatePicker/>", gives(date("2026-12-24T18:30"))),
+        ('<DatePicker selection=""/>', gives(date("2026-12-24T18:30"))),
+        ('<DatePicker displayedComponents="date"/>', gives(date("2026-12-24"))),
+        ('<DatePicker displayedComponents="hourAndMinute"/>', gives(date("18:30"))),
+        ('<DatePicker selection="tomorrow"/>', gives(date("2026-12-24T18:30"), warning("DatePicker", "selection", "tomorrow"))),
+        ('<DatePicker selection="24.12.2026"/>', gives(date("2026-12-24T18:30"), warning("DatePicker", "selection", "24.12.2026"))),
+        ('<DatePicker selection="2026-02-29"/>', gives(date("2026-12-24T18:30"), warning("DatePicker", "selection", "2026-02-29"))),
+        (
+            '<DatePicker selection="2026-12-24T24:30"/>',
+            gives(date("2026-12-24T18:30"), warning("DatePicker", "selection", "2026-12-24T24:30")),
+        ),
+        # It is never outside of its range, also not without a value.
+        ('<DatePicker selection="2026-12-24T18:30" min="2026-12-24T20:00"/>', gives(date("2026-12-24T20:00"))),
+        ('<DatePicker selection="2026-12-24T18:30" max="2026-12-24T17:00:00Z"/>', gives(date("2026-12-24T18:00"))),
+        ('<DatePicker selection="2026-12-24" min="2027-01-01" displayedComponents="date"/>', gives(date("2027-01-01"))),
+        ('<DatePicker selection="2026-12-24" max="2026-12-24" displayedComponents="date"/>', gives(date("2026-12-24"))),
+        ('<DatePicker selection="18:30" start="08:00" end="12:15" displayedComponents="hourAndMinute"/>', gives(date("12:15"))),
+        ('<DatePicker min="2027-01-01T09:00"/>', gives(date("2027-01-01T09:00"))),
+        (
+            '<DatePicker selection="2026-12-24T18:30" min="soon"/>',
+            gives(date("2026-12-24T18:30"), warning("DatePicker", "min", "soon")),
+        ),
+        # Several days are written with the earliest first. The wrong ones and those outside of the range are left out.
         ("<MultiDatePicker/>", gives(dates())),
         ('<MultiDatePicker selection="2026-12-24, 2026-12-31"/>', gives(dates("2026-12-24", "2026-12-31"))),
-        ("<MultiDatePicker selection='[\"2026-12-24\", \"2026-12-31\"]'/>", gives(dates("2026-12-24", "2026-12-31"))),
+        ("<MultiDatePicker selection='[\"2026-12-31\", \"2026-12-24\"]'/>", gives(dates("2026-12-24", "2026-12-31"))),
+        ('<MultiDatePicker selection="2026-12-24T23:30:00Z"/>', gives(dates("2026-12-25"))),
         (
             '<MultiDatePicker selection="2026-12-24, tomorrow"/>',
             gives(dates("2026-12-24"), warning("MultiDatePicker", "selection", "2026-12-24, tomorrow")),
         ),
         ('<MultiDatePicker selection="tomorrow"/>', gives(dates(), warning("MultiDatePicker", "selection", "tomorrow"))),
-        # A color is one that CSS knows.
-        ("<ColorPicker/>", gives(color(""))),
-        ('<ColorPicker selection="#FF9500"/>', gives(color("#FF9500"))),
-        ('<ColorPicker selection=" RebeccaPurple "/>', gives(color("RebeccaPurple"))),
-        ('<ColorPicker selection="rgb(255 149 0 / 50%)"/>', gives(color("rgb(255 149 0 / 50%)"))),
-        ('<ColorPicker selection="FF9500"/>', gives(color(""), warning("ColorPicker", "selection", "FF9500"))),
-        ('<ColorPicker selection="reddish"/>', gives(color(""), warning("ColorPicker", "selection", "reddish"))),
+        ('<MultiDatePicker selection="2026-12-10, 2026-12-24" min="2026-12-20"/>', gives(dates("2026-12-24"))),
+        ('<MultiDatePicker selection="2026-12-10, 2026-12-24" max="2026-12-20"/>', gives(dates("2026-12-10"))),
+        # A color is one that CSS knows. It is written as in HTML, and with the opacity only if it is translucent.
+        ('<ColorPicker selection="#FF9500"/>', gives(color("#ff9500"))),
+        ('<ColorPicker selection="#F90"/>', gives(color("#ff9900"))),
+        ('<ColorPicker selection=" RebeccaPurple "/>', gives(color("#663399"))),
+        ('<ColorPicker selection="rgb(26 43 60)"/>', gives(color("#1a2b3c"))),
+        ('<ColorPicker selection="rgb(26 43 60 / 100%)"/>', gives(color("#1a2b3c"))),
+        ('<ColorPicker selection="rgb(255 128 0 / 40%)"/>', gives(color("color(srgb 1 0.501961 0 / 0.4)"))),
+        ('<ColorPicker selection="#FF950080"/>', gives(color("color(srgb 1 0.584314 0 / 0.501961)"))),
+        ('<ColorPicker selection="#0000"/>', gives(color("color(srgb 0 0 0 / 0)"))),
+        # Without a color, the default of the manifest counts. A control that has none can be empty.
+        ("<ColorPicker/>", gives(color("#000000"))),
+        ('<ColorPicker selection=""/>', gives(color("#000000"))),
+        ('<ColorPicker selection="FF9500"/>', gives(color("#000000"), warning("ColorPicker", "selection", "FF9500"))),
+        ('<ColorPicker selection="reddish"/>', gives(color("#000000"), warning("ColorPicker", "selection", "reddish"))),
+        ("<ColorWell/>", gives(color(""))),
+        ('<ColorWell color="reddish"/>', gives(color(""), warning("ColorWell", "color", "reddish"))),
         # A secret is in no message.
         ('<PinField id="pin" value="12a4"/>', gives(number(0.0), warning("PinField", "pin", "value", "0", hides="12a4"))),
         ('<Toggle isOn="t0ken" hidden=""/>', gives(off, warning("Toggle", "isOn", "false", hides="t0ken"))),
@@ -5880,6 +5965,34 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
             ],
         },
         {
+            "id": "a_range_that_changes_after_an_edit",
+            "description": "The value moves to the nearest end of the new range, and stays there.",
+            "steps": [
+                loads('<Slider value="2" max="10"/>', gives(number(2.0, high=10.0))),
+                user_changes(number(7.0, high=10.0)),
+                page_sets("max", "5", gives(number(5.0, high=5.0))),
+                page_sets("max", "10", gives(number(5.0, high=10.0))),
+            ],
+        },
+        {
+            "id": "a_date_that_the_page_takes_away",
+            "description": "The default is the moment when the element came into the page, also later.",
+            "steps": [
+                loads('<DatePicker selection="2027-01-01T09:00"/>', gives(date("2027-01-01T09:00"))),
+                page_removes("selection", gives(date("2026-12-24T18:30"))),
+                page_sets("displayedComponents", "date", gives(date("2026-12-24"))),
+            ],
+        },
+        {
+            "id": "a_color_that_the_user_changes",
+            "description": "A client can send any color of CSS. The engine writes it like every other.",
+            "steps": [
+                loads('<ColorPicker selection="red"/>', gives(color("#ff0000"))),
+                {"user_changes": color("rgb(26 43 60)"), "expected": gives(color("#1a2b3c"))},
+                {"script_changes": color("RebeccaPurple"), "expected": gives(color("#663399"))},
+            ],
+        },
+        {
             "id": "other_attributes_without_an_edit",
             "description": "Without a value, the number follows the lowest one, and `multiple` makes a list of the text.",
             "steps": [
@@ -5923,14 +6036,3148 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
     doc = {
         "schema_version": 1,
         "spec_version": CLIENT_SPEC_VERSION,
-        "description": "What the engine reads as the value of a control, and what it says about one that it cannot read (client SPEC.md Section 3.4). `elements` is what the manifest says about the elements. A field that is missing there is empty. `vml` is all that the page has in its <body>. `control_state` is the state that the client gets. `warnings` lists the messages of CRANE_EVENT_CONSOLE with the level 3, in this order. Each one has every text of `contains` and none of `hides`.",
+        "description": "What the engine reads as the value of a control, how it writes it, and what it says about one that it cannot read (client SPEC.md Section 3.4). `elements` is what the manifest says about the elements. A field that is missing there is empty. `profile` is the one of the window, with the time zone of the user, and `now` is the moment when each page is opened. `vml` is all that the page has in its <body>. `control_state` is the state that the client gets. `warnings` lists the messages of CRANE_EVENT_CONSOLE with the level 3, in this order. Each one has every text of `contains` and none of `hides`.",
         "elements": elements,
+        "profile": {"dir": "ltr", "tz": "Europe/Berlin"},
+        "now": "2026-12-24T17:30:15Z",
         "cases": cases,
         "scenarios_description": "Each step changes the control or its page. `expected` has the state after it, and the messages that come with it. `loads` opens a page with this element. `page_sets` and `page_removes` change an attribute, `script_changes` sets the value without one, and `user_changes` is an edit that the client sends. `asks_for_a_copy` asks for a full copy of the page, and `reloads` opens the page again.",
         "scenarios": scenarios,
     }
     write_json(out_dir / "vml" / "control_values.json", doc)
     return doc
+
+
+# ---------------------------------------------------------------------------
+# Suite 11: Forms (fixtures/forms/)
+# ---------------------------------------------------------------------------
+
+APP = "https://app.example"
+PRESENCE_BOOLEANS = {"disabled", "hidden", "required", "readonly", "multiple", "novalidate", "formnovalidate"}
+URLENCODED = "application/x-www-form-urlencoded"
+MULTIPART = "multipart/form-data; boundary=BOUNDARY"
+SAME_PAGE = "the page that html_of() makes"
+
+
+def tag(name: str, attributes: dict[str, str], content: str | None = None) -> str:
+    """An element as text that an HTML parser and an XML parser read in the same way."""
+    entities = {'"': "&quot;", "\t": "&#9;", "\n": "&#10;", "\r": "&#13;"}
+    written = "".join(f' {key}="{escape(value, entities)}"' for key, value in attributes.items())
+    return f"<{name}{written}/>" if content is None else f"<{name}{written}>{content}</{name}>"
+
+
+def html_of(element: ElementTree.Element) -> str:
+    """What a browser has for an element of VML (client-spec 4.5)."""
+    given: dict[str, str] = {}
+    for name, value in element.attrib.items():
+        if name not in PRESENCE_BOOLEANS:
+            given[name] = value
+        elif value not in ("false", "0"):  # In HTML, `disabled="false"` would disable it.
+            given[name] = ""
+    style = given.pop("style", "")
+    given.pop("template", None)
+    children = "".join(map(html_of, element))
+    if sheet := re.search(r"sheet\(isPresented: attr\((\w+)\)", style):
+        children = tag("dialog", {"open": ""} if given.pop(sheet[1]) == "true" else {}, children)
+    value = given.pop("value", None)
+    selection = given.pop("selection", None)
+    if selection is not None and element.tag in ("DatePicker", "ColorPicker"):
+        value = selection
+    picked = [] if not selection else json.loads(selection) if selection.startswith("[") else [selection]
+
+    def with_value(**more: str | None) -> dict[str, str]:
+        more = {"value": value, **more}
+        return given | {name: text for name, text in more.items() if text is not None}
+
+    def options(rows: list[ElementTree.Element]) -> str:
+        choices = []
+        for row in rows:
+            choice = row.get("tag", row.get("id"))
+            selected = {"selected": ""} if (choice or row.text) in picked else {}
+            choices.append(tag("option", ({} if choice is None else {"value": choice}) | selected, escape(row.text or "")))
+        return "".join(choices)
+
+    match element.tag:
+        case "WebForm":
+            return tag("form", given, children)
+        case "Button" if given.get("type") != "submit" and re.search(r"\b(fileImporter|photosPicker)\(", style):
+            several = {"multiple": ""} if re.search(r"allowsMultipleSelection: true|maxSelectionCount: [2-9]", style) else {}
+            return tag("input", {"type": "file"} | given | several)
+        case "Button":
+            if given.get("type", "").lower() not in ("submit", "reset"):
+                given["type"] = "button"  # In HTML, it would submit.
+            return tag("button", with_value(), escape(element.text or ""))
+        case "TextEditor" | "TextField" if element.tag == "TextEditor" or given.pop("axis", None) == "vertical":
+            text = escape(value or "", {"\r": "&#13;"})
+            return tag("textarea", given, "\n" + text if text.startswith("\n") else text)
+        case "TextField" if "hidden" in given:
+            del given["hidden"]
+            return tag("input", {"type": "hidden"} | with_value())
+        case "TextField":
+            return tag("input", with_value())
+        case "SecureField":
+            return tag("input", {"type": "password"} | with_value())
+        case "Toggle":
+            is_on = {"checked": ""} if given.pop("isOn", "false") == "true" else {}
+            return tag("input", {"type": "checkbox"} | with_value() | is_on)
+        case "Slider":
+            limits = {"min": given.get("min", "0"), "max": given.get("max", "1"), "step": given.get("step", "any")}
+            return tag("input", {"type": "range"} | with_value(**limits))
+        case "Stepper":
+            return tag("input", {"type": "number"} | with_value(step=given.get("step", "any")))
+        case "DatePicker":
+            shown = given.pop("displayedComponents", "")
+            kind = {"date": "date", "hourAndMinute": "time"}.get(shown, "datetime-local")
+            return tag("input", {"type": kind} | with_value())
+        case "ColorPicker":
+            return tag("input", {"type": "color"} | with_value())
+        case "Picker":
+            # With this size, a browser does not choose the first option by itself.
+            size = {} if picked else {"size": "2"}
+            return tag("select", given | size, options([row for row in element if row.get("template") != "label"]))
+        case "List" | "Table":
+            rows = [row for row in element if row.tag != "TableColumn"]
+            return tag("select", given | {"multiple": ""}, options(rows))
+        case "DisclosureGroup":
+            is_open = {"open": ""} if given.pop("isExpanded", "false") == "true" else {}
+            return tag("details", given | is_open, children)
+    return tag("fieldset" if "disabled" in given else "div", given, children)
+
+
+def form_case(
+    name: str,
+    standard: str,
+    description: str,
+    vml: str,
+    steps: list[dict[str, Any]],
+    events: str = "",
+    request: dict[str, Any] | None = None,
+    *,
+    html: str | None = SAME_PAGE,
+    url: str = f"{APP}/page",
+    listeners: list[dict[str, Any]] | None = None,
+    wrong: dict[str, str] | None = None,
+    told: str | None = "",
+    dismiss: dict[str, Any] | None = None,
+    note: str | None = None,
+    differs_in: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """`events` is written like "click go, submit form go". `wrong` has the id of each wrong control and its mistake, and
+    the user is told about the first one, unless `told` names another one or nobody."""
+    if html == SAME_PAGE:
+        html = "".join(map(html_of, ElementTree.fromstring(f"<body>{vml}</body>")))
+    controls = [{"id": control, "mistake": mistake} for control, mistake in (wrong or {}).items()]
+    if told == "":
+        told = controls[0]["id"] if controls else None
+    heard = [event.split() for event in events.split(", ") if event]
+    return {
+        "name": name,
+        "standard": standard,
+        "description": description,
+        "note": note,
+        "url": url,
+        "vml": vml,
+        "html": html,
+        "listeners": listeners or [],
+        "steps": steps,
+        "events": [{"event": kind, "id": target, "submitter": (*more, None)[0]} for kind, target, *more in heard],
+        "request": request,
+        "invalid_controls": controls,
+        "told": next((control for control in controls if control["id"] == told), None),
+        "dismiss": dismiss,
+        "differs_in": differs_in or {},
+    }
+
+
+# What the user does
+
+
+def press(button: str) -> dict[str, Any]:
+    return {"user": "presses", "id": button}
+
+
+def press_return(field: str) -> dict[str, Any]:
+    return {"user": "presses_return", "id": field}
+
+
+def edit(control: str, kind: str, value: Any) -> dict[str, Any]:
+    key = "values" if isinstance(value, list) else "value"
+    return {"user": "edits", "id": control, "control_state": {"kind": kind, key: value}}
+
+
+def typed(field: str, text: str) -> dict[str, Any]:
+    return edit(field, "text", text)
+
+
+def choose_files(element: str, *files: tuple[str, str, str]) -> dict[str, Any]:
+    """Each file has a name, a type and a text in it."""
+    keys = ("name", "type", "content")
+    return {"user": "chooses_files", "id": element, "files": [dict(zip(keys, file, strict=True)) for file in files]}
+
+
+# What a script does, by itself or when it hears an event
+
+
+def script(name: str, element: str, /, **more: Any) -> dict[str, Any]:
+    return {"script": name, "id": element, **more}
+
+
+def on(event: str, element: str, name: str, target: str | None = None, /, **more: Any) -> dict[str, Any]:
+    return {"on": element, "event": event, "script": name, **({"id": target} if target else {}), **more}
+
+
+# What comes out
+
+
+def get(address: str) -> dict[str, Any]:
+    return {"method": "GET", "url": APP + address, "content_type": None, "body": None}
+
+
+def post(address: str, body: str, content_type: str = URLENCODED) -> dict[str, Any]:
+    return {"method": "POST", "url": APP + address, "content_type": content_type, "body": body}
+
+
+GO = '<Button id="go" type="submit">Go</Button>'
+SENT = "click go, submit form go, formdata form"
+
+
+def sends(name: str, standard: str, description: str, controls: str, query: str, *before: Any, **more: Any) -> dict[str, Any]:
+    """Somebody presses the submit button of a form with these controls. The data is then in the address."""
+    vml = f'<WebForm id="form" action="/send">{controls}{GO}</WebForm>'
+    return form_case(name, standard, description, vml, [*before, press("go")], SENT, get(f"/send?{query}"), **more)
+
+
+def form_data_cases() -> list[dict[str, Any]]:
+    """What is sent."""
+    entry_list, owner, naming, disabling = "4.10.22.4", "4.10.18.3", "4.10.19.1", "4.10.19.5"
+    sizes = '<Text tag="s">Small</Text><Text tag="m">Medium</Text><Text tag="l">Large</Text>'
+    rows = '<Text tag="a">Inbox</Text><Text tag="b">Drafts</Text><Text tag="c">Archive</Text>'
+    cats = '<TextField name="q" value="cats"/>'
+    return [
+        # The order, and names
+        sends(
+            "in_the_order_of_the_page",
+            entry_list,
+            "Every control sends its value, in the order of the page.",
+            '<TextEditor name="bio" value="Hi"/><TextField name="q" value="cats"/><Toggle name="news" isOn="true"/>'
+            f'<Picker name="size" selection="m">{sizes}</Picker><SecureField name="pin" value="1234"/>'
+            '<Slider name="volume" value="0.5"/>',
+            "bio=Hi&q=cats&news=on&size=m&pin=1234&volume=0.5",
+        ),
+        sends(
+            "in_other_elements",
+            entry_list,
+            "It does not matter how deep a control is, and what is around it.",
+            '<Form><Section><TextField name="a" value="1"/></Section><VStack><HStack><TextField name="b" value="2"/></HStack>'
+            '</VStack></Form><TextField name="c" value="3"/>',
+            "a=1&b=2&c=3",
+        ),
+        sends(
+            "the_same_name_several_times",
+            entry_list,
+            "Each control sends an entry of its own.",
+            '<TextField name="tag" value="red"/><TextField name="q" value="cats"/><TextField name="tag" value="blue"/>',
+            "tag=red&q=cats&tag=blue",
+        ),
+        sends(
+            "no_name",
+            entry_list,
+            "A control without a name sends nothing.",
+            f'<TextField value="secret"/>{cats}',
+            "q=cats",
+        ),
+        sends(
+            "an_empty_name",
+            entry_list,
+            "It counts as no name.",
+            f'<TextField name="" value="secret"/>{cats}',
+            "q=cats",
+        ),
+        sends(
+            "an_empty_value",
+            entry_list,
+            "The name is sent, too.",
+            '<TextField name="q"/><TextEditor name="bio"/><SecureField name="pin" value=""/>',
+            "q=&bio=&pin=",
+        ),
+        sends(
+            "a_name_that_a_script_has_changed",
+            entry_list,
+            "What counts is the page at the moment when the form is sent.",
+            '<TextField id="q" name="q" value="cats"/>',
+            "term=cats",
+            script("setAttribute", "q", name="name", value="term"),
+        ),
+        sends(
+            "a_control_that_a_script_has_removed",
+            entry_list,
+            "It is no longer in the page.",
+            f'<TextField id="old" name="old" value="1"/>{cats}',
+            "q=cats",
+            script("remove", "old"),
+        ),
+        # Switches
+        sends("a_switch_that_is_on", entry_list, "Without a value, it sends `on`.", '<Toggle name="news" isOn="true"/>', "news=on"),
+        sends(
+            "a_switch_with_a_value",
+            entry_list,
+            "It sends its value.",
+            '<Toggle name="news" value="weekly" isOn="true"/>',
+            "news=weekly",
+        ),
+        sends(
+            "a_switch_with_an_empty_value",
+            entry_list,
+            "An empty value is a value, too.",
+            '<Toggle name="news" value="" isOn="true"/>',
+            "news=",
+        ),
+        sends(
+            "a_switch_that_is_off",
+            entry_list,
+            "It sends nothing, and not `false` or `off`.",
+            f'<Toggle name="news" value="weekly"/><Toggle name="ads" isOn="false"/>{cats}',
+            "q=cats",
+        ),
+        sends(
+            "several_switches_with_one_name",
+            entry_list,
+            "Each one that is on sends its value.",
+            '<Toggle name="day" value="mon" isOn="true"/><Toggle name="day" value="tue"/><Toggle name="day" value="wed" isOn="true"/>',
+            "day=mon&day=wed",
+        ),
+        # Controls that are disabled, read-only or hidden
+        sends(
+            "a_disabled_control",
+            disabling,
+            "It sends nothing.",
+            '<TextField name="a" value="1" disabled="true"/><Toggle name="b" isOn="true" disabled="true"/>'
+            f'<Picker name="c" selection="m" disabled="true">{sizes}</Picker>{cats}',
+            "q=cats",
+        ),
+        sends(
+            "a_disabled_container",
+            disabling,
+            "It disables every control in it.",
+            f'<Section disabled="true"><TextField name="a" value="1"/><VStack><Toggle name="b" isOn="true"/></VStack></Section>{cats}',
+            "q=cats",
+        ),
+        sends(
+            "a_container_in_a_disabled_container",
+            disabling,
+            'Nothing in it can be enabled again, not even with `disabled="false"`.',
+            '<Section disabled="true"><Section disabled="false"><TextField name="a" value="1" disabled="false"/></Section>'
+            f"</Section>{cats}",
+            "q=cats",
+        ),
+        sends(
+            "not_disabled",
+            disabling,
+            '`disabled="false"` means no.',
+            '<TextField name="a" value="1" disabled="false"/><Section disabled="false"><TextField name="b" value="2"/></Section>',
+            "a=1&b=2",
+            note='In HTML, `disabled="false"` disables the control. So the page for a browser has no such attribute.',
+        ),
+        form_case(
+            "a_disabled_form",
+            disabling,
+            "It disables all its controls and buttons. A script can still send it, but no data is left.",
+            '<WebForm id="form" action="/send" disabled="true"><TextField name="q" value="cats"/>'
+            '<Button id="go" type="submit">Go</Button></WebForm>',
+            [press("go"), script("requestSubmit", "form")],
+            "submit form, formdata form",
+            get("/send?"),
+            html='<form id="form" action="/send"><fieldset disabled=""><input name="q" value="cats"/>'
+            '<button id="go" type="submit">Go</button></fieldset></form>',
+            note="In HTML, only a `<fieldset>` can disable what is in it. So the page for a browser has one around everything.",
+        ),
+        sends(
+            "a_read_only_control",
+            entry_list,
+            "It is sent like any other.",
+            '<TextField name="q" value="cats" readonly="true"/><TextEditor name="bio" value="Hi" readonly="true"/>',
+            "q=cats&bio=Hi",
+        ),
+        sends(
+            "a_hidden_control",
+            entry_list,
+            "It sends its value. This is how a page sends something that the user does not see.",
+            f'<TextField name="step" value="2" hidden="true"/>{cats}',
+            "step=2&q=cats",
+        ),
+        sends(
+            "a_hidden_container",
+            entry_list,
+            "What is in it is sent.",
+            '<Section hidden="true"><TextField name="a" value="1"/><Toggle name="b" isOn="true"/></Section>',
+            "a=1&b=on",
+        ),
+        sends(
+            "a_control_that_aria_disables",
+            disabling,
+            "In VML, `aria-disabled` disables a control exactly as `disabled` does.",
+            f'<TextField name="a" value="1" aria-disabled="true"/>{cats}',
+            "q=cats",
+            html=None,
+            note="In a browser, `aria-disabled` only tells assistive technology something.",
+        ),
+        sends(
+            "a_closed_sheet",
+            entry_list,
+            "What is in it is sent, although nobody sees it.",
+            f'{cats}<VStack asking="false" style="sheet(isPresented: attr(asking), content: :more)">'
+            '<TextField template="more" name="a" value="1"/></VStack>',
+            "q=cats&a=1",
+        ),
+        sends(
+            "a_closed_group",
+            entry_list,
+            "What is in it is sent. Whether it is open is no value, even if it has a name.",
+            f'<DisclosureGroup name="more" isExpanded="false"><TextField name="a" value="1"/></DisclosureGroup>{cats}',
+            "a=1&q=cats",
+        ),
+        sends(
+            "what_is_no_value",
+            entry_list,
+            "What only says how the page is arranged is not sent, and neither is a text to search for.",
+            '<Section name="a" isExpanded="true"/><TabView name="b" selection="home"><Tab value="home" title="Home"/></TabView>'
+            f'<VStack name="c" query="dogs" style="searchable(text: attr(query))"/>{cats}',
+            "q=cats",
+            html=None,
+            note="HTML has no such elements. None of them is a control, so the standard says nothing about them.",
+        ),
+        # Buttons
+        form_case(
+            "the_button_that_was_pressed",
+            entry_list,
+            "Only this button sends its name and its value.",
+            '<WebForm id="form" action="/send"><TextField name="q" value="cats"/>'
+            '<Button id="save" type="submit" name="do" value="save">Save</Button>'
+            '<Button id="delete" type="submit" name="do" value="delete">Delete</Button></WebForm>',
+            [press("delete")],
+            "click delete, submit form delete, formdata form",
+            get("/send?q=cats&do=delete"),
+        ),
+        form_case(
+            "a_button_between_two_controls",
+            entry_list,
+            "The entry of the button is where the button is in the page.",
+            '<WebForm id="form" action="/send"><TextField name="a" value="1"/>'
+            '<Button id="go" type="submit" name="do" value="go">Go</Button><TextField name="b" value="2"/></WebForm>',
+            [press("go")],
+            SENT,
+            get("/send?a=1&do=go&b=2"),
+        ),
+        form_case(
+            "a_button_without_a_value",
+            entry_list,
+            "Its value is empty, and not its text.",
+            '<WebForm id="form" action="/send"><Button id="go" type="submit" name="do">Go</Button></WebForm>',
+            [press("go")],
+            SENT,
+            get("/send?do="),
+        ),
+        form_case(
+            "a_button_without_a_name",
+            entry_list,
+            "It sends the form, and nothing about itself.",
+            '<WebForm id="form" action="/send"><TextField name="q" value="cats"/>'
+            '<Button id="go" type="submit" value="go">Go</Button></WebForm>',
+            [press("go")],
+            SENT,
+            get("/send?q=cats"),
+        ),
+        sends(
+            "a_button_in_a_toolbar",
+            entry_list,
+            "It is a child of the form, so it belongs to it, wherever the user sees it.",
+            f'{cats}<ToolbarItem template="actions"><Button id="save" type="submit" name="do" value="save">Save</Button></ToolbarItem>',
+            "q=cats",
+        ),
+        sends(
+            "buttons_that_nobody_has_pressed",
+            entry_list,
+            "They send nothing, whatever their `type` is.",
+            f'{cats}<Button name="a" value="1">A</Button><Button name="b" value="2" type="reset">B</Button>'
+            '<Button name="c" value="3" type="submit">C</Button>',
+            "q=cats",
+        ),
+        form_case(
+            "sent_by_a_script_without_a_button",
+            entry_list,
+            "No button sends its value.",
+            '<WebForm id="form" action="/send"><TextField name="q" value="cats"/>'
+            '<Button type="submit" name="do" value="save">Save</Button></WebForm>',
+            [script("requestSubmit", "form")],
+            "submit form, formdata form",
+            get("/send?q=cats"),
+        ),
+        form_case(
+            "sent_by_a_script_with_a_button",
+            entry_list,
+            "The button sends its value, as if somebody had pressed it.",
+            '<WebForm id="form" action="/send"><TextField name="q" value="cats"/>'
+            '<Button id="save" type="submit" name="do" value="save">Save</Button></WebForm>',
+            [script("requestSubmit", "form", submitter="save")],
+            "submit form save, formdata form",
+            get("/send?q=cats&do=save"),
+        ),
+        # The form that a control belongs to
+        form_case(
+            "controls_outside_of_their_form",
+            owner,
+            "With `form`, a control belongs to the form with this id. The order is still that of the page.",
+            '<TextField name="before" value="1" form="form"/><WebForm id="form" action="/send"><TextField name="in" value="2"/>'
+            f'{GO}</WebForm><Toggle name="after" isOn="true" form="form"/>',
+            [press("go")],
+            SENT,
+            get("/send?before=1&in=2&after=on"),
+        ),
+        form_case(
+            "a_button_outside_of_its_form",
+            owner,
+            "It sends the form that its `form` names, for example from a toolbar.",
+            '<WebForm id="form" action="/send"><TextField name="q" value="cats"/></WebForm>'
+            '<Button id="go" type="submit" form="form" name="do" value="go">Go</Button>',
+            [press("go")],
+            SENT,
+            get("/send?q=cats&do=go"),
+        ),
+        form_case(
+            "a_control_in_one_form_that_belongs_to_another",
+            owner,
+            "`form` counts more than the form around the control.",
+            f'<WebForm id="form" action="/send">{cats}<TextField name="other" value="1" form="other"/>{GO}</WebForm>'
+            '<WebForm id="other" action="/other"/>',
+            [press("go")],
+            SENT,
+            get("/send?q=cats"),
+        ),
+        sends(
+            "a_form_that_does_not_exist",
+            owner,
+            "The control belongs to no form, not even to the one around it.",
+            f'<TextField name="a" value="1" form="nothing"/><TextField name="b" value="2" form=""/>{cats}',
+            "q=cats",
+        ),
+        form_case(
+            "an_id_of_something_else",
+            owner,
+            "Only the first element with this id counts. It is no form, so the control belongs to none.",
+            f'<VStack id="box"/><WebForm id="form" action="/send"><TextField name="a" value="1" form="box"/>{cats}{GO}</WebForm>'
+            '<WebForm id="box" action="/other"/>',
+            [press("go")],
+            SENT,
+            get("/send?q=cats"),
+        ),
+        form_case(
+            "a_control_that_a_script_gives_to_the_form",
+            owner,
+            "`form` can change at any time.",
+            f'<TextField id="a" name="a" value="1"/><WebForm id="form" action="/send">{cats}{GO}</WebForm>',
+            [script("setAttribute", "a", name="form", value="form"), press("go")],
+            SENT,
+            get("/send?a=1&q=cats"),
+        ),
+        form_case(
+            "a_disabled_container_outside_of_the_form",
+            disabling,
+            "It disables the controls in it, whichever form they belong to.",
+            f'<Section disabled="true"><TextField name="a" value="1" form="form"/></Section>'
+            f'<WebForm id="form" action="/send">{cats}{GO}</WebForm>',
+            [press("go")],
+            SENT,
+            get("/send?q=cats"),
+        ),
+        form_case(
+            "the_outer_one_of_two_forms",
+            owner,
+            "A control belongs to the nearest form around it. What comes after the inner form belongs to the outer one again.",
+            '<WebForm id="form" action="/send"><TextField name="a" value="1"/><WebForm id="inner" action="/inner">'
+            f'<TextField name="b" value="2"/></WebForm><TextField name="c" value="3"/>{GO}</WebForm>',
+            [press("go")],
+            SENT,
+            get("/send?a=1&c=3"),
+            note="A page must not have a form in a form, but nothing stops it. A browser only has this in XHTML, or if a script "
+            "has built it, because the HTML parser leaves the inner form out.",
+        ),
+        form_case(
+            "the_inner_one_of_two_forms",
+            owner,
+            "A button belongs to the nearest form around it, too.",
+            '<WebForm id="form" action="/send"><TextField name="a" value="1"/><WebForm id="inner" action="/inner">'
+            '<TextField name="b" value="2"/><Button id="go" type="submit">Go</Button></WebForm></WebForm>',
+            [press("go")],
+            "click go, submit inner go, formdata inner",
+            get("/inner?b=2"),
+            note="A page must not have a form in a form, but nothing stops it. A browser only has this in XHTML, or if a script "
+            "has built it, because the HTML parser leaves the inner form out.",
+        ),
+        # Texts
+        sends(
+            "a_text_with_several_lines",
+            "4.10.22.6",
+            "Each line break is sent as CR and LF, however it is written in the page.",
+            '<TextEditor name="bio" value="a&#10;b&#13;c&#13;&#10;d"/>',
+            "bio=a%0D%0Ab%0D%0Ac%0D%0Ad",
+        ),
+        sends(
+            "line_breaks_in_a_field_with_one_line",
+            "4.10.5.1.2",
+            "The field has only one line, so its value has no line breaks.",
+            '<TextField name="q" value="a&#10;b&#13;&#10;c"/><SecureField name="pin" value="1&#10;2"/>',
+            "q=abc&pin=12",
+        ),
+        sends(
+            "line_breaks_in_a_hidden_field",
+            "4.10.5.1.2",
+            "`hidden` changes what the form does with a control, and never what the control holds. So it still has one line.",
+            '<TextField name="q" value="a&#10;b" hidden="true"/>',
+            "q=ab",
+            html='<form id="form" action="/send"><input name="q" value="a&#10;b" hidden=""/>'
+            '<button id="go" type="submit">Go</button></form>',
+            note='An `<input type="hidden">` in HTML keeps the line breaks.',
+        ),
+        sends(
+            "a_hidden_text_with_several_lines",
+            "4.10.22.6",
+            "A `<TextEditor>` holds it.",
+            '<TextEditor name="bio" value="a&#10;b" hidden="true"/>',
+            "bio=a%0D%0Ab",
+        ),
+        sends(
+            "a_field_that_grows",
+            "4.10.22.6",
+            'A `<TextField>` with `axis="vertical"` has several lines.',
+            '<TextField name="bio" value="a&#10;b" axis="vertical"/>',
+            "bio=a%0D%0Ab",
+        ),
+        sends(
+            "a_text_with_a_format",
+            entry_list,
+            "The format says how the field shows its value. The value itself is sent.",
+            '<TextField name="tax" value="0.25" format="percent"/>',
+            "tax=0.25",
+        ),
+        sends(
+            "a_text_between_the_tags",
+            "4.10.11",
+            "Only the attribute `value` is the text of a `<TextEditor>`.",
+            '<TextEditor name="bio">Hi</TextEditor>',
+            "bio=",
+            html=None,
+            note="In a browser, the text of a `<textarea>` stands between its tags.",
+        ),
+        sends(
+            "types_that_only_change_the_keyboard",
+            "4.10.5.1.3",
+            "With `search` and `tel`, the text stays as it is.",
+            '<TextField name="a" type="search" value=" cats "/><TextField name="b" type="tel" value=" +49 30 "/>',
+            "a=+cats+&b=+%2B49+30+",
+        ),
+        sends(
+            "a_text_field_with_an_unknown_type",
+            "4.10.5",
+            "It is a text field with any other `type`, too.",
+            '<TextField name="a" type="date" value="soon"/><TextField name="b" type="checkbox" value="x"/>'
+            '<TextField name="c" type="nonsense" value="y"/>',
+            "a=soon&b=x&c=y",
+            html=None,
+            note="In a browser, the first two would be other controls. VML has elements of their own for these.",
+        ),
+        sends(
+            "spaces_around_a_text",
+            "4.10.5.1.2",
+            "They are part of the value.",
+            '<TextField name="q" value=" cats "/><TextEditor name="bio" value=" Hi "/>',
+            "q=+cats+&bio=+Hi+",
+        ),
+        # Direction and encoding
+        sends(
+            "the_direction_of_a_text",
+            "4.10.19.2",
+            "`dirname` sends the direction of the control under a name of its own, right after its value.",
+            '<TextField name="q" value="cats" dirname="q.dir" dir="ltr"/>'
+            '<TextEditor name="bio" value="Hi" dirname="bio.dir" dir="rtl"/>',
+            "q=cats&q.dir=ltr&bio=Hi&bio.dir=rtl",
+        ),
+        sends(
+            "the_direction_of_a_container",
+            "4.10.19.2",
+            "The direction of an element around the control counts, too.",
+            '<VStack dir="rtl"><TextField name="q" value="cats" dirname="q.dir"/></VStack>',
+            "q=cats&q.dir=rtl",
+        ),
+        sends(
+            "the_direction_that_a_text_has_by_itself",
+            "4.10.19.2",
+            'With `dir="auto"`, the first letter with a direction decides.',
+            '<TextField name="a" value="1 \u05d0 b" dirname="a.dir" dir="auto"/><TextField name="b" value="1 b \u05d0" dirname="b.dir" dir="auto"/>',
+            "a=1+%D7%90+b&a.dir=rtl&b=1+b+%D7%90&b.dir=ltr",
+        ),
+        sends(
+            "no_direction",
+            "4.10.22.4",
+            "An empty `dirname`, a control without a name and a switch send no direction.",
+            '<TextField name="q" value="cats" dirname="" dir="ltr"/><TextField value="1" dirname="a.dir" dir="ltr"/>'
+            '<Toggle name="news" isOn="true" dirname="news.dir" dir="ltr"/>',
+            "q=cats&news=on",
+            differs_in={
+                browser: "For the empty `dirname`, it sends the direction without a name: `=ltr`."
+                for browser in ("Chrome", "WebKit")
+            },
+        ),
+        sends(
+            "the_name_of_the_encoding",
+            entry_list,
+            "A hidden control with the name `_charset_`, in upper or lower case, sends the encoding. Its value does not count.",
+            '<TextField name="_charset_" hidden="true"/><TextField name="_Charset_" value="latin1" hidden="true"/>',
+            "_charset_=UTF-8&_Charset_=UTF-8",
+        ),
+        sends(
+            "a_visible_field_with_the_name_of_the_encoding",
+            entry_list,
+            "It sends its text, because it is not hidden itself.",
+            '<TextField name="_charset_" value="a"/><VStack hidden="true"><TextField name="_charset_" value="b"/></VStack>',
+            "_charset_=a&_charset_=b",
+        ),
+        # Choices and rows
+        sends(
+            "a_choice",
+            entry_list,
+            "A picker sends the `tag` of its choice.",
+            f'<Picker name="size" selection="m">{sizes}</Picker>',
+            "size=m",
+        ),
+        sends(
+            "a_choice_without_a_tag",
+            entry_list,
+            "It sends its text.",
+            '<Picker name="size" selection="Medium"><Text>Small</Text><Text>Medium</Text></Picker>',
+            "size=Medium",
+        ),
+        sends(
+            "no_choice",
+            entry_list,
+            "Without a choice, a picker sends nothing.",
+            f'<Picker name="size">{sizes}</Picker>{cats}',
+            "q=cats",
+            note="A `<select>` chooses its first option by itself, unless its `size` is greater than 1. "
+            "A `<Picker>` shows no choice then.",
+        ),
+        sends(
+            "a_choice_with_an_empty_tag",
+            entry_list,
+            "It is a choice, and its value is empty.",
+            '<Picker name="size" selection=\'[""]\'><Text tag="">Any</Text><Text tag="s">Small</Text></Picker>',
+            "size=",
+        ),
+        sends(
+            "several_rows",
+            entry_list,
+            "A list sends one entry for each selected row.",
+            f'<List name="row" selection=\'["a", "c"]\'>{rows}</List>',
+            "row=a&row=c",
+        ),
+        sends(
+            "rows_of_a_table",
+            entry_list,
+            "A row without a `tag` sends its `id`.",
+            '<Table name="row" selection=\'["7", "9"]\'><TableColumn title="Name"/><TableRow id="7"><Text>Ada</Text></TableRow>'
+            '<TableRow id="8"><Text>Grace</Text></TableRow><TableRow id="9"><Text>Alan</Text></TableRow></Table>',
+            "row=7&row=9",
+        ),
+        sends(
+            "no_row",
+            entry_list,
+            "Without a selected row, the list sends nothing.",
+            f'<List name="row" selection="[]">{rows}</List>{cats}',
+            "q=cats",
+        ),
+        sends(
+            "several_days",
+            entry_list,
+            "Each selected day is an entry of its own, the earliest first.",
+            '<MultiDatePicker name="day" selection=\'["2026-12-31", "2026-12-24"]\'/>',
+            "day=2026-12-24&day=2026-12-31",
+            html=None,
+            note="HTML has no such control. It is like a `<select multiple>` with one option for each day of the calendar.",
+        ),
+        # Dates, numbers and colors
+        sends(
+            "a_day",
+            "4.10.5.1.7",
+            "A date picker that only shows a day sends only a day.",
+            '<DatePicker name="day" selection="2026-12-24" displayedComponents="date"/>',
+            "day=2026-12-24",
+        ),
+        sends(
+            "a_time",
+            "4.10.5.1.10",
+            "A date picker that only shows a time sends only a time.",
+            '<DatePicker name="at" selection="18:30" displayedComponents="hourAndMinute"/>',
+            "at=18%3A30",
+        ),
+        sends(
+            "a_day_and_a_time",
+            "4.10.5.1.11",
+            "A date picker that shows both sends both, without a time zone.",
+            '<DatePicker name="start" selection="2026-12-24T18:30"/>',
+            "start=2026-12-24T18%3A30",
+        ),
+        sends(
+            "a_date_with_more_than_the_picker_shows",
+            entry_list,
+            "What is sent is what the user sees.",
+            '<DatePicker name="day" selection="2026-12-24T18:30:15" displayedComponents="date"/>'
+            '<DatePicker name="at" selection="2026-12-24T18:30:15" displayedComponents="hourAndMinute"/>'
+            '<DatePicker name="start" selection="2026-12-24T18:30:15"/>',
+            "day=2026-12-24&at=18%3A30&start=2026-12-24T18%3A30",
+            html=None,
+            note="In a browser, a control for a day would be empty with such a value, and one with a time would show the seconds.",
+        ),
+        sends(
+            "a_date_with_a_time_zone",
+            entry_list,
+            "It is converted to the time zone of the user, which is the one in `profile`. This can be another day.",
+            '<DatePicker name="start" selection="2026-12-24T17:30:00Z"/>'
+            '<DatePicker name="day" selection="2026-12-24T23:30:00Z" displayedComponents="date"/>'
+            '<DatePicker name="at" selection="2026-07-01T06:00:00-04:00" displayedComponents="hourAndMinute"/>',
+            "start=2026-12-24T18%3A30&day=2026-12-25&at=12%3A00",
+            html=None,
+            note="A date in a browser has no time zone, so such a value would leave the control empty.",
+        ),
+        sends(
+            "a_date_outside_of_its_range",
+            entry_list,
+            "A date picker cannot be there. It sends the nearest end of its range.",
+            '<DatePicker name="a" selection="2026-12-24" min="2027-01-01" displayedComponents="date"/>'
+            '<DatePicker name="b" selection="2026-12-24T18:30" max="2026-12-24T12:00"/>',
+            "a=2027-01-01&b=2026-12-24T12%3A00",
+            html=None,
+            note="In a browser, such a date is wrong, and the form is not sent.",
+        ),
+        sends(
+            "days_outside_of_their_range",
+            entry_list,
+            "They are left out.",
+            '<MultiDatePicker name="day" selection=\'["2026-12-10", "2026-12-24"]\' min="2026-12-20"/>',
+            "day=2026-12-24",
+            html=None,
+            note="HTML has no such control, and the user could not select these days.",
+        ),
+        sends(
+            "a_number",
+            "4.10.5.1.13",
+            "A slider and a stepper send their number.",
+            '<Slider name="a" value="0.25"/><Slider name="b" value="-3" min="-5" max="5"/><Stepper name="c" value="2"/>',
+            "a=0.25&b=-3&c=2",
+        ),
+        sends(
+            "how_a_number_is_written",
+            "4.10.5.1.13",
+            "Always in the same way, as JavaScript writes it: as short as possible, and without zeros at the end.",
+            '<Slider name="a" value="7.0" max="10"/><Slider name="b" value="2.50" max="10"/><Slider name="c" value="1e3" max="5000"/>'
+            '<Slider name="d" value="0.1"/><Slider name="e" value="0.0000001"/>',
+            "a=7&b=2.5&c=1000&d=0.1&e=1e-7",
+            html=None,
+            note="A browser sends the text of the attribute as it is, and writes the number itself only after somebody has moved the "
+            "slider. The value of a control in VML is a number and no text, so it is always written like that.",
+        ),
+        sends(
+            "a_number_outside_of_its_range",
+            "4.10.5.1.13",
+            "A slider cannot be there. It sends the nearest end of its range.",
+            '<Slider name="a" value="12" min="0" max="10"/><Slider name="b" value="-1" min="0" max="10"/>',
+            "a=10&b=0",
+        ),
+        sends(
+            "a_range_in_one_attribute",
+            "4.10.5.1.13",
+            "`in` has both ends of the range.",
+            '<Slider name="a" value="120" in="0...100"/>',
+            "a=100",
+            html=None,
+            note='A browser needs `min="0"` and `max="100"` for it, and then sends the same.',
+        ),
+        sends(
+            "a_range_the_wrong_way_round",
+            "4.10.5.1.13",
+            "If the lowest value is above the highest one, they are swapped.",
+            '<Slider name="a" value="5" min="10" max="0"/><Slider name="b" value="12" min="10" max="0"/>',
+            "a=5&b=10",
+            html=None,
+            note="In a browser, such a slider is always at `min`.",
+        ),
+        sends(
+            "a_slider_between_two_steps",
+            "4.10.5.1.13",
+            "The number stays where it is, because the slider shows it there.",
+            '<Slider name="a" value="0.3" min="0" max="1" step="0.25"/>',
+            "a=0.3",
+            html=None,
+            note="A browser moves it to the nearest step, and sends `0.25`.",
+        ),
+        sends(
+            "a_slider_without_a_value",
+            "4.10.5.1.13",
+            "It is at its lowest value, as SwiftUI shows it.",
+            '<Slider name="a"/><Slider name="b" min="3" max="9"/><Stepper name="c"/>',
+            "a=0&b=3&c=0",
+            html=None,
+            note="In a browser, a slider without a value is in the middle of its range, and a number field is empty.",
+        ),
+        sends(
+            "a_color",
+            "4.10.5.1.14",
+            "A color is written as `#rrggbb` with small letters, however the page has written it.",
+            '<ColorPicker name="a" selection="#1A2B3C"/><ColorPicker name="b" selection="red"/>'
+            '<ColorPicker name="c" selection="rgb(26 43 60)"/>',
+            "a=%231a2b3c&b=%23ff0000&c=%231a2b3c",
+        ),
+        sends(
+            "no_color",
+            "4.10.5.1.14",
+            "A color picker always has a color. Without a value, it is black.",
+            '<ColorPicker name="a"/>',
+            "a=%23000000",
+        ),
+        sends(
+            "a_translucent_color",
+            "4.10.5.1.14",
+            "`#rrggbb` has no place for the opacity, so it is written with `color()`.",
+            '<ColorPicker name="a" selection="rgb(255 51 102 / 60%)"/>',
+            "a=color%28srgb+1+0.2+0.4+%2F+0.6%29",
+            html='<form id="form" action="/send"><input type="color" name="a" value="rgb(255 51 102 / 60%)" alpha=""/>'
+            '<button id="go" type="submit">Go</button></form>',
+            note="A control in HTML needs the attribute `alpha` for it.",
+            differs_in={browser: "It does not know `alpha` and sends `#ff3366`." for browser in ("Chrome", "Firefox")},
+        ),
+        sends(
+            "how_a_translucent_color_is_rounded",
+            "4.10.5.1.14",
+            "Each number is a multiple of 1/255, with at most six digits after the point.",
+            '<ColorPicker name="a" selection="rgb(255 128 0 / 50%)"/>',
+            "a=color%28srgb+1+0.501961+0+%2F+0.501961%29",
+            html='<form id="form" action="/send"><input type="color" name="a" value="rgb(255 128 0 / 50%)" alpha=""/>'
+            '<button id="go" type="submit">Go</button></form>',
+            differs_in={browser: "It does not know `alpha` and sends `#ff8000`." for browser in ("Chrome", "Firefox")},
+        ),
+        # What the user and scripts have changed
+        sends(
+            "what_the_user_has_typed",
+            entry_list,
+            "The text on the screen is sent, and not the one that the page has written.",
+            '<TextField id="q" name="q" value="cats"/><SecureField id="pin" name="pin"/><TextEditor id="bio" name="bio" value="Hi"/>',
+            "q=dogs&pin=1234&bio=One%0D%0ATwo",
+            typed("q", "dogs"),
+            typed("pin", "1234"),
+            typed("bio", "One\nTwo"),
+        ),
+        sends(
+            "what_the_user_has_switched",
+            entry_list,
+            "The state on the screen counts.",
+            '<Toggle id="a" name="a" isOn="true"/><Toggle id="b" name="b"/>',
+            "b=on",
+            edit("a", "checked", False),
+            edit("b", "checked", True),
+        ),
+        sends(
+            "what_the_user_has_chosen",
+            entry_list,
+            "The choice, the rows, the number, the day and the color on the screen count.",
+            f'<Picker id="size" name="size" selection="m">{sizes}</Picker><List id="row" name="row" selection=\'["a"]\'>{rows}</List>'
+            '<Slider id="volume" name="volume" value="0.5"/><ColorPicker id="color" name="color" selection="red"/>'
+            '<DatePicker id="day" name="day" selection="2026-12-24" displayedComponents="date"/>',
+            "size=l&row=b&row=c&volume=0.75&color=%231a2b3c&day=2026-12-31",
+            edit("size", "selection", ["l"]),
+            edit("row", "selection", ["b", "c"]),
+            edit("volume", "numeric", 0.75),
+            edit("color", "color", "#1a2b3c"),
+            edit("day", "date", "2026-12-31"),
+        ),
+        sends(
+            "a_text_that_a_script_has_set",
+            entry_list,
+            "It counts like one that the user has typed.",
+            '<TextField id="q" name="q" value="cats"/>',
+            "q=dogs",
+            script("setValue", "q", value="dogs"),
+        ),
+        sends(
+            "a_value_that_the_page_writes_after_an_edit",
+            entry_list,
+            "The page can always change the text with the attribute `value`, also after the user has typed something.",
+            '<TextField id="q" name="q" value="cats"/>',
+            "q=birds",
+            typed("q", "dogs"),
+            script("setAttribute", "q", name="value", value="birds"),
+            html=None,
+            note="In a browser, the attribute no longer counts after an edit, and `dogs` is sent.",
+        ),
+        sends(
+            "a_listener_changes_the_data",
+            "4.10.22.4",
+            "What a script does with the `formData` of the event `formdata` is sent. No control changes.",
+            '<TextField name="a" value="1"/><TextField name="b" value="2"/><TextField name="c" value="3"/>',
+            "b=new&c=3&d=4",
+            listeners=[
+                on("formdata", "form", "append", name="d", value="4"),
+                on("formdata", "form", "delete", name="a"),
+                on("formdata", "form", "set", name="b", value="new"),
+            ],
+        ),
+    ]
+
+
+def form_request_cases() -> list[dict[str, Any]]:
+    """How it is sent."""
+    algorithm, attributes, charset = "4.10.22.3", "4.10.19.6", "4.10.22.5"
+    cats = '<TextField name="q" value="cats"/>'
+    cart = f"{APP}/shop/cart?step=1#top"
+
+    def goes(
+        name: str,
+        standard: str,
+        description: str,
+        form: str,
+        request: dict[str, Any] | None,
+        controls: str = cats,
+        button: str = GO,
+        **more: Any,
+    ) -> dict[str, Any]:
+        """`form` has the attributes of the form. Somebody presses its submit button."""
+        vml = f'<WebForm id="form" {form}>{controls}{button}</WebForm>'.replace('" >', '">')
+        return form_case(name, standard, description, vml, [press("go")], SENT, request, **more)
+
+    def button(attributes: str) -> str:
+        return f'<Button id="go" type="submit" {attributes}>Go</Button>'
+
+    def part(name: str, value: str) -> str:
+        return f'--BOUNDARY\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'
+
+    end = "--BOUNDARY--\r\n"
+    signs = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
+    encoded_signs = "%21%22%23%24%25%26%27%28%29*%2B%2C-.%2F%3A%3B%3C%3D%3E%3F%40%5B%5C%5D%5E_%60%7B%7C%7D%7E"
+    in_xml = {'"': "&quot;", "\n": "&#10;"}
+    of_signs = f'<TextField name="{escape(signs, in_xml)}" value="{escape(signs, in_xml)}"/><TextField name="a b" value="1 2 "/>'
+    of_letters = '<TextField name="\u00e9" value="\u00fc"/><TextField name="\u0627\u0633\u0645" value="\u0645\u0631\u062d\u0628\u0627"/><TextField name="\U0001f600" value="\U0001f44d\U0001f3fd"/>'
+    of_lines = '<TextEditor name="a&#10;b" value="1&#10;2"/><TextEditor name="c" value="&#10;"/>'
+    return [
+        # GET
+        goes(
+            "get_without_a_method",
+            attributes,
+            "Without `method`, the data goes into the address.",
+            'action="/search"',
+            get("/search?q=cats"),
+        ),
+        goes(
+            "get_with_a_query_in_the_address",
+            algorithm,
+            "The data takes the place of the query.",
+            'action="/search?page=2&amp;q=dogs" method="get"',
+            get("/search?q=cats"),
+        ),
+        goes(
+            "get_with_a_fragment_in_the_address",
+            algorithm,
+            "The fragment stays.",
+            'action="/search?page=2#results" method="get"',
+            get("/search?q=cats#results"),
+        ),
+        goes(
+            "get_without_data",
+            algorithm,
+            "The address has an empty query.",
+            'action="/search?page=2"',
+            get("/search?"),
+            controls="",
+        ),
+        goes(
+            "get_ignores_the_encoding_type",
+            algorithm,
+            "`enctype` only means something for `post`.",
+            'action="/search" enctype="multipart/form-data"',
+            get("/search?q=cats"),
+        ),
+        # The method
+        goes("post", algorithm, "The data is the body of the request.", 'action="/send" method="post"', post("/send", "q=cats")),
+        goes(
+            "post_in_capital_letters",
+            attributes,
+            "Upper and lower case mean the same.",
+            'action="/send" method="POST" enctype="TEXT/PLAIN"',
+            post("/send", "q=cats\r\n", "text/plain"),
+        ),
+        goes(
+            "an_unknown_method",
+            attributes,
+            "It counts as `get`.",
+            'action="/send" method="put"',
+            get("/send?q=cats"),
+        ),
+        goes(
+            "post_with_a_query_and_a_fragment_in_the_address",
+            algorithm,
+            "Both stay.",
+            'action="/send?step=2#done" method="post"',
+            post("/send?step=2#done", "q=cats"),
+        ),
+        goes(
+            "post_without_data",
+            algorithm,
+            "The body is empty.",
+            'action="/send" method="post"',
+            post("/send", ""),
+            controls="",
+        ),
+        # The address
+        goes(
+            "no_address_with_get",
+            algorithm,
+            "Without `action`, the form goes to the address of its page. Its query is replaced.",
+            "",
+            get("/shop/cart?q=cats#top"),
+            url=cart,
+        ),
+        goes(
+            "no_address_with_post",
+            algorithm,
+            "The query of the page stays.",
+            'method="post"',
+            post("/shop/cart?step=1#top", "q=cats"),
+            url=cart,
+        ),
+        goes(
+            "an_empty_address",
+            algorithm,
+            "It is the same as none.",
+            'action="" method="post"',
+            post("/shop/cart?step=1#top", "q=cats"),
+            url=cart,
+        ),
+        goes(
+            "an_address_next_to_the_page",
+            algorithm,
+            "The address is relative to the page.",
+            'action="pay?now=1" method="post"',
+            post("/shop/pay?now=1", "q=cats"),
+            url=cart,
+        ),
+        goes(
+            "an_address_above_the_page",
+            algorithm,
+            "`..` works as in every address.",
+            'action="../search"',
+            get("/search?q=cats"),
+            url=cart,
+        ),
+        goes(
+            "only_a_query_as_the_address",
+            algorithm,
+            "The path of the page stays, and its fragment does not.",
+            'action="?step=2" method="post"',
+            post("/shop/cart?step=2", "q=cats"),
+            url=cart,
+        ),
+        goes(
+            "spaces_around_the_address",
+            attributes,
+            "They do not count.",
+            'action=" /send " method="post"',
+            post("/send", "q=cats"),
+        ),
+        goes(
+            "an_address_that_cannot_be_read",
+            algorithm,
+            "Nothing is sent. The page has heard the events before that.",
+            'action="https://["',
+            None,
+            differs_in={"Chrome": "It opens `about:blank#blocked`."},
+        ),
+        # The three encodings
+        goes(
+            "signs_in_the_address",
+            "4.10.22.7",
+            "A space is `+`. Of all signs, only `*`, `-`, `.` and `_` stay as they are.",
+            'action="/send"',
+            get(f"/send?{encoded_signs}={encoded_signs}&a+b=1+2+"),
+            controls=of_signs,
+        ),
+        goes(
+            "letters_in_the_address",
+            "4.10.22.7",
+            "Every other letter is written as its bytes in UTF-8.",
+            'action="/send"',
+            get(
+                "/send?%C3%A9=%C3%BC&%D8%A7%D8%B3%D9%85=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7"
+                "&%F0%9F%98%80=%F0%9F%91%8D%F0%9F%8F%BD"
+            ),
+            controls=of_letters,
+        ),
+        goes(
+            "urlencoded",
+            "4.10.22.7",
+            "The body looks like a query, with `+` for a space, and with CR and LF for each line break.",
+            'action="/send" method="post" enctype="application/x-www-form-urlencoded"',
+            post("/send", f"{encoded_signs}={encoded_signs}&a+b=1+2+&%C3%A9=%C3%BC&a%0D%0Ab=1%0D%0A2&c=%0D%0A"),
+            controls=of_signs + '<TextField name="\u00e9" value="\u00fc"/>' + of_lines,
+        ),
+        goes(
+            "an_unknown_encoding_type",
+            attributes,
+            "It counts as `application/x-www-form-urlencoded`.",
+            'action="/send" method="post" enctype="application/json"',
+            post("/send", "q=cats"),
+        ),
+        goes(
+            "multipart",
+            "4.10.22.8",
+            "Each entry is a part of its own.",
+            'action="/send" method="post" enctype="multipart/form-data"',
+            post("/send", part("q", "cats") + part("tag", "red") + part("tag", "") + end, MULTIPART),
+            controls=f'{cats}<TextField name="tag" value="red"/><TextField name="tag"/>',
+        ),
+        goes(
+            "signs_in_multipart",
+            "4.10.22.8",
+            "In a name, only the double quote and line breaks are replaced. A value stays as it is.",
+            'action="/send" method="post" enctype="multipart/form-data"',
+            post("/send", part(signs.replace('"', "%22"), signs) + part("a b", "1 2 ") + end, MULTIPART),
+            controls=of_signs,
+        ),
+        goes(
+            "letters_in_multipart",
+            "4.10.22.8",
+            "Names and values are sent in UTF-8.",
+            'action="/send" method="post" enctype="multipart/form-data"',
+            post(
+                "/send",
+                part("\u00e9", "\u00fc") + part("\u0627\u0633\u0645", "\u0645\u0631\u062d\u0628\u0627")
+                + part("\U0001f600", "\U0001f44d\U0001f3fd") + end,
+                MULTIPART,
+            ),
+            controls=of_letters,
+        ),
+        goes(
+            "line_breaks_in_multipart",
+            "4.10.22.8",
+            "A line break in a value is CR and LF. In a name it is `%0D%0A`.",
+            'action="/send" method="post" enctype="multipart/form-data"',
+            post("/send", part("a%0D%0Ab", "1\r\n2") + part("c", "\r\n") + end, MULTIPART),
+            controls=of_lines,
+        ),
+        goes(
+            "multipart_without_data",
+            "4.10.22.8",
+            "Only the last boundary is sent.",
+            'action="/send" method="post" enctype="multipart/form-data"',
+            post("/send", end, MULTIPART),
+            controls="",
+        ),
+        goes(
+            "plain_text",
+            "4.10.22.9",
+            "Each entry is a line. Nothing is replaced but line breaks.",
+            'action="/send" method="post" enctype="text/plain"',
+            post("/send", f"{signs}={signs}\r\na b=1 2 \r\n\u00e9=\u00fc\r\na\r\nb=1\r\n2\r\nc=\r\n\r\n", "text/plain"),
+            controls=of_signs + '<TextField name="\u00e9" value="\u00fc"/>' + of_lines,
+        ),
+        goes(
+            "plain_text_without_data",
+            "4.10.22.9",
+            "The body is empty.",
+            'action="/send" method="post" enctype="text/plain"',
+            post("/send", "", "text/plain"),
+            controls="",
+        ),
+        # Other encodings of letters
+        goes(
+            "another_encoding_of_letters",
+            charset,
+            "`accept-charset` names it. A letter that it does not have is sent as a character reference.",
+            'action="/send" accept-charset="iso-8859-1"',
+            get("/send?_charset_=windows-1252&q=%E9%80%26%23128512%3B"),
+            controls='<TextField name="_charset_" hidden="true"/><TextField name="q" value="\u00e9\u20ac\U0001f600"/>',
+        ),
+        goes(
+            "the_first_encoding_of_letters_that_is_known",
+            charset,
+            "`accept-charset` can have several names.",
+            'action="/send" accept-charset="nonsense iso-8859-1 utf-8"',
+            get("/send?q=%E9"),
+            controls='<TextField name="q" value="\u00e9"/>',
+        ),
+        goes(
+            "no_encoding_of_letters_that_is_known",
+            charset,
+            "Then it is UTF-8.",
+            'action="/send" accept-charset="nonsense"',
+            get("/send?q=%C3%A9"),
+            controls='<TextField name="q" value="\u00e9"/>',
+        ),
+        goes(
+            "utf_16_is_never_sent",
+            charset,
+            "It is UTF-8 instead.",
+            'action="/send" accept-charset="utf-16"',
+            get("/send?_charset_=UTF-8&q=%C3%A9"),
+            controls='<TextField name="_charset_" hidden="true"/><TextField name="q" value="\u00e9"/>',
+        ),
+        # What the button says
+        goes(
+            "the_address_of_the_button",
+            attributes,
+            "`formaction` counts more than the `action` of the form.",
+            'action="/send"',
+            get("/other?q=cats"),
+            button=button('formaction="/other"'),
+        ),
+        goes(
+            "an_empty_address_of_the_button",
+            attributes,
+            "It means the address of the page, and not that of the form.",
+            'action="/send" method="post"',
+            post("/shop/cart?step=1#top", "q=cats"),
+            button=button('formaction=""'),
+            url=cart,
+        ),
+        goes(
+            "the_method_of_the_button",
+            attributes,
+            "`formmethod` counts more than `method`.",
+            'action="/send" method="get"',
+            post("/send", "q=cats"),
+            button=button('formmethod="post"'),
+        ),
+        goes(
+            "an_unknown_method_of_the_button",
+            attributes,
+            "It counts as `get`, and not as the method of the form.",
+            'action="/send" method="post"',
+            get("/send?q=cats"),
+            button=button('formmethod="put"'),
+        ),
+        goes(
+            "the_encoding_type_of_the_button",
+            attributes,
+            "`formenctype` counts more than `enctype`.",
+            'action="/send" method="post"',
+            post("/send", "q=cats\r\n", "text/plain"),
+            button=button('formenctype="text/plain"'),
+        ),
+        goes(
+            "an_unknown_encoding_type_of_the_button",
+            attributes,
+            "It counts as `application/x-www-form-urlencoded`, and not as the one of the form.",
+            'action="/send" method="post" enctype="text/plain"',
+            post("/send", "q=cats"),
+            button=button('formenctype="application/json"'),
+        ),
+        goes(
+            "attributes_of_a_button_that_nobody_has_pressed",
+            attributes,
+            "Only those of the pressed button count.",
+            'action="/send"',
+            get("/send?q=cats"),
+            button='<Button type="submit" formaction="/other" formmethod="post">Other</Button>' + GO,
+        ),
+        form_case(
+            "attributes_of_the_button_that_a_script_names",
+            attributes,
+            "`requestSubmit(button)` sends the form as the button would.",
+            f'<WebForm id="form" action="/send">{cats}<Button id="go" type="submit" formaction="/other" formmethod="post">Go</Button>'
+            "</WebForm>",
+            [script("requestSubmit", "form", submitter="go")],
+            "submit form go, formdata form",
+            post("/other", "q=cats"),
+        ),
+        form_case(
+            "submit_knows_no_button",
+            attributes,
+            "`submit()` only looks at the attributes of the form.",
+            f'<WebForm id="form" action="/send">{cats}<Button id="go" type="submit" formaction="/other" formmethod="post">Go</Button>'
+            "</WebForm>",
+            [script("submit", "form")],
+            "formdata form",
+            get("/send?q=cats"),
+        ),
+        form_case(
+            "attributes_of_a_button_outside_of_its_form",
+            attributes,
+            "They count there, too.",
+            f'<WebForm id="form" action="/send">{cats}</WebForm>'
+            '<Button id="go" type="submit" form="form" formaction="/other" formmethod="post">Go</Button>',
+            [press("go")],
+            SENT,
+            post("/other", "q=cats"),
+        ),
+        # Addresses that no page can go to
+        *(
+            goes(
+                f"the_scheme_{scheme}",
+                algorithm,
+                f"Nothing is sent to an address with `{scheme}:`.",
+                f'action="{address}"',
+                None,
+                html=None,
+                note="A browser runs or shows such an address. In a Fyre app, no page can go to one (VML 2.3).",
+            )
+            for scheme, address in (("javascript", "javascript:alert(1)"), ("data", "data:text/html,Hello"))
+        ),
+        goes(
+            "post_without_encryption",
+            algorithm,
+            "Nothing is sent to an address with `http:`, because everybody on the way could read it.",
+            'action="http://app.example/send" method="post"',
+            None,
+            html=None,
+            note="A browser sends it, but asks the user first. In a Fyre app, only a page that comes from `http:` on the same "
+            "computer can do this (client-spec 4.5).",
+        ),
+    ]
+
+
+def form_event_cases() -> list[dict[str, Any]]:
+    """What happens."""
+    algorithm, implicit, resetting, buttons = "4.10.22.3", "4.10.22.2", "4.10.23", "4.10.6"
+    dialogs = algorithm
+    cats = '<TextField id="q" name="q" value="cats"/>'
+    answers = '<Button id="yes" type="submit" value="yes">Yes</Button><Button id="no" type="submit">No</Button>'
+
+    def page(controls: str, buttons: str = GO) -> str:
+        return f'<WebForm id="form" action="/send">{controls}{buttons}</WebForm>'
+
+    def sheet(content: str, attributes: str = 'method="dialog"') -> str:
+        """A form in an open sheet. In a browser, this is a <dialog>."""
+        form = f'<WebForm id="form" template="question" {attributes}>{content}</WebForm>'
+        return f'<VStack asking="true" style="sheet(isPresented: attr(asking), content: :question)">{form}</VStack>'
+
+    def named(name: str, more: str = "") -> str:
+        return f'<Button id="{name}" type="submit" name="do" value="{name}"{more}>{name.capitalize()}</Button>'
+
+    stops = {event: on(event, target, "preventDefault") for event, target in (("submit", "form"), ("reset", "form"))}
+    no_type = "In HTML, a `<button>` without a `type`, or with an unknown one, submits. In VML, it is like one with `type=\"button\"`."
+    return [
+        # A press
+        form_case(
+            "a_press_on_the_button",
+            algorithm,
+            "The page hears `click` from the button, then `submit` and `formdata` from the form. `submit` names the button.",
+            page(cats),
+            [press("go")],
+            SENT,
+            get("/send?q=cats"),
+        ),
+        form_case(
+            "a_click_by_a_script",
+            buttons,
+            "It does the same as a press.",
+            page(cats),
+            [script("click", "go")],
+            SENT,
+            get("/send?q=cats"),
+        ),
+        form_case(
+            "a_stopped_click",
+            buttons,
+            "Nothing follows.",
+            page(cats),
+            [press("go")],
+            "click go",
+            listeners=[on("click", "go", "preventDefault")],
+        ),
+        form_case(
+            "a_stopped_submit",
+            algorithm,
+            "Nothing is sent, and there is no `formdata`.",
+            page(cats),
+            [press("go")],
+            "click go, submit form go",
+            listeners=[stops["submit"]],
+        ),
+        form_case(
+            "a_disabled_button",
+            "4.10.19.5",
+            "Neither the user nor a script can press it.",
+            page(cats, '<Button id="go" type="submit" disabled="true">Go</Button>'),
+            [press("go"), script("click", "go")],
+        ),
+        # Buttons that do not submit
+        form_case(
+            "a_button_without_a_type",
+            buttons,
+            "It only sends `click`, also in a form.",
+            page(cats, '<Button id="plain">More</Button>'),
+            [press("plain")],
+            "click plain",
+            note=no_type,
+        ),
+        form_case(
+            "a_button_with_an_unknown_type",
+            buttons,
+            "It only sends `click`.",
+            page(cats, '<Button id="plain" type="send">More</Button>'),
+            [press("plain")],
+            "click plain",
+            note=no_type,
+        ),
+        form_case(
+            "a_button_with_its_type_in_capital_letters",
+            buttons,
+            "Upper and lower case mean the same.",
+            page(cats, '<Button id="go" type="SUBMIT">Go</Button>'),
+            [press("go")],
+            SENT,
+            get("/send?q=cats"),
+        ),
+        form_case(
+            "a_submit_button_without_a_form",
+            buttons,
+            "It only sends `click`.",
+            page(cats, "") + '<Button id="alone" type="submit">Go</Button>',
+            [press("alone")],
+            "click alone",
+        ),
+        # Scripts
+        form_case(
+            "request_submit",
+            "4.10.3",
+            "The page hears `submit` without a button, and `formdata`.",
+            page(cats),
+            [script("requestSubmit", "form")],
+            "submit form, formdata form",
+            get("/send?q=cats"),
+        ),
+        form_case(
+            "a_stopped_request_submit",
+            algorithm,
+            "`submit` can be stopped, as after a press.",
+            page(cats),
+            [script("requestSubmit", "form", submitter="go")],
+            "submit form go",
+            listeners=[stops["submit"]],
+        ),
+        form_case(
+            "request_submit_with_a_button_that_does_not_submit",
+            "4.10.3",
+            "This is a mistake of the script.",
+            page(cats, '<Button id="plain">More</Button><Button id="reset" type="reset">Reset</Button>'),
+            [
+                script("requestSubmit", "form", submitter="plain", throws="TypeError"),
+                script("requestSubmit", "form", submitter="reset", throws="TypeError"),
+            ],
+        ),
+        form_case(
+            "request_submit_with_a_button_of_another_form",
+            "4.10.3",
+            "This is a mistake of the script.",
+            page(cats, "") + f'<WebForm id="other" action="/other">{GO}</WebForm>',
+            [script("requestSubmit", "form", submitter="go", throws="NotFoundError")],
+        ),
+        form_case(
+            "request_submit_with_a_disabled_button",
+            algorithm,
+            "The form is sent and `submit` names the button. But a disabled button sends no value.",
+            page(cats, named("save", ' disabled="true"')),
+            [script("requestSubmit", "form", submitter="save")],
+            "submit form save, formdata form",
+            get("/send?q=cats"),
+        ),
+        form_case(
+            "submit",
+            "4.10.3",
+            "The page hears no `submit`, only `formdata`.",
+            page(cats),
+            [script("submit", "form")],
+            "formdata form",
+            get("/send?q=cats"),
+            listeners=[stops["submit"]],
+        ),
+        form_case(
+            "an_event_that_a_script_makes_itself",
+            algorithm,
+            "It only looks like `submit`. Nothing is sent.",
+            page(cats),
+            [script("dispatchEvent", "form", value="submit")],
+            "submit form",
+            differs_in={"Firefox": "It sends the form."},
+        ),
+        # Changes on the way
+        form_case(
+            "a_value_that_changes_in_click",
+            algorithm,
+            "The new value is sent.",
+            page(cats),
+            [press("go")],
+            SENT,
+            get("/send?q=dogs"),
+            listeners=[on("click", "go", "setValue", "q", value="dogs")],
+        ),
+        form_case(
+            "a_value_that_changes_in_submit",
+            algorithm,
+            "The data is collected after `submit`, so the new value is sent.",
+            page(cats),
+            [press("go")],
+            SENT,
+            get("/send?q=dogs"),
+            listeners=[on("submit", "form", "setValue", "q", value="dogs")],
+        ),
+        form_case(
+            "a_value_that_changes_in_formdata",
+            "4.10.22.4",
+            "It is too late. The old value is sent.",
+            page(cats),
+            [press("go")],
+            SENT,
+            get("/send?q=cats"),
+            listeners=[on("formdata", "form", "setValue", "q", value="dogs")],
+        ),
+        form_case(
+            "a_button_that_is_disabled_in_click",
+            buttons,
+            "It no longer does anything, so the form is not sent.",
+            page(cats),
+            [press("go")],
+            "click go",
+            listeners=[on("click", "go", "setAttribute", "go", name="disabled", value="true")],
+        ),
+        form_case(
+            "a_button_that_is_disabled_in_submit",
+            "4.10.22.4",
+            "The form is sent, but without the value of the button.",
+            page(cats, named("save")),
+            [press("save")],
+            "click save, submit form save, formdata form",
+            get("/send?q=cats"),
+            listeners=[on("submit", "form", "setAttribute", "save", name="disabled", value="true")],
+        ),
+        form_case(
+            "an_address_that_changes_in_submit",
+            algorithm,
+            "The new address counts.",
+            page(cats),
+            [press("go")],
+            SENT,
+            get("/other?q=cats"),
+            listeners=[on("submit", "form", "setAttribute", "form", name="action", value="/other")],
+        ),
+        form_case(
+            "a_form_that_is_removed_in_submit",
+            algorithm,
+            "A form that is not in the page sends nothing.",
+            page(cats),
+            [press("go")],
+            "click go, submit form go",
+            listeners=[on("submit", "form", "remove", "form")],
+        ),
+        form_case(
+            "a_form_that_is_removed_in_formdata",
+            algorithm,
+            "Nothing is sent.",
+            page(cats),
+            [press("go")],
+            SENT,
+            listeners=[on("formdata", "form", "remove", "form")],
+        ),
+        form_case(
+            "formdata_comes_once",
+            "4.10.22.4",
+            "With `post`, too.",
+            f'<WebForm id="form" action="/send" method="post">{cats}{GO}</WebForm>',
+            [press("go")],
+            SENT,
+            post("/send", "q=cats"),
+            differs_in={
+                browser: "With `post`, it sends a second `formdata` when it leaves the page. What a script changes then is lost."
+                for browser in ("Chrome", "WebKit")
+            },
+        ),
+        # A second time during the first
+        form_case(
+            "request_submit_during_submit",
+            algorithm,
+            "It does nothing. The first one goes on.",
+            page(cats, named("save")),
+            [press("save")],
+            "click save, submit form save, formdata form",
+            get("/send?q=cats&do=save"),
+            listeners=[on("submit", "form", "requestSubmit", "form")],
+        ),
+        form_case(
+            "another_button_during_submit",
+            algorithm,
+            "The page hears its `click`, and nothing more. The first button counts.",
+            page(cats, named("save") + named("delete")),
+            [press("save")],
+            "click save, submit form save, click delete, formdata form",
+            get("/send?q=cats&do=save"),
+            listeners=[on("submit", "form", "click", "delete")],
+        ),
+        form_case(
+            "submit_during_submit",
+            algorithm,
+            "The data is collected twice, but only sent once. The last one counts, and that is the button.",
+            page(cats, named("save")),
+            [press("save")],
+            "click save, submit form save, formdata form, formdata form",
+            get("/send?q=cats&do=save"),
+            listeners=[on("submit", "form", "submit", "form")],
+        ),
+        form_case(
+            "submit_during_a_stopped_submit",
+            algorithm,
+            "Only the one by the script is sent, without the button. Many pages do this after a question to the user.",
+            page(cats, named("save")),
+            [press("save")],
+            "click save, submit form save, formdata form",
+            get("/send?q=cats"),
+            listeners=[on("submit", "form", "submit", "form"), stops["submit"]],
+        ),
+        form_case(
+            "submit_during_formdata",
+            "4.10.22.4",
+            "It does nothing, and neither does `requestSubmit()`. The first one goes on.",
+            page(cats, named("save")),
+            [press("save")],
+            "click save, submit form save, formdata form",
+            get("/send?q=cats&do=save"),
+            listeners=[on("formdata", "form", "submit", "form")],
+        ),
+        form_case(
+            "submit_during_click",
+            algorithm,
+            "The button sends the form after that, and the last one counts.",
+            page(cats, named("save")),
+            [press("save")],
+            "click save, formdata form, submit form save, formdata form",
+            get("/send?q=cats&do=save"),
+            listeners=[on("click", "save", "submit", "form")],
+        ),
+        form_case(
+            "submit_during_a_stopped_click",
+            algorithm,
+            "Only the one by the script is sent.",
+            page(cats, named("save")),
+            [press("save")],
+            "click save, formdata form",
+            get("/send?q=cats"),
+            listeners=[on("click", "save", "submit", "form"), on("click", "save", "preventDefault")],
+        ),
+        form_case(
+            "submit_twice",
+            algorithm,
+            "The first one has not left yet when the second one comes. Only the second one is sent.",
+            page(cats, '<Button id="plain">More</Button>'),
+            [press("plain")],
+            "click plain, formdata form, formdata form",
+            get("/send?q=dogs"),
+            listeners=[
+                on("click", "plain", "submit", "form"),
+                on("click", "plain", "setValue", "q", value="dogs"),
+                on("click", "plain", "submit", "form"),
+            ],
+        ),
+        # The Return key
+        form_case(
+            "return_with_a_button",
+            implicit,
+            "It presses the button.",
+            page(cats, named("save")),
+            [press_return("q")],
+            "click save, submit form save, formdata form",
+            get("/send?q=cats&do=save"),
+        ),
+        form_case(
+            "return_with_several_buttons",
+            implicit,
+            "It presses the first submit button of the page, also if it comes before the field.",
+            page(named("save") + cats, named("delete")),
+            [press_return("q")],
+            "click save, submit form save, formdata form",
+            get("/send?do=save&q=cats"),
+        ),
+        form_case(
+            "return_with_other_buttons_before_the_submit_button",
+            implicit,
+            "A button without a `type` and a reset button do not count.",
+            page('<Button id="plain">More</Button><Button id="reset" type="reset">Reset</Button>' + cats, named("save")),
+            [press_return("q")],
+            "click save, submit form save, formdata form",
+            get("/send?q=cats&do=save"),
+            note=no_type,
+        ),
+        form_case(
+            "return_with_only_a_button_without_a_type",
+            implicit,
+            "The form has no submit button. It has only one field, so it is sent, and `submit` names no button.",
+            page(cats, '<Button id="plain" name="do" value="plain">More</Button>'),
+            [press_return("q")],
+            "submit form, formdata form",
+            get("/send?q=cats"),
+            note=no_type,
+        ),
+        form_case(
+            "return_with_a_button_outside_of_the_form",
+            implicit,
+            "The first button in the page counts, wherever it is.",
+            '<Button id="save" type="submit" form="form" name="do" value="save">Save</Button>' + page(cats, named("delete")),
+            [press_return("q")],
+            "click save, submit form save, formdata form",
+            get("/send?do=save&q=cats"),
+        ),
+        form_case(
+            "return_in_a_field_outside_of_the_form",
+            implicit,
+            "It sends the form that the field belongs to.",
+            '<TextField id="q" name="q" value="cats" form="form"/><WebForm id="form" action="/send"/>',
+            [press_return("q")],
+            "submit form, formdata form",
+            get("/send?q=cats"),
+        ),
+        form_case(
+            "return_with_a_hidden_button",
+            implicit,
+            "A button counts, whether somebody sees it or not.",
+            page(cats, named("save", ' hidden="true"')),
+            [press_return("q")],
+            "click save, submit form save, formdata form",
+            get("/send?q=cats&do=save"),
+        ),
+        form_case(
+            "return_with_a_disabled_button",
+            implicit,
+            "If the first submit button is disabled, nothing happens. The second one does not take its place.",
+            page(cats, named("save", ' disabled="true"') + named("delete")),
+            [press_return("q")],
+        ),
+        form_case(
+            "return_with_a_stopped_click",
+            implicit,
+            "The page can stop the `click` of the button, as after a press.",
+            page(cats),
+            [press_return("q")],
+            "click go",
+            listeners=[on("click", "go", "preventDefault")],
+        ),
+        form_case(
+            "return_with_a_stopped_keydown",
+            implicit,
+            "The page hears the key first, and can stop it.",
+            page(cats),
+            [press_return("q")],
+            listeners=[on("keydown", "q", "preventDefault")],
+        ),
+        form_case(
+            "return_without_a_form",
+            implicit,
+            "The page hears `submit` from the field itself.",
+            '<TextField id="alone" name="q" value="cats"/>' + page(""),
+            [press_return("alone")],
+            "submit alone",
+            html=None,
+            note="In a browser, the page would hear nothing. This is an event of VML (VML 6.2).",
+        ),
+        form_case(
+            "return_without_a_button_in_the_only_field",
+            implicit,
+            "The form is sent, and `submit` names no button.",
+            page(cats, ""),
+            [press_return("q")],
+            "submit form, formdata form",
+            get("/send?q=cats"),
+        ),
+        form_case(
+            "return_without_a_button_in_one_of_two_fields",
+            implicit,
+            "Nothing is sent, because the user may want to fill in the other one.",
+            page(cats + '<SecureField name="pin"/>', ""),
+            [press_return("q")],
+        ),
+        form_case(
+            "return_without_a_button_next_to_other_controls",
+            implicit,
+            "Only text fields with one line count.",
+            page(
+                cats + '<TextEditor name="bio"/><Toggle name="news"/><Slider name="n" value="0"/>'
+                '<Picker name="size"><Text tag="s">Small</Text></Picker>'
+                '<DatePicker name="day" selection="2026-12-24" displayedComponents="date"/>',
+                "",
+            ),
+            [press_return("q")],
+            "submit form, formdata form",
+            get("/send?q=cats&bio=&n=0&day=2026-12-24"),
+        ),
+        *(
+            form_case(
+                f"return_without_a_button_next_to_a_{state}_field",
+                implicit,
+                f"The {state.replace('_', '-')} field counts, so nothing is sent.",
+                page(f'{cats}<TextField name="b" value="1" {attribute}="true"/>', ""),
+                [press_return("q")],
+            )
+            for state, attribute in (("disabled", "disabled"), ("read_only", "readonly"))
+        ),
+        form_case(
+            "return_without_a_button_next_to_a_hidden_field",
+            implicit,
+            "A field that has `hidden` itself does not count.",
+            page(cats + '<TextField name="step" value="2" hidden="true"/>', ""),
+            [press_return("q")],
+            "submit form, formdata form",
+            get("/send?q=cats&step=2"),
+            note='In HTML, this is `<input type="hidden">`. An `<input hidden>` counts there, so it would stop the form.',
+        ),
+        form_case(
+            "return_without_a_button_next_to_a_hidden_container",
+            implicit,
+            "A field counts if only something around it has `hidden`.",
+            page(cats + '<VStack hidden="true"><TextField name="b" value="1"/></VStack>', ""),
+            [press_return("q")],
+        ),
+        form_case(
+            "return_in_a_secure_field",
+            implicit,
+            "It works in every text field with one line.",
+            page('<SecureField id="pin" name="pin" value="1234"/>', named("save")),
+            [press_return("pin")],
+            "click save, submit form save, formdata form",
+            get("/send?pin=1234&do=save"),
+        ),
+        form_case(
+            "return_in_a_text_with_several_lines",
+            implicit,
+            "It begins a new line there, and does nothing to the form.",
+            page('<TextEditor id="bio" name="bio" value="Hi"/>'),
+            [press_return("bio")],
+        ),
+        # Reset
+        form_case(
+            "a_reset",
+            resetting,
+            "Every control gets the value again that the page has written. This is what the next press sends.",
+            page(
+                '<TextField id="q" name="q" value="cats"/><TextField id="empty" name="empty"/>'
+                '<TextEditor id="bio" name="bio" value="Hi"/><Toggle id="a" name="a" isOn="true"/><Toggle id="b" name="b"/>'
+                '<Picker id="size" name="size" selection="s"><Text tag="s">Small</Text><Text tag="l">Large</Text></Picker>'
+                '<Slider id="n" name="n" value="0.5"/>'
+                '<DatePicker id="day" name="day" selection="2026-12-24" displayedComponents="date"/>',
+                '<Button id="undo" type="reset">Undo</Button>' + GO,
+            ),
+            [
+                typed("q", "dogs"),
+                typed("empty", "x"),
+                typed("bio", "Bye"),
+                edit("a", "checked", False),
+                edit("b", "checked", True),
+                edit("size", "selection", ["l"]),
+                edit("n", "numeric", 0.75),
+                edit("day", "date", "2026-12-31"),
+                press("undo"),
+                press("go"),
+            ],
+            f"click undo, reset form, {SENT}",
+            get("/send?q=cats&empty=&bio=Hi&a=on&size=s&n=0.5&day=2026-12-24"),
+        ),
+        form_case(
+            "a_reset_by_a_script",
+            "4.10.3",
+            "`reset()` does the same, without a `click`.",
+            page(cats),
+            [typed("q", "dogs"), script("reset", "form"), press("go")],
+            f"reset form, {SENT}",
+            get("/send?q=cats"),
+        ),
+        form_case(
+            "a_reset_of_a_hidden_field",
+            resetting,
+            "A value that a script has set goes, too. `hidden` changes nothing about it.",
+            page('<TextField id="step" name="step" value="2" hidden="true"/>'),
+            [script("setValue", "step", value="3"), script("reset", "form"), press("go")],
+            f"reset form, {SENT}",
+            get("/send?step=2"),
+            html='<form id="form" action="/send"><input id="step" name="step" value="2" hidden=""/>'
+            '<button id="go" type="submit">Go</button></form>',
+            note='An `<input type="hidden">` in HTML keeps the value of the script.',
+        ),
+        form_case(
+            "a_reset_after_the_page_has_changed_the_value",
+            resetting,
+            "The value that the page has written last counts.",
+            page(cats),
+            [
+                typed("q", "dogs"),
+                script("setAttribute", "q", name="value", value="birds"),
+                typed("q", "fish"),
+                script("reset", "form"),
+                press("go"),
+            ],
+            f"reset form, {SENT}",
+            get("/send?q=birds"),
+        ),
+        form_case(
+            "a_stopped_reset",
+            resetting,
+            "Every control keeps its value.",
+            page(cats, '<Button id="undo" type="reset">Undo</Button>' + GO),
+            [typed("q", "dogs"), press("undo"), press("go")],
+            f"click undo, reset form, {SENT}",
+            get("/send?q=dogs"),
+            listeners=[stops["reset"]],
+        ),
+        form_case(
+            "a_stopped_click_on_the_reset_button",
+            buttons,
+            "There is no `reset`.",
+            page(cats, '<Button id="undo" type="reset">Undo</Button>' + GO),
+            [typed("q", "dogs"), press("undo"), press("go")],
+            f"click undo, {SENT}",
+            get("/send?q=dogs"),
+            listeners=[on("click", "undo", "preventDefault")],
+        ),
+        form_case(
+            "a_reset_during_a_reset",
+            "4.10.3",
+            "It does nothing, so there is only one event.",
+            page(cats),
+            [typed("q", "dogs"), script("reset", "form"), press("go")],
+            f"reset form, {SENT}",
+            get("/send?q=cats"),
+            listeners=[on("reset", "form", "reset", "form")],
+        ),
+        form_case(
+            "a_reset_button_outside_of_its_form",
+            "4.10.18.3",
+            "It resets the form that its `form` names.",
+            page(cats) + '<Button id="undo" type="reset" form="form">Undo</Button>',
+            [typed("q", "dogs"), press("undo"), press("go")],
+            f"click undo, reset form, {SENT}",
+            get("/send?q=cats"),
+        ),
+        form_case(
+            "a_reset_of_a_disabled_control",
+            resetting,
+            "It is reset, too.",
+            page('<TextField id="q" name="q" value="cats" disabled="true"/>'),
+            [
+                script("setValue", "q", value="dogs"),
+                script("reset", "form"),
+                script("removeAttribute", "q", name="disabled"),
+                press("go"),
+            ],
+            f"reset form, {SENT}",
+            get("/send?q=cats"),
+        ),
+        # Dialogs
+        form_case(
+            "a_dialog",
+            dialogs,
+            "Nothing is sent. The sheet around the form closes, and the page gets the `value` of the button.",
+            sheet(answers),
+            [press("yes")],
+            "click yes, submit form yes, formdata form",
+            dismiss={"id": "form", "return_value": "yes"},
+            differs_in={browser: "It sends no `formdata`, because there is nothing to send." for browser in ("Chrome", "WebKit")},
+        ),
+        form_case(
+            "a_dialog_that_closes_without_a_value",
+            dialogs,
+            "The button has no `value`, so the page gets none.",
+            sheet(answers),
+            [press("no")],
+            "click no, submit form no, formdata form",
+            dismiss={"id": "form", "return_value": None},
+            differs_in={"Firefox": "The page gets an empty text."},
+        ),
+        form_case(
+            "a_dialog_that_closes_with_an_empty_value",
+            dialogs,
+            "An empty `value` is one, too.",
+            sheet('<Button id="yes" type="submit" value="">Yes</Button>'),
+            [press("yes")],
+            "click yes, submit form yes, formdata form",
+            dismiss={"id": "form", "return_value": ""},
+        ),
+        form_case(
+            "return_in_a_dialog",
+            dialogs,
+            "It presses the first submit button.",
+            sheet(cats + answers),
+            [press_return("q")],
+            "click yes, submit form yes, formdata form",
+            dismiss={"id": "form", "return_value": "yes"},
+        ),
+        form_case(
+            "a_dialog_that_a_script_closes",
+            dialogs,
+            "Without a button, there is no value.",
+            sheet(answers),
+            [script("requestSubmit", "form")],
+            "submit form, formdata form",
+            dismiss={"id": "form", "return_value": None},
+            differs_in={browser: "The page gets an empty text." for browser in ("Chrome", "Firefox", "WebKit")},
+        ),
+        form_case(
+            "a_button_that_closes_a_dialog",
+            dialogs,
+            '`formmethod="dialog"` closes the sheet of a form that would be sent otherwise.',
+            sheet(cats + '<Button id="close" type="submit" formmethod="dialog" value="later">Later</Button>' + GO, 'action="/send"'),
+            [press("close")],
+            "click close, submit form close, formdata form",
+            dismiss={"id": "form", "return_value": "later"},
+        ),
+        form_case(
+            "a_stopped_submit_in_a_dialog",
+            dialogs,
+            "The sheet stays open.",
+            sheet(answers),
+            [press("yes")],
+            "click yes, submit form yes",
+            listeners=[stops["submit"]],
+        ),
+        form_case(
+            "a_dialog_without_a_sheet",
+            dialogs,
+            "The engine cannot know what is around the form, so it reports the same. The client then does nothing.",
+            f'<WebForm id="form" method="dialog">{answers}</WebForm>',
+            [press("yes")],
+            "click yes, submit form yes, formdata form",
+            dismiss={"id": "form", "return_value": "yes"},
+            html=None,
+            note="In a browser, nothing happens.",
+        ),
+    ]
+
+
+def form_check_cases() -> list[dict[str, Any]]:
+    """What is checked."""
+    required, lengths, pattern, limits, steps = "4.10.5.3.4", "4.10.19.4", "4.10.5.3.6", "4.10.5.3.7", "4.10.5.3.8"
+    validation, custom = "4.10.21.2", "4.10.21.3"
+    needed = '<TextField id="q" name="q" required="true"/>'
+
+    def page(controls: str, buttons: str = GO) -> str:
+        return f'<WebForm id="form" action="/send">{controls}{buttons}</WebForm>'
+
+    def fails(
+        name: str, standard: str, description: str, control: str, mistake: str, *before: dict[str, Any], **more: Any
+    ) -> dict[str, Any]:
+        """The control `q` is wrong, so the button sends nothing."""
+        steps = [*before, press("go")]
+        return form_case(name, standard, description, page(control), steps, "click go, invalid q", wrong={"q": mistake}, **more)
+
+    def field(more: str) -> str:
+        return f'<TextField id="q" name="q" {more}/>'
+
+    return [
+        # required
+        fails("a_text_that_is_missing", required, "An empty text is missing.", needed, "valueMissing"),
+        fails(
+            "a_secure_text_that_is_missing",
+            required,
+            "It is like every other text.",
+            '<SecureField id="q" name="q" required="true"/>',
+            "valueMissing",
+        ),
+        fails(
+            "a_long_text_that_is_missing",
+            "4.10.11",
+            "It is like every other text.",
+            '<TextEditor id="q" name="q" required="true"/>',
+            "valueMissing",
+        ),
+        fails(
+            "a_text_that_the_user_has_removed",
+            required,
+            "What counts is the text on the screen.",
+            field('value="cats" required="true"'),
+            "valueMissing",
+            typed("q", ""),
+        ),
+        fails(
+            "a_switch_that_has_to_be_on",
+            "4.10.5.1.15",
+            "A switch that is off is missing, for example one for the terms of use.",
+            '<Toggle id="q" name="q" required="true"/>',
+            "valueMissing",
+        ),
+        fails(
+            "a_choice_that_is_missing",
+            "4.10.7",
+            "The user has to choose something.",
+            '<Picker id="q" name="q" required="true"><Text tag="s">Small</Text><Text tag="m">Medium</Text></Picker>',
+            "valueMissing",
+        ),
+        fails(
+            "an_empty_choice",
+            "4.10.7",
+            "A choice with an empty `tag`, such as `Please choose`, does not count.",
+            '<Picker id="q" name="q" selection="m" required="true"><Text tag="">Please choose</Text><Text tag="m">Medium</Text>'
+            "</Picker>",
+            "valueMissing",
+            edit("q", "selection", [""]),
+        ),
+        fails(
+            "a_row_that_is_missing",
+            "4.10.7",
+            "The user has to select at least one row.",
+            '<List id="q" name="q" required="true"><Text tag="a">Inbox</Text><Text tag="b">Drafts</Text></List>',
+            "valueMissing",
+        ),
+        fails(
+            "a_day_that_is_missing",
+            "4.10.7",
+            "The user has to select at least one day.",
+            '<MultiDatePicker id="q" name="q" required="true"/>',
+            "valueMissing",
+            html=None,
+            note="HTML has no such control. It is like a `<select multiple>` with one option for each day of the calendar.",
+        ),
+        sends(
+            "nothing_is_missing",
+            required,
+            "Every control has a value.",
+            '<TextField name="a" value="1" required="true"/><SecureField name="b" value="2" required="true"/>'
+            '<TextEditor name="c" value="3" required="true"/><Toggle name="d" isOn="true" required="true"/>'
+            '<Picker name="e" selection="s" required="true"><Text tag="s">Small</Text></Picker>'
+            '<List name="f" selection=\'["a"]\' required="true"><Text tag="a">Inbox</Text></List>'
+            '<DatePicker name="g" selection="2026-12-24" displayedComponents="date" required="true"/>'
+            '<Slider name="h" value="0" required="true"/><ColorPicker name="i" required="true"/>',
+            "a=1&b=2&c=3&d=on&e=s&f=a&g=2026-12-24&h=0&i=%23000000",
+        ),
+        sends(
+            "a_space_is_not_missing",
+            required,
+            "A text that is only a space is a text.",
+            '<TextField name="q" value=" " required="true"/>',
+            "q=+",
+        ),
+        sends(
+            "not_required",
+            required,
+            '`required="false"` means no.',
+            '<TextField name="q" required="false"/>',
+            "q=",
+            note='In HTML, `required="false"` requires a value. So the page for a browser has no such attribute.',
+        ),
+        fails(
+            "a_text_without_a_name_that_is_missing",
+            validation,
+            "It is checked, too, although it would send nothing.",
+            '<TextField id="q" required="true"/>',
+            "valueMissing",
+        ),
+        # What is never checked
+        sends(
+            "disabled_controls_are_not_checked",
+            "4.10.19.5",
+            "They send nothing, so they cannot be wrong.",
+            '<TextField name="a" required="true" disabled="true"/>'
+            '<Section disabled="true"><TextField name="b" required="true"/></Section>',
+            "",
+        ),
+        sends(
+            "read_only_controls_are_not_checked",
+            "4.10.5.3.3",
+            "The user could not correct them.",
+            '<TextField name="a" required="true" readonly="true"/><TextEditor name="b" required="true" readonly="true"/>'
+            '<TextField name="c" type="email" value="ada" readonly="true"/>',
+            "a=&b=&c=ada",
+        ),
+        sends(
+            "hidden_controls_are_not_checked",
+            "4.10.5.1.1",
+            "The user could not see what is wrong with a control that has `hidden` itself.",
+            '<TextField name="a" required="true" hidden="true"/><TextField name="b" value="x" pattern="[0-9]" hidden="true"/>',
+            "a=&b=x",
+            note='In HTML, this is `<input type="hidden">`. An `<input hidden>` is checked there, and the user sees no message.',
+        ),
+        form_case(
+            "a_wrong_control_in_a_hidden_container",
+            validation,
+            "It is an ordinary control, so it is checked and nothing is sent. The user cannot be told, only the console says why.",
+            page(f'<Section hidden="true">{needed}</Section>'),
+            [press("go")],
+            "click go, invalid q",
+            wrong={"q": "valueMissing"},
+            told=None,
+        ),
+        # minlength and maxlength
+        fails(
+            "a_text_that_is_too_short",
+            lengths,
+            "The user has typed fewer characters than `minlength`.",
+            field('minlength="3"'),
+            "tooShort",
+            typed("q", "ab"),
+        ),
+        sends(
+            "a_text_that_is_just_long_enough",
+            lengths,
+            "`minlength` itself is enough.",
+            field('minlength="3"'),
+            "q=abc",
+            typed("q", "abc"),
+        ),
+        sends(
+            "a_short_text_that_nobody_has_typed",
+            lengths,
+            "Only what the user types can be too short, and not what the page or a script has written.",
+            '<TextField name="a" value="ab" minlength="3"/><TextField id="b" name="b" minlength="3"/>',
+            "a=ab&b=ab",
+            script("setValue", "b", value="ab"),
+        ),
+        sends(
+            "an_empty_text_is_not_too_short",
+            lengths,
+            "Only `required` forbids an empty text.",
+            field('value="abc" minlength="3"'),
+            "q=",
+            typed("q", ""),
+        ),
+        sends(
+            "a_length_in_utf_16",
+            lengths,
+            "The length is that of a text in JavaScript, in UTF-16 code units. This emoji has two.",
+            field('minlength="3"'),
+            "q=%F0%9F%98%80a",
+            typed("q", "\U0001f600a"),
+        ),
+        fails(
+            "too_short_in_utf_16",
+            lengths,
+            "An emoji with two code units is shorter than three.",
+            field('minlength="3"'),
+            "tooShort",
+            typed("q", "\U0001f600"),
+        ),
+        fails(
+            "a_long_text_that_is_too_short",
+            lengths,
+            "A line break counts as one character, although it is sent as two.",
+            '<TextEditor id="q" name="q" minlength="4"/>',
+            "tooShort",
+            typed("q", "a\nb"),
+        ),
+        fails(
+            "a_text_that_is_too_long",
+            "4.10.19.3",
+            "The page has written a text that is longer than `maxlength`. The user has changed it, but it is still too long.",
+            field('value="abcdef" maxlength="4"'),
+            "tooLong",
+            typed("q", "abcde"),
+            note="Nobody can type more than `maxlength` into a field, so this is the only way to get there.",
+        ),
+        sends(
+            "a_text_that_is_just_short_enough",
+            "4.10.19.3",
+            "`maxlength` itself is allowed.",
+            field('value="abcdef" maxlength="4"'),
+            "q=abcd",
+            typed("q", "abcd"),
+        ),
+        sends(
+            "a_long_text_that_nobody_has_typed",
+            "4.10.19.3",
+            "Only what the user has changed can be too long, and not what the page or a script has written.",
+            '<TextField name="a" value="abcdef" maxlength="4"/><TextField id="b" name="b" maxlength="4"/>',
+            "a=abcdef&b=abcdef",
+            script("setValue", "b", value="abcdef"),
+        ),
+        fails(
+            "too_long_in_utf_16",
+            "4.10.19.3",
+            "Two emoji have four code units.",
+            field('value="\U0001f600\U0001f600\U0001f600" maxlength="3"'),
+            "tooLong",
+            typed("q", "\U0001f600\U0001f600"),
+        ),
+        fails(
+            "a_long_text_that_is_too_long",
+            "4.10.19.3",
+            "A line break counts as one character here, too.",
+            '<TextEditor id="q" name="q" value="a&#10;bcde" maxlength="3"/>',
+            "tooLong",
+            typed("q", "a\nbc"),
+        ),
+        sends(
+            "a_length_that_is_no_number",
+            lengths,
+            "It does not count.",
+            '<TextField id="a" name="a" minlength="x"/><TextField id="b" name="b" minlength="-3"/>',
+            "a=1&b=2",
+            typed("a", "1"),
+            typed("b", "2"),
+        ),
+        # pattern
+        sends(
+            "texts_that_fit_their_pattern",
+            pattern,
+            "`pattern` is a regular expression of JavaScript, with the flag `v`.",
+            '<TextField name="a" value="1234" pattern="[0-9]{4}"/><TextField name="b" value="dog" pattern="cat|dog"/>'
+            '<TextField name="c" value="Zo\u00eb" pattern="\\p{Lu}\\p{Ll}+"/><TextField name="d" value="\U0001f600" pattern="."/>'
+            '<TextField name="e" value="xyz" pattern="[\\p{L}--[a-c]]+"/><SecureField name="f" value="7" pattern="\\d"/>',
+            "a=1234&b=dog&c=Zo%C3%AB&d=%F0%9F%98%80&e=xyz&f=7",
+        ),
+        fails(
+            "a_text_that_does_not_fit_its_pattern",
+            pattern,
+            "It is wrong whoever has written it, also the page itself.",
+            field('value="12a4" pattern="[0-9]{4}"'),
+            "patternMismatch",
+        ),
+        fails(
+            "a_text_that_only_fits_in_part",
+            pattern,
+            "The pattern has to fit the whole text.",
+            field('value="12345" pattern="[0-9]{4}"'),
+            "patternMismatch",
+        ),
+        fails(
+            "a_text_that_only_fits_one_choice_in_part",
+            pattern,
+            "This also holds for each side of a `|`.",
+            field('value="cats" pattern="cat|dog"'),
+            "patternMismatch",
+        ),
+        fails(
+            "a_text_in_other_letters_than_its_pattern",
+            pattern,
+            "Upper and lower case are different.",
+            field('value="Cat" pattern="[a-z]+"'),
+            "patternMismatch",
+        ),
+        sends(
+            "an_empty_text_fits_every_pattern",
+            pattern,
+            "Only `required` forbids an empty text.",
+            '<TextField name="q" pattern="[0-9]{4}"/>',
+            "q=",
+        ),
+        sends(
+            "a_pattern_that_cannot_be_read",
+            pattern,
+            "It does not count. With the flag `v`, a bracket in a class needs a backslash.",
+            '<TextField name="a" value="x" pattern="(abc"/><TextField name="b" value="x" pattern="[(]"/>',
+            "a=x&b=x",
+        ),
+        sends(
+            "a_pattern_on_other_controls",
+            pattern,
+            "It only counts for a text with one line, and not for a number.",
+            '<TextEditor name="a" value="x" pattern="[0-9]"/><TextField name="b" type="number" value="12" pattern="[0-9]"/>',
+            "a=x&b=12",
+        ),
+        fails(
+            "one_of_several_addresses_that_does_not_fit",
+            pattern,
+            "With `multiple`, each address has to fit.",
+            field('type="email" multiple="true" value="ada@example.com,bob@other.example" pattern=".+@example\\.com"'),
+            "patternMismatch",
+        ),
+        # Numbers
+        fails("a_number_that_is_too_low", limits, "It is lower than `min`.", field('type="number" value="0" min="1"'), "rangeUnderflow"),
+        fails("a_number_that_is_too_high", limits, "It is higher than `max`.", field('type="number" value="11" max="10"'), "rangeOverflow"),
+        sends(
+            "numbers_at_their_limits",
+            limits,
+            "`min` and `max` themselves are allowed.",
+            '<TextField name="a" type="number" value="1" min="1" max="10"/><TextField name="b" type="number" value="10" min="1" max="10"/>'
+            '<TextField name="c" type="number" value="-5" min="-5"/>',
+            "a=1&b=10&c=-5",
+        ),
+        fails(
+            "a_number_between_two_steps",
+            steps,
+            "Without `step`, only whole numbers are allowed.",
+            field('type="number" value="" '),
+            "stepMismatch",
+            typed("q", "1.5"),
+        ),
+        fails(
+            "steps_begin_at_min",
+            steps,
+            "From 1 in steps of 2, there are 1, 3 and 5, but not 4.",
+            field('type="number" value="4" min="1" step="2"'),
+            "stepMismatch",
+        ),
+        fails(
+            "steps_begin_at_the_value_of_the_page",
+            steps,
+            "Without `min`, they begin at the attribute `value`. From 1.5, there are 0.5 and 2.5, but not 2.",
+            field('type="number" value="1.5"'),
+            "stepMismatch",
+            typed("q", "2"),
+        ),
+        fails(
+            "a_step_that_is_no_step",
+            steps,
+            "A `step` of 0 or less, or one that is no number, counts as 1.",
+            field('type="number" min="0" value="1.5" step="0"'),
+            "stepMismatch",
+        ),
+        sends(
+            "numbers_on_a_step",
+            steps,
+            "They fit, also where a computer cannot write them exactly, such as 0.3. With `any`, every number fits.",
+            '<TextField name="a" type="number" value="0.3" min="0" step="0.1"/><TextField name="b" type="number" value="1.234" step="any"/>'
+            '<TextField name="c" type="number" value="-4" min="-10" step="2"/><TextField name="d" type="number" value="3" min="1" step="2"/>'
+            '<TextField id="e" name="e" type="number" value="1.5"/>',
+            "a=0.3&b=1.234&c=-4&d=3&e=2.5",
+            typed("e", "2.5"),
+        ),
+        sends(
+            "limits_on_a_text",
+            "4.10.5.3",
+            "`min`, `max` and `step` only count for a number, and `minlength` does not.",
+            '<TextField name="a" value="5" min="7" max="3" step="2"/><TextField id="b" name="b" type="number" minlength="3"/>',
+            "a=5&b=7",
+            typed("b", "7"),
+        ),
+        fails(
+            "a_text_that_is_no_number",
+            "4.10.5.1.12",
+            "The user has typed only a minus sign. The control has no value then, but it is not empty.",
+            field('type="number"'),
+            "badInput",
+            typed("q", "-"),
+        ),
+        fails(
+            "a_number_that_is_missing",
+            "4.10.5.1.12",
+            "A text that is no number is no value, if the page has written it.",
+            field('type="number" value="many" required="true"'),
+            "valueMissing",
+        ),
+        sends(
+            "a_number_that_the_page_has_written_wrong",
+            "4.10.5.1.12",
+            "It counts as no value. Nothing is wrong with that.",
+            '<TextField name="a" type="number" value="many"/><TextField name="b" type="number" value="1,5"/>'
+            '<TextField name="c" type="number" value="+5"/>',
+            "a=&b=&c=",
+        ),
+        sends(
+            "how_a_number_in_a_text_field_is_sent",
+            "4.10.5.1.12",
+            "It is a text, so it stays as it was written.",
+            '<TextField name="a" type="number" value="1.50" step="any"/><TextField name="b" type="number" value="1e2"/>'
+            '<TextField name="c" type="number" value="-0"/><TextField name="d" type="number" value="007"/>',
+            "a=1.50&b=1e2&c=-0&d=007",
+        ),
+        # email and url
+        sends(
+            "email_addresses",
+            "4.10.5.1.5",
+            "The rule only looks at the form of an address.",
+            '<TextField name="a" type="email" value="ada@example.com"/>'
+            '<TextField name="b" type="email" value="ada.lovelace+news@mail.example.com"/>'
+            '<TextField name="c" type="email" value="ada@localhost"/><TextField name="d" type="email"/>',
+            "a=ada%40example.com&b=ada.lovelace%2Bnews%40mail.example.com&c=ada%40localhost&d=",
+        ),
+        *(
+            fails(
+                f"an_email_address_{name}",
+                "4.10.5.1.5",
+                f"`{address}` is no address.",
+                field(f'type="email" value="{address}"'),
+                "typeMismatch",
+            )
+            for name, address in (
+                ("without_a_host", "ada"),
+                ("with_nothing_after_the_at_sign", "ada@"),
+                ("with_nothing_before_the_at_sign", "@example.com"),
+                ("with_two_dots_in_the_host", "ada@example..com"),
+                ("with_a_space", "ada lovelace@example.com"),
+                ("with_a_host_that_begins_with_a_hyphen", "ada@-example.com"),
+            )
+        ),
+        sends(
+            "spaces_around_an_email_address",
+            "4.10.5.1.5",
+            "They are no part of the value.",
+            '<TextField name="q" type="email" value=" ada@example.com "/>',
+            "q=ada%40example.com",
+        ),
+        sends(
+            "an_email_address_with_other_letters",
+            "4.10.5.1.5",
+            "The name of the host is written with the letters that every server knows.",
+            '<TextField name="q" type="email" value="ada@m\u00fcnchen.example"/>',
+            "q=ada%40xn--mnchen-3ya.example",
+            note="The standard says that a browser should do this, and the web platform test `email-value-idn.html` requires it.",
+            differs_in={
+                "Firefox": "It finds the address right, and sends it as it is.",
+                "WebKit": "It finds the address wrong.",
+            },
+        ),
+        sends(
+            "several_email_addresses",
+            "4.10.5.1.5",
+            "With `multiple`, there can be several, with commas between them. Spaces around each one are no part of it.",
+            '<TextField name="q" type="email" multiple="true" value="ada@example.com , bob@example.com"/>',
+            "q=ada%40example.com%2Cbob%40example.com",
+        ),
+        fails(
+            "several_email_addresses_without_multiple",
+            "4.10.5.1.5",
+            "There can be only one.",
+            field('type="email" value="ada@example.com,bob@example.com"'),
+            "typeMismatch",
+        ),
+        fails(
+            "a_comma_after_the_last_email_address",
+            "4.10.5.1.5",
+            "What comes after it is an empty address, and that is wrong.",
+            field('type="email" multiple="true" value="ada@example.com,"'),
+            "typeMismatch",
+        ),
+        sends(
+            "web_addresses",
+            "4.10.5.1.4",
+            "Every address with a scheme is right.",
+            '<TextField name="a" type="url" value="https://example.com"/><TextField name="b" type="url" value="mailto:ada@example.com"/>'
+            '<TextField name="c" type="url" value=" https://example.com/a "/><TextField name="d" type="url"/>',
+            "a=https%3A%2F%2Fexample.com&b=mailto%3Aada%40example.com&c=https%3A%2F%2Fexample.com%2Fa&d=",
+        ),
+        *(
+            fails(
+                f"a_web_address_{name}",
+                "4.10.5.1.4",
+                f"`{address}` is no absolute address.",
+                field(f'type="url" value="{address}"'),
+                "typeMismatch",
+            )
+            for name, address in (
+                ("without_a_scheme", "example.com"),
+                ("without_a_host", "https://"),
+                ("with_only_a_path", "/news"),
+            )
+        ),
+        # Forms that are not checked
+        form_case(
+            "a_form_that_is_not_checked",
+            "4.10.19.6",
+            "With `novalidate`, wrong values are sent, too. Nobody hears `invalid`.",
+            f'<WebForm id="form" action="/send" novalidate="true">{needed}{GO}</WebForm>',
+            [press("go")],
+            SENT,
+            get("/send?q="),
+        ),
+        form_case(
+            "a_form_that_is_checked_after_all",
+            "4.10.19.6",
+            '`novalidate="false"` means that the form is checked.',
+            f'<WebForm id="form" action="/send" novalidate="false">{needed}{GO}</WebForm>',
+            [press("go")],
+            "click go, invalid q",
+            wrong={"q": "valueMissing"},
+            note='In HTML, `novalidate="false"` turns the checks off. So the page for a browser has no such attribute.',
+        ),
+        form_case(
+            "a_button_that_does_not_check",
+            "4.10.19.6",
+            "With `formnovalidate`, the button sends the form as it is, for example to save a draft.",
+            page(needed, '<Button id="draft" type="submit" formnovalidate="true">Save Draft</Button>' + GO),
+            [press("draft")],
+            "click draft, submit form draft, formdata form",
+            get("/send?q="),
+        ),
+        form_case(
+            "a_button_next_to_one_that_does_not_check",
+            "4.10.19.6",
+            "`formnovalidate` only counts for the button that was pressed.",
+            page(needed, '<Button id="draft" type="submit" formnovalidate="true">Save Draft</Button>' + GO),
+            [press("go")],
+            "click go, invalid q",
+            wrong={"q": "valueMissing"},
+        ),
+        form_case(
+            "return_with_a_button_that_does_not_check",
+            "4.10.22.2",
+            "Return presses this button, so its `formnovalidate` counts.",
+            page(needed, '<Button id="draft" type="submit" formnovalidate="true">Save Draft</Button>'),
+            [press_return("q")],
+            "click draft, submit form draft, formdata form",
+            get("/send?q="),
+        ),
+        form_case(
+            "request_submit_checks",
+            "4.10.22.3",
+            "`requestSubmit()` checks the values, like a button.",
+            page(needed),
+            [script("requestSubmit", "form")],
+            "invalid q",
+            wrong={"q": "valueMissing"},
+        ),
+        form_case(
+            "request_submit_with_a_button_that_does_not_check",
+            "4.10.22.3",
+            "The `formnovalidate` of the button counts.",
+            page(needed, '<Button id="draft" type="submit" formnovalidate="true">Save Draft</Button>'),
+            [script("requestSubmit", "form", submitter="draft")],
+            "submit form draft, formdata form",
+            get("/send?q="),
+        ),
+        form_case(
+            "submit_never_checks",
+            "4.10.22.3",
+            "`submit()` sends every value.",
+            page(needed),
+            [script("submit", "form")],
+            "formdata form",
+            get("/send?q="),
+        ),
+        form_case(
+            "a_wrong_value_in_a_dialog",
+            "4.10.22.3",
+            "`method=\"dialog\"` checks the values, too. A button for `Cancel` needs `formnovalidate`.",
+            '<VStack asking="true" style="sheet(isPresented: attr(asking), content: :question)">'
+            f'<WebForm id="form" template="question" method="dialog">{needed}{GO}'
+            '<Button id="cancel" type="submit" value="cancel" formnovalidate="true">Cancel</Button></WebForm></VStack>',
+            [press("go"), press("cancel")],
+            "click go, invalid q, click cancel, submit form cancel, formdata form",
+            dismiss={"id": "form", "return_value": "cancel"},
+        ),
+        form_case(
+            "return_with_a_wrong_value",
+            "4.10.22.2",
+            "Return presses the button, and the button checks the values.",
+            page(needed),
+            [press_return("q")],
+            "click go, invalid q",
+            wrong={"q": "valueMissing"},
+        ),
+        # What only the page knows
+        fails(
+            "a_mistake_that_only_the_page_knows",
+            custom,
+            "`setCustomValidity()` with a text makes a control wrong, whatever its value is.",
+            field('value="ada"'),
+            "customError",
+            script("setCustomValidity", "q", value="This name is taken."),
+        ),
+        sends(
+            "a_mistake_that_the_page_takes_back",
+            custom,
+            "`setCustomValidity()` with an empty text ends it.",
+            field('value="ada"'),
+            "q=ada",
+            script("setCustomValidity", "q", value="This name is taken."),
+            script("setCustomValidity", "q", value=""),
+        ),
+        fails(
+            "a_mistake_of_a_switch_that_only_the_page_knows",
+            custom,
+            "It works for every kind of control.",
+            '<Toggle id="q" name="q" isOn="true"/>',
+            "customError",
+            script("setCustomValidity", "q", value="Not today."),
+        ),
+        form_case(
+            "a_mistake_of_the_submit_button",
+            "4.10.6",
+            "A submit button can be wrong, too.",
+            page('<TextField name="q" value="ada"/>'),
+            [script("setCustomValidity", "go", value="We are closed."), press("go")],
+            "click go, invalid go",
+            wrong={"go": "customError"},
+        ),
+        sends(
+            "a_mistake_of_a_button_that_does_not_submit",
+            "4.10.6",
+            "It is never checked.",
+            '<TextField name="q" value="ada"/><Button id="plain">More</Button><Button id="undo" type="reset">Undo</Button>',
+            "q=ada",
+            script("setCustomValidity", "plain", value="No."),
+            script("setCustomValidity", "undo", value="No."),
+        ),
+        sends(
+            "a_mistake_of_a_disabled_control",
+            "4.10.19.5",
+            "It is never checked.",
+            '<TextField id="a" name="a" value="1" disabled="true"/><TextField name="q" value="ada"/>',
+            "q=ada",
+            script("setCustomValidity", "a", value="No."),
+        ),
+        fails(
+            "a_mistake_that_stays_after_a_reset",
+            custom,
+            "`reset()` gives a control its value back, but only the page can end its own mistake.",
+            field('value="ada"'),
+            "customError",
+            script("setCustomValidity", "q", value="This name is taken."),
+            script("reset", "form"),
+        )
+        | {"events": [{"event": name, "id": target, "submitter": None} for name, target in (("reset", "form"), ("click", "go"), ("invalid", "q"))]},
+        # Several mistakes
+        form_case(
+            "two_wrong_controls",
+            validation,
+            "Both hear `invalid`, in the order of the page. The user is told about the first one.",
+            page(needed + '<TextField id="mail" name="mail" type="email" value="ada"/>'),
+            [press("go")],
+            "click go, invalid q, invalid mail",
+            wrong={"q": "valueMissing", "mail": "typeMismatch"},
+        ),
+        form_case(
+            "a_wrong_control_outside_of_its_form",
+            validation,
+            "The order of the page counts here, too.",
+            '<TextField id="before" name="before" required="true" form="form"/>' + page(needed),
+            [press("go")],
+            "click go, invalid before, invalid q",
+            wrong={"before": "valueMissing", "q": "valueMissing"},
+        ),
+        form_case(
+            "the_first_one_is_stopped",
+            validation,
+            "If a script stops `invalid`, the page tells the user itself. The app is left with the second control.",
+            page(needed + '<TextField id="mail" name="mail" type="email" value="ada"/>'),
+            [press("go")],
+            "click go, invalid q, invalid mail",
+            wrong={"mail": "typeMismatch"},
+            listeners=[on("invalid", "q", "preventDefault")],
+        ),
+        form_case(
+            "every_one_is_stopped",
+            validation,
+            "The app says nothing. The form is still not sent.",
+            page(needed),
+            [press("go")],
+            "click go, invalid q",
+            listeners=[on("invalid", "q", "preventDefault")],
+        ),
+        form_case(
+            "the_first_one_is_in_a_hidden_container",
+            validation,
+            "The user is told about the first control that can be seen.",
+            page(f'<Section hidden="true">{needed}</Section><TextField id="mail" name="mail" type="email" value="ada"/>'),
+            [press("go")],
+            "click go, invalid q, invalid mail",
+            wrong={"q": "valueMissing", "mail": "typeMismatch"},
+            told="mail",
+        ),
+        fails(
+            "several_mistakes_of_one_control",
+            validation,
+            "It hears `invalid` only once. The first mistake in the table of the client spec counts, and that is the type.",
+            field('type="email" value="ada" pattern=".+@example\\.com"'),
+            "typeMismatch",
+        ),
+        # When it is checked
+        form_case(
+            "a_mistake_that_the_user_corrects",
+            validation,
+            "After that, the form is sent.",
+            page(needed),
+            [press("go"), typed("q", "cats"), press("go")],
+            f"click go, invalid q, {SENT}",
+            get("/send?q=cats"),
+        ),
+        form_case(
+            "a_mistake_that_is_corrected_in_click",
+            validation,
+            "The values are checked after `click`, so the form is sent.",
+            page(needed),
+            [press("go")],
+            SENT,
+            get("/send?q=cats"),
+            listeners=[on("click", "go", "setValue", "q", value="cats")],
+        ),
+        form_case(
+            "a_mistake_that_is_corrected_in_invalid",
+            validation,
+            "It is too late for this time. The next press sends the form.",
+            page(needed),
+            [press("go"), press("go")],
+            f"click go, invalid q, {SENT}",
+            get("/send?q=cats"),
+            listeners=[on("invalid", "q", "setValue", "q", value="cats")],
+        ),
+        form_case(
+            "check_validity",
+            custom,
+            "Every wrong control hears `invalid`, but the user is not told.",
+            page(needed),
+            [
+                script("checkValidity", "form", returns=False),
+                script("checkValidity", "q", returns=False),
+                script("checkValidity", "go", returns=True),
+            ],
+            "invalid q, invalid q",
+        ),
+        form_case(
+            "report_validity",
+            custom,
+            "It is the same, but the user is told.",
+            page(needed),
+            [script("reportValidity", "form", returns=False)],
+            "invalid q",
+            wrong={"q": "valueMissing"},
+        ),
+        form_case(
+            "report_validity_of_one_control",
+            custom,
+            "Only this control hears `invalid`, and the user is told about it.",
+            page(needed + '<TextField id="mail" name="mail" type="email" value="ada"/>'),
+            [script("reportValidity", "mail", returns=False)],
+            "invalid mail",
+            wrong={"mail": "typeMismatch"},
+        ),
+        form_case(
+            "report_validity_without_a_mistake",
+            custom,
+            "Nobody hears anything.",
+            page('<TextField id="q" name="q" value="cats" required="true"/>'),
+            [script("reportValidity", "form", returns=True), script("checkValidity", "q", returns=True)],
+        ),
+    ]
+
+
+def form_file_cases() -> list[dict[str, Any]]:
+    """Files."""
+    multipart, entry_list, uploads = "4.10.22.8", "4.10.22.4", "4.10.5.1.17"
+    cat, dog = ("cat.txt", "text/plain", "Meow"), ("dog.txt", "text/plain", "Woof")
+
+    def picker(more: str = "", arguments: str = "allowedContentTypes: [.plainText]") -> str:
+        style = f"fileImporter(isPresented: attr(choosing), {arguments}, onCompletion: chosen)"
+        return f'<Button id="file" name="file" choosing="false" style="{style}"{more}>Choose</Button>'
+
+    several = picker(arguments="allowedContentTypes: [.plainText], allowsMultipleSelection: true")
+
+    def page(control: str, attributes: str = 'method="post" enctype="multipart/form-data"') -> str:
+        return f'<WebForm id="form" action="/send" {attributes}>{control}{GO}</WebForm>'
+
+    def part(name: str, kind: str, content: str) -> str:
+        head = f'Content-Disposition: form-data; name="file"; filename="{name}"\r\nContent-Type: {kind}'
+        return f"--BOUNDARY\r\n{head}\r\n\r\n{content}\r\n"
+
+    def uploads_as(
+        name: str, standard: str, description: str, control: str, body: str, *files: tuple[str, str, str], **more: Any
+    ) -> dict[str, Any]:
+        steps = [*([choose_files("file", *files)] if files else []), press("go")]
+        request = post("/send", f"{body}--BOUNDARY--\r\n", MULTIPART)
+        return form_case(name, standard, description, page(control), steps, SENT, request, **more)
+
+    nothing = part("", "application/octet-stream", "")
+    text = '--BOUNDARY\r\nContent-Disposition: form-data; name="file"\r\n\r\n'
+    return [
+        uploads_as("a_file", multipart, "Its part has the name, the type and what is in it.", picker(), part(*cat), cat),
+        uploads_as("no_file", entry_list, "An empty file without a name is sent.", picker(), nothing),
+        uploads_as("several_files", entry_list, "Each one is a part of its own.", several, part(*cat) + part(*dog), cat, dog),
+        uploads_as(
+            "another_file",
+            uploads,
+            "It takes the place of the first one, and is not added to it.",
+            several,
+            part(*dog),
+            dog,
+        )
+        | {"steps": [choose_files("file", cat), choose_files("file", dog), press("go")]},
+        uploads_as(
+            "a_file_without_a_type",
+            multipart,
+            "It is `application/octet-stream`.",
+            picker(),
+            part("notes", "application/octet-stream", "Meow"),
+            ("notes", "", "Meow"),
+        ),
+        uploads_as(
+            "signs_in_the_name_of_a_file",
+            multipart,
+            "Only the double quote is replaced, as in every name.",
+            picker(),
+            part("a %22b%22 \u00e9\\\\c%.txt".replace("\\\\", "\\"), "text/plain", "x"),
+            ('a "b" \u00e9\\c%.txt', "text/plain", "x"),
+        ),
+        uploads_as(
+            "line_breaks_in_a_file",
+            multipart,
+            "What is in a file is sent as it is.",
+            picker(),
+            part("lines.txt", "text/plain", "a\nb\r\nc"),
+            ("lines.txt", "text/plain", "a\nb\r\nc"),
+        ),
+        *(
+            form_case(
+                f"a_file_{name}",
+                "4.10.22.6",
+                "Only its name is sent, and not what is in it.",
+                page(picker(), attributes),
+                [choose_files("file", ("my cat.txt", "text/plain", "Meow")), press("go")],
+                SENT,
+                request,
+            )
+            for name, attributes, request in (
+                ("with_get", 'method="get"', get("/send?file=my+cat.txt")),
+                ("urlencoded", 'method="post"', post("/send", "file=my+cat.txt")),
+                ("in_plain_text", 'method="post" enctype="text/plain"', post("/send", "file=my cat.txt\r\n", "text/plain")),
+            )
+        ),
+        form_case(
+            "no_file_with_get",
+            "4.10.22.6",
+            "The value is empty.",
+            page(picker(), 'method="get"'),
+            [press("go")],
+            SENT,
+            get("/send?file="),
+        ),
+        uploads_as(
+            "a_photo",
+            uploads,
+            "`photosPicker` works in the same way as `fileImporter`.",
+            '<Button id="file" name="file" choosing="false" style="photosPicker(isPresented: attr(choosing), '
+            'selection: attr(photo), matching: .images)">Choose</Button>',
+            part("cat.png", "image/png", "Meow"),
+            ("cat.png", "image/png", "Meow"),
+        ),
+        uploads_as(
+            "a_disabled_element_with_a_file",
+            "4.10.19.5",
+            "It sends nothing.",
+            picker(' disabled="true"') + '<TextField name="q" value="cats"/>',
+            '--BOUNDARY\r\nContent-Disposition: form-data; name="q"\r\n\r\ncats\r\n',
+        ),
+        uploads_as(
+            "a_control_that_also_takes_files",
+            uploads,
+            "A control sends its own value, and no files.",
+            '<TextField id="file" name="file" value="cats" choosing="false" '
+            'style="fileImporter(isPresented: attr(choosing), allowedContentTypes: [.plainText], onCompletion: chosen)"/>',
+            f"{text}cats\r\n",
+            cat,
+            html=None,
+            note="HTML has no such control. VML 6.5 says that only an element that sends nothing by itself is a file field.",
+        ),
+        form_case(
+            "a_submit_button_that_also_takes_files",
+            uploads,
+            "It sends its own value, and no files.",
+            page("").replace(
+                GO,
+                '<Button id="file" type="submit" name="file" value="now" choosing="false" style="fileImporter(isPresented: '
+                'attr(choosing), allowedContentTypes: [.plainText], onCompletion: chosen)">Send</Button>',
+            ),
+            [press("file")],
+            "click file, submit form file, formdata form",
+            post("/send", f"{text}now\r\n--BOUNDARY--\r\n", MULTIPART),
+        ),
+        form_case(
+            "a_file_that_is_missing",
+            uploads,
+            "With `required`, the user has to choose one.",
+            page(picker(' required="true"')),
+            [press("go")],
+            "click go, invalid file",
+            wrong={"file": "valueMissing"},
+        ),
+        uploads_as(
+            "a_file_that_is_not_missing",
+            uploads,
+            "The user has chosen one.",
+            picker(' required="true"'),
+            part(*cat),
+            cat,
+        ),
+        form_case(
+            "a_reset_of_a_file",
+            uploads,
+            "No file is chosen after that.",
+            page(picker()),
+            [choose_files("file", cat), script("reset", "form"), press("go")],
+            f"reset form, {SENT}",
+            post("/send", f"{nothing}--BOUNDARY--\r\n", MULTIPART),
+        ),
+    ]
+
+
+def form_elements() -> list[dict[str, Any]]:
+    """What the manifest of a client for SwiftUI says about the elements in the cases (client-spec 3.4)."""
+    states = {"multiline": 2, "multiple": 5, "day_only": 8, "time_only": 9}
+
+    def state(name: str, attribute: str, value: str | None = None) -> dict[str, Any]:
+        return {"state": states[name], "state_name": name, "name": attribute, "value": value}
+
+    def control(tag_name: str, schema: int, *attributes: str, **more: Any) -> dict[str, Any]:
+        return {"tag_name": tag_name, "form_role": 2, "control_state_schema": schema, "value_attributes": attributes, **more}
+
+    a_range = {"min_attributes": ["min", "lowerBound", "in"], "max_attributes": ["max", "upperBound", "in"], "step_attributes": ["step"]}
+    of_days = {"min_attributes": ["start", "min"], "max_attributes": ["end", "max"]}
+    shown = [state("day_only", "displayedComponents", "date"), state("time_only", "displayedComponents", "hourAndMinute")]
+    others = ("DisclosureGroup", "Form", "HStack", "Section", "Tab", "TableColumn", "TableRow", "TabView", "Text", "ToolbarItem", "VStack")
+    return [
+        {"tag_name": "WebForm", "form_role": 1},
+        {"tag_name": "Button", "form_role": 3},
+        control("TextField", 1, "value", "text", state_attributes=[state("multiline", "axis", "vertical")]),
+        control("SecureField", 1, "value", "text", value_is_secret=True),
+        control("TextEditor", 1, "value", "text", state_attributes=[state("multiline", "")]),
+        control("Toggle", 2, "isOn", "checked", presence_attributes=["checked"]),
+        control("Picker", 3, "selection", "value"),
+        control("List", 3, "selection", state_attributes=[state("multiple", "multiple")]),
+        control("Table", 3, "selection", state_attributes=[state("multiple", "multiple")]),
+        control("Slider", 4, "value", **a_range),
+        control("Stepper", 4, "value", **a_range),
+        control("DatePicker", 5, "selection", "value", "date", default_value="now", **of_days, state_attributes=shown),
+        control("MultiDatePicker", 6, "selection", "values", "value", "dates", **of_days),
+        control("ColorPicker", 7, "selection", "value", "color", default_value="#000000"),
+        *({"tag_name": name, "form_role": 0} for name in others),
+    ]
+
+
+def generate_forms(out_dir: Path) -> dict[str, dict[str, Any]]:
+    description = (
+        "A page with a <WebForm>, what the user or a script does, and what comes out. client-spec 4.5 and VML 6.5 point to the "
+        "HTML standard, and `standard` is its section. `vml` and `html` are what is in the <body>. `html` is the same page for "
+        "a browser: scripts/compare-with-browsers.py has run it in Chrome, Firefox and WebKit. If it is null, `note` says why "
+        "the result is right. `differs_in` names the browsers that do something else."
+    )
+    manifest = (
+        "`elements` is what the manifest says about the elements in the cases (client-spec 3.4). A field that is missing there "
+        "is empty. `file_modifiers` belongs to the manifest, too. `profile` is the one of the window, which has the time zone "
+        "of the user."
+    )
+    steps = (
+        "`listeners` are there from the start: when `on` hears `event`, its script does something. `steps` come one after the "
+        "other. The user `presses` a button, `presses_return` in a field, `chooses_files` in the dialog of an element, or "
+        "`edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing "
+        "there is null. A `script` is a method of the element `id`, or of the event or its `formData`. `setValue` sets the "
+        "property `value`. If the script gets a result or an error, `returns` or `throws` says which one."
+    )
+    results = (
+        "`events` lists each click, submit, invalid, formdata and reset that the page hears, in this order, with the element "
+        "and, for `submit`, the button. A `click` only counts from a button. `request` is what is sent, or null. For "
+        "`multipart/form-data`, take what comes after `boundary=` in the content type, and write BOUNDARY in its place, there "
+        "and in the body. Then compare the texts. `invalid_controls` lists the wrong controls that the engine reports in the "
+        "last step (CRANE_EVENT_INVALID_CONTROLS), and `told` is the one of them that the user sees a message about. `dismiss` "
+        'is what the engine reports for `method="dialog"` (CRANE_EVENT_DISMISS): the form, and the value of the button.'
+    )
+    groups = {
+        "data": ("What a form sends.", form_data_cases()),
+        "requests": ("How a form is sent.", form_request_cases()),
+        "events": ("What happens when a form is sent or reset.", form_event_cases()),
+        "checks": ("Which values are wrong, and what happens then.", form_check_cases()),
+        "files": ("Files in a form.", form_file_cases()),
+    }
+    docs = {}
+    for group, (title, cases) in groups.items():
+        docs[group] = {
+            "schema_version": 1,
+            "spec_version": CLIENT_SPEC_VERSION,
+            "description": f"{title} {description}",
+            "manifest_description": manifest,
+            "elements": form_elements(),
+            "file_modifiers": ["fileImporter", "photosPicker"],
+            "profile": {"dir": "ltr", "tz": "Europe/Berlin"},
+            "steps_description": steps,
+            "results_description": results,
+            "cases": cases,
+        }
+        write_json(out_dir / "forms" / f"{group}.json", docs[group])
+    return docs
 
 
 # ---------------------------------------------------------------------------
@@ -5958,6 +9205,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
     fonts_doc = generate_fonts_suite(out_dir)
     vml_docs = generate_vml_suite(out_dir)
     control_values_doc = generate_control_values(out_dir)
+    form_docs = generate_forms(out_dir)
 
     return {
         "wire_valid": len(wire_manifest["valid"]),
@@ -5984,6 +9232,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "page_body_cases": len(vml_docs["pages"]),
         "control_value_cases": len(control_values_doc["cases"]),
         "control_value_scenarios": len(control_values_doc["scenarios"]),
+        **{f"form_{group}_cases": len(doc["cases"]) for group, doc in form_docs.items()},
     }
 
 

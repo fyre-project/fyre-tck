@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zoneinfo
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -1192,17 +1193,19 @@ class ControlModel:
     """What the engine reads as the value of a control, and what it says about one that it cannot read (3.4)."""
 
     KINDS = ["none", "text", "checked", "selection", "numeric", "date", "multi_date", "color"]
-    TIME = r"([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?(z|[+-]([01]\d|2[0-3]):?[0-5]\d)?"
-    COLOR = r"#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|rgb\([^()]+\)|red|rebeccapurple"
+    DAY, TIME = r"(\d{4})-(\d\d)-(\d\d)", r"([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d(?:\.\d+)?)?"
+    ZONE = r"z|[+-](?:[01]\d|2[0-3]):?[0-5]\d"
+    COLOR_NAMES = {"red": "ff0000", "rebeccapurple": "663399"}
 
-    def __init__(self, elements: list[dict[str, Any]]) -> None:
+    def __init__(self, elements: list[dict[str, Any]], tz: str = "UTC", now: str = "") -> None:
         self.elements = {spec["tag_name"]: spec for spec in elements}
+        self.zone, self.now = zoneinfo.ZoneInfo(tz), now
 
     def load(self, element: ElementTree.Element) -> None:
         self.spec, self.first_attributes = self.elements[element.tag], element.attrib
         self.kind = self.KINDS[self.spec.get("control_state_schema", 0)]
         self.attributes, self.reported = dict(self.first_attributes), []
-        self.has_been_changed = False
+        self.changed: Any = None
 
     def attribute(self, field: str) -> tuple[str, str] | None:
         """The first one that the element has."""
@@ -1212,16 +1215,41 @@ class ControlModel:
     def is_there(self, name: str) -> bool:
         return read_boolean({"kind": "presence", "attribute": name, "value": self.attributes.get(name)})[0]
 
+    def is_in_state(self, name: str) -> bool:
+        states = [state for state in self.spec.get("state_attributes", []) if state["state_name"] == name]
+        return any(self.attributes.get(state["name"], "").lower() == (state["value"] or "").lower() for state in states)
+
     def number(self, text: str) -> float | None:
         is_number = re.fullmatch(r"[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?", text.strip(), re.IGNORECASE)
         return float(text) if is_number and math.isfinite(float(text)) else None
 
-    def is_date(self, text: str) -> bool:
+    def date(self, text: str) -> str | None:
+        """As the control shows it, in the time zone of the user. A day alone begins at midnight."""
+        match = re.fullmatch(f"(?:{self.DAY})?[t ]?(?:{self.TIME}({self.ZONE})?)?", text.strip(), re.IGNORECASE)
+        if match is None or (match[1] is None and (match[4] is None or not self.is_in_state("time_only"))):
+            return None
+        year, month, day, hour, minute, zone = match.groups()
         try:
-            datetime.date(*map(int, re.fullmatch(r"(\d{4})-(\d\d)-(\d\d)", text[:10]).groups()))
-        except (AttributeError, ValueError):
-            return False
-        return len(text) == 10 or re.fullmatch(f"[t ]{self.TIME}", text[10:], re.IGNORECASE) is not None
+            moment = datetime.datetime(int(year or 1970), int(month or 1), int(day or 1), int(hour or 0), int(minute or 0))
+        except ValueError:
+            return None
+        if zone:
+            moment = datetime.datetime.fromisoformat(f"{moment.isoformat()}{zone.upper()}").astimezone(self.zone)
+        is_day, is_time = self.is_in_state("day_only"), self.is_in_state("time_only")
+        return moment.strftime("%Y-%m-%d" if is_day or self.kind == "multi_date" else "%H:%M" if is_time else "%Y-%m-%dT%H:%M")
+
+    def color(self, text: str) -> str | None:
+        text = text.strip().lower()
+        text = f"#{self.COLOR_NAMES[text]}" if text in self.COLOR_NAMES else text
+        if match := re.fullmatch(r"#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})", text):
+            digits = match[1] if len(match[1]) > 4 else "".join(digit * 2 for digit in match[1])
+            parts = [int(digits[index : index + 2], 16) for index in range(0, len(digits), 2)]
+        elif match := re.fullmatch(r"rgb\((\d+) (\d+) (\d+)(?: / (\d+)%)?\)", text):
+            parts = [int(part) for part in match.groups()[:3]] + [math.floor(int(match[4] or 100) * 2.55 + 0.5)]
+        else:
+            return None
+        red, green, blue, alpha = (f"{part / 255:.6f}".rstrip("0").rstrip(".") for part in (*parts, 255)[:4])
+        return "#" + "".join(f"{part:02x}" for part in parts[:3]) if alpha == "1" else f"color(srgb {red} {green} {blue} / {alpha})"
 
     def boolean(self, name: str, text: str) -> bool | None:
         kind = "presence" if name in self.spec.get("presence_attributes", []) else "explicit"
@@ -1233,35 +1261,63 @@ class ControlModel:
         items = read_text_list(text)
         return items if items is not None else [item.strip() for item in text.split(",") if item.strip()]
 
+    def limits(self) -> dict[str, tuple[tuple[str, str] | None, Any]]:
+        """The attribute for each end of the range, and what it says."""
+        found = {}
+        for index, limit in enumerate(("min", "max")):
+            attribute = self.attribute(f"{limit}_attributes")
+            text = attribute[1] if attribute else ""
+            if attribute and attribute[0] == "in":
+                text = (text.split("...") if text.count("...") == 1 else ["", ""])[index]
+            found[limit] = attribute, self.number(text) if self.kind == "numeric" else self.date(text)
+        return found
+
+    def ends(self) -> list[Any]:
+        """The lowest and the highest value, the right way round."""
+        ends = [value for _, value in self.limits().values()]
+        return ends[::-1] if None not in ends and ends[0] > ends[1] else ends
+
+    def within(self, value: Any) -> Any:
+        low, high = self.ends()
+        if low is not None and value < low:
+            return low
+        return high if high is not None and value > high else value
+
     def parse(self, name: str, text: str) -> Any:
-        """What an attribute says, or None if it cannot be read."""
-        if self.kind == "text":
-            return text
-        if self.kind == "checked":
-            return self.boolean(name, text)
-        if self.kind == "selection":
-            is_list = self.is_there("multiple") or read_text_list(text) is not None
-            return self.items(text) if is_list else [text] if text else []
-        if self.kind == "numeric":
-            return self.number(text)
-        text = text.strip()
-        if self.kind == "multi_date":
-            return [item for item in self.items(text) if self.is_date(item)] or (None if text else [])
-        is_known = self.is_date(text) if self.kind == "date" else re.fullmatch(self.COLOR, text, re.IGNORECASE)
-        return text if is_known or not text else None
+        """What an attribute says, or None if it says nothing or cannot be read."""
+        match self.kind:
+            case "text":
+                return text
+            case "checked":
+                return self.boolean(name, text)
+            case "selection":
+                is_list = self.is_there("multiple") or read_text_list(text) is not None
+                return self.items(text) if is_list else [text] if text else []
+            case "numeric":
+                return self.number(text)
+            case "date":
+                return self.date(self.now if text == "now" else text)
+            case "multi_date":
+                return sorted(day for day in map(self.date, self.items(text)) if day)
+            case "color":
+                return self.color(text)
 
     def read(self) -> dict[str, Any]:
-        found, value = self.attribute("value_attributes"), None
-        if found is not None:
+        found, value = self.attribute("value_attributes"), self.changed
+        if value is None and found is not None and found[1] != "now":
             value = self.parse(*found)
         if value is None and "default_value" in self.spec:
             value = self.parse(self.spec["value_attributes"][0], self.spec["default_value"])
-        if self.kind in ("selection", "multi_date"):
+        if self.kind == "multi_date":
+            return {"kind": self.kind, "values": [day for day in value or [] if self.within(day) == day]}
+        if self.kind == "selection":
             return {"kind": self.kind, "values": value or []}
         if self.kind == "numeric":
-            found = {limit: self.attribute(f"{limit}_attributes") for limit in ("min", "max", "step")}
-            limits = {limit: attribute and self.number(attribute[1]) for limit, attribute in found.items()}
-            return {"kind": self.kind, "value": (limits["min"] or 0.0) if value is None else value, **limits}
+            (low, high), step = self.ends(), self.attribute("step_attributes")
+            value = self.within((low or 0.0) if value is None else value)
+            return {"kind": self.kind, "value": value, "min": low, "max": high, "step": step and self.number(step[1])}
+        if self.kind == "date" and value is not None:
+            value = self.within(self.date(value))
         state = {"kind": self.kind, "value": value or (False if self.kind == "checked" else "")}
         return {**state, "selection_start": None, "selection_end": None} if self.kind == "text" else state
 
@@ -1272,10 +1328,12 @@ class ControlModel:
             result = self.parse(*value)
             if result is None or (self.kind == "multi_date" and len(result) < len(self.items(value[1]))):
                 wrong.append(value)
+        ends = list(self.limits().values())
         if self.kind == "numeric":
-            limits = [self.attribute(f"{limit}_attributes") for limit in ("min", "max", "step")]
-            wrong += [limit for limit in limits if limit and limit[1].strip() and self.number(limit[1]) is None]
-        new = [attribute for attribute in wrong if attribute not in self.reported]
+            step = self.attribute("step_attributes")
+            ends.append((step, step and self.number(step[1])))
+        wrong += [attribute for attribute, number in ends if attribute and attribute[1].strip() and number is None]
+        new = [attribute for attribute in dict.fromkeys(wrong) if attribute not in self.reported]
         self.reported += new
 
         is_secret = self.is_there("hidden") or self.spec.get("value_is_secret", False)
@@ -1285,6 +1343,10 @@ class ControlModel:
             contains = [*element, name, None if is_secret else text, self.instead() if (name, text) == value else None]
             hides = [text] if is_secret else []
             messages.append({"contains": [part for part in contains if part is not None], "hides": hides})
+        low, high = ends[0], ends[1]
+        if None not in (low[1], high[1]) and low[1] > high[1] and (low, high) not in self.reported:
+            self.reported.append((low, high))
+            messages.append({"contains": [element[0], *low[0], *high[0]], "hides": []})
         return messages
 
     def instead(self) -> str | None:
@@ -1301,20 +1363,19 @@ class ControlModel:
         elif action == "reloads":
             self.load(ElementTree.Element(self.spec["tag_name"], self.first_attributes))
         elif action in ("user_changes", "script_changes"):
-            self.state, self.has_been_changed = change, True
+            self.changed = change["values"] if "values" in change else change["value"]
+            self.changed = self.color(self.changed) if self.kind == "color" else self.changed
         elif action == "page_sets":
             self.attributes[change["name"]] = change["value"]
             if self.attribute("value_attributes") == (change["name"], change["value"]):
-                self.has_been_changed = False
+                self.changed = None
         elif action == "page_removes":
             self.attributes.pop(change, None)
         else:
             assert action == "asks_for_a_copy"
         state = self.read()
-        if self.has_been_changed:
-            # The value stays, but its range can change.
-            state |= {key: self.state[key] for key in ("value", "values") if key in state}
-        self.state = state
+        if self.changed is not None and self.kind == "numeric":
+            self.changed = state["value"]  # Once it has moved into the range, it stays there.
         return {"control_state": state, "warnings": self.warnings()}
 
 
@@ -2125,7 +2186,8 @@ class TestTyping(unittest.TestCase):
 
 class TestStyleEventNames(unittest.TestCase):
     NAMES = """click dblclick contextmenu input beforeinput change submit reset focus blur focusin focusout
-        dismiss close cancel toggle refresh load error scroll wheel select copy cut paste drop""".split()
+        dismiss close cancel toggle refresh load error scroll wheel select selectionchange copy cut paste drop invalid
+        formdata""".split()
     PREFIXES = "key mouse pointer touch drag composition".split()
 
     def setUp(self) -> None:
@@ -2135,12 +2197,23 @@ class TestStyleEventNames(unittest.TestCase):
         self.assertEqual(self.doc["refused_names"], self.NAMES)
         self.assertEqual(self.doc["refused_prefixes"], self.PREFIXES)
 
+    def is_refused(self, name: str) -> bool:
+        lower = name.encode().lower()  # bytes.lower() only changes ASCII letters
+        return lower.decode() in self.NAMES or lower.startswith(tuple(prefix.encode() for prefix in self.PREFIXES))
+
     def test_cases_follow_the_rule(self) -> None:
         for case in self.doc["cases"]:
             with self.subTest(case["name"]):
-                name = case["name"].encode().lower()  # bytes.lower() only changes ASCII letters
-                refused = name.decode() in self.NAMES or name.startswith(tuple(p.encode() for p in self.PREFIXES))
+                self.assertEqual(self.is_refused(case["name"]), case["refused"])
+
+    def test_modifiers_follow_the_rule(self) -> None:
+        for case in self.doc["modifier_cases"]:
+            with self.subTest(case["style"]):
+                name = re.search(r"(?:action|perform): (\w+)", case["style"])
+                # Without a name, only `refreshable()` sends something: the event `refresh`, as a user would.
+                refused = self.is_refused(name[1]) if name else case["style"] != "refreshable()"
                 self.assertEqual(refused, case["refused"])
+        self.assertEqual({case["refused"] for case in self.doc["modifier_cases"]}, {True, False})
 
     def test_every_name_is_covered(self) -> None:
         refused = [case["name"] for case in self.doc["cases"] if case["refused"]]
@@ -2210,13 +2283,13 @@ class TestMarkup(unittest.TestCase):
         kinds, changes = set(), set()
         for case in doc["cases"]:
             with self.subTest(case["vml"]):
-                model = ControlModel(doc["elements"])
+                model = ControlModel(doc["elements"], doc["profile"]["tz"], doc["now"])
                 self.assertEqual(model.run({"loads": case["vml"]}), case["expected"])
                 value = model.attribute("value_attributes")
                 kinds.add((model.kind, value is not None, bool(case["expected"]["warnings"])))
         for scenario in doc["scenarios"]:
             with self.subTest(scenario["id"]):
-                model = ControlModel(doc["elements"])
+                model = ControlModel(doc["elements"], doc["profile"]["tz"], doc["now"])
                 for step in scenario["steps"]:
                     self.assertEqual(model.run(step), step["expected"])
                     changes.add(next(iter(step)))
@@ -2251,6 +2324,151 @@ class TestMarkup(unittest.TestCase):
                 styles = client.nodes[case["root"]["id"]]["styles"] or []
                 expected = {"shown": client.shown(), "styles_of_the_page": styles, "diagnostics": []}
                 self.assertEqual(expected, case["expected"])
+
+
+class TestForms(unittest.TestCase):
+    """Real browsers say whether the results are right (scripts/compare-with-browsers.py). This checks the cases."""
+
+    GROUPS = ("data", "requests", "events", "checks", "files")
+    MISTAKES = {
+        "customError", "badInput", "valueMissing", "typeMismatch", "patternMismatch", "tooLong", "tooShort",
+        "rangeUnderflow", "rangeOverflow", "stepMismatch",
+    }  # fmt: skip
+    # What a step of the user or of a script says, apart from its `id`
+    USER = {"edits": {"control_state"}, "presses": set(), "presses_return": set(), "chooses_files": {"files"}}
+    SCRIPTS = {
+        "submit": set(), "requestSubmit": {"submitter"}, "reset": set(), "click": set(), "remove": set(),
+        "checkValidity": {"returns"}, "reportValidity": {"returns"}, "setCustomValidity": {"value"}, "setValue": {"value"},
+        "setAttribute": {"name", "value"}, "removeAttribute": {"name"}, "dispatchEvent": {"value"},
+        "preventDefault": set(), "append": {"name", "value"}, "set": {"name", "value"}, "delete": {"name"},
+    }  # fmt: skip
+
+    def setUp(self) -> None:
+        self.documents = {group: load_json("forms", f"{group}.json") for group in self.GROUPS}
+        self.groups = {group: document["cases"] for group, document in self.documents.items()}
+        self.cases = [case for cases in self.groups.values() for case in cases]
+
+    def check_script(self, script: dict[str, Any], *more: str) -> None:
+        name = script["script"]
+        fields = set(script) - {"script", "throws", *more}
+        optional = {"submitter"} if name == "requestSubmit" else set()
+        self.assertLessEqual(self.SCRIPTS[name] - optional, fields)
+        event_only = {"preventDefault", "append", "set", "delete"}
+        self.assertEqual(fields - self.SCRIPTS[name], set() if name in event_only else {"id"})
+        self.assertTrue("event" in script or name not in event_only, "only a listener has an event")
+
+    def test_every_case_is_complete(self) -> None:
+        names = [case["name"] for case in self.cases]
+        self.assertEqual(len(names), len(set(names)))
+        for case in self.cases:
+            with self.subTest(case["name"]):
+                self.assertEqual(
+                    list(case),
+                    ["name", "standard", "description", "note", "url", "vml", "html", "listeners", "steps", "events"]
+                    + ["request", "invalid_controls", "told", "dismiss", "differs_in"],
+                )
+                self.assertRegex(case["name"], r"^[a-z0-9_]+$")
+                self.assertRegex(case["standard"], r"^4\.10\.\d+(\.\d+)*$")
+                for text in (case["description"], case["note"], *case["differs_in"].values()):
+                    self.assertTrue(text is None or re.search(r"[.?!`]$", text), text)
+                self.assertTrue(case["description"])
+                self.assertTrue(case["url"].startswith("https://app.example/"))
+                # Without a page for a browser, a sentence says why the result is right.
+                self.assertTrue(case["html"] or case["note"])
+                self.assertLessEqual(set(case["differs_in"]), {"Chrome", "Firefox", "WebKit"} if case["html"] else set())
+
+                self.assertTrue(case["steps"])
+                for step in case["steps"]:
+                    if "user" in step:
+                        self.assertEqual(set(step), {"user", "id"} | self.USER[step["user"]])
+                    else:
+                        self.check_script(step)
+                for listener in case["listeners"]:
+                    self.check_script(listener, "on", "event")
+
+    def test_the_results_fit_together(self) -> None:
+        for case in self.cases:
+            with self.subTest(case["name"]):
+                for event in case["events"]:
+                    self.assertEqual(list(event), ["event", "id", "submitter"])
+                    self.assertIn(event["event"], {"click", "submit", "invalid", "formdata", "reset"})
+                    self.assertTrue(event["submitter"] is None or event["event"] == "submit")
+                wrong, request = case["invalid_controls"], case["request"]
+                for control in wrong:
+                    self.assertEqual(list(control), ["id", "mistake"])
+                    self.assertIn(control["mistake"], self.MISTAKES)
+                    self.assertIn({"event": "invalid", "id": control["id"], "submitter": None}, case["events"])
+                self.assertIn(case["told"], [None, *wrong])
+                if dismiss := case["dismiss"]:
+                    self.assertEqual((list(dismiss), request, wrong), (["id", "return_value"], None, []))
+                if request is None:
+                    continue
+                self.assertEqual((wrong, case["events"][-1]["event"]), ([], "formdata"))
+                self.assertEqual(list(request), ["method", "url", "content_type", "body"])
+                self.assertRegex(request["url"], r"^https://app\.example/[!-~]*$")
+                if request["method"] == "GET":
+                    self.assertEqual((request["content_type"], request["body"]), (None, None))
+                    continue
+                self.assertEqual(request["method"], "POST")
+                body = request["body"]
+                match request["content_type"]:
+                    case "application/x-www-form-urlencoded":
+                        self.assertRegex(body, r"^[!-~]*$")
+                    case "text/plain":
+                        self.assertTrue(not body or body.endswith("\r\n"))
+                    case "multipart/form-data; boundary=BOUNDARY":
+                        self.assertTrue(body.startswith("--BOUNDARY") and body.endswith("--BOUNDARY--\r\n"))
+                    case other:
+                        self.fail(f"unknown content type {other}")
+
+    def test_every_name_is_in_the_page(self) -> None:
+        for case in self.cases:
+            used = [entry[key] for key in ("id", "submitter", "on") for entry in (*case["steps"], *case["listeners"]) if key in entry]
+            used += [event[key] for event in case["events"] for key in ("id", "submitter")]
+            used += [control["id"] for control in case["invalid_controls"]]
+            used += [case["dismiss"]["id"]] if case["dismiss"] else []
+            pages = [ElementTree.fromstring(f"<body>{case[key]}</body>") for key in ("vml", "html") if case[key]]
+            for page in pages:
+                with self.subTest(case["name"]):
+                    ids = [element.get("id") for element in page.iter() if element.get("id")]
+                    self.assertLessEqual({name for name in used if name}, set(ids))
+            if len(pages) == 2:
+                with self.subTest(case["name"]):
+                    vml, html = ([element.get("name") for element in page.iter() if element.get("name")] for page in pages)
+                    self.assertEqual(vml, html, "both pages have the same controls in the same order")
+
+    def test_the_manifest_has_every_element(self) -> None:
+        manifests = [{key: document[key] for key in ("elements", "file_modifiers", "profile")} for document in self.documents.values()]
+        self.assertTrue(all(manifest == manifests[0] for manifest in manifests))
+        roles = {element["tag_name"]: element["form_role"] for element in manifests[0]["elements"]}
+        self.assertEqual({name for name, role in roles.items() if role in (1, 3)}, {"WebForm", "Button"})
+        used = set()
+        for case in self.cases:
+            with self.subTest(case["name"]):
+                tags = {element.tag for element in ElementTree.fromstring(case["vml"].join(("<body>", "</body>"))).iter()} - {"body"}
+                self.assertLessEqual(tags, set(roles))
+                self.assertIn("WebForm", tags)
+                used |= tags
+        self.assertEqual(used, set(roles))
+
+    def test_everything_is_covered(self) -> None:
+        events = {event["event"] for case in self.cases for event in case["events"]}
+        self.assertEqual(events, {"click", "submit", "invalid", "formdata", "reset"})
+        self.assertEqual({step["user"] for case in self.cases for step in case["steps"] if "user" in step}, set(self.USER))
+        scripts = {entry["script"] for case in self.cases for entry in (*case["steps"], *case["listeners"]) if "script" in entry}
+        self.assertEqual(scripts, set(self.SCRIPTS))
+        self.assertEqual({control["mistake"] for case in self.cases for control in case["invalid_controls"]}, self.MISTAKES)
+        requests = [case["request"] for case in self.cases if case["request"]]
+        types = {request["content_type"] for request in requests}
+        self.assertEqual(len(types), 4)
+
+    def test_the_readme_has_the_right_numbers(self) -> None:
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        with_html = sum(case["html"] is not None for case in self.cases)
+        numbers = [f"{len(self.cases)} cases for `<WebForm>`", f"{with_html} of them have the same page for a browser"]
+        numbers += [f"(`{group}.json`) ({len(cases)})" for group, cases in self.groups.items()]
+        for number in numbers:
+            self.assertTrue(number in readme, f"the README does not say: {number}")
 
 
 class TestStyles(unittest.TestCase):

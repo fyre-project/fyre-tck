@@ -4184,6 +4184,19 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
             },
         }
 
+    def posted(case_id: str, result: str, *answers: tuple[int, str | None], **more: Any) -> dict[str, Any]:
+        """The data goes to another website. Each time that it is sent there is an answer, and the last one decides."""
+        made = case(case_id, "form_post", "https://pay.example/now", result, **more)
+        if made["expected"]["engine_sends"]:
+            made["expected"]["engine_sends"]["url"] = answers[-1][1]
+        return made | {"answers": [{"status": status, "location": location} for status, location in answers]}
+
+    def answer(case_id: str, status: int, content_type: str | None, body: str, result: str) -> dict[str, Any]:
+        failure = {"event_kind": 5, "status_code": status, "is_offline": False} if result == "fails" else None
+        expected = {"result": result, "failure": failure}
+        return {"id": case_id, "status": status, "content_type": content_type, "body": body, "expected": expected}
+
+    vml, page = "text/swiftui+vml", "<Text>Hello</Text>"
     no_tap = {"tap": False, "diagnostic": "FYRE-NAV-004"}
     cases = [
         case("link_to_an_own_site", "link", f"{app}/orders", "open_outside"),
@@ -4214,6 +4227,20 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
             first_document=True,
             **no_tap,
         ),
+        case("form_with_get_to_an_own_site", "form_get", f"{app}/search?q=cats", "navigate_tab"),
+        case("form_with_get_to_an_own_site_without_a_tap", "form_get", f"{app}/search?q=cats", "navigate_tab", tap=False),
+        case("form_with_get_to_another_site", "form_get", f"{elsewhere}?q=cats", "open_outside", target=0),
+        case("form_with_get_to_another_site_without_a_tap", "form_get", f"{elsewhere}?q=cats", "nothing", target=0, **no_tap),
+        case("form_with_get_without_a_browser", "form_get", f"{elsewhere}?q=cats", "show_address", target=0, system_has_browser=False),
+        case("form_with_post_to_an_own_site", "form_post", f"{app}/orders", "navigate_tab"),
+        case("form_with_post_to_an_own_site_without_a_tap", "form_post", f"{app}/orders", "navigate_tab", tap=False),
+        posted("form_with_post_that_comes_back", "navigate_tab", (303, f"{app}/thanks")),
+        posted("form_with_post_that_comes_back_without_a_tap", "navigate_tab", (302, f"{app}/thanks"), tap=False),
+        posted("form_with_post_that_leads_elsewhere", "open_outside", (303, elsewhere), target=0),
+        posted("form_with_post_that_leads_elsewhere_without_a_tap", "nothing", (303, elsewhere), target=0, **no_tap),
+        posted("form_with_post_that_is_answered_with_a_page", "nothing", (200, None)),
+        posted("form_with_post_that_is_passed_on", "navigate_tab", (307, "https://bank.example/pay"), (303, f"{app}/thanks")),
+        posted("form_with_post_that_is_passed_on_to_a_page", "nothing", (308, "https://bank.example/pay"), (200, None)),
         case("window_open_of_an_own_site", "window_open", f"{app}/help", "open_window", target=1),
         case("window_open_of_an_own_site_without_a_tap", "window_open", f"{app}/help", "nothing", target=1, **no_tap),
         case("window_open_of_another_site", "window_open", elsewhere, "open_outside", target=0),
@@ -4294,6 +4321,8 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
             "navigation_link": "A tap on <NavigationLink>",
             "script": "A script of the page navigates",
             "redirect": "The server or the page redirects",
+            "form_get": "A <WebForm> with `get`, with the data in the address",
+            "form_post": "A <WebForm> with `post`. For another website, `answers` has the status and the `Location` of each answer to the data. After 307 and 308, the engine sends the data again, to the new address",
             "window_open": "window.open",
             "app": "The app itself opens the address, for example after the user has chosen a menu item of the app",
         },
@@ -4304,6 +4333,24 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
             "show_address": "The user sees the address, because the system has no browser",
             "nothing": "Nothing opens",
         },
+        "answer_cases_description": "What the engine does with the answer to a navigation of the tab, by its status and its kind. shows_the_page: the tab shows it, also with an error status. fails: `failure` is the CRANE_EVENT_NAVIGATION_FAILURE, without its address and its message. changes_nothing: the page before it stays.",
+        "answer_cases": [
+            answer("a_page", 200, vml, page, "shows_the_page"),
+            answer("a_page_with_a_charset", 200, "Text/SwiftUI+VML; charset=utf-8", page, "shows_the_page"),
+            answer("a_page_with_the_old_type", 200, "application/swiftui+vml", page, "shows_the_page"),
+            answer("a_page_that_says_not_found", 404, vml, page, "shows_the_page"),
+            answer("a_page_that_says_what_is_wrong", 422, vml, page, "shows_the_page"),
+            answer("a_page_of_a_broken_server", 500, vml, page, "shows_the_page"),
+            answer("not_found_without_a_page", 404, None, "", "fails"),
+            answer("not_found_with_an_empty_page", 404, vml, "", "fails"),
+            answer("not_found_as_plain_text", 404, "text/plain", "Not found", "fails"),
+            answer("a_broken_server_without_a_page", 500, None, "", "fails"),
+            answer("the_page_of_a_proxy", 200, "text/html", "<!doctype html><title>Sign in</title>", "fails"),
+            answer("the_error_page_of_a_proxy", 502, "text/html", "<!doctype html><title>Bad Gateway</title>", "fails"),
+            answer("data_instead_of_a_page", 200, "application/json", "{}", "fails"),
+            answer("no_content", 204, None, "", "changes_nothing"),
+            answer("reset_content", 205, None, "", "changes_nothing"),
+        ],
         "expected_description": "engine_sends: the CRANE_EVENT_OPEN_URL for the client, or null. Its has_user_activation is true for five seconds after a tap, and false for the first address of a tab. error_screen: the client also shows the lifecycle screen `error`.",
         "cases": cases,
     }

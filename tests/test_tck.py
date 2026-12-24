@@ -1441,6 +1441,13 @@ def follow_address(case: dict[str, Any]) -> dict[str, Any]:
     result = {"engine_sends": None, "result": outside, "diagnostic": None, "error_screen": False}
     if via == "link" or (via in ("navigation_link", "app") and not is_own):
         return result
+    if via == "form_post" and not is_own:
+        # The engine sends the data itself. A page of the other site is not shown, only a redirect leads on (4.5).
+        *passed_on, last = case["answers"]
+        assert all(answer["status"] in (307, 308) for answer in passed_on)
+        if last["location"] is None:
+            return {**result, "result": "nothing"}
+        return follow_address({**case, "via": "redirect", "address": last["location"]})
     if (is_own and via != "window_open") or case["address"] == "about:blank":
         return {**result, "result": "navigate_tab"}
     target = 1 if is_own else 0
@@ -1456,6 +1463,16 @@ def follow_address(case: dict[str, Any]) -> dict[str, Any]:
     if "@" in urlsplit(case["address"]).netloc:
         return {**result, "result": "nothing", "diagnostic": "FYRE-ATTR-001"}
     return {**result, "result": "open_window" if target == 1 else outside}
+
+
+def read_answer(case: dict[str, Any]) -> dict[str, Any]:
+    """What the engine does with the answer to a navigation, by its status and its kind (9.1)."""
+    if case["status"] in (204, 205):
+        return {"result": "changes_nothing", "failure": None}
+    kind = (case["content_type"] or "").split(";")[0].strip().lower()
+    if kind in ("text/swiftui+vml", "application/swiftui+vml") and case["body"]:
+        return {"result": "shows_the_page", "failure": None}
+    return {"result": "fails", "failure": {"event_kind": 5, "status_code": case["status"], "is_offline": False}}
 
 
 class SavedScreens:
@@ -2604,7 +2621,7 @@ class TestOwnSites(unittest.TestCase):
         for is_own in (True, False):
             for via in ("link", "navigation_link"):
                 self.assertIn((via, is_own, True), covered)
-            for via in ("script", "redirect", "window_open"):
+            for via in ("script", "redirect", "window_open", "form_get", "form_post"):
                 self.assertIn((via, is_own, True), covered)
                 self.assertIn((via, is_own, False), covered)
             self.assertIn(("app", is_own, False), covered)
@@ -2622,6 +2639,17 @@ class TestOwnSites(unittest.TestCase):
         self.assertLessEqual({(True, False), (False, True)}, two_forms)
         results = {case["expected"]["result"] for case in self.doc["cases"]}
         self.assertEqual(results, set(self.doc["results"]))
+        self.assertEqual({case["via"] for case in self.doc["cases"]}, set(self.doc["via"]))
+
+    def test_answers_follow_the_rule(self) -> None:
+        cases = self.doc["answer_cases"]
+        for case in cases:
+            with self.subTest(case["id"]):
+                self.assertEqual(read_answer(case), case["expected"])
+        self.assertEqual({case["expected"]["result"] for case in cases}, {"shows_the_page", "fails", "changes_nothing"})
+        # The status alone does not decide: 200 can fail, and 404 can be shown.
+        self.assertIn((200, "fails"), {(case["status"], case["expected"]["result"]) for case in cases})
+        self.assertIn((404, "shows_the_page"), {(case["status"], case["expected"]["result"]) for case in cases})
 
 
 class TestSavedScreens(unittest.TestCase):

@@ -608,7 +608,7 @@
     },
     {
       "id": "back_to_a_page_that_was_built_again",
-      "description": "The engine does not have the page any more. Its elements have new node IDs. The same elements at the same place keep their views (SPEC.md Section 9.1), but the text comes from the new page, and the numbers of the edits start again.",
+      "description": "The engine does not have the page any more. Its elements have new node IDs. The same elements at the same place keep their views (SPEC.md Section 9.1), and the engine puts the text back into the new page. The numbers of the edits start again.",
       "client_drops_covered_views": false,
       "steps": [
         {
@@ -833,7 +833,7 @@
                             "attributes": [],
                             "control_state": {
                               "kind": "text",
-                              "value": "",
+                              "value": "tea",
                               "selection_start": null,
                               "selection_end": null
                             },
@@ -876,7 +876,7 @@
           ],
           "expected": {
             "texts": {
-              "23": ""
+              "23": "tea"
             },
             "must_keep_their_view": [
               22,
@@ -890,7 +890,7 @@
         {
           "user_types": {
             "node_id": 23,
-            "text": "t"
+            "text": "teapot"
           },
           "expected": {
             "sent_edit_revision": 1
@@ -900,7 +900,7 @@
     },
     {
       "id": "back_to_a_page_that_was_built_again_without_its_views",
-      "description": "Neither the engine nor the client has the page any more. Everything starts again.",
+      "description": "Neither the engine nor the client has the page any more. The text is still there.",
       "client_drops_covered_views": true,
       "steps": [
         {
@@ -1125,7 +1125,7 @@
                             "attributes": [],
                             "control_state": {
                               "kind": "text",
-                              "value": "",
+                              "value": "tea",
                               "selection_start": null,
                               "selection_end": null
                             },
@@ -1168,7 +1168,7 @@
           ],
           "expected": {
             "texts": {
-              "23": ""
+              "23": "tea"
             },
             "must_keep_their_view": [],
             "carries_out": [],
@@ -1178,7 +1178,7 @@
         {
           "user_types": {
             "node_id": 23,
-            "text": "t"
+            "text": "teapot"
           },
           "expected": {
             "sent_edit_revision": 1

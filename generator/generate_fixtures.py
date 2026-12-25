@@ -5473,12 +5473,12 @@ def generate_stacks_suite(out_dir: Path) -> dict[str, Any]:
         do(settings))  # fmt: skip
 
     add("ten_minutes_later",
-        "A page outside of the history waits as long as every other covered page. After that, the engine builds it again from its source, without the server. What the user has typed is gone, as after \"back\".",
+        "A page outside of the history waits as long as every other covered page. After that, the engine builds it again from its source, without the server. What the user has typed is still there, as after \"back\".",
         *two_outside,
         do({"time_passes_ms": 600_001}),
         do(settings, returns("/password"), hears, shows("/password", 3), history="/ /mail /reply [/password]"),
-        do(back, returns("/profile", "/password"), hears, shows("/profile", 3), history="/ /mail /reply [/profile]", settings="/mail /profile"))  # fmt: skip
-    add("memory_is_critical", "The engine keeps no covered page, but it still has the entries.",
+        do(back, returns("/profile", "/password"), hears, shows("/profile", 3), history="/ /mail /reply [/profile]", settings="/mail /profile", text="Ada"))  # fmt: skip
+    add("memory_is_critical", "The engine keeps no covered page, but it still has the entries, with what the user has typed.",
         *two_outside,
         do({"app": "says_that_memory_is_critical"}),
         do(settings, returns("/password"), hears, shows("/password", 3), history="/ /mail /reply [/password]"))  # fmt: skip
@@ -6135,7 +6135,7 @@ def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
     typed = [form_page, types(3, "te", 1), types(3, "tea", 2)]
     # The engine has kept the page, or it has built it again from its source.
     restored = [reset("/form", form(1, "tea"), is_from_cache=True), answer(3, "tea", 2)]
-    rebuilt = [reset("/form", form(21), is_from_cache=True)]
+    rebuilt = [reset("/form", form(21, "tea"), is_from_cache=True)]
 
     # The third of four rows is at the top when the user leaves the page.
     scrolled = [shows(0, [reset("/orders", orders(1, 4))], {}, []), user_scrolls(2, 300.0), user_scrolls(3, 900.0, 6), help_page]
@@ -6206,15 +6206,15 @@ def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
         },
         {
             "id": "back_to_a_page_that_was_built_again",
-            "description": "The engine does not have the page any more. Its elements have new node IDs. The same elements at the same place keep their views (SPEC.md Section 9.1), but the text comes from the new page, and the numbers of the edits start again.",
+            "description": "The engine does not have the page any more. Its elements have new node IDs. The same elements at the same place keep their views (SPEC.md Section 9.1), and the engine puts the text back into the new page. The numbers of the edits start again.",
             "client_drops_covered_views": False,
-            "steps": [*typed, help_page, shows(0, rebuilt, {23: ""}, [22, 23, 24]), types(23, "t", 1)],
+            "steps": [*typed, help_page, shows(0, rebuilt, {23: "tea"}, [22, 23, 24]), types(23, "teapot", 1)],
         },
         {
             "id": "back_to_a_page_that_was_built_again_without_its_views",
-            "description": "Neither the engine nor the client has the page any more. Everything starts again.",
+            "description": "Neither the engine nor the client has the page any more. The text is still there.",
             "client_drops_covered_views": True,
-            "steps": [*typed, help_page, shows(0, rebuilt, {23: ""}, []), types(23, "t", 1)],
+            "steps": [*typed, help_page, shows(0, rebuilt, {23: "tea"}, []), types(23, "teapot", 1)],
         },
         {
             "id": "forward_to_a_page_that_has_waited",
@@ -7882,6 +7882,9 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
     def script_changes(state: dict[str, Any]) -> dict[str, Any]:
         return {"script_changes": state, "expected": gives(state)}
 
+    def comes_back_later(state: dict[str, Any]) -> dict[str, Any]:
+        return {"comes_back_later": True, "expected": gives(state)}
+
     says_yes = warning("Toggle", "isOn", "yes", "false")
     scenarios = [
         {
@@ -7988,6 +7991,36 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
             ],
         },
         {
+            "id": "back_to_chosen_rows",
+            "description": "The engine builds the page again and puts back what the user has chosen, as browsers do with `<select>`. The selected tab comes back in the same way.",
+            "steps": [
+                loads('<List selection="inbox"/>', gives(chosen("inbox"))),
+                user_changes(chosen("archive")),
+                comes_back_later(chosen("archive")),
+            ],
+        },
+        {
+            "id": "back_to_an_open_section",
+            "description": "It is open or closed as the page says, like `<details>` in Chrome and Firefox.",
+            "steps": [
+                loads('<Section isExpanded="false"/>', gives(off)),
+                user_changes(on),
+                comes_back_later(off),
+            ],
+        },
+        {
+            "id": "back_to_a_text_that_the_page_has_repeated",
+            "description": "A live page often writes into the attribute what the user has typed. It is still the text of the user. What the page itself has written is gone, because its scripts start anew.",
+            "steps": [
+                loads('<TextField value="old"/>', gives(typed("old"))),
+                user_changes(typed("new")),
+                page_sets("value", "new", gives(typed("new"))),
+                comes_back_later(typed("new")),
+                page_sets("value", "other", gives(typed("other"))),
+                comes_back_later(typed("old")),
+            ],
+        },
+        {
             "id": "the_next_attribute_holds_the_value",
             "description": "A wrong attribute only matters while it counts.",
             "steps": [
@@ -8005,7 +8038,7 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         "profile": {"dir": "ltr", "tz": "Europe/Berlin"},
         "now": "2026-12-24T17:30:15Z",
         "cases": cases,
-        "scenarios_description": "Each step changes the control or its page. `expected` has the state after it, and the messages that come with it. `loads` opens a page with this element. `page_sets` and `page_removes` change an attribute, `script_changes` sets the value without one, and `user_changes` is an edit that the client sends. `asks_for_a_copy` asks for a full copy of the page, and `reloads` opens the page again.",
+        "scenarios_description": "Each step changes the control or its page. `expected` has the state after it, and the messages that come with it. `loads` opens a page with this element. `page_sets` and `page_removes` change an attribute, `script_changes` sets the value without one, and `user_changes` is an edit that the client sends. `asks_for_a_copy` asks for a full copy of the page, and `reloads` opens the page again. With `comes_back_later`, the user goes to another page and comes back when the engine does not have this one any more.",
         "scenarios": scenarios,
     }
     write_json(out_dir / "vml" / "control_values.json", doc)
@@ -8203,6 +8236,7 @@ def choose_files(element: str, *files: tuple[str, str, str], some_fail: bool = F
 
 
 COMES_BACK = {"user": "comes_back"}
+COMES_BACK_LATER = {"user": "comes_back_later"}
 
 
 # What a script does, by itself or when it hears an event
@@ -9155,6 +9189,7 @@ def form_data_cases() -> list[dict[str, Any]]:
             note="By the standard, a control with `autocomplete=\"off\"` starts anew. Chrome and Firefox do not do that.",
             differs_in={"WebKit": "The form has the values of the page again."},
         ),
+        *remembered_values(),
         sends(
             "a_listener_changes_the_data",
             "4.10.22.4",
@@ -9166,6 +9201,56 @@ def form_data_cases() -> list[dict[str, Any]]:
                 on("formdata", "form", "delete", name="a"),
                 on("formdata", "form", "set", name="b", value="new"),
             ],
+        ),
+    ]
+
+
+def remembered_values() -> list[dict[str, Any]]:
+    """The engine does not have the page any more when the user comes back. It builds the page again, and puts the values back."""
+
+    def case(name: str, description: str, vml: str, steps: list[dict[str, Any]], query: str) -> dict[str, Any]:
+        page = f'<WebForm id="form" action="/send"{vml}{GO}</WebForm>'
+        note = "Chrome 159 and Firefox 161 do the same. The comparison with browsers cannot make them build a page again."
+        steps = [*steps, COMES_BACK_LATER, press("go")]
+        return form_case(name, "4.10.19.7", description, page, steps, SENT, get(f"/send?{query}"), html=None, note=note)
+
+    def fields(name: str, description: str, form: str, written: list[str | None], forgotten: str) -> dict[str, Any]:
+        """`written` has the `autocomplete` of each control. They have the names a, b, c and so on."""
+        names = "abcdefghijklmnopqrstuvwxyz"[: len(written)]
+        words = ["" if text is None else f' autocomplete="{text}"' for text in written]
+        controls = [f'<TextField id="{one}" name="{one}" value="old"{text}/>' for one, text in zip(names, words, strict=True)]
+        query = "&".join(f"{one}={'old' if one in forgotten else 'new'}" for one in names)
+        return case(name, description, f"{form}>{''.join(controls)}", [typed(one, "new") for one in names], query)
+
+    sizes = '<Text tag="s">Small</Text><Text tag="m">Medium</Text>'
+    return [
+        case(
+            "back_to_a_page_that_is_built_again",
+            "The user finds everything as before, apart from the password. A control that the user has not touched has the value of the page.",
+            f'><TextField id="a" name="a" value="old"/><Toggle id="b" name="b"/><Picker id="c" name="c" selection="s">{sizes}</Picker>'
+            '<Slider id="d" name="d" max="9"/><SecureField id="e" name="e"/><TextField name="f" value="old"/>',
+            [
+                typed("a", "new"),
+                edit("b", "checked", True),
+                edit("c", "selection", ["m"]),
+                edit("d", "numeric", 7),
+                typed("e", "1234"),
+            ],
+            "a=new&b=on&c=m&d=7&e=&f=old",
+        ),
+        fields(
+            "autocomplete_off_on_a_control",
+            "Only a control that says `off` has the value of the page again.",
+            "",
+            ["off", "OFF", None, "on", "name", "false"],
+            "ab",
+        ),
+        fields(
+            "autocomplete_off_on_the_form",
+            "All controls of a form that says `off` have the values of the page again, whatever they say themselves.",
+            ' autocomplete="Off"',
+            [None, "", "on", "name"],
+            "abcd",
         ),
     ]
 
@@ -13035,7 +13120,8 @@ def generate_forms(out_dir: Path) -> dict[str, dict[str, Any]]:
         "other. The user `presses` a button, `presses_return` in a field, `chooses_files` in the dialog of an element, where with "
         "`success` false, there were more, but nobody can read them, or "
         "`edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing "
-        "there is null. With `is_final` false, the user goes on typing. The user `comes_back` after a visit to another page. A "
+        "there is null. With `is_final` false, the user goes on typing. The user `comes_back` after a visit to another page, or "
+        "`comes_back_later`, when the engine does not have the page any more and has to build it again. A "
         "`script` is a method of the element `id`, or of the event or its `formData`, or one of the window, such as "
         "`location.assign` with a `url` or `history.go` with a number `by`. `setValue` sets the property `value`, and `value`, `validity`, `willValidate` and "
         "`validationMessage` read one. `matches` asks about the selector in `value`, and `appendChild` moves the element `child`. "

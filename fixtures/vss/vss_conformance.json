@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "vss_spec_version": "1.2.0",
-  "description": "VSS selector case sensitivity, boolean attribute semantics, one-way attr(), var() cycle/bomb caps, @supports probe vectors, and the order of modifiers. `vss` is null if the page has no stylesheet.",
+  "description": "VSS selector case sensitivity, boolean attribute semantics, one-way attr(), var() cycle/bomb caps, @supports probe vectors, and the order of modifiers. `vss` is null if the page has no stylesheet. `fonts` lists the fonts of stylesheets that the client gets with CRANE_EVENT_FONT_FACE. No message in the console contains a text of `hides`.",
   "cases": [
     {
       "id": "pascal_case_link_and_title_styled",
@@ -1333,6 +1333,29 @@
             "opacity(0.5)"
           ]
         }
+      }
+    },
+    {
+      "id": "addresses_with_a_user_name",
+      "description": "Nothing loads from such an address (client-spec 5.3): no stylesheet with a <link> or with @import, and no font with @font-face, where the next address counts. The console says why, and does not show the password. The server has `vss` at /styles/app.vss on every host.",
+      "vml": "<vml><head>\n<link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://ada:secret@files.example/styles/app.vss\"/>\n<style>@import \"//bank.example@files.example/styles/app.vss\";\n@font-face { font-family: \"Brand\"; src: url(\"https://ada:secret@files.example/brand.ttf\"); }\n@font-face { font-family: \"Theme\"; src: url(\"https://:secret@files.example/a.ttf\"), url(\"https://files.example/b.ttf\"); }\nText { opacity(0.2); }</style>\n</head><body><Text id=\"text\">A</Text></body></vml>",
+      "vss": "Text { opacity(0.1); }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "text": [
+            "opacity(0.2)"
+          ]
+        },
+        "fonts": [
+          {
+            "family": "Theme",
+            "src_url": "https://files.example/b.ttf"
+          }
+        ],
+        "expects_diagnostic": true,
+        "hides": [
+          "secret"
+        ]
       }
     },
     {

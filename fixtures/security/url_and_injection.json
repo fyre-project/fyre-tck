@@ -2056,6 +2056,24 @@
       }
     },
     {
+      "id": "share_with_a_user_name",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://bank.example@evil.example/",
+      "used_for": "share_link",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://bank.example@evil.example/"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
       "id": "mail_share",
       "page": "https://app.example/shop/orders?page=2",
       "sites": [
@@ -2305,6 +2323,24 @@
           "http://cdn.example/a.png"
         ],
         "diagnostic": null
+      }
+    },
+    {
+      "id": "image_with_a_user_name",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://ada:secret@cdn.example/a.png",
+      "used_for": "image",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://ada:secret@cdn.example/a.png"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
       }
     },
     {
@@ -2749,6 +2785,27 @@
       }
     },
     {
+      "id": "image_redirect_to_a_user_name",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://cdn.example/a.png",
+      "used_for": "image",
+      "redirects": [
+        "https://ada:secret@cdn.example/a.png"
+      ],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://cdn.example/a.png",
+          "https://ada:secret@cdn.example/a.png"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
       "id": "image_redirect_to_a_private_network",
       "page": "https://app.example/shop/orders?page=2",
       "sites": [
@@ -2865,6 +2922,24 @@
           "http://cdn.example/a.ttf"
         ],
         "diagnostic": null
+      }
+    },
+    {
+      "id": "font_with_a_user_name",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://ada:secret@cdn.example/a.ttf",
+      "used_for": "font",
+      "redirects": [],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://ada:secret@cdn.example/a.ttf"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
       }
     },
     {
@@ -3304,6 +3379,27 @@
         "resolved": [
           "https://cdn.example/a.ttf",
           "http://cdn.example/a.ttf"
+        ],
+        "diagnostic": "FYRE-ATTR-001"
+      }
+    },
+    {
+      "id": "font_redirect_to_a_user_name",
+      "page": "https://app.example/shop/orders?page=2",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://cdn.example/a.ttf",
+      "used_for": "font",
+      "redirects": [
+        "https://ada:secret@cdn.example/a.ttf"
+      ],
+      "expected": {
+        "allowed": false,
+        "resolved": [
+          "https://cdn.example/a.ttf",
+          "https://ada:secret@cdn.example/a.ttf"
         ],
         "diagnostic": "FYRE-ATTR-001"
       }

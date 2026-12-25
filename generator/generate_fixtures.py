@@ -3379,6 +3379,24 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
             "vss": "Text { opacity(0.1); }\n",
             "expected": {"resolved_styles_by_id": {"text": ["opacity(0.3)", "opacity(0.5)"]}},
         },
+        {
+            "id": "addresses_with_a_user_name",
+            "description": "Nothing loads from such an address (client-spec 5.3): no stylesheet with a <link> or with @import, and no font with @font-face, where the next address counts. The console says why, and does not show the password. The server has `vss` at /styles/app.vss on every host.",
+            "vml": "<vml><head>\n"
+            '<link rel="stylesheet" type="text/swiftui+vss" href="https://ada:secret@files.example/styles/app.vss"/>\n'
+            '<style>@import "//bank.example@files.example/styles/app.vss";\n'
+            '@font-face { font-family: "Brand"; src: url("https://ada:secret@files.example/brand.ttf"); }\n'
+            '@font-face { font-family: "Theme"; src: url("https://:secret@files.example/a.ttf"), url("https://files.example/b.ttf"); }\n'
+            "Text { opacity(0.2); }</style>\n"
+            '</head><body><Text id="text">A</Text></body></vml>',
+            "vss": "Text { opacity(0.1); }\n",
+            "expected": {
+                "resolved_styles_by_id": {"text": ["opacity(0.2)"]},
+                "fonts": [{"family": "Theme", "src_url": "https://files.example/b.ttf"}],
+                "expects_diagnostic": True,
+                "hides": ["secret"],
+            },
+        },
         case(
             "style_attribute_without_a_stylesheet",
             "The page has no stylesheet, and its `style` attributes are still read by the engine. A chain gives one statement for each modifier.",
@@ -3812,7 +3830,7 @@ def generate_vss_suite(out_dir: Path) -> dict[str, Any]:
     doc = {
         "schema_version": 1,
         "vss_spec_version": VSS_SPEC_VERSION,
-        "description": "VSS selector case sensitivity, boolean attribute semantics, one-way attr(), var() cycle/bomb caps, @supports probe vectors, and the order of modifiers. `vss` is null if the page has no stylesheet.",
+        "description": "VSS selector case sensitivity, boolean attribute semantics, one-way attr(), var() cycle/bomb caps, @supports probe vectors, and the order of modifiers. `vss` is null if the page has no stylesheet. `fonts` lists the fonts of stylesheets that the client gets with CRANE_EVENT_FONT_FACE. No message in the console contains a text of `hides`.",
         "cases": [
             {
                 "id": "pascal_case_link_and_title_styled",
@@ -4105,6 +4123,7 @@ def generate_address_cases() -> list[dict[str, Any]]:
     add("share", "share_link", news, news)
     add("http_share", "share_link", "http://news.example/", "http://news.example/")
     add("relative_share", "share_link", "/orders/5", "https://app.example/orders/5")
+    add("share_with_a_user_name", "share_link", disguised, disguised, allowed=False)
     add("mail_share", "share_link", "mailto:help@app.example", "mailto:help@app.example", allowed=False)
     add("phone_share", "share_link", "tel:+15551234567", "tel:+15551234567", allowed=False)
 
@@ -4132,6 +4151,8 @@ def generate_address_cases() -> list[dict[str, Any]]:
         load("from_another_site", remote, remote)
         refuse("over_http", insecure)
         load("over_http_during_development", insecure, insecure, page=local_page)
+        named = f"https://ada:secret@cdn.example/{file}"
+        refuse("with_a_user_name", named)
         for name, host in (("ipv4", "127.0.0.1"), ("ipv6", "[::1]")):
             own_page = f"http://{host}:4000/"
             load(f"from_a_local_{name}_server", file, f"{own_page}{file}", page=own_page)
@@ -4167,6 +4188,7 @@ def generate_address_cases() -> list[dict[str, Any]]:
         load("redirect", remote, remote, moved, redirects=[moved])
         load("relative_redirect", remote, remote, f"https://cdn.example/new/{file}", redirects=[f"/new/{file}"])
         refuse("redirect_to_http", remote, remote, insecure, redirects=[insecure])
+        refuse("redirect_to_a_user_name", remote, remote, named, redirects=[named])
         private = f"https://192.168.0.1/{file}"
         refuse("redirect_to_a_private_network", remote, remote, private, redirects=[private])
         refuse("second_redirect_to_a_private_network", remote, remote, moved, private, redirects=[moved, private])

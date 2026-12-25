@@ -2477,7 +2477,7 @@ test "fyre-tck where an address leads" {
 }
 """
 
-# Only the cases with a manifest. The others are about the client.
+# Only the cases with a manifest, and those about what loads. The others are about the client.
 ZIG_STYLES_VERIFY = r"""
 const std = @import("std");
 const capi = @import("capi.zig");
@@ -2490,7 +2490,36 @@ const Case = struct {
     vml: []const u8 = "",
     vss: ?[]const u8 = null,
     elements: ?[]types.ElementDefinitionSpec = null,
-    expected: struct { resolved_styles_by_id: std.json.ArrayHashMap([]const []const u8) = .{} } = .{},
+    expected: struct {
+        resolved_styles_by_id: std.json.ArrayHashMap([]const []const u8) = .{},
+        fonts: ?[]const Font = null,
+        hides: []const []const u8 = &.{},
+    } = .{},
+};
+const Font = struct { family: []const u8, src_url: ?[]const u8 };
+
+/// What the client hears about a page
+const Client = struct {
+    arena: std.mem.Allocator,
+    fonts: std.ArrayList(Font) = .empty,
+    messages: std.ArrayList([]const u8) = .empty,
+
+    fn onEvent(ctx: ?*anyopaque, kind: u32, _: u64, payload: capi.CBytes) callconv(.c) void {
+        const self: *Client = @ptrCast(@alignCast(ctx.?));
+        self.read(kind, payload.toSlice().?) catch @panic("a broken message");
+    }
+
+    fn read(self: *Client, kind: u32, payload: []const u8) !void {
+        var dec = wire.Decoder.init(payload);
+        if (kind == 7) {
+            const font = try dec.readFontFacePayload(self.arena);
+            try self.fonts.append(self.arena, .{ .family = font.family, .src_url = font.src_url });
+        } else if (kind == 4) {
+            _ = try dec.readU64();
+            _ = try dec.readU8();
+            try self.messages.append(self.arena, try dec.readStrOwned(self.arena));
+        }
+    }
 };
 
 fn find(node: *const types.SubtreeNode, id: []const u8) ?*const types.SubtreeNode {
@@ -2500,24 +2529,28 @@ fn find(node: *const types.SubtreeNode, id: []const u8) ?*const types.SubtreeNod
     } else null;
 }
 
-test "fyre-tck the styles of the elements in a manifest" {
+test "fyre-tck the styles of a page, and what loads for it" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     const suite = try std.json.parseFromSliceLeaky(struct { cases: []const Case }, arena, @embedFile("vss_conformance.json"), .{ .ignore_unknown_fields = true });
     var failures: usize = 0;
     for (suite.cases) |case| {
-        const elements = case.elements orelse continue;
-        const options = capi.MockHostOptions{ .struct_size = @sizeOf(capi.MockHostOptions), .mode = 0, .dialect = .fromSlice("swiftui"), .on_event = null, .event_ctx = null };
+        errdefer std.debug.print("in {s}\n", .{case.id});
+        if (case.elements == null and case.expected.fonts == null) continue;
+        var client = Client{ .arena = arena };
+        const options = capi.MockHostOptions{ .struct_size = @sizeOf(capi.MockHostOptions), .mode = 0, .dialect = .fromSlice("swiftui"), .on_event = Client.onEvent, .event_ctx = &client };
         const host = capi.crane_mock_host_create(&options);
         defer capi.crane_mock_host_destroy(host);
         _ = capi.crane_mock_host_start(host);
         var manifest = wire.Encoder.init(arena);
-        try manifest.writeDialectManifest(&.{ .dialect = "swiftui", .elements = elements });
+        try manifest.writeDialectManifest(&.{ .dialect = "swiftui", .elements = case.elements orelse &.{} });
         try std.testing.expectEqual(.ok, capi.crane_mock_host_register_dialect_manifest(host, .fromSlice(manifest.buf.items)));
         var tab_id: u64 = 0;
         try std.testing.expectEqual(.ok, capi.crane_mock_host_create_tab(host, .{}, .{}, false, &tab_id));
-        const page = try std.fmt.allocPrint(arena, "<vml><head><style>{s}</style></head><body>{s}</body></vml>", .{ case.vss.?, case.vml });
+        const has_link = std.mem.indexOf(u8, case.vml, "/styles/app.vss") != null;
+        if (has_link) _ = capi.crane_mock_host_register_stylesheet(host, .fromSlice("/styles/app.vss"), .fromSlice("text/swiftui+vss"), .fromSlice(case.vss.?), false);
+        const page = if (has_link) case.vml else try std.fmt.allocPrint(arena, "<vml><head><style>{s}</style></head><body>{s}</body></vml>", .{ case.vss.?, case.vml });
         try std.testing.expectEqual(.ok, capi.crane_mock_host_load_vml(host, tab_id, .fromSlice("https://app.example/"), .fromSlice(page), null));
 
         var tree: capi.COwnedBytes = undefined;
@@ -2532,6 +2565,12 @@ test "fyre-tck the styles of the elements in a manifest" {
             failures += 1;
             std.debug.print("in {s}: {s} has {f}\n", .{ case.id, entry.key_ptr.*, std.json.fmt(styles, .{}) });
         }
+        const fonts = case.expected.fonts orelse continue;
+        try std.testing.expectEqualDeep(fonts, client.fonts.items);
+        try std.testing.expect(client.messages.items.len > 0);
+        for (client.messages.items) |message| for (case.expected.hides) |secret| {
+            try std.testing.expect(std.mem.indexOf(u8, message, secret) == null);
+        };
     }
     try std.testing.expectEqual(0, failures);
 }

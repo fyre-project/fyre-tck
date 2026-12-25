@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Runs cases in Chrome, Firefox and WebKit, and says where one of them does something else: the ones for forms, for leaving a
-page, and for files from a server.
+page, for steps and jumps within a page, and for files from a server.
 
 Usage:
   scripts/compare-with-browsers.py                         # all cases, in all three browsers
-  scripts/compare-with-browsers.py --suite files           # only the cases for files. The others are forms and leaving
+  scripts/compare-with-browsers.py --suite files           # only the cases for files. The others are forms, leaving and within_a_page
   scripts/compare-with-browsers.py --browser firefox       # only one browser
   scripts/compare-with-browsers.py --case TEXT             # only the cases with this text in their name
 
@@ -39,7 +39,7 @@ from typing import Any, NamedTuple
 from urllib.parse import unquote
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
-SUITES = ("forms", "leaving", "files")
+SUITES = ("forms", "leaving", "within_a_page", "files")
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 FIREFOX = "/Applications/Firefox.app/Contents/MacOS/firefox"
 APP = "https://app.example"  # The site of every page in the cases. Here, the server below takes its place.
@@ -221,7 +221,8 @@ class Site:
                 self.send_response(response.status)
                 for name, value in headers.items():
                     self.send_header(name, value.encode().decode("latin-1"))
-                self.send_header("Cache-Control", "no-store")
+                if "Cache-Control" not in headers:
+                    self.send_header("Cache-Control", "no-store")
                 if "Content-Length" not in headers:
                     self.send_header("Connection", "close")
                 self.end_headers()
@@ -247,6 +248,7 @@ class Site:
         self.page, self.headers = page, here(headers or {})
         self.answers = [answer._replace(headers=here(answer.headers)) for answer in answers or []]
         self.pages: dict[str, Response] = {}
+        self.any_other = Response(b"<!doctype html><title>The answer</title>")
         self.requests: list[dict[str, Any]] = []
         self.is_answering = threading.Event()
         self.is_answering.set()
@@ -270,7 +272,7 @@ class Site:
         self.is_answering.wait(PATIENCE)
         if self.answers:
             return self.answers.pop(0)
-        return self.pages.get(path, Response(b"<!doctype html><title>The answer</title>"))
+        return self.pages.get(path, self.any_other)
 
     def close(self) -> None:
         self.server.shutdown()
@@ -931,6 +933,72 @@ def leave(browser: Browser, site: Site, case: dict[str, Any]) -> dict[str, Any]:
     return {"the_page_hears_it": when, "the_user_is_asked": is_asked}
 
 
+# Notes what the page hears of a step. The page after this one can still read it.
+STEP_RECORDER = """
+sessionStorage.heard ??= "[]";
+const kit_link = document.createElement("a");
+for (const name of ["popstate", "hashchange"]) {
+  addEventListener(name, () => { sessionStorage.heard = JSON.stringify([...JSON.parse(sessionStorage.heard), name]); });
+}
+"""
+STEP_RESULT = """document.readyState != "complete" ? null
+  : {url: location.href, heard: JSON.parse(sessionStorage.heard), scrolled_to: Math.round(scrollY),
+     focus: document.activeElement.id || null, target: document.querySelector(":target")?.id ?? null}"""
+
+
+def take_steps(browser: Browser, site: Site, scenario: dict[str, Any]) -> list[str]:
+    """What the page hears of each step, and what is on the screen then."""
+    browser.new_page()
+    site.expect(None)
+    content = f"<!doctype html><title>A page</title><style>body {{ margin: 0 }}</style><script>{STEP_RECORDER}</script>{scenario['html']}"
+    # The browser may keep the page, but it has to ask for a new one.
+    site.any_other = Response(content.encode(), {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache"})
+    browser.open(scenario["url"].replace(APP, site.origin))
+    wait_for("the page", lambda: try_to_ask(browser, STEP_RESULT))
+    lines, url = [], scenario["url"]
+    for number, step in enumerate(scenario["steps"], 1):
+        browser.evaluate("void (sessionStorage.heard = '[]')")
+        action = step.get("user") or step.get("app") or step["script"]
+        address, value = json.dumps(step.get("url", "").replace(APP, site.origin)), json.dumps(step.get("value"))
+        if action == "reloads":
+            time.sleep(1)  # WebKit notes the position of the page only after a moment.
+            browser.do(action)
+        else:
+            browser.evaluate(later({
+                "scrolls": f"scrollTo(0, {step.get('to')})",
+                "follows_a_link": f"document.body.append(kit_link); kit_link.href = {address}; kit_link.click(); kit_link.remove()",
+                "goes_back": f"history.go({-step.get('by', 0)})",
+                "goes_through_the_history": f"history.go({step.get('by')})",
+                "history.pushState": f"history.pushState(null, '', {address})",
+                "history.scrollRestoration": f"history.scrollRestoration = {value}",
+                "location.hash": f"location.hash = {value}",
+                "location.replace": f"location.replace({address})",
+            }[action]))  # fmt: skip
+        for entry in step["expected"]:
+            url = entry.get("client_gets", {}).get("url", url)
+        heard = [entry["page_hears"] for entry in step["expected"] if entry.get("page_hears") in ("popstate", "hashchange")]
+        expected = {"url": url.replace(APP, site.origin), "heard": heard, **{key: step[key] for key in ("scrolled_to", "focus", "target")}}
+        found = settled(browser, expected)
+        if found != expected:
+            lines.append(f"step {number}: {json.dumps(found)}")
+            lines.append(f"{' ' * len(str(number))}       {json.dumps(expected)} in the case")
+            break
+    return lines
+
+
+def settled(browser: Browser, expected: dict[str, Any]) -> Any:
+    """What the page says once nothing changes any more. What a browser does wrong can still change for a while."""
+    last, since, end = None, time.monotonic(), time.monotonic() + SOON
+    while time.monotonic() < end:
+        found = try_to_ask(browser, STEP_RESULT)
+        if found != last:
+            last, since = found, time.monotonic()
+        elif found == expected and time.monotonic() - since > 0.2:
+            break
+        time.sleep(0.02)
+    return last
+
+
 def response_of(answer: dict[str, Any]) -> Response:
     body = bytes.fromhex(answer["body_hex"]) if "body_hex" in answer else answer["body"].encode()
     return Response(body, answer["headers"], answer["status"])
@@ -988,6 +1056,10 @@ def leaving_case(case: dict[str, Any]) -> Case:
     return Case(case["id"], "7.4.2.4", case["differs_in"], compare_with)
 
 
+def step_case(scenario: dict[str, Any]) -> Case:
+    return Case(scenario["id"], "7.4.6", scenario["differs_in"], lambda *place: take_steps(*place, scenario))
+
+
 def answer_case(case: dict[str, Any]) -> Case:
     def compare_with(browser: Browser, site: Site) -> list[str]:
         expects_nothing = case["in_a_browser"] == "changes_nothing" or browser.name in case["differs_in"]
@@ -1017,6 +1089,8 @@ def load_cases(suite: str) -> list[Case]:
     document = json.loads((FIXTURES / "navigation" / f"{suite}.json").read_text(encoding="utf-8"))
     if suite == "leaving":
         return [leaving_case(case) for case in document["browser_cases"]]
+    if suite == "within_a_page":
+        return [step_case(scenario) for scenario in document["scenarios"] if not any("client" in step for step in scenario["steps"])]
     answers = [answer_case(case) for case in document["answer_cases"] if case["in_a_browser"] is not None]
     return answers + [name_case(case) for case in document["name_cases"] if case["in_a_browser"] is not None]
 

@@ -1778,6 +1778,7 @@ const Step = struct {
     disk_has_room_for: ?u64 = null,
     url: []const u8 = "",
     by: i64 = 1,
+    to: f64 = 0,
     presentation_hint: u8 = 0,
     accepted: bool = false,
     listener: ?[]const u8 = null,
@@ -1794,7 +1795,14 @@ const Step = struct {
     history: struct { urls: []const []const u8 = &.{}, index: i32 = 0 } = .{},
     stacks: std.json.ArrayHashMap([]const []const u8) = .{},
     while_it_loads: ?struct { url: []const u8 } = null,
+    // Only with a scroll view
+    value: ?[]const u8 = null,
+    scrolled_to: f64 = 0,
+    focus: ?[]const u8 = null,
+    target: ?[]const u8 = null,
 };
+/// What the engine wants from the client
+const Command = struct { op: []const u8, id: []const u8, y: ?i64 = null, anchor: ?u8 = null };
 const Page = struct { url: []const u8, listener: ?[]const u8 = null, answers_after_ms: u64 = 0, is_touched: bool = false };
 
 const site = "https://app.example";
@@ -1813,9 +1821,14 @@ const App = struct {
     /// The tab that the user has chosen on the page, and how often something was typed
     tab: []const u8 = "inbox",
     edits: u64 = 0,
-    hears_popstate: bool = false,
     /// Where the next page sends its form while it loads
     form_of_new_page: ?[]const u8 = null,
+    /// What the server answers without `answers`, and which events of the page count
+    page: []const u8 = some_page,
+    events: []const []const u8 = &.{"beforeunload"},
+    /// Where the scroll view `main` is. Without `geometry`, the page has none.
+    geometry: @typeInfo(@TypeOf(capi.crane_geometry_create)).@"fn".return_type.? = null,
+    position: f64 = 0,
     entry_that_can_ask: i32 = -1,
     question: u64 = 0,
     /// The last file, where the client wants it, and the request to which the server still sends something
@@ -1863,7 +1876,11 @@ const App = struct {
     // --- What everybody gets
 
     fn note(self: *App, value: anytype) void {
-        const text = std.json.Stringify.valueAlloc(self.arena, value, .{}) catch @panic("out of memory");
+        self.noteWith(.{}, value);
+    }
+
+    fn noteWith(self: *App, options: std.json.Stringify.Options, value: anytype) void {
+        const text = std.json.Stringify.valueAlloc(self.arena, value, options) catch @panic("out of memory");
         self.log.append(self.arena, text) catch @panic("out of memory");
     }
 
@@ -1877,7 +1894,11 @@ const App = struct {
         const request = try dec.readRouteRequest(self.arena);
         if (request.header("Range")) |range| {
             self.note(.{ .server_gets = .{ .method = request.method, .url = request.url, .range = range, .if_range = request.header("If-Range") } });
-        } else self.note(.{ .server_gets = .{ .method = request.method, .url = request.url } });
+        } else {
+            // No browser sends the fragment.
+            const url = request.url[0 .. std.mem.indexOfScalar(u8, request.url, '#') orelse request.url.len];
+            self.note(.{ .server_gets = .{ .method = request.method, .url = url } });
+        }
 
         var enc = wire.Encoder.init(self.arena);
         if (self.answers.len > 0) {
@@ -1896,7 +1917,7 @@ const App = struct {
                 .body = bytes,
                 .ending = next.ending,
             });
-        } else try enc.writeRouteResponse(&.{ .body = some_page });
+        } else try enc.writeRouteResponse(&.{ .body = self.page });
         const copy = capi.crane_alloc_bytes(enc.buf.items.len);
         @memcpy(copy.ptr.?[0..copy.len], enc.buf.items);
         return copy;
@@ -1911,8 +1932,7 @@ const App = struct {
             const form_node = self.formTo(url) catch @panic("no form");
             self.run(form_node.id, "submit", &.{}) catch @panic("the form is not sent");
         };
-        const is_popstate = self.hears_popstate and std.mem.eql(u8, event.name, "popstate");
-        if (is_popstate or std.mem.eql(u8, event.name, "beforeunload")) self.note(.{ .page_hears = event.name });
+        for (self.events) |name| if (std.mem.eql(u8, event.name, name)) self.note(.{ .page_hears = event.name });
         return false;
     }
 
@@ -1924,6 +1944,23 @@ const App = struct {
     fn hear(self: *App, kind: u32, payload: []const u8) !void {
         var dec = wire.Decoder.init(payload);
         switch (kind) {
+            1 => if (self.geometry != null) {
+                var commands: std.ArrayList(Command) = .empty;
+                for ((try dec.readRenderCommit(self.arena)).ops) |op| switch (op) {
+                    .reset_document => self.position = 0,
+                    .scroll_to => |place| {
+                        self.position = place.y;
+                        try commands.append(self.arena, .{ .op = "scroll_to", .id = try self.nameOf(place.node_id), .y = @intFromFloat(place.y) });
+                    },
+                    .scroll_into_view => |target| {
+                        self.position = try self.placeOf(target.node_id);
+                        try commands.append(self.arena, .{ .op = "scroll_into_view", .id = try self.nameOf(target.node_id), .anchor = @intFromEnum(target.anchor) });
+                    },
+                    .set_focus => |node_id| try commands.append(self.arena, .{ .op = "set_focus", .id = try self.nameOf(node_id.?) }),
+                    else => {},
+                };
+                if (commands.items.len > 0) self.noteWith(.{ .emit_null_optional_fields = false }, .{ .client_gets = .{ .event_kind = kind, .commands = commands.items } });
+            },
             2 => {
                 const event = try dec.readNavigationEvent(self.arena);
                 const known = try self.keys.getOrPut(self.arena, event.url);
@@ -2029,6 +2066,52 @@ const App = struct {
         return .init(try self.arena.dupe(u8, found.ptr.?[0..found.len]));
     }
 
+    /// All elements of the page in front, each one before those in it
+    fn everything(self: *App) ![]const types.SubtreeNode {
+        var dec = try self.query(3);
+        var found: std.ArrayList(types.SubtreeNode) = .empty;
+        try found.append(self.arena, try dec.readSubtreeNode(self.arena));
+        var i: usize = 0;
+        while (i < found.items.len) : (i += 1) try found.insertSlice(self.arena, i + 1, found.items[i].children);
+        return found.items;
+    }
+
+    fn nameOf(self: *App, node_id: u64) ![]const u8 {
+        for (try self.everything()) |node| if (node.id == node_id) return node.getAttribute("id") orelse node.tag_name;
+        return error.NoSuchElement;
+    }
+
+    /// How far down an element is. Everything in the stack is 2,000 points high.
+    fn placeOf(self: *App, node_id: u64) !f64 {
+        for (try self.everything()) |node| if (std.mem.eql(u8, node.tag_name, "VStack")) for (node.children, 0..) |child, i| {
+            if (child.id == node_id) return @floatFromInt(i * 2000);
+        };
+        return error.NotInTheStack;
+    }
+
+    /// Compares what is on the screen with what the step says.
+    fn look(self: *App, step: *const Step) !void {
+        try std.testing.expectEqual(step.scrolled_to, self.position);
+        var focus: ?[]const u8 = null;
+        var target: ?[]const u8 = null;
+        for (try self.everything()) |node| {
+            if (node.interaction_states & types.InteractionStates.focus != 0) focus = node.getAttribute("id");
+            for (node.resolved_style_statements orelse &.{}) |style| if (std.mem.eql(u8, style, "bold()")) {
+                target = node.getAttribute("id");
+            };
+        }
+        try std.testing.expectEqualDeep(step.focus, focus);
+        try std.testing.expectEqualDeep(step.target, target);
+    }
+
+    /// The scroll view is at `position`.
+    fn reportPosition(self: *App, is_from_user: bool) !void {
+        for (try self.everything()) |node| if (std.mem.eql(u8, node.getAttribute("id") orelse continue, "main")) {
+            capi.crane_geometry_update_scroll(self.geometry, node.id, .{ .offset_y = self.position, .content_height = 10_000, .viewport_height = 800 }, is_from_user);
+            return capi.crane_mock_host_notify_layout_updated(self.host, self.tab_id);
+        };
+    }
+
     /// The form of the page in front
     fn form(self: *App) !types.SubtreeNode {
         var dec = try self.query(3);
@@ -2071,18 +2154,23 @@ const App = struct {
             if (std.mem.eql(u8, name, "removeEventListener")) return self.run(0, name, &.{"beforeunload"});
             if (std.mem.eql(u8, name, "form.submit")) return self.run((try self.formTo(step.url)).id, "submit", &.{});
             if (std.mem.eql(u8, name, "history.go")) return self.run(0, name, &.{try std.fmt.allocPrint(self.arena, "{d}", .{step.by})});
+            if (step.value) |value| return self.run(0, name, &.{value});
             return self.run(0, name, if (step.url.len > 0) &.{step.url} else &.{});
         }
         if (step.server != null) {
             const result = capi.crane_mock_host_send_body(host, self.request, .fromSlice(step.body), @intFromEnum(step.ending));
             return std.testing.expectEqualStrings(step.result, @tagName(result));
         }
-        const Action = enum { types, chooses_a_tab, opens, follows_a_link, sends_the_form, goes_back, goes_to_another_stack, reloads, retries, retries_the_file, closes_the_window, goes_through_the_history, answers, opens_a_tab, names_a_place, refuses_the_file, says_that_memory_is_critical };
+        const Action = enum { types, scrolls, chooses_a_tab, opens, follows_a_link, sends_the_form, goes_back, goes_to_another_stack, reloads, retries, retries_the_file, closes_the_window, goes_through_the_history, answers, opens_a_tab, names_a_place, refuses_the_file, says_that_memory_is_critical };
         switch (std.meta.stringToEnum(Action, step.user orelse step.app orelse step.client.?).?) {
             .types => if (step.text.len > 0) {
                 self.edits += 1;
                 try self.dispatch(.{ .edit_control = .{ .node_id = (try self.field()).id, .state = .{ .text = .{ .value = step.text } }, .edit_revision = self.edits, .is_final = true } });
             } else try self.dispatch(.{ .key = .{ .node_id = null, .key = "a", .code = "KeyA", .is_down = true, .modifiers = 0 } }),
+            .scrolls => {
+                self.position = step.to;
+                try self.reportPosition(true);
+            },
             .chooses_a_tab => self.tab = step.tab,
             .says_that_memory_is_critical => capi.crane_mock_host_notify_memory_pressure(host, 1),
             .opens, .follows_a_link => if (step.presentation_hint == 0)
@@ -2171,7 +2259,7 @@ test "fyre-tck several stacks share one history" {
     const suite = try parse(struct { scenarios: []const struct { id: []const u8, steps: []const Step } }, arena, "stacks.json");
     var failures: usize = 0;
     for (suite.scenarios) |scenario| {
-        var app = App{ .arena = arena, .hears_popstate = true };
+        var app = App{ .arena = arena, .events = &.{ "beforeunload", "popstate" } };
         try app.start(&.{site});
         defer capi.crane_mock_host_destroy(app.host);
         for ([_][]const u8{ "/mail", "/other", "/profile", "/password", "/reply", "/answer", "/about", "/question", "/order", "/start", "/login" }) |path| {
@@ -2200,6 +2288,37 @@ test "fyre-tck several stacks share one history" {
             const front = step.history.urls[@intCast(step.history.index)];
             if (stack.len > 0 and !std.mem.eql(u8, stack[stack.len - 1], front)) continue;
             try std.testing.expectEqualStrings(step.text, (try app.field()).control_state.text.value);
+        }
+    }
+    try std.testing.expectEqual(0, failures);
+}
+
+test "fyre-tck steps and jumps within a page" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const Scenario = struct { id: []const u8, url: []const u8, vml: []const u8, steps: []const Step };
+    const suite = try parse(struct { scenarios: []const Scenario }, arena, "within_a_page.json");
+    var failures: usize = 0;
+    for (suite.scenarios) |scenario| {
+        var app = App{ .arena = arena, .page = scenario.vml, .events = &.{ "beforeunload", "popstate", "hashchange" }, .geometry = capi.crane_geometry_create() };
+        defer capi.crane_geometry_destroy(app.geometry);
+        try app.start(&.{site});
+        defer capi.crane_mock_host_destroy(app.host);
+        // Without the site, a route also answers to an address with a place.
+        for ([_][]const u8{ "/article", "/other" }) |path| try app.serve(path);
+        try app.openPages(&.{}, false);
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_set_geometry(app.host, app.tab_id, app.geometry));
+        capi.crane_mock_host_navigate(app.host, app.tab_id, .fromSlice(scenario.url));
+        for (scenario.steps, 1..) |*step, number| {
+            errdefer std.debug.print("in step {d} of {s}\n", .{ number, scenario.id });
+            try app.reportPosition(false);
+            app.play(step[0..1]) catch {
+                failures += 1;
+                std.debug.print("in step {d} of {s}\n", .{ number, scenario.id });
+                break;
+            };
+            try app.look(step);
         }
     }
     try std.testing.expectEqual(0, failures);
@@ -2482,7 +2601,7 @@ def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str
             shutil.copy2(bin_file, tmp_path / bin_file.name)
         control_values = repo_root / "fixtures" / "vml" / "control_values.json"
         shutil.copy2(control_values, tmp_path)
-        for file in ("vss/vss_conformance.json", *(f"navigation/{name}.json" for name in ("own_sites", "leaving", "stacks", "files"))):
+        for file in ("vss/vss_conformance.json", *(f"navigation/{name}.json" for name in ("own_sites", "leaving", "stacks", "within_a_page", "files"))):
             shutil.copy2(repo_root / "fixtures" / file, tmp_path)
         for forms_file in (repo_root / "fixtures" / "forms").glob("*.json"):
             shutil.copy2(forms_file, tmp_path / f"forms_{forms_file.name}")
@@ -2533,6 +2652,7 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
         "navigation/files.json",
         "navigation/saved_screens.json",
         "navigation/back_and_forward.json",
+        "navigation/within_a_page.json",
         "calls/page_calls.json",
         "calls/cancelled_requests.json",
         "events/style_event_names.json",

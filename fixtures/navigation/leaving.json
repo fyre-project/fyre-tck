@@ -5521,6 +5521,141 @@
           ]
         }
       ]
+    },
+    {
+      "id": "a_reload_that_is_redirected",
+      "what_happens": "the_user_reloads",
+      "how_it_ends": "not_asked",
+      "description": "The page has the address to which the server has led, also after \"back\" and after the next reload.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": -1,
+      "steps": [
+        {
+          "user": "reloads",
+          "answers": [
+            {
+              "status": 302,
+              "headers": {
+                "Location": "https://app.example/done"
+              },
+              "body": ""
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/form"
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/done",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ]
+        },
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/form",
+          "presentation_hint": 0,
+          "answers": [],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/form"
+              }
+            },
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/form",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ]
+        },
+        {
+          "user": "goes_back",
+          "by": 1,
+          "client_waits": false,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/done",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": true
+              }
+            }
+          ]
+        },
+        {
+          "user": "reloads",
+          "answers": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/done",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ]
+        }
+      ]
     }
   ],
   "browser_cases_description": "What a browser does with the same page on the web. It decides before the request, so it also asks where an app does not: before a page that the user can come back to, and before a file. `the_page_hears_it` says whether the event comes before the request, without one, or not at all. `listener` is what a script does with the `event`. `differs_in` names the browsers that do something else than the standard. `what_happens` is the same in an app.",

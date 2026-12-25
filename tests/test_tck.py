@@ -1848,11 +1848,15 @@ class PagesThatAsk:
         self.go_back([entry_url for entry_url, _ in self.entries].index(url), [])
 
     def load_again(self, step: dict[str, Any]) -> None:
-        self.server_gets(self.url)
-        if step["answers"]:
-            self.client_gets(5, url=self.url, status_code=step["answers"][0]["status"], is_offline=False)
-            return
-        self.entries[self.current] = self.new_page(self.url)
+        url = self.url
+        self.server_gets(url)
+        for answer in step["answers"]:
+            if "Location" not in answer["headers"]:
+                self.client_gets(5, url=url, status_code=answer["status"], is_offline=False)
+                return
+            url = answer["headers"]["Location"]
+            self.server_gets(url)
+        self.entries[self.current] = self.new_page(url)
         self.navigates(0)
 
     def go_back(self, target: int, lost: list[dict[str, Any]]) -> None:

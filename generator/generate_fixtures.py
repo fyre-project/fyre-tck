@@ -4920,6 +4920,12 @@ def generate_leaving_suite(out_dir: Path) -> dict[str, Any]:
     add("the_other_page_does_not_load", "the_user_reloads", "yes", "The user has said yes, but the page is still there. So it can ask again.",
         step(failing, hears, question), answers(True, server(form), client(5, url=form, status_code=503, is_offline=False)),
         step(back(), hears, question), answers(False, stays))  # fmt: skip
+    redirect = {"status": 302, "headers": {"Location": done}, "body": ""}
+    add("a_reload_that_is_redirected", "the_user_reloads", "not_asked", "The page has the address to which the server has led, also after \"back\" and after the next reload.",
+        step({**reload, "answers": [redirect]}, hears, server(form), server(done), navigation(done, 1)),
+        step(link(form), server(form), hears, navigation(form, 2)),
+        step(back(waits=False), hears, navigation(done, 1, is_restored=True)),
+        step(reload, hears, server(done), navigation(done, 1)), pages=[below, page(form)], entry=-1)  # fmt: skip
 
     after_the_answer, at_once = "after_the_answer", "at_once"
     what_happens = {

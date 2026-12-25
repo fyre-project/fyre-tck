@@ -1656,8 +1656,8 @@ def follow_address(case: dict[str, Any]) -> dict[str, Any]:
         return {**result, "result": "nothing"}
     if has_user_name and is_own and via in ("script", "redirect"):
         return {**result, "result": "fails" if via == "redirect" else "nothing"}
-    if via == "form_post" and not is_own:
-        # The engine sends the data itself. A page of the other site is not shown, only a redirect leads on (4.5).
+    if via == "form_post" and "answers" in case:
+        # The engine sends the data itself. A page of another site is not shown, only a redirect leads on (4.5).
         *passed_on, last = case["answers"]
         assert all(answer["status"] in (307, 308) for answer in passed_on)
         if last["location"] is None:
@@ -2699,7 +2699,8 @@ class Loading:
         if answer["status"] == 302:
             address = answer["headers"]["Location"]
             if not address.startswith(self.SITE):
-                return [self.client(8, url=address, target=0, has_user_activation=self.taps > 0, window_name=None), *self.ends(5)]
+                has_tapped = self.taps > 0 or goal.get("is_retry_of_user", False)
+                return [self.client(8, url=address, target=0, has_user_activation=has_tapped, window_name=None), *self.ends(5)]
             self.loads = {**goal, "url": address, "method": "GET"}
             return self.asks(address, "GET")
         if answer["status"] == 200:
@@ -2803,7 +2804,7 @@ class Loading:
             case "goes_back":
                 return self.goes(-step["by"], "client")
             case "retries":
-                return self.wants({**self.failed, "by": "client"})
+                return self.wants({**self.failed, "by": "client", "is_retry_of_user": "user" in step})
             case "stops":
                 return self.ends(1)
             case "answers":
@@ -4162,9 +4163,15 @@ class TestOwnSites(unittest.TestCase):
             if "xn--" in own_site_origin(case["sites"][0]) and is_own_site(case["address"], case["sites"])
         }
         self.assertLessEqual({(True, False), (False, True)}, two_forms)
+        slow = [case for case in self.doc["cases"] if any(answer["needs_ms"] > 5000 for answer in case.get("answers", []))]
+        self.assertEqual({case["has_user_activation"] for case in slow}, {True, False})
         results = {case["expected"]["result"] for case in self.doc["cases"]}
         self.assertEqual(results, set(self.doc["results"]))
         self.assertEqual({case["via"] for case in self.doc["cases"]}, set(self.doc["via"]))
+
+    def test_the_readme_has_the_right_number(self) -> None:
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f"{len(self.doc['cases'])} cases for what happens to an address", readme)
 
 
 class TestLeaving(unittest.TestCase):

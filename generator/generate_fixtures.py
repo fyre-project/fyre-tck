@@ -4700,14 +4700,17 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
             },
         }
 
-    def posted(case_id: str, result: str, *answers: tuple[int, str | None], **more: Any) -> dict[str, Any]:
-        """The data goes to another website. Each time that it is sent there is an answer, and the last one decides."""
-        made = case(case_id, "form_post", "https://pay.example/now", result, **more)
+    def posted(
+        case_id: str, result: str, *answers: tuple[int, str | None], address: str = "https://pay.example/now", needs_ms: int = 0, **more: Any
+    ) -> dict[str, Any]:
+        """The data goes to another website, or to `address`. Each time that it is sent there is an answer, and the last one decides."""
+        made = case(case_id, "form_post", address, result, **more)
         if made["expected"]["engine_sends"]:
             made["expected"]["engine_sends"]["url"] = answers[-1][1]
-        return made | {"answers": [{"status": status, "location": location} for status, location in answers]}
+        return made | {"answers": [{"status": status, "location": location, "needs_ms": needs_ms} for status, location in answers]}
 
     no_tap = {"tap": False, "diagnostic": "FYRE-NAV-004"}
+    slow_checkout = {"address": f"{app}/checkout", "needs_ms": 6_000, "target": 0}
     cases = [
         case("link_to_an_own_site", "link", f"{app}/orders", "open_outside", target=0),
         case("link_to_an_own_site_without_a_tap", "link", f"{app}/orders", "nothing", target=0, **no_tap),
@@ -4753,6 +4756,8 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
         posted("form_with_post_that_comes_back_without_a_tap", "navigate_tab", (302, f"{app}/thanks"), tap=False),
         posted("form_with_post_that_leads_elsewhere", "open_outside", (303, elsewhere), target=0),
         posted("form_with_post_that_leads_elsewhere_without_a_tap", "nothing", (303, elsewhere), target=0, **no_tap),
+        posted("form_with_post_that_a_slow_server_leads_elsewhere", "open_outside", (303, "https://pay.example/42"), **slow_checkout),
+        posted("form_with_post_that_a_slow_server_leads_elsewhere_without_a_tap", "nothing", (303, "https://pay.example/42"), **slow_checkout, **no_tap),
         posted("form_with_post_that_is_answered_with_a_page", "nothing", (200, None)),
         posted("form_with_post_that_is_passed_on", "navigate_tab", (307, "https://bank.example/pay"), (303, f"{app}/thanks")),
         posted("form_with_post_that_is_passed_on_to_a_page", "nothing", (308, "https://bank.example/pay"), (200, None)),
@@ -4872,7 +4877,7 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
             "script": "A script of the page navigates",
             "redirect": "The server or the page redirects",
             "form_get": "A <WebForm> with `get`, with the data in the address",
-            "form_post": "A <WebForm> with `post`. For another website, `answers` has the status and the `Location` of each answer to the data. After 307 and 308, the engine sends the data again, to the new address",
+            "form_post": "A <WebForm> with `post`. `answers` has the status and the `Location` of each answer to the data, and `needs_ms` how long the server needs for it. Without them, a page comes at once. After 307 and 308, the engine sends the data again, to the new address",
             "window_open": "window.open",
             "app": "The app itself opens the address, for example after the user has chosen a menu item of the app",
         },
@@ -4885,7 +4890,7 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
             "nothing": "Nothing opens",
             "fails": "The tab stays where it is, and the client gets CRANE_EVENT_NAVIGATION_FAILURE",
         },
-        "expected_description": "An address with a user name or a password is always refused (SPEC.md Section 5.3): by the client if it sees the address, and otherwise by the engine. engine_sends: the CRANE_EVENT_OPEN_URL for the client, or null. Its has_user_activation is true for five seconds after a tap, and false for the first address of a tab. window_name: the name that the page has written, such as `print`, or null for `_blank`. open_windows: the names of the windows that the app has opened and that are still there. error_screen: the client also shows the lifecycle screen `error`.",
+        "expected_description": "An address with a user name or a password is always refused (SPEC.md Section 5.3): by the client if it sees the address, and otherwise by the engine. engine_sends: the CRANE_EVENT_OPEN_URL for the client, or null. Its has_user_activation is true for five seconds after a tap, and false for the first address of a tab. After a redirect, the moment counts when the navigation began, however long the server has needed since. window_name: the name that the page has written, such as `print`, or null for `_blank`. open_windows: the names of the windows that the app has opened and that are still there. error_screen: the client also shows the lifecycle screen `error`.",
         "cases": cases,
     }
     write_json(out_dir / "navigation" / "own_sites.json", doc)
@@ -6939,6 +6944,15 @@ def generate_loading_suite(out_dir: Path) -> dict[str, Any]:
         add(f"{way.id}_to_the_login", f"{way.text} The server leads to another page. That is still the same loading, but the page comes with another address.",
             step(way.action, leaves, *begins(way)), answers(way.path, server_gets("/login"), status=302, Location=f"{app}/login"),
             answers("/login", shows("/login", way.comes_at, way.hint, way.source)))  # fmt: skip
+    login = by_id["a_script_opens_an_address"]
+    failure = client(5, url=app + login.path, status_code=500, is_offline=False)
+    for name, who, text, has_tapped in (
+        ("a_retry_of_the_user", "user", "The user presses \"Retry\" (`retry(tabID, true)`). That counts like a tap on the page, so the website opens.", True),
+        ("a_retry_without_the_user", "app", "The client tries it again by itself (`retry(tabID, false)`), for example because the network is back. Nobody has tapped, so the website does not open.", False),
+    ):
+        add(f"{name}_out_of_the_app", f"A script opens an address, and the server has an error. Later, it leads to another website. {text}",
+            step(login.action, leaves, *begins(login)), answers(login.path, failure, *ends_by(login, 4), status=500, Content_Type="text/html"),
+            step({who: "retries"}, leaves, *begins(login)), answers(login.path, outside(news, has_tapped=has_tapped), *ends_by(login, 5), status=302, Location=news))  # fmt: skip
 
     # Something newer takes its place
     typical = [by_id[name] for name in ("a_link_for_a_push", "a_script_opens_an_address", "the_app_opens_an_address", "the_user_goes_back")]

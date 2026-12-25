@@ -4906,6 +4906,10 @@ def generate_leaving_suite(out_dir: Path) -> dict[str, Any]:
     add("the_window_is_already_gone", "the_user_closes_the_window", "not_asked",
         "No page hears anything. The console says that the covered page has cancelled the event before.",
         step({"app": "closes_the_window"}, warning, closed), pages=[with_draft, front])  # fmt: skip
+    add("the_window_is_gone_over_an_untouched_page", "the_user_closes_the_window", "not_asked",
+        "The covered page has cancelled the event, but the user has done nothing on it. The console still says that nobody was asked.",
+        step({"app": "closes_the_window"}, warning, closed),
+        pages=[page(start, "cancels", is_touched=False), page(form)], entry=-1)  # fmt: skip
     add("a_window_that_no_script_can_close", "a_script_closes_the_window", "not_asked", "Nothing happens, and the console says why.",
         step(script("window.close"), client(4)), is_script_closable=False)  # fmt: skip
     add("without_the_user", "the_user_reloads", "not_asked", "The client tries it again by itself, with `retry(tabID, false)`. Nobody can answer, so the page stays.",

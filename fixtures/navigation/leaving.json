@@ -5210,6 +5210,46 @@
       ]
     },
     {
+      "id": "the_window_is_gone_over_an_untouched_page",
+      "what_happens": "the_user_closes_the_window",
+      "how_it_ends": "not_asked",
+      "description": "The covered page has cancelled the event, but the user has done nothing on it. The console still says that nobody was asked.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": -1,
+      "steps": [
+        {
+          "app": "closes_the_window",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4,
+                "level": 3
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 16
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "a_window_that_no_script_can_close",
       "what_happens": "a_script_closes_the_window",
       "how_it_ends": "not_asked",

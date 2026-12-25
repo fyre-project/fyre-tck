@@ -1719,7 +1719,7 @@ class PagesThatAsk:
             if self.departure:
                 self.client_gets(11, kind=0)
             for page in everything:
-                if page is not self.front and self.would_be_missed(page):
+                if page is not self.front and page["has_cancelled"] and not page["is_left"]:
                     self.client_gets(4, level=3)
             self.client_gets(16)
         elif self.departure:

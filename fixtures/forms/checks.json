@@ -2876,6 +2876,234 @@
       "differs_in": {}
     },
     {
+      "name": "letters_in_a_field_that_becomes_one_for_numbers",
+      "standard": "4.10.5",
+      "description": "When `type` changes, the text has to fit to the new one. No letter does, so the field is empty then, and nothing is wrong.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" type=\"email\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\" type=\"email\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "edits",
+          "id": "q",
+          "control_state": {
+            "kind": "text",
+            "value": "ada"
+          }
+        },
+        {
+          "script": "setAttribute",
+          "id": "q",
+          "name": "type",
+          "value": "number"
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?q=",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "digits_in_a_field_that_becomes_one_for_numbers",
+      "standard": "4.10.5",
+      "description": "This text is a number, so it stays.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "edits",
+          "id": "q",
+          "control_state": {
+            "kind": "text",
+            "value": "12"
+          }
+        },
+        {
+          "script": "setAttribute",
+          "id": "q",
+          "name": "type",
+          "value": "number"
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?q=12",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "spaces_in_a_field_that_becomes_one_for_an_address",
+      "standard": "4.10.5",
+      "description": "The spaces around an address go.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "edits",
+          "id": "q",
+          "control_state": {
+            "kind": "text",
+            "value": " ada@example.com "
+          }
+        },
+        {
+          "script": "setAttribute",
+          "id": "q",
+          "name": "type",
+          "value": "email"
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?q=ada%40example.com",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "no_number_in_a_field_that_becomes_one_for_texts",
+      "standard": "4.10.5",
+      "description": "A minus sign alone was no value of the old type, so nothing is left of it.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" type=\"number\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\" type=\"number\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "edits",
+          "id": "q",
+          "control_state": {
+            "kind": "text",
+            "value": "-"
+          }
+        },
+        {
+          "script": "setAttribute",
+          "id": "q",
+          "name": "type",
+          "value": "text"
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?q=",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
       "name": "a_text_that_is_no_number",
       "standard": "4.10.5.1.12",
       "description": "The user has typed only a minus sign. The control has no value then, but it is not empty.",

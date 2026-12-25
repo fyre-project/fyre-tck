@@ -574,7 +574,7 @@ class IndependentWireDecoder:
             obs = self.str_list()
             form_role = self.choice("FormRole", 3)
             schema = self.u8()
-            if schema > 7:
+            if schema > 8:
                 raise IndependentWireError("InvalidTag", f"ControlStateSchema={schema}")
             elements.append({
                 "tag_name": tag_name,
@@ -2612,7 +2612,9 @@ class TestWireGoldenFixtures(unittest.TestCase):
         raw, _ = self.load("dialect_manifest_basic")
         elements = {spec["tag_name"]: spec for spec in decode_record("DialectManifest", raw)["elements"]}
         for spec in elements.values():
-            self.assertEqual(spec["control_state_schema"] > 0, len(spec["value_attributes"]) > 0, spec["tag_name"])
+            has_value = spec["control_state_schema"] not in (0, 8)  # Files are in no attribute.
+            self.assertEqual(has_value, len(spec["value_attributes"]) > 0, spec["tag_name"])
+        self.assertEqual([name for name, spec in elements.items() if spec["control_state_schema"] == 8], ["PhotosPicker"])
         self.assertEqual(elements["TextField"]["value_attributes"], ["value", "text"])
         self.assertEqual(elements["RatingControl"]["value_attributes"], ["Value"])
         ranges = {
@@ -2661,7 +2663,8 @@ class TestWireGoldenFixtures(unittest.TestCase):
         for spec in manifest["elements"]:
             roles.setdefault(spec["form_role"], []).append(spec["tag_name"])
         self.assertEqual(roles[1], ["WebForm"])
-        self.assertEqual(roles[2], ["TextField", "SecureField", "Slider", "Toggle", "TextEditor", "DatePicker", "ColorPicker"])
+        controls = ["TextField", "SecureField", "Slider", "Toggle", "TextEditor", "DatePicker", "ColorPicker", "PhotosPicker"]
+        self.assertEqual(roles[2], controls)
         self.assertEqual(roles[3], ["Button"])
         self.assertEqual(manifest["file_modifiers"], ["fileImporter", "photosPicker"])
         self.assertEqual([text["key"] for text in manifest["validation_messages"]], ["valueMissing", "tooShort"])
@@ -2737,6 +2740,7 @@ class TestWireNegativeFixtures(unittest.TestCase):
         "invalid_file_state": "InvalidTag",
         "invalid_element_state": "InvalidTag",
         "invalid_form_role": "InvalidTag",
+        "invalid_control_state_schema": "InvalidTag",
         "invalid_call_response_tag_3": "InvalidTag",
         "invalid_utf8_in_string": "InvalidUtf8",
         "oom_prealloc_bomb_str_list": "LimitExceeded",

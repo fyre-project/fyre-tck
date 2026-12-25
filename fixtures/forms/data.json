@@ -225,6 +225,12 @@
       ]
     },
     {
+      "tag_name": "PhotosPicker",
+      "form_role": 2,
+      "control_state_schema": 8,
+      "value_attributes": []
+    },
+    {
       "tag_name": "DisclosureGroup",
       "form_role": 0
     },

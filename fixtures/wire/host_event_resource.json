@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "ResourceEventBundle",
+  "event_kind": 21,
+  "framing": "u32_count_plus_u32_len_prefixed_frames",
+  "count": 7,
+  "records": [
+    {
+      "id": 21,
+      "tab_id": 1,
+      "part": 0,
+      "part_name": "answer",
+      "url": "https://cdn.example/a.png",
+      "status": 200,
+      "type": "image/png",
+      "size": 3,
+      "offset": 0,
+      "version": "If-None-Match https://cdn.example/a.png 1",
+      "can_be_kept": true,
+      "byte_length": 125,
+      "hex": "15000000000000000100000000000000001900000068747470733a2f2f63646e2e6578616d706c652f612e706e67c80009000000696d6167652f706e670103000000000000000000000000000000012900000049662d4e6f6e652d4d617463682068747470733a2f2f63646e2e6578616d706c652f612e706e67203101"
+    },
+    {
+      "id": 21,
+      "tab_id": 1,
+      "part": 1,
+      "part_name": "bytes",
+      "bytes_hex": "00fffe",
+      "byte_length": 24,
+      "hex": "15000000000000000100000000000000010300000000fffe"
+    },
+    {
+      "id": 21,
+      "tab_id": 1,
+      "part": 2,
+      "part_name": "end",
+      "byte_length": 17,
+      "hex": "1500000000000000010000000000000002"
+    },
+    {
+      "id": 22,
+      "tab_id": 1,
+      "part": 0,
+      "part_name": "answer",
+      "url": "https://cdn.example/film.mp4",
+      "status": 206,
+      "type": "video/mp4",
+      "size": 5368709120,
+      "offset": 65536,
+      "version": null,
+      "can_be_kept": false,
+      "byte_length": 83,
+      "hex": "16000000000000000100000000000000001c00000068747470733a2f2f63646e2e6578616d706c652f66696c6d2e6d7034ce0009000000766964656f2f6d703401000000400100000000000100000000000000"
+    },
+    {
+      "id": 21,
+      "tab_id": 1,
+      "part": 3,
+      "part_name": "failure",
+      "reason": 0,
+      "reason_name": "no answer",
+      "byte_length": 18,
+      "hex": "150000000000000001000000000000000300"
+    },
+    {
+      "id": 21,
+      "tab_id": 1,
+      "part": 3,
+      "part_name": "failure",
+      "reason": 1,
+      "reason_name": "not allowed",
+      "byte_length": 18,
+      "hex": "150000000000000001000000000000000301"
+    },
+    {
+      "id": 21,
+      "tab_id": 1,
+      "part": 3,
+      "part_name": "failure",
+      "reason": 2,
+      "reason_name": "too large",
+      "byte_length": 18,
+      "hex": "150000000000000001000000000000000302"
+    }
+  ],
+  "byte_length": 335,
+  "sha256": "056d9ff3a6cecff66eacd79f33f8b6801fde554f50b23230883196a292302b8f"
+}

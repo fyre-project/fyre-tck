@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Runs cases in Chrome, Firefox and WebKit, and says where one of them does something else: the ones for forms, for leaving a
-page, for steps and jumps within a page, for pages that load, and for files from a server.
+page, for steps and jumps within a page, for pages that load, for files from a server, and for images, fonts and videos of a page.
 
 Usage:
   scripts/compare-with-browsers.py                         # all cases, in all three browsers
-  scripts/compare-with-browsers.py --suite files           # only the cases for files. The others are forms, leaving, within_a_page and loading
+  scripts/compare-with-browsers.py --suite files           # only the cases for files. The others are forms, leaving, within_a_page,
+                                                           # loading and resources
   scripts/compare-with-browsers.py --browser firefox       # only one browser
   scripts/compare-with-browsers.py --case TEXT             # only the cases with this text in their name
 
@@ -39,7 +40,7 @@ from typing import Any, NamedTuple
 from urllib.parse import unquote
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
-SUITES = ("forms", "leaving", "within_a_page", "loading", "files")
+SUITES = ("forms", "leaving", "within_a_page", "loading", "files", "resources")
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 FIREFOX = "/Applications/Firefox.app/Contents/MacOS/firefox"
 APP = "https://app.example"  # The site of every page in the cases. Here, the server below takes its place.
@@ -682,7 +683,7 @@ class WebKit(Browser):
 
     def send(self, input: dict[str, Any], is_heard: bool = True) -> None:
         """The page hears of a key or a click a little later. This waits for it, or for the page that it leads to."""
-        count = "window.kit ? kit.inputs : -1"
+        count = "window.kit ? [performance.timeOrigin, kit.inputs] : null"
         before = self.ask(count)
         self.call(input)
         if is_heard:
@@ -1161,6 +1162,75 @@ def follow_link(browser: Browser, site: Site, url: str, response: Response, pati
     return wait_for("something", lambda: what_happens() or (("changes_nothing", "") if time.monotonic() > end else None))
 
 
+# An image and a font that every browser can read. None of them has to play a video.
+IMAGE = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+FONTS = Path("/System/Library/Fonts/Supplemental")
+SHOWS_A_FILE = """void (() => {
+  const [kind, url] = %s;
+  window.kit = {result: null};
+  const [loads, fails] = [true, false].map(result => () => { kit.result ??= [result]; });
+  if (kind == "font") return new FontFace("Font", `url("${url}")`).load().then(loads, fails);
+  const element = document.createElement({image: "img", video: "video"}[kind]);
+  Object.assign(element, {onload: loads, onerror: fails, src: url});
+  document.body.append(element);
+})()"""
+
+
+def show_a_file(browser: Browser, app: Site, scenario: dict[str, Any]) -> list[str]:
+    """What is different from the scenario: which websites get a request, for which page, and whether the file loads."""
+    (step,) = scenario["steps"]
+    sites = {name: Site() for name in ("cdn", "other")} | {"app": app}
+
+    def here(text: str) -> str:
+        """The address of a website in this test. With a port of its own, only the port counts."""
+        return re.sub(r"https://(app|cdn|other)\.example(:\d+|:\*)?", lambda found: f"http://127.0.0.1{found[2]}" if found[2] else sites[found[1]].origin, text)
+
+    def answers_with(answer: dict[str, Any]) -> Response:
+        font = min(FONTS.glob("*.ttf"), key=lambda path: path.stat().st_size)
+        body = {"image/png": IMAGE, "font/ttf": font.read_bytes()}.get(answer["headers"].get("Content-Type", ""), answer["body"].encode())
+        return Response(body, {name: here(value) for name, value in answer["headers"].items()}, answer["status"])
+
+    try:
+        app.expect(None)
+        headers = {"Content-Type": "text/html"}
+        for name, value in scenario["headers"]:
+            headers[name] = ", ".join(filter(None, (headers.get(name), here(value))))
+        app.pages["/start"] = Response(b"<!doctype html><title>A page</title>", headers)
+        wanted = [line["server_gets"] for line in step["expected"] if "server_gets" in line]
+        for request, answer in zip(wanted, step["answers"]):
+            name, path = re.fullmatch(r"https://(\w+)\.example(/.*)", request["url"]).groups()
+            sites[name].pages[path] = answers_with(answer)
+        browser.new_page()
+        browser.open(f"{app.origin}/start")
+        wait_for("the page", lambda: try_to_ask(browser, "document.readyState == 'complete' && location.pathname == '/start'"))
+        for site in sites.values():
+            site.requests.clear()
+
+        url = f"data:image/png;base64,{base64.b64encode(IMAGE).decode()}" if step["url"].startswith("data:") else here(step["url"])
+        browser.evaluate(SHOWS_A_FILE % json.dumps([step["kind"], url]))
+        (loads,) = wait_for("the file", lambda: try_to_ask(browser, "kit.result"))
+        time.sleep(0.2)
+
+        def what(request: dict[str, Any], name: str) -> str:
+            """A browser can ask for the parts of a video, and for them more than once."""
+            origin = request["headers"].get("Origin", "").replace(app.origin, APP)
+            return name + request["path"] + (f" for {origin}" if origin else "")
+
+        found = {what(request, name) for name, site in sites.items() for request in site.requests}
+        expected = {
+            re.sub(r"https://(\w+)\.example", r"\1", request["url"]) + (f" for {request['origin']}" if "origin" in request else "")
+            for request in wanted
+        }
+        lines = [] if found == expected else [f"asks {sorted(found)}, and {sorted(expected)} in the case"]
+        is_loaded = step["expected"][-1]["client_gets"]["part"] == 2
+        if step["kind"] != "video" and loads != is_loaded:
+            lines.append("loads it, but not in the case" if loads else "does not load it, but in the case it does")
+        return lines
+    finally:
+        for name in ("cdn", "other"):
+            sites[name].close()
+
+
 class Case(NamedTuple):
     name: str
     standard: str
@@ -1218,11 +1288,18 @@ def name_case(case: dict[str, Any]) -> Case:
     return Case(case["id"], "4.6.6", {}, compare_with)
 
 
+def resource_case(scenario: dict[str, Any]) -> Case:
+    return Case(scenario["id"], "Fetch, CSP", scenario["differs_in"], lambda *place: show_a_file(*place, scenario))
+
+
 def load_cases(suite: str) -> list[Case]:
     if suite == "forms":
         documents = [json.loads(path.read_text(encoding="utf-8")) for path in sorted((FIXTURES / "forms").glob("*.json"))]
         return [form_case(case) for document in documents for case in document["cases"] if case["html"] is not None]
-    document = json.loads((FIXTURES / "navigation" / f"{suite}.json").read_text(encoding="utf-8"))
+    folder = "resources" if suite == "resources" else "navigation"
+    document = json.loads((FIXTURES / folder / f"{suite}.json").read_text(encoding="utf-8"))
+    if suite == "resources":
+        return [resource_case(scenario) for scenario in document["scenarios"] if scenario["in_a_browser"]]
     if suite == "leaving":
         return [leaving_case(case) for case in document["browser_cases"]]
     if suite == "loading":

@@ -7,6 +7,8 @@ Run via:
 
 from __future__ import annotations
 
+import base64
+import binascii
 import contextlib
 import copy
 import datetime
@@ -27,7 +29,7 @@ from decimal import Decimal
 from email.header import decode_header, make_header
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote, urljoin, urlsplit
+from urllib.parse import unquote, unquote_to_bytes, urljoin, urlsplit
 from xml.etree import ElementTree
 from xml.sax.saxutils import unescape
 
@@ -529,6 +531,33 @@ class IndependentWireDecoder:
     def file_response(self) -> dict[str, Any]:
         return {"path": self.opt_str()}
 
+    def resource_request(self) -> dict[str, Any]:
+        request = {
+            "id": self.u64(),
+            "node_id": self.u64(),
+            "kind": self.choice("ResourceKind", 3),
+            "url": self.utf8_str(),
+            "accept": self.utf8_str(),
+            "max_bytes": self.opt_u64(),
+            "known_version": self.opt_str(),
+            "range": None,
+        }
+        if self.flag():
+            request["range"] = {"offset": self.u64(), "length": self.opt_u64()}
+        return request
+
+    def resource_event(self) -> dict[str, Any]:
+        event = {"id": self.u64(), "tab_id": self.u64(), "part": self.choice("ResourcePart", 3)}
+        match event["part"]:
+            case 0:
+                event |= {"url": self.utf8_str(), "status": self.u16(), "type": self.utf8_str(), "size": self.opt_u64()}
+                event |= {"offset": self.u64(), "version": self.opt_str(), "can_be_kept": self.flag()}
+            case 1:
+                event["bytes_hex"] = self.raw_bytes().hex()
+            case 3:
+                event["reason"] = self.choice("ResourceFailure", 2)
+        return event
+
     def client_profile(self) -> dict[str, Any]:
         return {"dialect": self.utf8_str(), "media_type": self.utf8_str(), "params": self.kv_list()}
 
@@ -665,6 +694,8 @@ RECORD_READERS = {
     "TabDestroyed": IndependentWireDecoder.tab_destroyed,
     "FileOffer": IndependentWireDecoder.file_offer,
     "FileProgress": IndependentWireDecoder.file_progress,
+    "ResourceEvent": IndependentWireDecoder.resource_event,
+    "ResourceRequest": IndependentWireDecoder.resource_request,
     "ClientProfile": IndependentWireDecoder.client_profile,
     "DialectCapabilities": IndependentWireDecoder.dialect_capabilities,
     "CSSEnv": IndependentWireDecoder.css_env,
@@ -2600,6 +2631,241 @@ class Links:
         return []
 
 
+def origin_of(address: str) -> tuple[str, str | None, int | None]:
+    parts = urlsplit(address)
+    return parts.scheme, parts.hostname, parts.port or {"https": 443, "http": 80}.get(parts.scheme)
+
+
+def fits_source(source: str, page: str, address: str, has_redirect: bool) -> bool:
+    """Whether an address fits to one part of a policy, such as `'self'` or `https://*.example/images/`"""
+    url, scheme_of_page = urlsplit(address), urlsplit(page).scheme
+
+    def fits_scheme(scheme: str) -> bool:
+        return url.scheme == scheme or (scheme, url.scheme) == ("http", "https")
+
+    if source == "*":
+        return url.scheme in ("http", "https")
+    if source.lower() == "'self'":
+        return origin_of(address)[1:] == origin_of(page)[1:] and fits_scheme(scheme_of_page)
+    if re.fullmatch(r"[a-z][a-z0-9+.-]*:", source, re.IGNORECASE):
+        return fits_scheme(source[:-1].lower())
+    parts = re.fullmatch(r"(?:([a-z]+)://)?((?:\*\.)?[\w.-]+)(?::(\d+|\*))?(/.*)?", source, re.IGNORECASE)
+    if not parts or not url.hostname or not fits_scheme(parts[1] or scheme_of_page):
+        return False
+    has_name = url.hostname.endswith(parts[2][1:]) if parts[2].startswith("*") else url.hostname == parts[2]
+    has_port = parts[3] == "*" or origin_of(address)[2] == int(parts[3] or origin_of(address)[2] if url.port is None else parts[3] or 0)
+    path = parts[4] or "/"
+    has_path = has_redirect or path == "/" or url.path == path or (path.endswith("/") and url.path.startswith(path))
+    return has_name and has_port and has_path
+
+
+def allows_file(policies: list[str], kind: str, page: str, address: str, has_redirect: bool) -> bool:
+    """What `Content-Security-Policy` says about a file. Every policy has to allow it."""
+    own = {"image": "img-src", "font": "font-src", "video": "media-src", "model": "connect-src"}[kind]
+    for policy in ",".join(policies).split(","):
+        directives: dict[str, list[str]] = {}
+        for text in filter(None, map(str.strip, policy.split(";"))):
+            name, *sources = text.split()
+            directives.setdefault(name.lower(), sources)
+        found = directives.get(own, directives.get("default-src"))
+        if found is not None and not any(fits_source(source, page, address, has_redirect) for source in found):
+            return False
+    return True
+
+
+class PageFiles:
+    """The images, fonts, 3D models and videos of a page (8.2): what the servers are asked for, and what the client hears."""
+
+    MAX_REDIRECTS = 20
+
+    def __init__(self, doc: dict[str, Any], headers: list[list[str]]) -> None:
+        self.cached, self.is_offline = doc["cached"], False
+        # Each page with its policies. The one in front is the last one.
+        self.pages = [self.page(doc["url"], headers)]
+        self.loads: dict[int, dict[str, Any]] = {}
+        self.version: tuple[str, str, str] | None = None
+        self.last: dict[str, Any] = {}
+        self.log: list[dict[str, Any]] = []
+        self.result = "closed"
+
+    @staticmethod
+    def page(url: str, headers: list[list[str]]) -> tuple[str, list[str]]:
+        return url, [value for name, value in headers if name == "Content-Security-Policy"]
+
+    # What the client hears
+
+    def tell(self, load: dict[str, Any], part: int, **fields: Any) -> None:
+        if load.get("is_cancelled"):
+            return
+        self.log.append({"client_gets": {"event_kind": 21, "id": load["id"], "part": part, **fields}})
+        if part == load["step"].get("cancels_after_part"):
+            load["is_cancelled"] = True
+            self.loads.pop(load["id"])
+
+    def finish(self, load: dict[str, Any], reason: int | None = None) -> None:
+        self.tell(load, 2) if reason is None else self.tell(load, 3, reason=reason)
+        self.loads.pop(load["id"], None)
+
+    def refuse(self, load: dict[str, Any], reason: int = 1) -> None:
+        self.log.append({"client_gets": {"event_kind": 4}})
+        self.finish(load, reason)
+
+    # What somebody does
+
+    def run(self, step: dict[str, Any]) -> list[dict[str, Any]]:
+        self.log = []
+        match step.get("client") or step["server"]:
+            case "wants":
+                self.want(step)
+            case "cancels":
+                self.loads.pop(step["id"], None)
+            case "opens":
+                if step["presentation_hint"] == 2:
+                    self.pages.pop()
+                self.pages.append(self.page(step["url"], step["headers"]))
+            case "closes_the_tab":
+                self.loads.clear()
+            case "loses_the_network":
+                self.is_offline = True
+            case action:
+                load = self.last
+                is_there = self.loads.get(load["id"]) is load
+                has_answer = load["is_answered"]
+                if not is_there or (action == "answers" and has_answer):
+                    self.result = "closed"
+                elif action == "sends" and not has_answer:
+                    self.result = "later"
+                else:
+                    self.result = "sent"
+                    if action == "answers":
+                        self.take(load, step["answer"])
+                    else:
+                        self.receive(load, step["body"], step["ending"])
+        return self.log
+
+    def want(self, step: dict[str, Any]) -> None:
+        load = {"id": step["id"], "kind": step["kind"], "step": step, "redirects": 0, "asks_as": None, "received": 0}
+        load["version"] = self.version if step.get("knows_it") else None
+        load["answers"] = list(step["answers"])
+        if step["element"] == "nobody":
+            return self.finish(load, 1)
+        load["page"], load["policies"] = self.pages[-2 if step["element"] == "image of the page before" else -1]
+        self.loads[load["id"]] = load
+        self.go(load, step["url"], load["page"])
+
+    # What the page may load
+
+    def go(self, load: dict[str, Any], address: str, base: str) -> None:
+        kind, page, has_redirect = load["kind"], load["page"], load["redirects"] > 0
+        try:
+            url = urljoin(base, address)
+            is_data = urlsplit(url).scheme == "data"
+        except ValueError:
+            return self.refuse(load)
+        is_allowed = is_address_allowed({"used_for": "font" if kind == "font" else "image", "page": page, "address": url}, url)
+        if is_data and (has_redirect or kind in ("model", "video")):
+            is_allowed = False
+        if not is_allowed or not allows_file(load["policies"], kind, page, url, has_redirect):
+            return self.refuse(load)
+        if is_data:
+            return self.read(load, url)
+
+        is_foreign = origin_of(url) != origin_of(page)
+        if kind in ("font", "model"):
+            is_same_as_before = not has_redirect or origin_of(url) == origin_of(base)
+            if load["asks_as"] is not None and not is_same_as_before:
+                load["asks_as"] = "null"
+            elif load["asks_as"] is None and is_foreign:
+                load["asks_as"] = "://".join(urlsplit(page)[:2])
+        load["url"], load["is_answered"], self.last = url, False, load
+        if urlsplit(url).hostname == "nowhere.example":
+            return self.refuse(load, 0)
+        if self.is_offline:
+            return self.take(load, self.cached["answer"]) if url == self.cached["url"] else self.finish(load, 0)
+
+        request = {"url": url} | ({"origin": load["asks_as"]} if load["asks_as"] else {})
+        if load["step"].get("accept"):
+            request["accept"] = load["step"]["accept"]
+        if wanted := load["step"].get("range"):
+            last = "" if wanted["length"] is None else wanted["offset"] + wanted["length"] - 1
+            request["range"] = f"bytes={wanted['offset']}-{last}"
+        elif load["version"] and load["version"][1] == url:
+            request[load["version"][0]] = load["version"][2]
+        self.log.append({"server_gets": request})
+        if load["answers"]:
+            self.take(load, load["answers"].pop(0))
+
+    def read(self, load: dict[str, Any], url: str) -> None:
+        kind, _, text = url.partition(":")[2].partition(",")
+        content = unquote_to_bytes(text)
+        if kind.endswith(";base64"):
+            try:
+                content = base64.b64decode(content, validate=True)
+            except binascii.Error:
+                return self.refuse(load)
+        self.tell(load, 0, url="", status=200, type=kind.split(";")[0].lower(), size=len(content), offset=0, has_version=False, can_be_kept=True)
+        self.tell(load, 1, bytes=content.decode())
+        self.finish(load)
+
+    # What a server says
+
+    def take(self, load: dict[str, Any], answer: dict[str, Any]) -> None:
+        if answer.get("ending") == "nothing":
+            return self.finish(load, 0)
+        status, headers, url = answer["status"], answer["headers"], load["url"]
+        if load["asks_as"] and headers.get("Access-Control-Allow-Origin") not in ("*", load["asks_as"]):
+            return self.refuse(load)
+        if status in (301, 302, 303, 307, 308) and "Location" in headers:
+            if load["redirects"] == self.MAX_REDIRECTS:
+                return self.refuse(load)
+            load["redirects"] += 1
+            return self.go(load, headers["Location"], url)
+
+        body = answer["body"] or "a" * answer.get("body_size", 0)
+        part = re.fullmatch(r"bytes (?:(\d+)-\d+|\*)/(\d+)", headers.get("Content-Range", ""))
+        offset, size = (int(part[1] or 0), int(part[2])) if part else (0, None)
+        if status == 206 and (not part or offset != load["step"]["range"]["offset"]):
+            return self.refuse(load, 0)
+        load["expected"] = int(headers["Content-Length"]) if "Content-Length" in headers else None
+        size = load["expected"] if size is None else size
+
+        can_be_kept = "no-store" not in headers.get("Cache-Control", "")
+        validator = None
+        if "ETag" in headers:
+            validator = ("if_none_match", url, headers["ETag"])
+        elif "Last-Modified" in headers and headers.get("Vary") != "*":
+            validator = ("if_modified_since", url, headers["Last-Modified"])
+        self.version = load["version"] if status == 304 else validator if can_be_kept and status < 300 else None
+        fields: dict[str, Any] = {"url": url, "status": status, "type": "" if status == 304 else self.type_of(headers, body)}
+        fields |= {} if size is None else {"size": size}
+        self.tell(load, 0, **fields, offset=offset, has_version=self.version is not None, can_be_kept=can_be_kept)
+        if status in (204, 304):
+            return self.finish(load)
+        if (load["expected"] or 0) > (load["step"].get("max_bytes") or math.inf):
+            return self.finish(load, 2)
+        load["is_answered"] = True
+        self.receive(load, body, answer.get("ending", "complete"))
+
+    @staticmethod
+    def type_of(headers: dict[str, str], body: str) -> str:
+        """The first bytes of an image say more than its server."""
+        supplied = headers.get("Content-Type", "")
+        is_gif = body.startswith(("GIF87a", "GIF89a")) and supplied.startswith(("image/", "")[not supplied :])
+        return "image/gif" if is_gif else supplied or "text/plain"
+
+    def receive(self, load: dict[str, Any], body: str, ending: str) -> None:
+        expected = load["expected"]
+        body = body if expected is None else body[: expected - load["received"]]
+        load["received"] += len(body)
+        if load["received"] > (load["step"].get("max_bytes") or math.inf):
+            return self.finish(load, 2)
+        if body:
+            self.tell(load, 1, **({"bytes": body} if len(body) <= 100 else {"count": len(body)}))
+        is_complete = ending == "complete" if expected is None else load["received"] == expected
+        if is_complete or ending != "more_follows":
+            self.finish(load, None if is_complete else 0)
+
+
 class Loading:
     """A tab that loads one page at a time (3.1 and 4.2): what the client hears of it, and what the server is asked for."""
 
@@ -3230,7 +3496,7 @@ class TestWireGoldenFixtures(unittest.TestCase):
         kinds = {entry["record_kind"].removesuffix("Bundle") for entry in valid}
         self.assertEqual(kinds, set(RECORD_READERS))
         event_kinds = {entry["event_kind"] for entry in valid if "event_kind" in entry}
-        self.assertEqual(event_kinds, set(range(1, 21)))
+        self.assertEqual(event_kinds, set(range(1, 22)))
 
     def test_the_root_of_every_page_is_its_body(self) -> None:
         def roots(value: Any) -> list[str]:
@@ -3448,6 +3714,9 @@ class TestWireNegativeFixtures(unittest.TestCase):
         "invalid_request_cancelled_kind": "InvalidTag",
         "invalid_file_state": "InvalidTag",
         "invalid_abort_reason": "InvalidTag",
+        "invalid_resource_kind": "InvalidTag",
+        "invalid_resource_part": "InvalidTag",
+        "invalid_resource_failure": "InvalidTag",
         "invalid_element_state": "InvalidTag",
         "invalid_form_role": "InvalidTag",
         "invalid_control_state_schema": "InvalidTag",
@@ -3499,6 +3768,16 @@ class TestWireNegativeFixtures(unittest.TestCase):
         self.assertEqual(aborted[-1], 6)
         aborted[-1] = 5
         decode_record("NavigationAborted", bytes(aborted))
+
+        for name, kind, place, wrong, valid in (
+            ("invalid_resource_kind", "ResourceRequest", 16, 4, 3),
+            ("invalid_resource_part", "ResourceEvent", 16, 4, 2),
+            ("invalid_resource_failure", "ResourceEvent", 17, 3, 2),
+        ):
+            raw = bytearray((WIRE_DIR / f"{name}.bin").read_bytes())
+            self.assertEqual(raw[place], wrong)
+            raw[place] = valid
+            decode_record(kind, bytes(raw))
 
         whole = (WIRE_DIR / "host_event_call.bin").read_bytes()
         cut = (WIRE_DIR / "truncated_call.bin").read_bytes()
@@ -4512,6 +4791,66 @@ class TestLoading(unittest.TestCase):
     def test_the_readme_has_the_right_number(self) -> None:
         readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn(f"{len(self.doc['scenarios'])} scenarios for pages that load, and {len(self.doc['browser_cases'])} cases for a browser", readme)
+
+
+class TestPageFiles(unittest.TestCase):
+    def setUp(self) -> None:
+        self.doc = load_json("resources", "resources.json")
+        self.scenarios = self.doc["scenarios"]
+
+    def test_scenarios_follow_the_rules(self) -> None:
+        self.assertEqual(len({scenario["id"] for scenario in self.scenarios}), len(self.scenarios))
+        for scenario in self.scenarios:
+            with self.subTest(scenario["id"]):
+                model = PageFiles(self.doc, scenario["headers"])
+                for number, step in enumerate(scenario["steps"], 1):
+                    self.assertEqual(model.run(step), step["expected"], f"step {number}")
+                    if "server" in step:
+                        self.assertEqual(model.result, step["result"], f"step {number}")
+
+    def test_every_file_has_one_end(self) -> None:
+        for scenario in self.scenarios:
+            with self.subTest(scenario["id"]):
+                loads: set[int] = set()
+                for step in scenario["steps"]:
+                    match step.get("client"):
+                        case "wants":
+                            self.assertNotIn(step["id"], loads)
+                            loads.add(step["id"])
+                        case "cancels":
+                            loads.discard(step["id"])
+                        case "closes_the_tab":
+                            loads.clear()
+                    for event in (entry["client_gets"] for entry in step["expected"] if "client_gets" in entry):
+                        if event["event_kind"] == 21:
+                            self.assertIn(event["id"], loads)
+                        if event.get("part") in (2, 3, step.get("cancels_after_part", 3)):
+                            loads.remove(event["id"])
+                self.assertEqual(loads, set())
+
+    def test_everything_is_covered(self) -> None:
+        wanted = [(scenario, step) for scenario in self.scenarios for step in scenario["steps"] if step.get("client") == "wants"]
+        ends = {(step["kind"], entry["client_gets"].get("reason")) for _, step in wanted for entry in step["expected"][-1:] if "client_gets" in entry}
+        # Each kind loads and is refused. Nobody answers, and a file is too large.
+        self.assertLessEqual({(kind, reason) for kind in ("image", "font", "model", "video") for reason in (None, 1)}, ends)
+        self.assertLessEqual({0, 2}, {reason for _, reason in ends})
+        # Each kind has its own directive.
+        named = {(step["kind"], word) for scenario, step in wanted for _, value in scenario["headers"] for word in value.split() if word.endswith("-src")}
+        self.assertLessEqual({("image", "img-src"), ("font", "font-src"), ("video", "media-src"), ("model", "connect-src")}, named)
+
+    def test_a_browser_can_do_the_same(self) -> None:
+        in_browsers = [scenario for scenario in self.scenarios if scenario["in_a_browser"]]
+        for scenario in in_browsers:
+            with self.subTest(scenario["id"]):
+                (step,) = scenario["steps"]
+                self.assertIn(step["kind"], ("image", "font", "video"))
+                self.assertEqual(step["element"], "image")
+                # A website of a case is a port of this computer. So names and schemes cannot be compared.
+                for _, value in scenario["headers"]:
+                    self.assertIsNone(re.search(r"\*\.|https?:(?!//)|(?<![/.\w-])cdn\.", value))
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f"{len(self.scenarios)} scenarios", readme)
+        self.assertIn(f"{len(in_browsers)} of them also run in a browser", readme)
 
 
 class TestPageCalls(unittest.TestCase):

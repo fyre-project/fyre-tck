@@ -4562,6 +4562,15 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
             target=1,
             diagnostic="FYRE-ATTR-001",
         ),
+        # The client never sees these addresses, so the engine makes the check. The console says why nothing happens
+        case("script_to_an_own_site_with_a_user_name", "script", "https://me@app.example/orders", "nothing"),
+        case("redirect_to_an_own_site_with_a_user_name", "redirect", "https://me:secret@app.example/orders", "fails"),
+        case("form_with_get_to_an_own_site_with_a_user_name", "form_get", "https://me@app.example/search?q=cats", "nothing"),
+        case("form_with_get_to_another_site_with_a_user_name", "form_get", "https://bank.example@evil.example/search?q=cats", "nothing"),
+        case("form_with_post_to_an_own_site_with_a_user_name", "form_post", "https://:secret@app.example/orders", "nothing"),
+        case("form_with_post_to_another_site_with_a_user_name", "form_post", "https://bank.example@evil.example/login", "nothing"),
+        posted("form_with_post_that_leads_to_an_own_site_with_a_user_name", "fails", (303, "https://me@app.example/thanks")),
+        posted("form_with_post_that_is_passed_on_to_a_user_name", "fails", (307, "https://bank.example@evil.example/pay")),
         # Which addresses belong to an own site
         case("default_port_is_the_same_site", "script", "https://app.example:443/", "navigate_tab"),
         case("host_in_capitals_is_the_same_site", "script", "https://APP.example/", "navigate_tab"),
@@ -4628,8 +4637,9 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
             "open_outside": "The system opens the address, a website in its browser",
             "show_address": "The user sees the address, because the system has no browser",
             "nothing": "Nothing opens",
+            "fails": "The tab stays where it is, and the client gets CRANE_EVENT_NAVIGATION_FAILURE",
         },
-        "expected_description": "engine_sends: the CRANE_EVENT_OPEN_URL for the client, or null. Its has_user_activation is true for five seconds after a tap, and false for the first address of a tab. error_screen: the client also shows the lifecycle screen `error`.",
+        "expected_description": "An address with a user name or a password is always refused (SPEC.md Section 5.3): by the client if it sees the address, and otherwise by the engine. engine_sends: the CRANE_EVENT_OPEN_URL for the client, or null. Its has_user_activation is true for five seconds after a tap, and false for the first address of a tab. error_screen: the client also shows the lifecycle screen `error`.",
         "cases": cases,
     }
     write_json(out_dir / "navigation" / "own_sites.json", doc)
@@ -8825,6 +8835,18 @@ def form_request_cases() -> list[dict[str, Any]]:
             None,
             html=None,
             note="In a Fyre app, only a page that comes from `http:` on the same computer can do this (client-spec 4.5).",
+        ),
+        *(
+            goes(
+                f"{method}_to_an_address_with_a_user_name",
+                algorithm,
+                f"Nothing is sent, also not to an own site. `https://bank.example@evil.example/` looks like a bank, and leads to `evil.example`.",
+                f'action="{address}" method="{method}"',
+                None,
+                html=None,
+                note="A browser sends the form. In a Fyre app, no address can have a user name or a password (client-spec 5.3).",
+            )
+            for method, address in (("get", "https://me@app.example/send"), ("post", "https://bank.example:443@evil.example/send"))
         ),
     ]
 

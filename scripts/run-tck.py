@@ -2108,7 +2108,7 @@ test "fyre-tck the name of a file" {
     }
 }
 
-test "fyre-tck where the data of a form goes" {
+test "fyre-tck where an address leads" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -2118,39 +2118,54 @@ test "fyre-tck where the data of a form goes" {
         address: []const u8,
         via: []const u8,
         has_user_activation: bool,
+        tab_has_shown_a_document: bool,
         answers: []const Answer = &.{},
         expected: struct { result: []const u8, engine_sends: ?std.json.Value },
     };
     for ((try parse(struct { cases: []const Case }, arena, "own_sites.json")).cases) |case| {
-        if (!std.mem.startsWith(u8, case.via, "form_")) continue;
+        // With a link and an address of the app itself, the client decides, and this engine has no `window.open`.
+        const via = std.meta.stringToEnum(enum { script, redirect, form_get, form_post }, case.via) orelse continue;
         errdefer std.debug.print("in {s}\n", .{case.id});
         const end = std.mem.indexOfScalar(u8, case.address, '?') orelse case.address.len;
         const field = if (end < case.address.len) "<TextField name=\"q\" value=\"cats\"/>" else "";
-        const page = try std.fmt.allocPrint(arena, "<WebForm action=\"{s}\" method=\"{s}\"><Button type=\"submit\"/>{s}</WebForm>", .{ case.address[0..end], case.via["form_".len..], field });
+        const method = if (via == .form_post) "post" else "get";
+        const page = try std.fmt.allocPrint(arena, "<WebForm action=\"{s}\" method=\"{s}\"><Button type=\"submit\"/>{s}</WebForm>", .{ case.address[0..end], method, field });
         var app = App{ .arena = arena };
         try app.start(case.sites);
         defer capi.crane_mock_host_destroy(app.host);
-        try app.openTab("", false);
-        try std.testing.expectEqual(.ok, capi.crane_mock_host_load_vml(app.host, app.tab_id, .fromSlice(site ++ "/"), .fromSlice(page), null));
-        for ([_][]const u8{ case.address, "https://bank.example/pay", site ++ "/thanks" }) |url| try app.serve(url);
-        app.answers = case.answers;
-        app.log.clearRetainingCapacity();
-        // The document is the first node, then come the form and its button.
-        if (case.has_user_activation) {
-            try app.dispatch(.{ .activate = 3 });
-        } else try std.testing.expectEqual(.ok, capi.crane_mock_host_run_script(app.host, app.tab_id, 2, .fromSlice("submit"), .{}, null));
+        const first, const passing = .{ try std.mem.concat(arena, u8, &.{ case.sites[0], "/" }), try std.mem.concat(arena, u8, &.{ case.sites[0], "/passing" }) };
+        // An address can also lead to the first page again.
+        for ([_][]const u8{ case.address, first, "https://bank.example/pay", site ++ "/thanks", passing }) |url| try app.serve(url);
+        app.answers = if (via == .redirect) &.{.{ .status = 302, .location = case.address }} else case.answers;
+        if (case.tab_has_shown_a_document) {
+            try app.openTab("", false);
+            try std.testing.expectEqual(.ok, capi.crane_mock_host_load_vml(app.host, app.tab_id, .fromSlice(first), .fromSlice(page), null));
+            app.log.clearRetainingCapacity();
+            const is_form = via == .form_get or via == .form_post;
+            if (case.has_user_activation and !is_form) try app.dispatch(.{ .key = .{ .node_id = null, .key = "a", .code = "KeyA", .is_down = true, .modifiers = 0 } });
+            // The document is the first node, then come the form and its button.
+            if (is_form and case.has_user_activation) {
+                try app.dispatch(.{ .activate = 3 });
+            } else if (is_form) {
+                try app.run(2, "submit", &.{});
+            } else if (via == .script) {
+                try app.run(0, "location.assign", &.{case.address});
+            } else capi.crane_mock_host_navigate(app.host, app.tab_id, .fromSlice(passing));
+        } else try app.openTab(passing, false);
 
         const sent = if (case.expected.engine_sends) |value| try std.fmt.allocPrint(arena, "{{\"client_gets\":{f}}}", .{std.json.fmt(value, .{})}) else null;
         var pages: usize = 0;
+        var failures: usize = 0;
         var has_sent = false;
         for (app.log.items) |line| {
             if (std.mem.indexOf(u8, line, "\"event_kind\":2,") != null) pages += 1;
-            try std.testing.expect(std.mem.indexOf(u8, line, "\"event_kind\":5,") == null);
+            if (std.mem.indexOf(u8, line, "\"event_kind\":5,") != null) failures += 1;
             if (std.mem.indexOf(u8, line, "\"event_kind\":8,") == null) continue;
             try std.testing.expectEqualStrings(sent.?, line);
             has_sent = true;
         }
         try std.testing.expectEqual(@intFromBool(std.mem.eql(u8, case.expected.result, "navigate_tab")), pages);
+        try std.testing.expectEqual(@intFromBool(std.mem.eql(u8, case.expected.result, "fails")), failures);
         try std.testing.expectEqual(sent != null, has_sent);
     }
 }

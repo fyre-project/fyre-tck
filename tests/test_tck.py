@@ -1555,12 +1555,21 @@ def follow_address(case: dict[str, Any]) -> dict[str, Any]:
     result = {"engine_sends": None, "result": outside, "diagnostic": None, "error_screen": False}
     if via == "link" or (via in ("navigation_link", "app") and not is_own):
         return result
+    # The client does not see these addresses, so the engine makes the check of 5.3.
+    has_user_name = "@" in urlsplit(case["address"]).netloc
+    if has_user_name and via in ("form_get", "form_post"):
+        return {**result, "result": "nothing"}
+    if has_user_name and is_own and via in ("script", "redirect"):
+        return {**result, "result": "fails" if via == "redirect" else "nothing"}
     if via == "form_post" and not is_own:
         # The engine sends the data itself. A page of the other site is not shown, only a redirect leads on (4.5).
         *passed_on, last = case["answers"]
         assert all(answer["status"] in (307, 308) for answer in passed_on)
         if last["location"] is None:
             return {**result, "result": "nothing"}
+        if last["status"] in (307, 308):  # The data goes on with it.
+            assert "@" in urlsplit(last["location"]).netloc
+            return {**result, "result": "fails"}
         return follow_address({**case, "via": "redirect", "address": last["location"]})
     if (is_own and via != "window_open") or case["address"] == "about:blank":
         return {**result, "result": "navigate_tab"}
@@ -1574,7 +1583,7 @@ def follow_address(case: dict[str, Any]) -> dict[str, Any]:
     result["error_screen"] = not case["tab_has_shown_a_document"]
     if not case["has_user_activation"]:
         return {**result, "result": "nothing", "diagnostic": "FYRE-NAV-004"}
-    if "@" in urlsplit(case["address"]).netloc:
+    if has_user_name:
         return {**result, "result": "nothing", "diagnostic": "FYRE-ATTR-001"}
     return {**result, "result": "open_window" if target == 1 else outside}
 
@@ -3351,12 +3360,10 @@ class TestOwnSites(unittest.TestCase):
                 self.assertIn((via, is_own, True), covered)
                 self.assertIn((via, is_own, False), covered)
             self.assertIn(("app", is_own, False), covered)
-        with_user_name = {
-            case["expected"]["engine_sends"]["target"]
-            for case in self.doc["cases"]
-            if "@" in urlsplit(case["address"]).netloc
-        }
-        self.assertEqual(with_user_name, {0, 1})
+        with_user_name = [case for case in self.doc["cases"] if "@" in urlsplit(case["address"]).netloc]
+        self.assertEqual({(case["expected"]["engine_sends"] or {}).get("target") for case in with_user_name}, {None, 0, 1})
+        by_the_engine = {case["via"] for case in with_user_name if case["expected"]["engine_sends"] is None}
+        self.assertEqual(by_the_engine, {"script", "redirect", "form_get", "form_post"})
         two_forms = {
             (case["sites"][0].isascii(), urlsplit(case["address"]).netloc.isascii())
             for case in self.doc["cases"]

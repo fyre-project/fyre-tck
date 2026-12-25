@@ -2231,6 +2231,82 @@
       "told": null,
       "dismiss": null,
       "differs_in": {}
+    },
+    {
+      "name": "get_to_an_address_with_a_user_name",
+      "standard": "4.10.22.3",
+      "description": "Nothing is sent, also not to an own site. `https://bank.example@evil.example/` looks like a bank, and leads to `evil.example`.",
+      "note": "A browser sends the form. In a Fyre app, no address can have a user name or a password (client-spec 5.3).",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"https://me@app.example/send\" method=\"get\"><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": null,
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "post_to_an_address_with_a_user_name",
+      "standard": "4.10.22.3",
+      "description": "Nothing is sent, also not to an own site. `https://bank.example@evil.example/` looks like a bank, and leads to `evil.example`.",
+      "note": "A browser sends the form. In a Fyre app, no address can have a user name or a password (client-spec 5.3).",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"https://bank.example:443@evil.example/send\" method=\"post\"><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": null,
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
     }
   ]
 }

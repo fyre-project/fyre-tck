@@ -6044,6 +6044,13 @@ def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
             moves(1, "/orders?page=2", keep, [row_to_top(5), scroll_to(2, 800.0)]),
         ]
 
+    def from_another_page(keep: list[int]) -> list[dict[str, Any]]:
+        """The user comes back over both entries. The page was at the second one, so its positions are not in the commit with it."""
+        first_again = shows(0, orders_again[:1], {}, keep, is_restored=True, carries_out=same_place)
+        first_again["receives"].append({"event_kind": 1, "ops": same_place})
+        about = shows(2, [reset("/help", body(11, [element(12, "Text")]))], {}, [])
+        return [*within_the_page([])[:-2], about, first_again]
+
     # The <FontFace> is in the <head>, so it is not in the tree of the client.
     def styled(first_id: int, is_from_cache: bool = True) -> list[dict[str, Any]]:
         return [reset("/styled", body(first_id, [element(first_id + 1, "Text")]), is_from_cache=is_from_cache)]
@@ -6158,6 +6165,18 @@ def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
             "steps": within_the_page([]),
         },
         {
+            "id": "positions_of_another_entry_of_a_page_that_has_waited",
+            "description": "The page was at another entry when the user has left it, so its views are not where they belong. The commands come in a commit of their own, and the client carries them out.",
+            "client_drops_covered_views": False,
+            "steps": from_another_page([2, 3, 4, 5, 6, 7]),
+        },
+        {
+            "id": "positions_of_another_entry_of_a_page_that_has_waited_without_its_views",
+            "description": "New views start at the top. The commands bring them there.",
+            "client_drops_covered_views": True,
+            "steps": from_another_page([]),
+        },
+        {
             "id": "a_list_that_grows_later",
             "description": "The new page only has two rows. The row that was at the top comes later, and the command for it comes in the same commit.",
             "client_drops_covered_views": True,
@@ -6206,10 +6225,101 @@ def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
         "schema_version": 1,
         "spec_version": CLIENT_SPEC_VERSION,
         "description": "What a client shows when the user goes back or forward in the history, or reloads a page (SPEC.md Sections 4.4, 9.1 and 10.4).",
-        "scenarios_description": "Each one is about one tab. `receives` lists the events of the engine that belong together: a commit, the fonts of the page and the navigation event. For another entry of the same page, the navigation event comes first, and then the commands for scrolling. `texts` is what the text fields of the page show after them. `must_keep_their_view` lists the elements in the <body> that have a view already and keep it, by their node ID in the new page. It is not there for a new entry of the same page, because a client can show that with new views. `client_drops_covered_views` says that the client drops the views of a page as soon as another one covers or replaces it. A client that never does that skips these scenarios, and one that always does it skips the others. `sent_edit_revision` is the number of the `edit_control` that the client sends. `carries_out` lists the commands for scrolling that the client carries out, and none of them is animated. `user_scrolls` moves a view with a finger, a wheel or a key until it comes to rest, a list with the row `comes_to_rest_at_row` at the top. `reports` are the calls that the client then makes, `update_scroll` also for the steps before: `crane_geometry_update_scroll`, `crane_geometry_update_first_row` and `crane_mock_host_notify_layout_updated`. `sends` lists the `custom_event`s for fonts. The file of a font is there at once.",
+        "scenarios_description": "Each one is about one tab. `receives` lists the events of the engine that belong together: a commit, the fonts of the page and the navigation event. For another entry of the same page, the commands for scrolling come after the navigation event, in a commit of their own. `texts` is what the text fields of the page show after them. `must_keep_their_view` lists the elements in the <body> that have a view already and keep it, by their node ID in the new page. It is not there for a new entry of the same page, because a client can show that with new views. `client_drops_covered_views` says that the client drops the views of a page as soon as another one covers or replaces it. A client that never does that skips these scenarios, and one that always does it skips the others. `sent_edit_revision` is the number of the `edit_control` that the client sends. `carries_out` lists the commands for scrolling that the client carries out, and none of them is animated. `user_scrolls` moves a view with a finger, a wheel or a key until it comes to rest, a list with the row `comes_to_rest_at_row` at the top. `reports` are the calls that the client then makes, `update_scroll` also for the steps before: `crane_geometry_update_scroll`, `crane_geometry_update_first_row` and `crane_mock_host_notify_layout_updated`. `sends` lists the `custom_event`s for fonts. The file of a font is there at once.",
         "scenarios": scenarios,
     }
     write_json(out_dir / "navigation" / "back_and_forward.json", doc)
+    return doc
+
+
+def generate_within_a_page_suite(out_dir: Path) -> dict[str, Any]:
+    app = "https://app.example"
+    article, other = f"{app}/article", f"{app}/other"
+    scenarios: list[dict[str, Any]] = []
+
+    def page(*names: str) -> dict[str, str]:
+        """A heading for each name, which is its ID. Each one is 2,000 points high, so that everybody knows where the next one is."""
+        views = "".join(tag("Text", {"id": name, "style": "frame(height: 2000, alignment: .top)"}, "A heading") for name in names)
+        html = "".join(tag("h2", {"id": name, "style": "height: 2000px; margin: 0"}, "A heading") for name in names)
+        return {"vml": f'<vml><body><ScrollView id="main"><VStack spacing="0">{views}</VStack></ScrollView></body></vml>', "html": html}
+
+    # What a step leads to, one after the other
+    def client(event_kind: int, **fields: Any) -> dict[str, Any]:
+        return {"client_gets": {"event_kind": event_kind, **fields}}
+
+    def hears(event: str) -> dict[str, Any]:
+        return {"page_hears": event}
+
+    def server(url: str) -> dict[str, Any]:
+        return {"server_gets": {"method": "GET", "url": url}}
+
+    def shows(url: str, entry: int, kind: int = 0, hint: int = 0, is_restored: bool = False) -> dict[str, Any]:
+        return client(2, kind=kind, url=url, entry_index=entry, presentation_hint=hint, is_restored=is_restored)
+
+    def scroll_to(y: int) -> dict[str, Any]:
+        return client(1, commands=[{"op": "scroll_to", "id": "main", "y": y}])
+
+    popstate, hashchange, leaves = hears("popstate"), hears("hashchange"), hears("beforeunload")
+
+    # What somebody does, what it leads to, and how far the page on the screen has scrolled then
+    def step(action: dict[str, Any], y: int, *expected: dict[str, Any]) -> dict[str, Any]:
+        return {**action, "expected": list(expected), "scrolled_to": y}
+
+    def scrolls(y: int) -> dict[str, Any]:
+        return step({"user": "scrolls", "to": y}, y)
+
+    def push(url: str, entry: int, y: int) -> dict[str, Any]:
+        return step({"script": "history.pushState", "url": url}, y, shows(url, entry, kind=1))
+
+    def link(url: str, entry: int) -> dict[str, Any]:
+        return step({"user": "follows_a_link", "url": url}, 0, server(url), leaves, shows(url, entry))
+
+    def back(by: int, y: int, *expected: dict[str, Any]) -> dict[str, Any]:
+        return step({"user": "goes_back", "by": by}, y, *expected)
+
+    def forward(by: int, y: int, *expected: dict[str, Any]) -> dict[str, Any]:
+        return step({"app": "goes_through_the_history", "by": by}, y, *expected)
+
+    def add(name: str, description: str, content: dict[str, str], *steps: dict[str, Any], url: str = article, **differs_in: str) -> None:
+        scenarios.append({"id": name, "description": description, "url": url, **content, "differs_in": differs_in, "steps": list(steps)})
+
+    # A page with several entries, over which another page has been
+    starts_again = "It builds a new page for the entry"
+    in_a_browser = {"Chrome": starts_again, "Firefox": "It shows the page at the entry at which it was", "WebKit": starts_again}
+    long_page, tab_2, tab_3 = page("start", "end"), f"{article}?tab=2", f"{article}?tab=3"
+    two_entries = [scrolls(300), push(tab_2, 1, 300), scrolls(800)]
+    first_again = [leaves, shows(article, 0, is_restored=True), popstate, scroll_to(300)]
+    add("back_to_the_first_of_two_entries",
+        "The page comes back with everything that the user has typed, but at another entry than the one at which it was. Its script hears that and can show what belongs there. Then the page scrolls to where it was at that entry.",
+        long_page, *two_entries, link(other, 2), back(2, 300, *first_again),
+        forward(1, 800, shows(tab_2, 1, kind=3), popstate, scroll_to(800)),
+        forward(1, 0, leaves, scroll_to(0), shows(other, 2, is_restored=True)), **in_a_browser)  # fmt: skip
+    add("back_to_the_second_of_three_entries", "The same with one more entry.", long_page,
+        *two_entries, push(tab_3, 2, 800), scrolls(1300), link(other, 3),
+        back(2, 800, leaves, shows(tab_2, 1, is_restored=True), popstate, scroll_to(800)),
+        back(1, 300, shows(article, 0, kind=3), popstate, scroll_to(300)), **in_a_browser)  # fmt: skip
+    add("back_to_the_entry_at_which_the_page_was", "Nothing is new for the page, so it hears nothing. Its position comes together with it.",
+        long_page, *two_entries, link(other, 2), back(1, 800, leaves, scroll_to(800), shows(tab_2, 1, is_restored=True)))  # fmt: skip
+    add("back_to_an_entry_with_another_fragment", "The page hears two events, and the second one comes after it has scrolled.", long_page,
+        scrolls(300), push(f"{article}#notes", 1, 300), scrolls(800), link(other, 2), back(2, 300, *first_again, hashchange),
+        forward(1, 800, shows(f"{article}#notes", 1, kind=3), popstate, scroll_to(800), hashchange), **in_a_browser)  # fmt: skip
+    add("another_page_has_taken_the_place_of_the_second_entry", "The entry at which the page was is gone, but the page still has the first one.",
+        long_page, *two_entries,
+        step({"script": "location.replace", "url": other}, 0, server(other), leaves, shows(other, 1, hint=2)),
+        back(1, 300, *first_again), **in_a_browser)  # fmt: skip
+    add("back_to_another_entry_of_a_page_that_is_gone",
+        "The engine builds the page again. Its script starts anew and reads the entry by itself, so it hears nothing.", long_page,
+        *two_entries, link(other, 2), step({"client": "says_that_memory_is_critical"}, 0),
+        back(2, 300, leaves, scroll_to(300), shows(article, 0)))  # fmt: skip
+
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "What happens when a page has several entries in the history (SPEC.md Sections 9.1 and 10.4): what its scripts hear, and where it scrolls to.",
+        "scenarios_description": "Each one is about one tab, which opens `url`. The server answers every request with `vml`. Its scroll view `main` fills the window, and each heading in it is 2,000 points high. The client reports where the scroll view is as soon as a page is there, and after each step. `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Of the commits, only those are here that have `commands` for scrolling. None of them is animated, and `id` names the element. A command that comes before the navigation event is in the commit with `reset_document`. After the step, the page on the screen has `scrolled_to` this many points. `html` is the same page for a browser, which cannot run the scenarios with a step of the `client`. `differs_in` names the browsers that do something else than the standard.",
+        "scenarios": scenarios,
+    }
+    write_json(out_dir / "navigation" / "within_a_page.json", doc)
     return doc
 
 
@@ -12405,6 +12515,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
     files_doc = generate_files_suite(out_dir)
     saved_screens_doc = generate_saved_screens_suite(out_dir)
     back_and_forward_doc = generate_back_and_forward_suite(out_dir)
+    within_a_page_doc = generate_within_a_page_suite(out_dir)
     page_calls_doc = generate_page_calls_suite(out_dir)
     cancelled_requests_doc = generate_cancelled_requests_suite(out_dir)
     style_event_names_doc = generate_style_event_names_suite(out_dir)
@@ -12435,6 +12546,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "file_scenarios": len(files_doc["scenarios"]),
         "saved_screen_scenarios": len(saved_screens_doc["scenarios"]),
         "back_and_forward_scenarios": len(back_and_forward_doc["scenarios"]),
+        "within_a_page_scenarios": len(within_a_page_doc["scenarios"]),
         "page_call_cases": len(page_calls_doc["cases"]),
         "cancelled_request_scenarios": len(cancelled_requests_doc["scenarios"]),
         "style_event_name_cases": len(style_event_names_doc["cases"]),

@@ -2197,6 +2197,68 @@ class SeveralStacks:
         self.stacks = {tab: stack if len(stack) > 1 else [] for tab, stack in self.stacks.items()}
 
 
+class WithinAPage:
+    """A tab whose pages can have several entries in the history (9.1 and 10.4): what their scripts hear, and where they are."""
+
+    def __init__(self, url: str) -> None:
+        self.entries: list[dict[str, Any]] = [{"url": url, "page": 0, "y": 0}]
+        self.index = 0
+        self.last_page = 0
+        # At which entry each page was when another one has covered it
+        self.waiting: dict[int, dict[str, Any]] = {}
+
+    @property
+    def entry(self) -> dict[str, Any]:
+        return self.entries[self.index]
+
+    def says(self, kind: int, hint: int = 0, is_restored: bool = False) -> dict[str, Any]:
+        event = {"event_kind": 2, "kind": kind, "url": self.entry["url"], "entry_index": self.index}
+        return {"client_gets": {**event, "presentation_hint": hint, "is_restored": is_restored}}
+
+    def scrolls(self) -> dict[str, Any]:
+        return {"client_gets": {"event_kind": 1, "commands": [{"op": "scroll_to", "id": "main", "y": self.entry["y"]}]}}
+
+    def moves_from(self, old: dict[str, Any]) -> list[dict[str, Any]]:
+        """The page is at another of its entries: first the script hears that, then the page scrolls."""
+        is_other_place = urlsplit(old["url"]).fragment != urlsplit(self.entry["url"]).fragment
+        return [{"page_hears": "popstate"}, self.scrolls(), *([{"page_hears": "hashchange"}] if is_other_place else [])]
+
+    def open(self, url: str, page: int, replaces: bool = False) -> None:
+        self.entries[self.index + (not replaces) :] = [{"url": url, "page": page, "y": self.entry["y"] if page == self.entry["page"] else 0}]
+        self.index = len(self.entries) - 1
+
+    def visit(self, url: str, replaces: bool = False) -> list[dict[str, Any]]:
+        self.waiting[self.entry["page"]] = self.entry
+        self.last_page += 1
+        self.open(url, self.last_page, replaces)
+        return [{"server_gets": {"method": "GET", "url": url}}, {"page_hears": "beforeunload"}, self.says(0, hint=2 if replaces else 0)]
+
+    def go(self, by: int) -> list[dict[str, Any]]:
+        old, self.index = self.entry, self.index + by
+        if old["page"] == self.entry["page"]:
+            return [self.says(3), *self.moves_from(old)]
+        self.waiting[old["page"]] = old
+        was_at = self.waiting.pop(self.entry["page"], None)
+        page = self.says(0, is_restored=was_at is not None)
+        follows = [self.scrolls(), page] if was_at in (None, self.entry) else [page, *self.moves_from(was_at)]
+        return [{"page_hears": "beforeunload"}, *follows]
+
+    def run(self, step: dict[str, Any]) -> list[dict[str, Any]]:
+        if "by" in step:
+            return self.go(-step["by"] if step.get("user") == "goes_back" else step["by"])
+        match step.get("user") or step.get("script") or step["client"]:
+            case "scrolls":
+                self.entry["y"] = step["to"]
+            case "says_that_memory_is_critical":
+                self.waiting.clear()
+            case "history.pushState":
+                self.open(step["url"], self.entry["page"])
+                return [self.says(1)]
+            case "follows_a_link" | "location.replace" as way:
+                return self.visit(step["url"], replaces=way == "location.replace")
+        return []
+
+
 class SavedScreens:
     """The lifecycle screens that a client keeps (9.3, Tiers 1 and 2)."""
 
@@ -2265,6 +2327,8 @@ class History:
         self.drops_covered_views = drops_covered_views
         self.root: dict[str, Any] | None = None
         self.entry_key = ""
+        # The first entry of the page that an entry belongs to
+        self.page_of: dict[str, str] = {}
         self.fields: dict[int, TextControlModel] = {}
         self.fonts = PageFonts()
         self.covered: dict[str, tuple[dict[str, Any], dict[int, TextControlModel], PageFonts]] = {}
@@ -2316,10 +2380,11 @@ class History:
         answers = [op for op in others if op["op"] == "set_control_state"]
         commands = [op for op in others if op["op"].startswith("scroll_")]
         if self.root is not None and not self.drops_covered_views:
-            self.covered[self.entry_key] = (self.root, self.fields, self.fonts)
+            self.covered[self.page_of[self.entry_key]] = (self.root, self.fields, self.fonts)
         nothing = ({"children": []}, {}, PageFonts())
-        old_root, old_fields, self.fonts = self.covered.pop(navigation["entry_key"], nothing)
         self.root, self.entry_key = reset["root"], navigation["entry_key"]
+        page = self.page_of.setdefault(self.entry_key, self.entry_key)
+        old_root, old_fields, self.fonts = self.covered.pop(page, nothing)
         old, new = self.places(old_root), self.places(self.root)
         if navigation["is_restored"]:
             assert not old or old == new
@@ -2347,9 +2412,16 @@ class History:
             "sends": self.fonts.run({"receives": fonts, "arrives": arrives})["sends"],
         }
 
+    def come_back(self, events: list[dict[str, Any]], commit: dict[str, Any]) -> dict[str, Any]:
+        """The page was at another entry, so its positions come later."""
+        shown = self.show(events)
+        assert shown["carries_out"] == []
+        return shown | self.change(commit)
+
     def move(self, navigation: dict[str, Any], *commits: dict[str, Any]) -> dict[str, Any]:
         """The user is at another entry of the same page. No command is in the page, so each one counts."""
         assert navigation["kind"] in (1, 3) and navigation["entry_key"] != self.entry_key
+        self.page_of[navigation["entry_key"]] = self.page_of[self.entry_key]
         self.entry_key = navigation["entry_key"]
         _, *elements = (node["id"] for node in self.nodes())
         expected = {
@@ -2374,7 +2446,9 @@ class History:
             first, last = step["receives"][0], step["receives"][-1]
             if first["event_kind"] == 2:
                 return self.move(*step["receives"])
-            return self.show(step["receives"]) if last["event_kind"] == 2 else self.change(first)
+            if last["event_kind"] == 2:
+                return self.show(step["receives"])
+            return self.come_back(step["receives"][:-1], last) if len(step["receives"]) > 1 else self.change(first)
         if "user_scrolls" in step:
             return self.scroll(**step["user_scrolls"])
         edit = step["user_types"]
@@ -3720,6 +3794,23 @@ class TestBackAndForward(unittest.TestCase):
         self.assertEqual(covered, every)
         self.assertEqual(commands, set(itertools.product((True, False), ("scroll_to", "scroll_into_view"))))
         self.assertEqual(fonts, {(True, True), (True, False), (False, True)})
+
+
+class TestWithinAPage(unittest.TestCase):
+    def setUp(self) -> None:
+        self.doc = load_json("navigation", "within_a_page.json")
+
+    def test_scenarios_follow_the_rules(self) -> None:
+        for scenario in self.doc["scenarios"]:
+            with self.subTest(scenario["id"]):
+                model = WithinAPage(scenario["url"])
+                for number, step in enumerate(scenario["steps"], 1):
+                    self.assertEqual(model.run(step), step["expected"], f"step {number}")
+                    self.assertEqual(model.entry["y"], step["scrolled_to"], f"step {number}")
+
+    def test_the_readme_has_the_right_number(self) -> None:
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f"{len(self.doc['scenarios'])} scenarios within one page", readme)
 
 
 class TestPageCalls(unittest.TestCase):

@@ -1,0 +1,780 @@
+{
+  "schema_version": 1,
+  "spec_version": "2.0.0",
+  "description": "What happens when a page has several entries in the history (SPEC.md Sections 9.1 and 10.4): what its scripts hear, and where it scrolls to.",
+  "scenarios_description": "Each one is about one tab, which opens `url`. The server answers every request with `vml`. Its scroll view `main` fills the window, and each heading in it is 2,000 points high. The client reports where the scroll view is as soon as a page is there, and after each step. `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Of the commits, only those are here that have `commands` for scrolling. None of them is animated, and `id` names the element. A command that comes before the navigation event is in the commit with `reset_document`. After the step, the page on the screen has `scrolled_to` this many points. `html` is the same page for a browser, which cannot run the scenarios with a step of the `client`. `differs_in` names the browsers that do something else than the standard.",
+  "scenarios": [
+    {
+      "id": "back_to_the_first_of_two_entries",
+      "description": "The page comes back with everything that the user has typed, but at another entry than the one at which it was. Its script hears that and can show what belongs there. Then the page scrolls to where it was at that entry.",
+      "url": "https://app.example/article",
+      "vml": "<vml><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"end\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
+      "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"end\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "differs_in": {
+        "Chrome": "It builds a new page for the entry",
+        "Firefox": "It shows the page at the entry at which it was",
+        "WebKit": "It builds a new page for the entry"
+      },
+      "steps": [
+        {
+          "user": "scrolls",
+          "to": 300,
+          "expected": [],
+          "scrolled_to": 300
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/article?tab=2",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/article?tab=2",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ],
+          "scrolled_to": 300
+        },
+        {
+          "user": "scrolls",
+          "to": 800,
+          "expected": [],
+          "scrolled_to": 800
+        },
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/other",
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/other"
+              }
+            },
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/other",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ],
+          "scrolled_to": 0
+        },
+        {
+          "user": "goes_back",
+          "by": 2,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/article",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": true
+              }
+            },
+            {
+              "page_hears": "popstate"
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 300
+                  }
+                ]
+              }
+            }
+          ],
+          "scrolled_to": 300
+        },
+        {
+          "app": "goes_through_the_history",
+          "by": 1,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 3,
+                "url": "https://app.example/article?tab=2",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            },
+            {
+              "page_hears": "popstate"
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 800
+                  }
+                ]
+              }
+            }
+          ],
+          "scrolled_to": 800
+        },
+        {
+          "app": "goes_through_the_history",
+          "by": 1,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 0
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/other",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": true
+              }
+            }
+          ],
+          "scrolled_to": 0
+        }
+      ]
+    },
+    {
+      "id": "back_to_the_second_of_three_entries",
+      "description": "The same with one more entry.",
+      "url": "https://app.example/article",
+      "vml": "<vml><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"end\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
+      "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"end\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "differs_in": {
+        "Chrome": "It builds a new page for the entry",
+        "Firefox": "It shows the page at the entry at which it was",
+        "WebKit": "It builds a new page for the entry"
+      },
+      "steps": [
+        {
+          "user": "scrolls",
+          "to": 300,
+          "expected": [],
+          "scrolled_to": 300
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/article?tab=2",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/article?tab=2",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ],
+          "scrolled_to": 300
+        },
+        {
+          "user": "scrolls",
+          "to": 800,
+          "expected": [],
+          "scrolled_to": 800
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/article?tab=3",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/article?tab=3",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ],
+          "scrolled_to": 800
+        },
+        {
+          "user": "scrolls",
+          "to": 1300,
+          "expected": [],
+          "scrolled_to": 1300
+        },
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/other",
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/other"
+              }
+            },
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/other",
+                "entry_index": 3,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ],
+          "scrolled_to": 0
+        },
+        {
+          "user": "goes_back",
+          "by": 2,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/article?tab=2",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": true
+              }
+            },
+            {
+              "page_hears": "popstate"
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 800
+                  }
+                ]
+              }
+            }
+          ],
+          "scrolled_to": 800
+        },
+        {
+          "user": "goes_back",
+          "by": 1,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 3,
+                "url": "https://app.example/article",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            },
+            {
+              "page_hears": "popstate"
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 300
+                  }
+                ]
+              }
+            }
+          ],
+          "scrolled_to": 300
+        }
+      ]
+    },
+    {
+      "id": "back_to_the_entry_at_which_the_page_was",
+      "description": "Nothing is new for the page, so it hears nothing. Its position comes together with it.",
+      "url": "https://app.example/article",
+      "vml": "<vml><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"end\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
+      "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"end\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "differs_in": {},
+      "steps": [
+        {
+          "user": "scrolls",
+          "to": 300,
+          "expected": [],
+          "scrolled_to": 300
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/article?tab=2",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/article?tab=2",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ],
+          "scrolled_to": 300
+        },
+        {
+          "user": "scrolls",
+          "to": 800,
+          "expected": [],
+          "scrolled_to": 800
+        },
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/other",
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/other"
+              }
+            },
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/other",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ],
+          "scrolled_to": 0
+        },
+        {
+          "user": "goes_back",
+          "by": 1,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 800
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/article?tab=2",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": true
+              }
+            }
+          ],
+          "scrolled_to": 800
+        }
+      ]
+    },
+    {
+      "id": "back_to_an_entry_with_another_fragment",
+      "description": "The page hears two events, and the second one comes after it has scrolled.",
+      "url": "https://app.example/article",
+      "vml": "<vml><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"end\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
+      "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"end\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "differs_in": {
+        "Chrome": "It builds a new page for the entry",
+        "Firefox": "It shows the page at the entry at which it was",
+        "WebKit": "It builds a new page for the entry"
+      },
+      "steps": [
+        {
+          "user": "scrolls",
+          "to": 300,
+          "expected": [],
+          "scrolled_to": 300
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/article#notes",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/article#notes",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ],
+          "scrolled_to": 300
+        },
+        {
+          "user": "scrolls",
+          "to": 800,
+          "expected": [],
+          "scrolled_to": 800
+        },
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/other",
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/other"
+              }
+            },
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/other",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ],
+          "scrolled_to": 0
+        },
+        {
+          "user": "goes_back",
+          "by": 2,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/article",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": true
+              }
+            },
+            {
+              "page_hears": "popstate"
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 300
+                  }
+                ]
+              }
+            },
+            {
+              "page_hears": "hashchange"
+            }
+          ],
+          "scrolled_to": 300
+        },
+        {
+          "app": "goes_through_the_history",
+          "by": 1,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 3,
+                "url": "https://app.example/article#notes",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            },
+            {
+              "page_hears": "popstate"
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 800
+                  }
+                ]
+              }
+            },
+            {
+              "page_hears": "hashchange"
+            }
+          ],
+          "scrolled_to": 800
+        }
+      ]
+    },
+    {
+      "id": "another_page_has_taken_the_place_of_the_second_entry",
+      "description": "The entry at which the page was is gone, but the page still has the first one.",
+      "url": "https://app.example/article",
+      "vml": "<vml><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"end\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
+      "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"end\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "differs_in": {
+        "Chrome": "It builds a new page for the entry",
+        "Firefox": "It shows the page at the entry at which it was",
+        "WebKit": "It builds a new page for the entry"
+      },
+      "steps": [
+        {
+          "user": "scrolls",
+          "to": 300,
+          "expected": [],
+          "scrolled_to": 300
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/article?tab=2",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/article?tab=2",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ],
+          "scrolled_to": 300
+        },
+        {
+          "user": "scrolls",
+          "to": 800,
+          "expected": [],
+          "scrolled_to": 800
+        },
+        {
+          "script": "location.replace",
+          "url": "https://app.example/other",
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/other"
+              }
+            },
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/other",
+                "entry_index": 1,
+                "presentation_hint": 2,
+                "is_restored": false
+              }
+            }
+          ],
+          "scrolled_to": 0
+        },
+        {
+          "user": "goes_back",
+          "by": 1,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/article",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": true
+              }
+            },
+            {
+              "page_hears": "popstate"
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 300
+                  }
+                ]
+              }
+            }
+          ],
+          "scrolled_to": 300
+        }
+      ]
+    },
+    {
+      "id": "back_to_another_entry_of_a_page_that_is_gone",
+      "description": "The engine builds the page again. Its script starts anew and reads the entry by itself, so it hears nothing.",
+      "url": "https://app.example/article",
+      "vml": "<vml><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"end\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
+      "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"end\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "differs_in": {},
+      "steps": [
+        {
+          "user": "scrolls",
+          "to": 300,
+          "expected": [],
+          "scrolled_to": 300
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/article?tab=2",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/article?tab=2",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ],
+          "scrolled_to": 300
+        },
+        {
+          "user": "scrolls",
+          "to": 800,
+          "expected": [],
+          "scrolled_to": 800
+        },
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/other",
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/other"
+              }
+            },
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/other",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ],
+          "scrolled_to": 0
+        },
+        {
+          "client": "says_that_memory_is_critical",
+          "expected": [],
+          "scrolled_to": 0
+        },
+        {
+          "user": "goes_back",
+          "by": 2,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 300
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/article",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ],
+          "scrolled_to": 300
+        }
+      ]
+    }
+  ]
+}

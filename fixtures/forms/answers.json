@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "spec_version": "2.0.0",
-  "description": "Where the answer to a form leads, and what the history is then. A page with a <WebForm>, what the user or a script does, and what comes out. client-spec 4.5 and VML 6.5 point to the HTML standard, and `standard` is its section. `vml` and `html` are what is in the <body>. `html` is the same page for a browser: scripts/compare-with-browsers.py has run it in Chrome, Firefox and WebKit. If it is null, `note` says why the result is right. `differs_in` names the browsers that do something else.",
+  "description": "Where the answer to a form leads, and what the history is then. A page with a <WebForm>, what the user or a script does, and what comes out. client-spec 4.5 and VML 6.5 point to the HTML standard, and `standard` is its section. `vml` and `html` are what is in the <body>. `html` is the same page for a browser: scripts/compare-with-browsers.py has run it in Chrome, Firefox and WebKit. If it is null, `note` says why the result is right. `differs_in` names the browsers that do something else. With \"Sometimes\", one of them does both.",
   "manifest_description": "`elements` is what the manifest says about the elements in the cases (client-spec 3.4). A field that is missing there is empty. `file_modifiers` belongs to the manifest, too. `profile` is the one of the window, which has the time zone of the user. A case with a `profile` of its own is about another device. A case with `headers` has those that the server sends with the page.",
   "elements": [
     {
@@ -295,7 +295,7 @@
     "dir": "ltr",
     "tz": "Europe/Berlin"
   },
-  "steps_description": "`listeners` are there from the start: when `on` hears `event`, its script does something. `steps` come one after the other. The user `presses` a button, `presses_return` in a field, `chooses_files` in the dialog of an element, or `edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing there is null. With `is_final` false, the user goes on typing. The user `comes_back` after a visit to another page. A `script` is a method of the element `id`, or of the event or its `formData`, or one of the window, such as `location.assign` with a `url`. `setValue` sets the property `value`, and `value`, `validity`, `willValidate` and `validationMessage` read one. `matches` asks about the selector in `value`, and `appendChild` moves the element `child`. If the script gets a result or an error, `returns` or `throws` says which one. For `validity`, it is a list of what is true in it, with `valid` at the end.",
+  "steps_description": "`listeners` are there from the start: when `on` hears `event`, its script does something. `steps` come one after the other. The user `presses` a button, `presses_return` in a field, `chooses_files` in the dialog of an element, or `edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing there is null. With `is_final` false, the user goes on typing. The user `comes_back` after a visit to another page. A `script` is a method of the element `id`, or of the event or its `formData`, or one of the window, such as `location.assign` with a `url` or `history.go` with a number `by`. `setValue` sets the property `value`, and `value`, `validity`, `willValidate` and `validationMessage` read one. `matches` asks about the selector in `value`, and `appendChild` moves the element `child`. If the script gets a result or an error, `returns` or `throws` says which one. For `validity`, it is a list of what is true in it, with `valid` at the end.",
   "results_description": "The user has come from https://app.example/start, so this is the first entry of the history. `answers` are those of the server to the requests that follow from the page, one after the other. After them, it always answers with a page. `requests` are all that it gets, without the fragment of the address, which no server hears of. `shows` is what the user sees at the end: the address, and whether it is still the same page, with everything that was typed. `history` has the address of each entry, and `index` is the one in front. `events` lists the same as in the other files.",
   "needs_description": "`needs` is only there if not every engine can run the case. An engine leaves out what it cannot do: `scripts` (it runs the JavaScript of a page), `headers` (a test can see all headers of a request), `encodings` (it writes every encoding of the web), and `patterns` (it reads every regular expression of JavaScript).",
   "cases": [
@@ -990,6 +990,1096 @@
           "https://app.example/newsletter"
         ],
         "index": 3
+      },
+      "shows": {
+        "url": "https://app.example/newsletter",
+        "is_the_same_page": false
+      },
+      "differs_in": {}
+    },
+    {
+      "name": "a_reload_in_submit",
+      "standard": "4.10.22.3",
+      "description": "A reload is only planned at first, too. The form goes on after `submit`, so it is the last plan.",
+      "note": "By the standard, the reload would always win. Most browsers let the last plan count, and so does a web platform test: https://github.com/web-platform-tests/wpt/blob/master/html/browsers/browsing-the-web/navigating-across-documents/reload-vs-form-submission-timing.tentative.html.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/newsletter\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/newsletter\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [
+        {
+          "on": "form",
+          "event": "submit",
+          "script": "location.reload"
+        }
+      ],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "answers": [],
+      "requests": [
+        {
+          "method": "POST",
+          "url": "https://app.example/newsletter"
+        }
+      ],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/page",
+          "https://app.example/newsletter"
+        ],
+        "index": 2
+      },
+      "shows": {
+        "url": "https://app.example/newsletter",
+        "is_the_same_page": false
+      },
+      "differs_in": {
+        "Firefox": "Sometimes it loads the page again."
+      },
+      "can_begin": [
+        {
+          "method": "GET",
+          "url": "https://app.example/page"
+        }
+      ]
+    },
+    {
+      "name": "going_to_the_same_entry_and_then_a_form",
+      "standard": "4.10.22.3",
+      "description": "`history.go(0)` loads the page again, as `location.reload()` does. The form counts, because it is the last plan.",
+      "note": "By the standard, the reload would always win. Most browsers let the last plan count, and so does a web platform test: https://github.com/web-platform-tests/wpt/blob/master/html/browsers/browsing-the-web/navigating-across-documents/reload-vs-form-submission-timing.tentative.html.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/newsletter\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"other\">Other</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/newsletter\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"other\" type=\"button\">Other</button></form>",
+      "listeners": [
+        {
+          "on": "other",
+          "event": "click",
+          "script": "history.go",
+          "by": 0
+        },
+        {
+          "on": "other",
+          "event": "click",
+          "script": "submit",
+          "id": "form"
+        }
+      ],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "other"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "other",
+          "submitter": null
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "answers": [],
+      "requests": [
+        {
+          "method": "POST",
+          "url": "https://app.example/newsletter"
+        }
+      ],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/page",
+          "https://app.example/newsletter"
+        ],
+        "index": 2
+      },
+      "shows": {
+        "url": "https://app.example/newsletter",
+        "is_the_same_page": false
+      },
+      "differs_in": {
+        "Firefox": "Sometimes it loads the page again."
+      },
+      "can_begin": [
+        {
+          "method": "GET",
+          "url": "https://app.example/page"
+        }
+      ]
+    },
+    {
+      "name": "a_form_and_then_a_reload",
+      "standard": "4.10.22.3",
+      "description": "The reload counts, and the form is never sent.",
+      "note": "By the standard, the reload would always win. Most browsers let the last plan count, and so does a web platform test: https://github.com/web-platform-tests/wpt/blob/master/html/browsers/browsing-the-web/navigating-across-documents/reload-vs-form-submission-timing.tentative.html.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/newsletter\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"other\">Other</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/newsletter\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"other\" type=\"button\">Other</button></form>",
+      "listeners": [
+        {
+          "on": "other",
+          "event": "click",
+          "script": "submit",
+          "id": "form"
+        },
+        {
+          "on": "other",
+          "event": "click",
+          "script": "location.reload"
+        }
+      ],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "other"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "other",
+          "submitter": null
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "answers": [],
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://app.example/page"
+        }
+      ],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/page"
+        ],
+        "index": 1
+      },
+      "shows": {
+        "url": "https://app.example/page",
+        "is_the_same_page": false
+      },
+      "differs_in": {
+        "Firefox": "It sends the form. Its developers have changed that in December 2026, after version 161."
+      }
+    },
+    {
+      "name": "a_step_to_another_page_in_submit",
+      "standard": "4.10.22.3",
+      "description": "If a step through the history leads to another page, it always counts, and nothing is sent.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/newsletter\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/newsletter\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [
+        {
+          "on": "form",
+          "event": "submit",
+          "script": "history.back"
+        }
+      ],
+      "steps": [
+        {
+          "script": "requestSubmit",
+          "id": "form",
+          "submitter": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "answers": [],
+      "requests": [],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/page"
+        ],
+        "index": 0
+      },
+      "shows": {
+        "url": "https://app.example/start",
+        "is_the_same_page": false
+      },
+      "differs_in": {
+        "WebKit": "It sends the form, but takes no step."
+      },
+      "can_begin": [
+        {
+          "method": "POST",
+          "url": "https://app.example/newsletter"
+        },
+        {
+          "method": "GET",
+          "url": "https://app.example/start"
+        }
+      ]
+    },
+    {
+      "name": "a_form_and_then_a_step_to_another_page",
+      "standard": "4.10.22.3",
+      "description": "The same.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/newsletter\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"other\">Other</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/newsletter\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"other\" type=\"button\">Other</button></form>",
+      "listeners": [
+        {
+          "on": "other",
+          "event": "click",
+          "script": "submit",
+          "id": "form"
+        },
+        {
+          "on": "other",
+          "event": "click",
+          "script": "history.back"
+        }
+      ],
+      "steps": [
+        {
+          "script": "click",
+          "id": "other"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "other",
+          "submitter": null
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "answers": [],
+      "requests": [],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/page"
+        ],
+        "index": 0
+      },
+      "shows": {
+        "url": "https://app.example/start",
+        "is_the_same_page": false
+      },
+      "differs_in": {},
+      "can_begin": [
+        {
+          "method": "POST",
+          "url": "https://app.example/newsletter"
+        },
+        {
+          "method": "GET",
+          "url": "https://app.example/start"
+        }
+      ]
+    },
+    {
+      "name": "a_step_within_the_page_in_submit",
+      "standard": "4.10.22.3",
+      "description": "A step to another entry of the same page leads nowhere else. So the page hears `popstate`, and the form still goes out.",
+      "note": "By the standard, only the step happens, and the data is lost. The web platform tests that say the same are \"not yet 100% sure on this behavior\": https://github.com/web-platform-tests/wpt/blob/master/html/browsers/browsing-the-web/overlapping-navigations-and-traversals/README.md.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/newsletter\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/newsletter\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [
+        {
+          "on": "form",
+          "event": "submit",
+          "script": "history.back"
+        }
+      ],
+      "steps": [
+        {
+          "script": "history.pushState",
+          "url": "/page?sheet"
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        },
+        {
+          "event": "popstate",
+          "id": "window",
+          "submitter": null
+        }
+      ],
+      "event_names": [
+        "click",
+        "submit",
+        "formdata",
+        "popstate"
+      ],
+      "answers": [],
+      "requests": [
+        {
+          "method": "POST",
+          "url": "https://app.example/newsletter"
+        }
+      ],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/page",
+          "https://app.example/newsletter"
+        ],
+        "index": 2
+      },
+      "shows": {
+        "url": "https://app.example/newsletter",
+        "is_the_same_page": false
+      },
+      "differs_in": {
+        "Firefox": "The answer comes after the entry that the page has just left.",
+        "WebKit": "It sends the form, but takes no step."
+      }
+    },
+    {
+      "name": "a_step_forward_within_the_page_in_submit",
+      "standard": "4.10.22.3",
+      "description": "The same.",
+      "note": "By the standard, only the step happens, and the data is lost. The web platform tests that say the same are \"not yet 100% sure on this behavior\": https://github.com/web-platform-tests/wpt/blob/master/html/browsers/browsing-the-web/overlapping-navigations-and-traversals/README.md.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/newsletter\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/newsletter\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [
+        {
+          "on": "form",
+          "event": "submit",
+          "script": "history.forward"
+        }
+      ],
+      "steps": [
+        {
+          "script": "history.pushState",
+          "url": "/page?sheet"
+        },
+        {
+          "script": "history.back"
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "popstate",
+          "id": "window",
+          "submitter": null
+        },
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        },
+        {
+          "event": "popstate",
+          "id": "window",
+          "submitter": null
+        }
+      ],
+      "event_names": [
+        "click",
+        "submit",
+        "formdata",
+        "popstate"
+      ],
+      "answers": [],
+      "requests": [
+        {
+          "method": "POST",
+          "url": "https://app.example/newsletter"
+        }
+      ],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/page",
+          "https://app.example/page?sheet",
+          "https://app.example/newsletter"
+        ],
+        "index": 3
+      },
+      "shows": {
+        "url": "https://app.example/newsletter",
+        "is_the_same_page": false
+      },
+      "differs_in": {
+        "Firefox": "The answer comes after the entry that the page has just left.",
+        "WebKit": "It sends the form, but takes no step."
+      }
+    },
+    {
+      "name": "the_address_of_a_form_during_a_step",
+      "standard": "4.10.22.3",
+      "description": "Without an `action`, the form goes to the address that the page has when it is sent. The step comes after that.",
+      "note": "By the standard, only the step happens, and the data is lost. The web platform tests that say the same are \"not yet 100% sure on this behavior\": https://github.com/web-platform-tests/wpt/blob/master/html/browsers/browsing-the-web/overlapping-navigations-and-traversals/README.md.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [
+        {
+          "on": "form",
+          "event": "submit",
+          "script": "history.back"
+        }
+      ],
+      "steps": [
+        {
+          "script": "history.pushState",
+          "url": "/page?sheet"
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        },
+        {
+          "event": "popstate",
+          "id": "window",
+          "submitter": null
+        }
+      ],
+      "event_names": [
+        "click",
+        "submit",
+        "formdata",
+        "popstate"
+      ],
+      "answers": [],
+      "requests": [
+        {
+          "method": "POST",
+          "url": "https://app.example/page?sheet"
+        }
+      ],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/page",
+          "https://app.example/page?sheet"
+        ],
+        "index": 2
+      },
+      "shows": {
+        "url": "https://app.example/page?sheet",
+        "is_the_same_page": false
+      },
+      "differs_in": {
+        "Firefox": "The answer comes after the entry that the page has just left.",
+        "WebKit": "It sends the form, but takes no step."
+      }
+    },
+    {
+      "name": "a_form_and_then_a_step_within_the_page",
+      "standard": "4.10.22.3",
+      "description": "It does not matter what comes first.",
+      "note": "By the standard, only the step happens, and the data is lost. The web platform tests that say the same are \"not yet 100% sure on this behavior\": https://github.com/web-platform-tests/wpt/blob/master/html/browsers/browsing-the-web/overlapping-navigations-and-traversals/README.md.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/newsletter\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"other\">Other</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/newsletter\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"other\" type=\"button\">Other</button></form>",
+      "listeners": [
+        {
+          "on": "other",
+          "event": "click",
+          "script": "submit",
+          "id": "form"
+        },
+        {
+          "on": "other",
+          "event": "click",
+          "script": "history.go",
+          "by": -1
+        }
+      ],
+      "steps": [
+        {
+          "script": "history.pushState",
+          "url": "/page?sheet"
+        },
+        {
+          "user": "presses",
+          "id": "other"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "other",
+          "submitter": null
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        },
+        {
+          "event": "popstate",
+          "id": "window",
+          "submitter": null
+        }
+      ],
+      "event_names": [
+        "click",
+        "submit",
+        "formdata",
+        "popstate"
+      ],
+      "answers": [],
+      "requests": [
+        {
+          "method": "POST",
+          "url": "https://app.example/newsletter"
+        }
+      ],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/page",
+          "https://app.example/newsletter"
+        ],
+        "index": 2
+      },
+      "shows": {
+        "url": "https://app.example/newsletter",
+        "is_the_same_page": false
+      },
+      "differs_in": {
+        "Firefox": "The answer comes after the entry that the page has just left.",
+        "WebKit": "It takes the step, and does not send the form."
+      }
+    },
+    {
+      "name": "a_step_to_another_page_and_then_an_address",
+      "standard": "4.10.22.3",
+      "description": "Right after a tap, what a script opens after the step counts more.",
+      "note": "By the standard, a step always counts, and what else a script has planned does not happen.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/newsletter\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"other\">Other</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/newsletter\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"other\" type=\"button\">Other</button></form>",
+      "listeners": [
+        {
+          "on": "other",
+          "event": "click",
+          "script": "history.back"
+        },
+        {
+          "on": "other",
+          "event": "click",
+          "script": "location.assign",
+          "url": "/thanks"
+        }
+      ],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "other"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "other",
+          "submitter": null
+        }
+      ],
+      "answers": [],
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://app.example/thanks"
+        }
+      ],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/page",
+          "https://app.example/thanks"
+        ],
+        "index": 2
+      },
+      "shows": {
+        "url": "https://app.example/thanks",
+        "is_the_same_page": false
+      },
+      "differs_in": {
+        "Firefox": "It takes the step."
+      },
+      "can_begin": [
+        {
+          "method": "GET",
+          "url": "https://app.example/start"
+        }
+      ]
+    },
+    {
+      "name": "a_step_to_another_page_and_then_a_reload",
+      "standard": "4.10.22.3",
+      "description": "The same.",
+      "note": "By the standard, a step always counts, and what else a script has planned does not happen.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/newsletter\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"other\">Other</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/newsletter\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"other\" type=\"button\">Other</button></form>",
+      "listeners": [
+        {
+          "on": "other",
+          "event": "click",
+          "script": "history.back"
+        },
+        {
+          "on": "other",
+          "event": "click",
+          "script": "location.reload"
+        }
+      ],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "other"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "other",
+          "submitter": null
+        }
+      ],
+      "answers": [],
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://app.example/page"
+        }
+      ],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/page"
+        ],
+        "index": 1
+      },
+      "shows": {
+        "url": "https://app.example/page",
+        "is_the_same_page": false
+      },
+      "differs_in": {
+        "Firefox": "It takes the step."
+      },
+      "can_begin": [
+        {
+          "method": "GET",
+          "url": "https://app.example/start"
+        }
+      ]
+    },
+    {
+      "name": "a_step_to_another_page_and_then_an_address_without_a_tap",
+      "standard": "4.10.22.3",
+      "description": "Otherwise the step counts.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/newsletter\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"other\">Other</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/newsletter\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"other\" type=\"button\">Other</button></form>",
+      "listeners": [
+        {
+          "on": "other",
+          "event": "click",
+          "script": "history.back"
+        },
+        {
+          "on": "other",
+          "event": "click",
+          "script": "location.assign",
+          "url": "/thanks"
+        }
+      ],
+      "steps": [
+        {
+          "script": "click",
+          "id": "other"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "other",
+          "submitter": null
+        }
+      ],
+      "answers": [],
+      "requests": [],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/page"
+        ],
+        "index": 0
+      },
+      "shows": {
+        "url": "https://app.example/start",
+        "is_the_same_page": false
+      },
+      "differs_in": {
+        "WebKit": "It opens the address."
+      },
+      "can_begin": [
+        {
+          "method": "GET",
+          "url": "https://app.example/thanks"
+        },
+        {
+          "method": "GET",
+          "url": "https://app.example/start"
+        }
+      ]
+    },
+    {
+      "name": "an_address_and_then_a_step_to_another_page",
+      "standard": "4.10.22.3",
+      "description": "The step counts here, too.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/newsletter\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"other\">Other</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/newsletter\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"other\" type=\"button\">Other</button></form>",
+      "listeners": [
+        {
+          "on": "other",
+          "event": "click",
+          "script": "location.assign",
+          "url": "/thanks"
+        },
+        {
+          "on": "other",
+          "event": "click",
+          "script": "history.back"
+        }
+      ],
+      "steps": [
+        {
+          "script": "click",
+          "id": "other"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "other",
+          "submitter": null
+        }
+      ],
+      "answers": [],
+      "requests": [],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/page"
+        ],
+        "index": 0
+      },
+      "shows": {
+        "url": "https://app.example/start",
+        "is_the_same_page": false
+      },
+      "differs_in": {},
+      "can_begin": [
+        {
+          "method": "GET",
+          "url": "https://app.example/thanks"
+        },
+        {
+          "method": "GET",
+          "url": "https://app.example/start"
+        }
+      ]
+    },
+    {
+      "name": "a_step_within_the_page_and_then_an_address",
+      "standard": "4.10.22.3",
+      "description": "The page hears `popstate`, and then the address opens.",
+      "note": "By the standard, a step always counts, and what else a script has planned does not happen.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/newsletter\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"other\">Other</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/newsletter\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"other\" type=\"button\">Other</button></form>",
+      "listeners": [
+        {
+          "on": "other",
+          "event": "click",
+          "script": "history.back"
+        },
+        {
+          "on": "other",
+          "event": "click",
+          "script": "location.assign",
+          "url": "/thanks"
+        }
+      ],
+      "steps": [
+        {
+          "script": "history.pushState",
+          "url": "/page?sheet"
+        },
+        {
+          "user": "presses",
+          "id": "other"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "other",
+          "submitter": null
+        },
+        {
+          "event": "popstate",
+          "id": "window",
+          "submitter": null
+        }
+      ],
+      "event_names": [
+        "click",
+        "submit",
+        "formdata",
+        "popstate"
+      ],
+      "answers": [],
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://app.example/thanks"
+        }
+      ],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/page",
+          "https://app.example/thanks"
+        ],
+        "index": 2
+      },
+      "shows": {
+        "url": "https://app.example/thanks",
+        "is_the_same_page": false
+      },
+      "differs_in": {
+        "Firefox": "The answer comes after the entry that the page has just left.",
+        "WebKit": "It opens the address, but takes no step."
+      }
+    },
+    {
+      "name": "an_address_and_then_a_step_within_the_page",
+      "standard": "4.10.22.3",
+      "description": "The step comes later, so the address does not open. Only a form still goes out after it.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/newsletter\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"other\">Other</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/newsletter\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"other\" type=\"button\">Other</button></form>",
+      "listeners": [
+        {
+          "on": "other",
+          "event": "click",
+          "script": "location.assign",
+          "url": "/thanks"
+        },
+        {
+          "on": "other",
+          "event": "click",
+          "script": "history.back"
+        }
+      ],
+      "steps": [
+        {
+          "script": "history.pushState",
+          "url": "/page?sheet"
+        },
+        {
+          "user": "presses",
+          "id": "other"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "other",
+          "submitter": null
+        },
+        {
+          "event": "popstate",
+          "id": "window",
+          "submitter": null
+        }
+      ],
+      "event_names": [
+        "click",
+        "submit",
+        "formdata",
+        "popstate"
+      ],
+      "answers": [],
+      "requests": [],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/page",
+          "https://app.example/page?sheet"
+        ],
+        "index": 1
+      },
+      "shows": {
+        "url": "https://app.example/page",
+        "is_the_same_page": true
+      },
+      "differs_in": {
+        "Firefox": "It takes the step, and opens the address."
+      },
+      "can_begin": [
+        {
+          "method": "GET",
+          "url": "https://app.example/thanks"
+        }
+      ]
+    },
+    {
+      "name": "a_step_to_nowhere_in_submit",
+      "standard": "4.10.22.3",
+      "description": "Nothing comes after the page in the history. So the step does nothing, and the form goes out.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/newsletter\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/newsletter\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [
+        {
+          "on": "form",
+          "event": "submit",
+          "script": "history.forward"
+        }
+      ],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "answers": [],
+      "requests": [
+        {
+          "method": "POST",
+          "url": "https://app.example/newsletter"
+        }
+      ],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/page",
+          "https://app.example/newsletter"
+        ],
+        "index": 2
       },
       "shows": {
         "url": "https://app.example/newsletter",

@@ -1253,6 +1253,7 @@ const Action = struct {
     throws: ?[]const u8 = null,
     /// For a method of the window
     url: ?[]const u8 = null,
+    by: ?i64 = null,
     /// For `dispatchEvent`
     interface: ?[]const u8 = null,
 };
@@ -1570,6 +1571,7 @@ const World = struct {
 
         var arguments: std.ArrayList([]const u8) = .empty;
         for ([_]?[]const u8{ action.name, action.value, action.interface, action.url }) |argument| if (argument) |text| try arguments.append(self.arena, text);
+        if (action.by) |delta| try arguments.append(self.arena, try std.fmt.allocPrint(self.arena, "{d}", .{delta}));
         if (action.submitter) |button| try arguments.append(self.arena, try std.fmt.allocPrint(self.arena, "{d}", .{self.nodes.get(button).?}));
         var enc = self.encode();
         try enc.writeStrList(arguments.items);

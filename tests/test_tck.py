@@ -3276,7 +3276,8 @@ class TestForms(unittest.TestCase):
         "setAttribute": {"name", "value"}, "removeAttribute": {"name"}, "dispatchEvent": {"value", "interface"},
         "preventDefault": set(), "append": {"name", "value"}, "set": {"name", "value"}, "delete": {"name"},
         "matches": {"value", "returns"}, "appendChild": {"child"},
-        "location.assign": {"url"}, "location.replace": {"url"}, "history.pushState": {"url"},
+        "location.assign": {"url"}, "location.replace": {"url"}, "location.reload": set(), "history.pushState": {"url"},
+        "history.back": set(), "history.forward": set(), "history.go": {"by"},
     }  # fmt: skip
 
     def setUp(self) -> None:
@@ -3391,6 +3392,9 @@ class TestForms(unittest.TestCase):
                 self.assertFalse([request for request in requests + case.get("can_begin", []) if "#" in request["url"]])
                 if shows["is_the_same_page"]:
                     self.assertEqual(requests, [])
+                elif not requests:
+                    # Only a step back leads to another page without a request.
+                    self.assertEqual(shows["url"], "https://app.example/start")
                 else:
                     self.assertEqual(requests[-1]["url"], shows["url"].partition("#")[0])
                 redirects = [answer["headers"]["Location"] for answer in case["answers"] if "Location" in answer["headers"]]
@@ -3442,7 +3446,7 @@ class TestForms(unittest.TestCase):
 
     def test_everything_is_covered(self) -> None:
         events = {event["event"] for case in self.cases for event in case["events"]}
-        self.assertEqual(events, {"click", "submit", "invalid", "formdata", "reset", "input", "change"})
+        self.assertEqual(events, {"click", "submit", "invalid", "formdata", "reset", "input", "change", "popstate"})
         self.assertEqual({step["user"] for case in self.cases for step in case["steps"] if "user" in step}, set(self.USER))
         scripts = {entry["script"] for case in self.cases for entry in (*case["steps"], *case["listeners"]) if "script" in entry}
         self.assertEqual(scripts, set(self.SCRIPTS))

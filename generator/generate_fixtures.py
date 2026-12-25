@@ -11893,8 +11893,8 @@ def answer_case(
     **more: Any,
 ) -> dict[str, Any]:
     """`requests` is written like "POST /send, GET /thanks", and `history` like "/start /page [/thanks#top]", with the entry in
-    front in brackets. The user has come to the page from `/start`. `can_begin` is written like `requests`: a browser can already
-    ask for it before a later plan counts."""
+    front in brackets. The user has come to the page from `/start`. `can_begin` is written like `requests`: a browser may ask for
+    it, too, before a later plan counts, or because it does not have a page any more."""
     case = form_case(name, standard, description, vml, steps, events, html=html, **more)
     for field in ("request", "invalid_controls", "told", "dismiss"):
         del case[field]
@@ -11925,11 +11925,11 @@ def form_answer_cases() -> list[dict[str, Any]]:
         return f'<WebForm id="form" {attributes}><TextField id="q" name="q" value="cats"/>{buttons}</WebForm>'
 
     def plans(name: str, description: str, requests: str, history: str, *scripts: dict[str, Any], **more: Any) -> dict[str, Any]:
-        """Scripts do several things at once, when the user presses a button that is not for the form."""
+        """Scripts do several things at once, when somebody presses a button that is not for the form."""
         listeners = [{"on": "other", "event": "click", **script} for script in scripts]
-        events = more.pop("events", "click other, formdata form")
+        events, steps = more.pop("events", "click other, formdata form"), more.pop("steps", [press("other")])
         vml = page(subscribes, other_button)
-        return answer_case(name, algorithm, description, vml, [press("other")], events, requests, history, listeners=listeners, **more)
+        return answer_case(name, algorithm, description, vml, steps, events, requests, history, listeners=listeners, **more)
 
     def searches(name: str, description: str, start: str, action: str, requests: str, history: str, **more: Any) -> dict[str, Any]:
         """The user is on the page `start` and sends the form to `action`, without a change."""
@@ -11941,8 +11941,30 @@ def form_answer_cases() -> list[dict[str, Any]]:
         listeners = [{"on": "window", "event": "load", **script}]
         return answer_case(name, algorithm, description, page(subscribes), [], events, requests, history, listeners=listeners, **more)
 
+    def while_it_steps(name: str, description: str, events: str, history: str, step: dict[str, Any], *before: Any, **more: Any) -> dict[str, Any]:
+        """The page has made an entry of its own, as for a sheet, and goes through the history when its form is sent."""
+        listeners = [{"on": "form", "event": "submit", **step}]
+        steps = [open_address("history.pushState", "/page?sheet"), *before, press("go")]
+        more = {"requests": "POST /newsletter", "vml": page(subscribes), "note": not_sure, "differs_in": only_the_form} | more
+        return answer_case(name, algorithm, description, steps=steps, events=events, history=history, listeners=listeners, event_names=with_steps, **more)
+
     thanks = open_address("location.assign", "/thanks")
     sends_form = script("submit", "form")
+    goes_back = open_address("history.back")
+    with_steps = ["click", "submit", "formdata", "popstate"]
+    tests = "https://github.com/web-platform-tests/wpt/blob/master/html/browsers/browsing-the-web"
+    says_the_same = (
+        "By the standard, the reload would always win. Most browsers let the last plan count, and so does a web platform test: "
+        f"{tests}/navigating-across-documents/reload-vs-form-submission-timing.tentative.html."
+    )
+    at_random = {"Firefox": "Sometimes it loads the page again."}
+    not_sure = (
+        "By the standard, only the step happens, and the data is lost. The web platform tests that say the same are \"not yet 100% "
+        f"sure on this behavior\": {tests}/overlapping-navigations-and-traversals/README.md."
+    )
+    nothing_wins = "By the standard, a step always counts, and what else a script has planned does not happen."
+    after_the_old_entry = "The answer comes after the entry that the page has just left."
+    only_the_form = {"Firefox": after_the_old_entry, "WebKit": "It sends the form, but takes no step."}
     return [
         # A redirect keeps the place on the page that was asked for (Fetch, "location URL")
         answer_case(
@@ -12059,6 +12081,188 @@ def form_answer_cases() -> list[dict[str, Any]]:
             "POST /newsletter",
             "/start /page /page#there [/newsletter]",
             listeners=[{"on": "form", "event": "submit", **open_address("location.assign", "#there")}],
+        ),
+        # A script loads the page again, or goes through the history. Right after a tap, the form sometimes wins against a step to another
+        # page in Chrome. So in these two cases, a script presses the button.
+        answer_case(
+            "a_reload_in_submit",
+            algorithm,
+            "A reload is only planned at first, too. The form goes on after `submit`, so it is the last plan.",
+            page(subscribes),
+            [press("go")],
+            SENT,
+            "POST /newsletter",
+            "/start /page [/newsletter]",
+            can_begin="GET /page",
+            listeners=[{"on": "form", "event": "submit", **open_address("location.reload")}],
+            note=says_the_same,
+            differs_in=at_random,
+        ),
+        plans(
+            "going_to_the_same_entry_and_then_a_form",
+            "`history.go(0)` loads the page again, as `location.reload()` does. The form counts, because it is the last plan.",
+            "POST /newsletter",
+            "/start /page [/newsletter]",
+            {**open_address("history.go"), "by": 0},
+            sends_form,
+            can_begin="GET /page",
+            note=says_the_same,
+            differs_in=at_random,
+        ),
+        plans(
+            "a_form_and_then_a_reload",
+            "The reload counts, and the form is never sent.",
+            "GET /page",
+            "/start [/page]",
+            sends_form,
+            open_address("location.reload"),
+            note=says_the_same,
+            differs_in={"Firefox": "It sends the form. Its developers have changed that in December 2026, after version 161."},
+        ),
+        answer_case(
+            "a_step_to_another_page_in_submit",
+            algorithm,
+            "If a step through the history leads to another page, it always counts, and nothing is sent.",
+            page(subscribes),
+            [script("requestSubmit", "form", submitter="go")],
+            SENT.removeprefix("click go, "),
+            "",
+            "[/start] /page",
+            can_begin="POST /newsletter, GET /start",
+            listeners=[{"on": "form", "event": "submit", **goes_back}],
+            differs_in={"WebKit": "It sends the form, but takes no step."},
+        ),
+        plans(
+            "a_form_and_then_a_step_to_another_page",
+            "The same.",
+            "",
+            "[/start] /page",
+            sends_form,
+            goes_back,
+            steps=[script("click", "other")],
+            can_begin="POST /newsletter, GET /start",
+        ),
+        while_it_steps(
+            "a_step_within_the_page_in_submit",
+            "A step to another entry of the same page leads nowhere else. So the page hears `popstate`, and the form still goes out.",
+            f"{SENT}, popstate window",
+            "/start /page [/newsletter]",
+            goes_back,
+        ),
+        while_it_steps(
+            "a_step_forward_within_the_page_in_submit",
+            "The same.",
+            f"popstate window, {SENT}, popstate window",
+            "/start /page /page?sheet [/newsletter]",
+            open_address("history.forward"),
+            goes_back,
+        ),
+        while_it_steps(
+            "the_address_of_a_form_during_a_step",
+            "Without an `action`, the form goes to the address that the page has when it is sent. The step comes after that.",
+            f"{SENT}, popstate window",
+            "/start /page [/page?sheet]",
+            goes_back,
+            requests="POST /page?sheet",
+            vml=page('method="post"'),
+        ),
+        plans(
+            "a_form_and_then_a_step_within_the_page",
+            "It does not matter what comes first.",
+            "POST /newsletter",
+            "/start /page [/newsletter]",
+            sends_form,
+            {**open_address("history.go"), "by": -1},
+            steps=[open_address("history.pushState", "/page?sheet"), press("other")],
+            events="click other, formdata form, popstate window",
+            event_names=with_steps,
+            note=not_sure,
+            differs_in={"Firefox": after_the_old_entry, "WebKit": "It takes the step, and does not send the form."},
+        ),
+        plans(
+            "a_step_to_another_page_and_then_an_address",
+            "Right after a tap, what a script opens after the step counts more.",
+            "GET /thanks",
+            "/start /page [/thanks]",
+            goes_back,
+            thanks,
+            events="click other",
+            can_begin="GET /start",
+            note=nothing_wins,
+            differs_in={"Firefox": "It takes the step."},
+        ),
+        plans(
+            "a_step_to_another_page_and_then_a_reload",
+            "The same.",
+            "GET /page",
+            "/start [/page]",
+            goes_back,
+            open_address("location.reload"),
+            events="click other",
+            can_begin="GET /start",
+            note=nothing_wins,
+            differs_in={"Firefox": "It takes the step."},
+        ),
+        plans(
+            "a_step_to_another_page_and_then_an_address_without_a_tap",
+            "Otherwise the step counts.",
+            "",
+            "[/start] /page",
+            goes_back,
+            thanks,
+            steps=[script("click", "other")],
+            events="click other",
+            can_begin="GET /thanks, GET /start",
+            differs_in={"WebKit": "It opens the address."},
+        ),
+        plans(
+            "an_address_and_then_a_step_to_another_page",
+            "The step counts here, too.",
+            "",
+            "[/start] /page",
+            thanks,
+            goes_back,
+            steps=[script("click", "other")],
+            events="click other",
+            can_begin="GET /thanks, GET /start",
+        ),
+        plans(
+            "a_step_within_the_page_and_then_an_address",
+            "The page hears `popstate`, and then the address opens.",
+            "GET /thanks",
+            "/start /page [/thanks]",
+            goes_back,
+            thanks,
+            steps=[open_address("history.pushState", "/page?sheet"), press("other")],
+            events="click other, popstate window",
+            event_names=with_steps,
+            note=nothing_wins,
+            differs_in={"Firefox": after_the_old_entry, "WebKit": "It opens the address, but takes no step."},
+        ),
+        plans(
+            "an_address_and_then_a_step_within_the_page",
+            "The step comes later, so the address does not open. Only a form still goes out after it.",
+            "",
+            "/start [/page] /page?sheet",
+            thanks,
+            goes_back,
+            steps=[open_address("history.pushState", "/page?sheet"), press("other")],
+            events="click other, popstate window",
+            event_names=with_steps,
+            can_begin="GET /thanks",
+            page_stays=True,
+            differs_in={"Firefox": "It takes the step, and opens the address."},
+        ),
+        answer_case(
+            "a_step_to_nowhere_in_submit",
+            algorithm,
+            "Nothing comes after the page in the history. So the step does nothing, and the form goes out.",
+            page(subscribes),
+            [press("go")],
+            SENT,
+            "POST /newsletter",
+            "/start /page [/newsletter]",
+            listeners=[{"on": "form", "event": "submit", **open_address("history.forward")}],
         ),
         # A form that leads to the page itself
         searches(
@@ -12549,7 +12753,7 @@ def generate_forms(out_dir: Path) -> dict[str, dict[str, Any]]:
         "A page with a <WebForm>, what the user or a script does, and what comes out. client-spec 4.5 and VML 6.5 point to the "
         "HTML standard, and `standard` is its section. `vml` and `html` are what is in the <body>. `html` is the same page for "
         "a browser: scripts/compare-with-browsers.py has run it in Chrome, Firefox and WebKit. If it is null, `note` says why "
-        "the result is right. `differs_in` names the browsers that do something else."
+        "the result is right. `differs_in` names the browsers that do something else. With \"Sometimes\", one of them does both."
     )
     manifest = (
         "`elements` is what the manifest says about the elements in the cases (client-spec 3.4). A field that is missing there "
@@ -12563,7 +12767,7 @@ def generate_forms(out_dir: Path) -> dict[str, dict[str, Any]]:
         "`edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing "
         "there is null. With `is_final` false, the user goes on typing. The user `comes_back` after a visit to another page. A "
         "`script` is a method of the element `id`, or of the event or its `formData`, or one of the window, such as "
-        "`location.assign` with a `url`. `setValue` sets the property `value`, and `value`, `validity`, `willValidate` and "
+        "`location.assign` with a `url` or `history.go` with a number `by`. `setValue` sets the property `value`, and `value`, `validity`, `willValidate` and "
         "`validationMessage` read one. `matches` asks about the selector in `value`, and `appendChild` moves the element `child`. "
         "If the script gets a result or an error, `returns` or `throws` says which one. For `validity`, it is a list of what is "
         "true in it, with `valid` at the end."

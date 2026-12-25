@@ -53,7 +53,7 @@ PATIENCE = 90  # Seconds for one answer. A busy Mac can be very slow.
 # Notes which events the page hears, and does what the scripts of a case do.
 RECORDER = """
 window.kit = {
-  events: [], invalid: [], dismiss: null, inputs: 0, isLeft: false, isSettled: false,
+  events: [], invalid: [], dismiss: null, inputs: 0, hasStepped: false, isLeft: false, isSettled: false,
   // The first one counts, as in the table of client-spec 4.5.
   mistakes: ["customError", "badInput", "valueMissing", "typeMismatch", "patternMismatch", "tooLong", "tooShort",
              "rangeUnderflow", "rangeOverflow", "stepMismatch"],
@@ -85,7 +85,11 @@ window.kit = {
         case "matches": return {returns: element.matches(step.value)};
         case "location.assign": return {returns: location.assign(step.url)};
         case "location.replace": return {returns: location.replace(step.url)};
+        case "location.reload": return {returns: location.reload()};
         case "history.pushState": return {returns: history.pushState(null, "", step.url)};
+        case "history.back": return {returns: history.back()};
+        case "history.forward": return {returns: history.forward()};
+        case "history.go": return {returns: history.go(step.by)};
         case "dispatchEvent":
           element.dispatchEvent(new window[step.interface ?? "Event"](step.value, {bubbles: true, cancelable: true}));
           return {};
@@ -149,7 +153,8 @@ for (const name of EVENT_NAMES) {
   addEventListener(name, event => {
     // The user also clicks a checkbox to switch it. In an app, the page does not hear of this.
     if (name == "click" && event.isTrusted && event.target.localName != "button") return;
-    kit.events.push({event: name, id: event.target.id, submitter: event.submitter ? event.submitter.id : null});
+    const id = event.target == window ? "window" : event.target.id;
+    kit.events.push({event: name, id, submitter: event.submitter ? event.submitter.id : null});
     if (name == "invalid") kit.invalid.push(event);
     sessionStorage.events = JSON.stringify(kit.events);
   }, true);
@@ -159,6 +164,7 @@ addEventListener("close", ({target}) => {
   kit.dismiss = {id: target.querySelector("form").id, return_value: value == "nothing" ? null : value};
 }, true);
 for (const name of ["keyup", "mouseup"]) addEventListener(name, () => { kit.inputs += 1; }, true);
+addEventListener("popstate", () => { kit.hasStepped = true; }, true);
 navigation.addEventListener("navigate", () => { kit.isLeft = true; });
 // The server does not allow the address, so the page stays.
 addEventListener("securitypolicyviolation", () => { kit.isLeft = false; });
@@ -718,9 +724,11 @@ def edit(browser: Browser, control: str, state: dict[str, Any]) -> None:
 
 def take_step(browser: Browser, step: dict[str, Any]) -> str | None:
     """Returns what the script of the page got, if that is not what the case says."""
-    browser.evaluate("void (kit.invalid = [])")
+    browser.evaluate("void (kit.invalid = [], kit.hasStepped = false)")
     if "script" in step:
         answer = browser.ask(f"kit.act({json.dumps(step)})")
+        if step["script"] in ("history.back", "history.forward", "history.go"):
+            wait_for("popstate", lambda: browser.ask("kit.hasStepped"))
         expected = {key: step[key] for key in ("returns", "throws") if key in step}
         return None if answer == expected else f"{step['script']}() gave {answer or 'nothing'}"
     if step["user"] == "edits":
@@ -794,8 +802,10 @@ def without_habits(
     if dismiss:  # They send none if the form only closes a dialog.
         return [*events, {"event": "formdata", "id": dismiss["id"], "submitter": None}]
     is_post = re.search(r'<form[^>]* method="post"', case["html"], re.IGNORECASE)
-    if is_post and [event["event"] for event in events[-2:]] == ["formdata", "formdata"]:
-        return events[:-1]  # They send a second one for `post`, because their event `navigate` needs the data, too.
+    # They send a second one for `post`, because their event `navigate` needs the data, too. It can come before or after `popstate`.
+    ends = [place for place, event in enumerate(events) if event["event"] != "popstate"][-2:]
+    if is_post and [events[place]["event"] for place in ends] == ["formdata", "formdata"]:
+        return events[: ends[-1]] + events[ends[-1] + 1 :]
     return events
 
 
@@ -1118,7 +1128,7 @@ def compare(kind: type[Browser], cases: list[Case]) -> bool:
                 known.append(f"  {case.name}: {case.differs_in[browser.name]}")
             elif lines:
                 problems.append("\n".join([f"  {case.name} ({case.standard})", *(f"      {line}" for line in lines)]))
-            elif is_known:
+            elif is_known and not case.differs_in[browser.name].startswith("Sometimes"):
                 problems.append(f"  {case.name}: the case says that it is different here, but it is not")
         seconds = time.monotonic() - began
     finally:

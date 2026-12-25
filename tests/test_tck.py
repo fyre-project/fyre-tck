@@ -3516,7 +3516,7 @@ class TestForms(unittest.TestCase):
                 self.assertTrue(case["steps"] or [listener["event"] for listener in case["listeners"]] == ["load"])
                 for step in case["steps"]:
                     if "user" in step:
-                        self.assertEqual(set(step) - {"is_final"}, {"user"} | self.USER[step["user"]])
+                        self.assertEqual(set(step) - {"is_final", "success"}, {"user"} | self.USER[step["user"]])
                     else:
                         self.check_script(step)
                 for listener in case["listeners"]:

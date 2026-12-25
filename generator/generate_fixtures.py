@@ -8195,10 +8195,11 @@ def typed(field: str, text: str, goes_on: bool = False) -> dict[str, Any]:
     return {**edit(field, "text", text), **({"is_final": False} if goes_on else {})}
 
 
-def choose_files(element: str, *files: tuple[str, str, str]) -> dict[str, Any]:
-    """Each file has a name, a type and a text in it."""
+def choose_files(element: str, *files: tuple[str, str, str], some_fail: bool = False) -> dict[str, Any]:
+    """Each file has a name, a type and a text in it. `some_fail`: there are more, but nobody can read them."""
     keys = ("name", "type", "content")
-    return {"user": "chooses_files", "id": element, "files": [dict(zip(keys, file, strict=True)) for file in files]}
+    records = [dict(zip(keys, file, strict=True)) for file in files]
+    return {"user": "chooses_files", "id": element, "files": records, **({"success": False} if some_fail else {})}
 
 
 COMES_BACK = {"user": "comes_back"}
@@ -11921,6 +11922,24 @@ def form_file_cases() -> list[dict[str, Any]]:
         uploads_as("no_file", entry_list, "An empty file without a name is sent.", picker(), nothing),
         uploads_as("several_files", entry_list, "Each one is a part of its own.", several, part(*cat) + part(*dog), cat, dog),
         form_case(
+            "one_of_several_files_fails",
+            uploads,
+            "The others are the value of the control.",
+            page(several),
+            [choose_files("file", cat, dog, some_fail=True), press("go")],
+            SENT,
+            post("/send", f"{part(*cat)}{part(*dog)}--BOUNDARY--\r\n", MULTIPART),
+        ),
+        form_case(
+            "the_only_file_fails",
+            uploads,
+            "Nothing changes, so the file from before is still there.",
+            page(picker()),
+            [choose_files("file", cat), choose_files("file", some_fail=True), press("go")],
+            SENT,
+            post("/send", f"{part(*cat)}--BOUNDARY--\r\n", MULTIPART),
+        ),
+        form_case(
             "the_events_of_a_file",
             uploads,
             "The page hears `input` and `change`, as from every control.",
@@ -13013,7 +13032,8 @@ def generate_forms(out_dir: Path) -> dict[str, dict[str, Any]]:
     )
     steps = (
         "`listeners` are there from the start: when `on` hears `event`, its script does something. `steps` come one after the "
-        "other. The user `presses` a button, `presses_return` in a field, `chooses_files` in the dialog of an element, or "
+        "other. The user `presses` a button, `presses_return` in a field, `chooses_files` in the dialog of an element, where with "
+        "`success` false, there were more, but nobody can read them, or "
         "`edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing "
         "there is null. With `is_final` false, the user goes on typing. The user `comes_back` after a visit to another page. A "
         "`script` is a method of the element `id`, or of the event or its `formData`, or one of the window, such as "

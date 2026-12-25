@@ -1260,6 +1260,7 @@ const Action = struct {
     control_state: ?State = null,
     is_final: bool = true,
     files: []const File = &.{},
+    success: bool = true,
     returns: ?std.json.Value = null,
     throws: ?[]const u8 = null,
     /// For a method of the window
@@ -1554,7 +1555,7 @@ const World = struct {
         const start = std.mem.indexOf(u8, self.case.vml, "onCompletion: ");
         const name = if (start) |i| self.case.vml[i + "onCompletion: ".len ..] else "change";
         const end = std.mem.indexOfNone(u8, name, std.ascii.letters) orelse name.len;
-        const detail = try std.json.Stringify.valueAlloc(self.arena, .{ .success = true, .files = records, .text = [_][]const u8{} }, .{});
+        const detail = try std.json.Stringify.valueAlloc(self.arena, .{ .success = step.success, .files = records, .text = [_][]const u8{} }, .{});
         try self.dispatch(.{ .custom_event = .{ .node_id = node_id, .name = name[0..end], .detail_json = detail, .is_from_user = true } });
     }
 

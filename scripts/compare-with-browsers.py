@@ -737,7 +737,7 @@ def take_step(browser: Browser, step: dict[str, Any]) -> str | None:
         return None if answer == expected else f"{step['script']}() gave {answer or 'nothing'}"
     if step["user"] == "edits":
         edit(browser, step["id"], step["control_state"])
-    elif step["user"] == "chooses_files":
+    elif step["user"] == "chooses_files" and (step["files"] or step.get("success", True)):
         browser.evaluate(f"kit.chooseFiles({json.dumps(step['id'])}, {json.dumps(step['files'])})")
     elif step["user"] == "presses_return":
         browser.evaluate(f"kit.element({json.dumps(step['id'])}).focus()")
@@ -750,7 +750,7 @@ def take_step(browser: Browser, step: dict[str, Any]) -> str | None:
         browser.evaluate(later("history.back()"))
         wait_for("the page of before", lambda: try_to_ask(browser, "window.kit != undefined && location.pathname != '/another'"))
         browser.evaluate("void (kit.isLeft = false)")
-    else:
+    elif step["user"] != "chooses_files":
         raise ValueError(step)
     return None
 

@@ -1416,6 +1416,10 @@ const World = struct {
 
     fn act(self: *World, step: Action) !void {
         const action = step.user orelse return self.runScript(step, 0);
+        if (std.mem.eql(u8, action, "comes_back")) {
+            capi.crane_mock_host_navigate(self.host, self.tab_id, .fromSlice("https://app.example/another"));
+            return capi.crane_mock_host_go_history(self.host, self.tab_id, -1);
+        }
         const node_id = self.nodes.get(step.id).?;
         if (std.mem.eql(u8, action, "presses")) return self.dispatch(.{ .activate = node_id });
         if (std.mem.eql(u8, action, "edits")) {
@@ -1536,6 +1540,7 @@ fn runForms(comptime file: []const u8) !void {
         for ([_][]const u8{ "https://app.example/send", if (case.request) |request| request.url else "/send" }) |url| {
             _ = capi.crane_mock_host_register_dynamic_route(world.host, .fromSlice(url), World.onRequest, &world, null, false);
         }
+        _ = capi.crane_mock_host_register_route(world.host, .fromSlice("/another"), .fromSlice("<Text/>"), false);
         try world.run(case, try encodeProfile(arena, if (case.profile) |*own| own else &suite.profile));
         world.check() catch {
             failures += 1;
@@ -1573,7 +1578,7 @@ test "fyre-tck files in a form" {
 }
 """
 
-# What leads out of a page, what an answer of a server is, and where the data of a form goes.
+# What leads out of a page, how several stacks share the history, what an answer of a server is, and where the data of a form goes.
 ZIG_NAVIGATION_VERIFY = r"""
 const std = @import("std");
 const capi = @import("capi.zig");
@@ -1609,11 +1614,18 @@ const Step = struct {
     ending: types.BodyEnding = .complete,
     result: []const u8 = "",
     expected: []const std.json.Value = &.{},
+    // Only with several stacks
+    tab: []const u8 = "",
+    text: []const u8 = "",
+    client_calls: []const struct { call: enum { returnToEntry, forgetEntry }, url: []const u8, left: []const []const u8 = &.{} } = &.{},
+    history: struct { urls: []const []const u8 = &.{}, index: i32 = 0 } = .{},
+    stacks: std.json.ArrayHashMap([]const []const u8) = .{},
 };
 const Page = struct { url: []const u8, listener: ?[]const u8 = null, answers_after_ms: u64 = 0, is_touched: bool = false };
 
 const site = "https://app.example";
-const some_page = "<WebForm method=\"post\"><Button type=\"submit\"/></WebForm>";
+/// With a text field for each tab that a page can have
+const some_page = "<WebForm method=\"post\"><Button type=\"submit\"/><TextField id=\"inbox\"/><TextField id=\"settings\"/><TextField id=\"help\"/></WebForm>";
 
 /// The client, the scripts of the page and the server of an app with one tab. `log` has what they get, as it stands in the cases.
 const App = struct {
@@ -1622,6 +1634,12 @@ const App = struct {
     tab_id: u64 = 0,
     log: std.ArrayList([]const u8) = .empty,
     answers: []const Answer = &.{},
+    /// The key of the entry with which an address came last
+    keys: std.StringHashMapUnmanaged([]const u8) = .empty,
+    /// The tab that the user has chosen on the page, and how often something was typed
+    tab: []const u8 = "inbox",
+    edits: u64 = 0,
+    hears_popstate: bool = false,
     entry_that_can_ask: i32 = -1,
     question: u64 = 0,
     /// The last file, where the client wants it, and the request to which the server still sends something
@@ -1712,7 +1730,8 @@ const App = struct {
         const self: *App = @ptrCast(@alignCast(ctx.?));
         var dec = wire.Decoder.init(event_wire.toSlice().?);
         const event = dec.readPageEvent(self.arena) catch @panic("a broken event");
-        if (std.mem.eql(u8, event.name, "beforeunload")) self.note(.{ .page_hears = event.name });
+        const is_popstate = self.hears_popstate and std.mem.eql(u8, event.name, "popstate");
+        if (is_popstate or std.mem.eql(u8, event.name, "beforeunload")) self.note(.{ .page_hears = event.name });
         return false;
     }
 
@@ -1726,6 +1745,8 @@ const App = struct {
         switch (kind) {
             2 => {
                 const event = try dec.readNavigationEvent(self.arena);
+                const known = try self.keys.getOrPut(self.arena, event.url);
+                known.value_ptr.* = event.entry_key;
                 self.note(.{ .client_gets = .{
                     .event_kind = kind,
                     .kind = @intFromEnum(event.kind),
@@ -1814,18 +1835,42 @@ const App = struct {
         capi.crane_mock_host_respond_file(self.host, self.file, .fromSlice(enc.buf.items));
     }
 
+    fn query(self: *App, kind: u32) !wire.Decoder {
+        var found: capi.COwnedBytes = undefined;
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_query(self.host, kind, self.tab_id, &found));
+        defer capi.crane_bytes_free(found);
+        return .init(try self.arena.dupe(u8, found.ptr.?[0..found.len]));
+    }
+
+    /// The form of the page in front
+    fn form(self: *App) !types.SubtreeNode {
+        var dec = try self.query(3);
+        return (try dec.readSubtreeNode(self.arena)).children[0];
+    }
+
+    /// The text field in the tab that the user has chosen
+    fn field(self: *App) !types.SubtreeNode {
+        for ((try self.form()).children) |child| {
+            if (std.mem.eql(u8, child.getAttribute("id") orelse continue, self.tab)) return child;
+        }
+        return error.NoSuchTab;
+    }
+
+    /// A client knows an entry by its key.
+    fn returnTo(self: *App, url: []const u8, left: []const []const u8) !void {
+        const keys = try self.arena.alloc([]const u8, left.len);
+        for (left, keys) |one, *key| key.* = self.keys.get(one).?;
+        capi.crane_mock_host_return_to_entry(self.host, self.tab_id, .fromSlice(self.keys.get(url).?), .fromSlice(url), .fromSlice(try self.list(keys)));
+    }
+
     /// Changes the address of the form, and returns it.
     fn formTo(self: *App, url: []const u8) !types.SubtreeNode {
-        var tree: capi.COwnedBytes = undefined;
-        try std.testing.expectEqual(.ok, capi.crane_mock_host_query(self.host, 3, self.tab_id, &tree));
-        defer capi.crane_bytes_free(tree);
-        var dec = wire.Decoder.init(tree.ptr.?[0..tree.len]);
-        const form = (try dec.readSubtreeNode(self.arena)).children[0];
+        const form_node = try self.form();
         var ops = wire.Encoder.init(self.arena);
         try ops.writeU32(1);
-        try ops.writeRenderOp(&.{ .set_attribute = .{ .node_id = form.id, .name = "action", .value = url } });
+        try ops.writeRenderOp(&.{ .set_attribute = .{ .node_id = form_node.id, .name = "action", .value = url } });
         try std.testing.expectEqual(.ok, capi.crane_mock_host_emit_ops(self.host, self.tab_id, .fromSlice(ops.buf.items), .fromSlice(""), false, 0, null));
-        return form;
+        return form_node;
     }
 
     fn act(self: *App, step: *const Step) !void {
@@ -1837,16 +1882,22 @@ const App = struct {
             if (step.listener != null) return self.listen(step.listener, step.answers_after_ms);
             if (std.mem.eql(u8, name, "removeEventListener")) return self.run(0, name, &.{"beforeunload"});
             if (std.mem.eql(u8, name, "form.submit")) return self.run((try self.formTo(step.url)).id, "submit", &.{});
+            if (std.mem.eql(u8, name, "history.go")) return self.run(0, name, &.{try std.fmt.allocPrint(self.arena, "{d}", .{step.by})});
             return self.run(0, name, if (step.url.len > 0) &.{step.url} else &.{});
         }
         if (step.server != null) {
             const result = capi.crane_mock_host_send_body(host, self.request, .fromSlice(step.body), @intFromEnum(step.ending));
             return std.testing.expectEqualStrings(step.result, @tagName(result));
         }
-        const Action = enum { types, follows_a_link, sends_the_form, goes_back, goes_to_another_stack, reloads, retries, retries_the_file, closes_the_window, answers, opens_a_tab, names_a_place, refuses_the_file };
+        const Action = enum { types, chooses_a_tab, opens, follows_a_link, sends_the_form, goes_back, goes_to_another_stack, reloads, retries, retries_the_file, closes_the_window, answers, opens_a_tab, names_a_place, refuses_the_file, says_that_memory_is_critical };
         switch (std.meta.stringToEnum(Action, step.user orelse step.app orelse step.client.?).?) {
-            .types => try self.dispatch(.{ .key = .{ .node_id = null, .key = "a", .code = "KeyA", .is_down = true, .modifiers = 0 } }),
-            .follows_a_link => if (step.presentation_hint == 0)
+            .types => if (step.text.len > 0) {
+                self.edits += 1;
+                try self.dispatch(.{ .edit_control = .{ .node_id = (try self.field()).id, .state = .{ .text = .{ .value = step.text } }, .edit_revision = self.edits, .is_final = true } });
+            } else try self.dispatch(.{ .key = .{ .node_id = null, .key = "a", .code = "KeyA", .is_down = true, .modifiers = 0 } }),
+            .chooses_a_tab => self.tab = step.tab,
+            .says_that_memory_is_critical => capi.crane_mock_host_notify_memory_pressure(host, 1),
+            .opens, .follows_a_link => if (step.presentation_hint == 0)
                 capi.crane_mock_host_navigate(host, tab_id, .fromSlice(step.url))
             else {
                 // This engine only hears of a hint from an app that has the page already.
@@ -1854,8 +1905,9 @@ const App = struct {
                 _ = capi.crane_mock_host_load_vml_ex(host, tab_id, .fromSlice(step.url), .fromSlice(some_page), step.presentation_hint, null);
             },
             .sends_the_form => try self.dispatch(.{ .activate = (try self.formTo(step.url)).children[0].id }),
-            .goes_back => capi.crane_mock_host_go_history(host, tab_id, -step.by, true),
-            .goes_to_another_stack => capi.crane_mock_host_go_history(host, tab_id, -step.by, false),
+            // With several stacks, the client names the entries.
+            .goes_back => if (step.client_calls.len == 0) capi.crane_mock_host_go_history(host, tab_id, -step.by),
+            .goes_to_another_stack => try self.returnTo(step.url, &.{}),
             .reloads => capi.crane_mock_host_reload(host, tab_id),
             .retries => capi.crane_mock_host_retry(host, tab_id, step.user != null),
             .retries_the_file => capi.crane_mock_host_retry_file(host, self.file),
@@ -1875,6 +1927,10 @@ const App = struct {
     fn check(self: *App, step: *const Step) !bool {
         self.log.clearRetainingCapacity();
         try self.act(step);
+        for (step.client_calls) |call| switch (call.call) {
+            .returnToEntry => try self.returnTo(call.url, call.left),
+            .forgetEntry => capi.crane_mock_host_forget_entry(self.host, self.tab_id, .fromSlice(self.keys.get(call.url).?)),
+        };
         var is_same = step.expected.len == self.log.items.len;
         for (step.expected, 0..) |value, i| {
             const expected = try std.json.Stringify.valueAlloc(self.arena, value, .{});
@@ -1914,6 +1970,47 @@ test "fyre-tck a page asks before the user leaves it" {
             failures += 1;
             std.debug.print("in {s}\n", .{scenario.id});
         };
+    }
+    try std.testing.expectEqual(0, failures);
+}
+
+test "fyre-tck several stacks share one history" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const suite = try parse(struct { scenarios: []const struct { id: []const u8, steps: []const Step } }, arena, "stacks.json");
+    var failures: usize = 0;
+    for (suite.scenarios) |scenario| {
+        var app = App{ .arena = arena, .hears_popstate = true };
+        try app.start(&.{site});
+        defer capi.crane_mock_host_destroy(app.host);
+        for ([_][]const u8{ "/mail", "/other", "/profile", "/password", "/reply", "/answer", "/about", "/question", "/order", "/start", "/login" }) |path| {
+            try app.serve(try std.mem.concat(arena, u8, &.{ site, path }));
+        }
+        try app.openPages(&.{.{ .url = site ++ "/" }}, false);
+        for (scenario.steps, 1..) |*step, number| {
+            errdefer std.debug.print("in step {d} of {s}\n", .{ number, scenario.id });
+            if (step.listener == null and step.script != null and std.mem.eql(u8, step.script.?, "addEventListener")) {
+                try app.listen("cancels", 0);
+                continue;
+            }
+            app.play(step[0..1]) catch {
+                failures += 1;
+                std.debug.print("in step {d} of {s}\n", .{ number, scenario.id });
+                break;
+            };
+            // What a script sees
+            var history = try app.query(4);
+            try std.testing.expectEqual(step.history.index, try history.readI32());
+            _ = try history.readI32();
+            try std.testing.expectEqual(step.history.urls.len, try history.readU32());
+            for (step.history.urls) |url| try std.testing.expectEqualStrings(url, try history.readStrBorrowed());
+            // The user can also look at a page that is not in front for the engine.
+            const stack = step.stacks.map.get(app.tab).?;
+            const front = step.history.urls[@intCast(step.history.index)];
+            if (stack.len > 0 and !std.mem.eql(u8, stack[stack.len - 1], front)) continue;
+            try std.testing.expectEqualStrings(step.text, (try app.field()).control_state.text.value);
+        }
     }
     try std.testing.expectEqual(0, failures);
 }
@@ -2180,7 +2277,7 @@ def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str
             shutil.copy2(bin_file, tmp_path / bin_file.name)
         control_values = repo_root / "fixtures" / "vml" / "control_values.json"
         shutil.copy2(control_values, tmp_path)
-        for file in ("vss/vss_conformance.json", "navigation/own_sites.json", "navigation/leaving.json", "navigation/files.json"):
+        for file in ("vss/vss_conformance.json", *(f"navigation/{name}.json" for name in ("own_sites", "leaving", "stacks", "files"))):
             shutil.copy2(repo_root / "fixtures" / file, tmp_path)
         for forms_file in (repo_root / "fixtures" / "forms").glob("*.json"):
             shutil.copy2(forms_file, tmp_path / f"forms_{forms_file.name}")
@@ -2227,6 +2324,7 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
         "store/sequence_and_atomicity.json",
         "navigation/own_sites.json",
         "navigation/leaving.json",
+        "navigation/stacks.json",
         "navigation/files.json",
         "navigation/saved_screens.json",
         "navigation/back_and_forward.json",

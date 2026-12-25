@@ -27,6 +27,7 @@ VSS_SPEC_VERSION = "1.2.0"
 WIRE_VERSION = 2
 WIRE_MAGIC = 0x46595202
 WIRE_MAGIC_HEX = "02525946"  # Little-endian
+OUTSIDE = 0x7FFFFFFF  # What CRANE_EVENT_BEFOREUNLOAD has as the `entry_index` of a page outside of the history
 MIB = 1024 * 1024
 U64_MAX = (1 << 64) - 1  # 18446744073709551615
 
@@ -4727,7 +4728,10 @@ def generate_leaving_suite(out_dir: Path) -> dict[str, Any]:
     def close(waits: bool = True) -> dict[str, Any]:
         return {"user": "closes_the_window", "client_waits": waits}
 
-    other_stack = {"user": "goes_to_another_stack", "by": 1}
+    def goes_to_another_stack(url: str) -> dict[str, Any]:
+        return {"user": "goes_to_another_stack", "url": url}
+
+    other_stack = goes_to_another_stack(start)
     reload = {"user": "reloads", "answers": []}
 
     def step(action: dict[str, Any], *expected: dict[str, Any]) -> dict[str, Any]:
@@ -4871,11 +4875,13 @@ def generate_leaving_suite(out_dir: Path) -> dict[str, Any]:
         "Only the second entry of the page goes. The user can come back to the first one.",
         step(script("history.pushState", f"{form}?page=2"), navigation(f"{form}?page=2", 2, kind=1)),
         step(script("location.replace", done), server(done), hears, navigation(done, 2, hint=2)))  # fmt: skip
-    add("a_new_page_takes_the_entry_of_a_page_in_another_stack", "a_link_to_another_page", "yes",
-        "The history is one list, so the page in the other stack has to go.",
+    add("a_new_page_drops_the_entry_of_a_page_in_another_stack", "a_link_to_another_page", "not_asked",
+        "The other stack still shows the page, so it is not lost. The engine keeps it outside of the history. It still counts when the window closes.",
         step(other_stack, hears, first_page_again),
-        step(link(done), server(done), hears, question), answers(False),
-        step(link(done), server(done), hears, question), answers(True, navigation(done, 1), nobody))  # fmt: skip
+        step(link(done), server(done), hears, navigation(done, 1), can_ask(OUTSIDE)),
+        step(close(), hears, question), answers(False),
+        step(goes_to_another_stack(form), hears, navigation(form, 2, is_restored=True), can_ask(2)),
+        step(back(), hears, question), answers(False, navigation(form, 2, kind=3)))  # fmt: skip
     add("while_the_question_is_open", "the_user_closes_the_window", "not_asked",
         "The engine ignores everything else that leads out of the page, and no time counts. A step back ends where it has begun. Only `closeTab` with `promptUnload = false` still works.",
         step(close(), hears, question), step(reload), step(script("location.reload", answers=[])), step(back(), stays), after(60_000),
@@ -4888,18 +4894,15 @@ def generate_leaving_suite(out_dir: Path) -> dict[str, Any]:
     add("a_page_that_hangs_over_one_with_a_draft", "the_user_closes_the_window", "yes",
         "The user has to be asked about the covered page anyway, so nobody waits for the one in front.",
         step(close(), hears, question), answers(True, closed), pages=[with_draft, hanging])  # fmt: skip
-    add("push_state_in_another_stack", "push_state", "not_asked",
-        "A script does not wait there. The page in the other stack has to go for the new entry, and the console says so.",
+    add("push_state_in_another_stack", "push_state", "not_asked", "The page in the other stack is not lost here either.",
         step(other_stack, hears, first_page_again),
-        step(script("history.pushState", f"{start}?page=2"), warning, navigation(f"{start}?page=2", 1, kind=1), nobody))  # fmt: skip
+        step(script("history.pushState", f"{start}?page=2"), navigation(f"{start}?page=2", 1, kind=1), can_ask(OUTSIDE)))  # fmt: skip
     add("back_in_another_stack", "the_user_goes_back", "not_asked", "The page that can ask is in the stack of another tab, so the client does not wait.",
-        step(other_stack, hears, navigation(done, 1, is_restored=True)), step(back(waits=False), hears, first_page_again),
+        step(goes_to_another_stack(done), hears, navigation(done, 1, is_restored=True)), step(back(waits=False), hears, first_page_again),
         pages=[below, page(done), front], entry=2)  # fmt: skip
-    add("the_answer_to_a_form_after_a_no", "a_form_to_another_page", "no",
-        "The data is with the server already, so its answer comes. The page in the other stack is lost, and the console says so.",
+    add("a_form_in_another_stack", "a_form_to_another_page", "not_asked", "The same after a form.",
         step(other_stack, hears, first_page_again),
-        step({"user": "sends_the_form", "url": done, "answers": []}, server(done, "POST"), hears, question),
-        answers(False, warning, navigation(done, 1), nobody))  # fmt: skip
+        step({"user": "sends_the_form", "url": done, "answers": []}, server(done, "POST"), hears, navigation(done, 1), can_ask(OUTSIDE)))  # fmt: skip
     add("the_window_is_already_gone", "the_user_closes_the_window", "not_asked",
         "No page hears anything. The console says that the covered page has cancelled the event before.",
         step({"app": "closes_the_window"}, warning, closed), pages=[with_draft, front])  # fmt: skip
@@ -4929,9 +4932,9 @@ def generate_leaving_suite(out_dir: Path) -> dict[str, Any]:
         "a_form_to_the_page_itself": ("A form with `post` to the address of the page itself. The data only goes out after a yes", at_once),
         "a_link_with_the_hint_replace": ("The other page takes the place of this one (`presentation_hint` 2)", after_the_answer),
         "a_link_with_the_hint_pop_to_root": ("The other page takes the place of all pages (`presentation_hint` 5)", after_the_answer),
-        "the_user_goes_back": ("goHistory(-1, isLeaving: true), also after closing a sheet", at_once),
+        "the_user_goes_back": ("goHistory(-1), also after closing a sheet", at_once),
         "a_script_goes_back": ("history.back", at_once),
-        "the_user_goes_to_another_stack": ("goHistory(-1, isLeaving: false), for example to another tab", at_once),
+        "the_user_goes_to_another_stack": ("returnToEntry with an empty `left`, for example to another tab", at_once),
         "the_user_reloads": ("reload", at_once),
         "a_script_reloads": ("location.reload", at_once),
         "the_user_closes_the_window": ("closeTab with `promptUnload = true`", at_once),
@@ -4952,12 +4955,276 @@ def generate_leaving_suite(out_dir: Path) -> dict[str, Any]:
             name: {"description": text, "the_page_hears_it": when, "the_user_can_be_asked": name in asked}
             for name, (text, when) in what_happens.items()
         },
-        "scenarios_description": "Each one is about one tab. The user has opened `pages` one after the other, so the last one is in front and covers the others. `listener` says what the script of a page does with `beforeunload`: it `cancels` it, `does_nothing`, or `hangs` and never comes back. It needs `answers_after_ms` for that. Null: it does not listen. `is_touched`: the user has pressed a key on this page. `entry_that_can_ask` is what the last CRANE_EVENT_BEFOREUNLOAD said before the first step, or -1. Each page has a form with `post`, and `url` is its address in `sends_the_form`, where the user presses its button, and in `form.submit`. `answers` are those of the server to the next requests. After them, it always answers with a page. Time only passes with `time_passes_ms`. `client_waits`: the client moves nothing by itself, but asks the engine first. `app` stands for what the client does without the user: it closes the tab with `promptUnload = false`, or calls `retry(tabID, false)`. `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Commits are left out, and `tab_id`, and the text in the console. A message in the console without a `level` can have any.",
+        "scenarios_description": "Each one is about one tab. The user has opened `pages` one after the other, so the last one is in front and covers the others. `listener` says what the script of a page does with `beforeunload`: it `cancels` it, `does_nothing`, or `hangs` and never comes back. It needs `answers_after_ms` for that. Null: it does not listen. `is_touched`: the user has pressed a key on this page. `entry_that_can_ask` is what the last CRANE_EVENT_BEFOREUNLOAD said before the first step, or -1. Each page has a form with `post`, and `url` is its address in `sends_the_form`, where the user presses its button, and in `form.submit`. `answers` are those of the server to the next requests. After them, it always answers with a page. Time only passes with `time_passes_ms`. `client_waits`: the client moves nothing by itself, but asks the engine first. `app` stands for what the client does without the user: it closes the tab with `promptUnload = false`, or calls `retry(tabID, false)`. The user `goes_to_another_stack` that shows the page with this `url`. An `entry_index` of 2147483647 stands for a page outside of the history (SPEC.md Section 9.1). `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Commits are left out, and `tab_id`, and the text in the console. A message in the console without a `level` can have any.",
         "scenarios": scenarios,
         "browser_cases_description": "What a browser does with the same page on the web. It decides before the request, so it also asks where an app does not: before a page that the user can come back to, and before a file. `the_page_hears_it` says whether the event comes before the request, without one, or not at all. `listener` is what a script does with the `event`. `differs_in` names the browsers that do something else than the standard. `what_happens` is the same in an app.",
         "browser_cases": leaving_a_page_in_a_browser(),
     }
     write_json(out_dir / "navigation" / "leaving.json", doc)
+    return doc
+
+
+def generate_stacks_suite(out_dir: Path) -> dict[str, Any]:
+    app = "https://app.example"
+
+    # What a step leads to, one after the other
+    hears, popstate = {"page_hears": "beforeunload"}, {"page_hears": "popstate"}
+
+    def server(path: str, method: str = "GET") -> dict[str, Any]:
+        return {"server_gets": {"method": method, "url": app + path}}
+
+    def client(event_kind: int, **fields: Any) -> dict[str, Any]:
+        return {"client_gets": {"event_kind": event_kind, **fields}}
+
+    def shows(path: str, entry: int, kind: int = 0, hint: int = 0, is_restored: bool = False) -> dict[str, Any]:
+        return client(2, kind=kind, url=app + path, entry_index=entry, presentation_hint=hint, is_restored=is_restored)
+
+    def again(path: str, entry: int) -> dict[str, Any]:
+        return shows(path, entry, is_restored=True)
+
+    def can_ask(entry: int) -> dict[str, Any]:
+        return client(15, entry_index=entry)
+
+    def asks(kind: int = 3) -> dict[str, Any]:
+        return client(3, kind=kind, origin=app, message="", default_text="")
+
+    # What the client calls
+    def returns(path: str, *left: str) -> dict[str, Any]:
+        return {"call": "returnToEntry", "url": app + path, "left": [app + other for other in left]}
+
+    def forgets(path: str) -> dict[str, Any]:
+        return {"call": "forgetEntry", "url": app + path}
+
+    # What somebody does
+    def opens(path: str, hint: int = 0) -> dict[str, Any]:
+        return {"user": "opens", "url": app + path, "presentation_hint": hint}
+
+    def script(name: str, path: str | None = None, **more: Any) -> dict[str, Any]:
+        return {"script": name, **({} if path is None else {"url": app + path}), **more}
+
+    def types(text: str) -> dict[str, Any]:
+        return {"user": "types", "text": text}
+
+    def answers(is_accepted: bool) -> dict[str, Any]:
+        return {"user": "answers", "accepted": is_accepted}
+
+    inbox, settings, help_tab = ({"user": "chooses_a_tab", "tab": tab} for tab in ("inbox", "settings", "help"))
+    back, back_by_two = ({"user": "goes_back", "by": by, "client_waits": False} for by in (1, 2))
+    closes = {"user": "closes_the_window", "client_waits": True}
+    waits = {"client_waits": True}
+
+    def do(action: dict[str, Any], *follows: dict[str, Any], **changes: str) -> tuple[Any, ...]:
+        """`changes` says what is different after the step: the history with the entry in front in brackets, the stack of a tab
+        from the bottom to the top, and the text in the field of the chosen tab."""
+        return action, follows, changes
+
+    def visit(path: str, entry: int, **changes: str) -> tuple[Any, ...]:
+        return do(opens(path), server(path), hears, shows(path, entry), **changes)
+
+    scenarios: list[dict[str, Any]] = []
+
+    def add(name: str, description: str, *steps: tuple[Any, ...]) -> None:
+        state = {"history": "[/]", "text": "", "inbox": "", "settings": "", "help": ""}
+        written = []
+        for action, follows, changes in steps:
+            assert changes.keys() <= state.keys()
+            state |= changes
+            urls = [app + path.strip("[]") for path in state["history"].split()]
+            front = next(index for index, path in enumerate(state["history"].split()) if path.startswith("["))
+            written.append({
+                **action,
+                "client_calls": [entry for entry in follows if "call" in entry],
+                "expected": [entry for entry in follows if "call" not in entry],
+                "history": {"urls": urls, "index": front},
+                "stacks": {tab: [app + path for path in state[tab].split()] for tab in ("inbox", "settings", "help")},
+                "text": state["text"],
+            })
+        scenarios.append({"id": name, "description": description, "steps": written})
+
+    # The inbox shows a mail, and the settings show the profile, in which the user has changed the name.
+    two_stacks = (
+        visit("/mail", 1, history="/ [/mail]", inbox="/ /mail"),
+        do(settings),
+        visit("/profile", 2, history="/ /mail [/profile]", settings="/mail /profile"),
+        do(types("Ada"), text="Ada"),
+    )
+    to_the_inbox = do(inbox, returns("/mail"), hears, again("/mail", 1), history="/ [/mail] /profile", text="")
+    add("a_new_page_in_the_inbox",
+        "Meanwhile, the user opens another mail in the inbox. As in a browser, the history loses everything after the list. But the settings still show the profile, so it comes back as it was.",
+        *two_stacks, to_the_inbox,
+        do(back, returns("/"), hears, again("/", 0), history="[/] /mail /profile", inbox=""),
+        visit("/other", 1, history="/ [/other]", inbox="/ /other"),
+        do(settings, returns("/profile"), hears, again("/profile", 2), history="/ /other [/profile]", text="Ada"),
+        do(back, returns("/mail", "/profile"), hears, again("/mail", 2), history="/ /other [/mail]", settings="", text=""))  # fmt: skip
+    add("the_same_in_one_document",
+        "Scripts have made all entries with `pushState`. The page stays in front, and hears `popstate` for an entry that comes back.",
+        do(script("history.pushState", "/mail"), shows("/mail", 1, kind=1), history="/ [/mail]", inbox="/ /mail"),
+        do(settings),
+        do(script("history.pushState", "/profile"), shows("/profile", 2, kind=1), history="/ /mail [/profile]", settings="/mail /profile"),
+        do(types("Ada"), text="Ada"),
+        do(inbox, returns("/mail"), shows("/mail", 1, kind=3), popstate, history="/ [/mail] /profile", text=""),
+        do(back, returns("/"), shows("/", 0, kind=3), popstate, history="[/] /mail /profile", inbox=""),
+        do(script("history.pushState", "/other"), shows("/other", 1, kind=1), history="/ [/other]", inbox="/ /other"),
+        do(settings, returns("/profile"), shows("/profile", 2, kind=1), popstate, history="/ /other [/profile]", text="Ada"))  # fmt: skip
+
+    # From here on, the history has lost two entries of the settings.
+    two_outside = (
+        *two_stacks,
+        visit("/password", 3, history="/ /mail /profile [/password]", settings="/mail /profile /password", text=""),
+        do(inbox, returns("/mail"), hears, again("/mail", 1), history="/ [/mail] /profile /password"),
+        visit("/reply", 2, history="/ /mail [/reply]", inbox="/ /mail /reply"),
+    )
+    to_the_password = do(settings, returns("/password"), hears, again("/password", 3), history="/ /mail /reply [/password]")
+    add("two_entries_of_another_stack",
+        "Only the page on top comes back at first. When the user goes back from there, the one below takes its place in the history, so `history.length` does not grow.",
+        *two_outside, to_the_password,
+        do(back, returns("/profile", "/password"), hears, again("/profile", 3), history="/ /mail /reply [/profile]", settings="/mail /profile", text="Ada"),
+        do(back, returns("/mail", "/profile"), hears, again("/mail", 1), history="/ [/mail] /reply /profile", settings="", text=""),
+        visit("/about", 2, history="/ /mail [/about]", settings="/mail /about"),
+        do(inbox, returns("/reply"), hears, again("/reply", 3), history="/ /mail /about [/reply]"))  # fmt: skip
+    add("back_over_a_page_of_another_stack",
+        "The user goes back by two pages. The step goes over the reply, but the inbox still shows it. So the user does not leave it, and it comes back later.",
+        *two_outside, to_the_password,
+        do(back_by_two, returns("/mail", "/password", "/profile"), hears, again("/mail", 1), history="/ [/mail] /reply /password", settings=""),
+        visit("/about", 2, history="/ /mail [/about]", settings="/mail /about"),
+        do(inbox, returns("/reply"), hears, again("/reply", 3), history="/ /mail /about [/reply]"),
+        do(back, returns("/mail", "/reply"), hears, again("/mail", 1), history="/ [/mail] /about /reply", inbox="/ /mail"))  # fmt: skip
+    add("three_stacks", "Each stack keeps its pages, whatever happens in the others.",
+        *two_stacks,
+        do(help_tab, text=""),
+        visit("/question", 3, history="/ /mail /profile [/question]", help="/profile /question"),
+        do(inbox, returns("/mail"), hears, again("/mail", 1), history="/ [/mail] /profile /question"),
+        visit("/reply", 2, history="/ /mail [/reply]", inbox="/ /mail /reply"),
+        do(settings, returns("/profile"), hears, again("/profile", 3), history="/ /mail /reply [/profile]", text="Ada"),
+        visit("/password", 4, history="/ /mail /reply /profile [/password]", settings="/mail /profile /password", text=""),
+        do(help_tab, returns("/question"), hears, again("/question", 5), history="/ /mail /reply /profile /password [/question]"),
+        do(back, returns("/profile", "/question"), hears, again("/profile", 3), history="/ /mail /reply [/profile] /password /question", help=""),
+        do(settings, returns("/password"), hears, again("/password", 4), history="/ /mail /reply /profile [/password] /question"))  # fmt: skip
+    add("an_entry_that_comes_back_twice", "Nothing is different the second time.",
+        *two_stacks, to_the_inbox,
+        visit("/reply", 2, history="/ /mail [/reply]", inbox="/ /mail /reply"),
+        do(settings, returns("/profile"), hears, again("/profile", 3), history="/ /mail /reply [/profile]", text="Ada"),
+        do(inbox, returns("/reply"), hears, again("/reply", 2), history="/ /mail [/reply] /profile", text=""),
+        visit("/answer", 3, history="/ /mail /reply [/answer]", inbox="/ /mail /reply /answer"),
+        do(settings, returns("/profile"), hears, again("/profile", 4), history="/ /mail /reply /answer [/profile]", text="Ada"))  # fmt: skip
+    add("a_script_goes_back",
+        "The user goes back over the mail, so it goes off all stacks. The profile comes later in the history, and the user has not left it. So it stays in the settings, also when the next page drops its entry.",
+        *two_stacks, to_the_inbox,
+        do(script("history.back"), hears, again("/", 0), history="[/] /mail /profile", inbox="", settings="/ /profile"),
+        visit("/other", 1, history="/ [/other]", inbox="/ /other"),
+        do(settings, returns("/profile"), hears, again("/profile", 2), history="/ /other [/profile]", text="Ada"))  # fmt: skip
+    add("a_script_goes_back_by_two", "It goes over two pages of the settings. The help comes later in the history, and stays.",
+        *two_stacks,
+        do(help_tab, text=""),
+        visit("/question", 3, history="/ /mail /profile [/question]", help="/profile /question"),
+        do(settings, returns("/profile"), hears, again("/profile", 2), history="/ /mail [/profile] /question", text="Ada"),
+        visit("/password", 3, history="/ /mail /profile [/password]", settings="/mail /profile /password", text=""),
+        do(help_tab, returns("/question"), hears, again("/question", 4), history="/ /mail /profile /password [/question]"),
+        do(settings, returns("/password"), hears, again("/password", 3), history="/ /mail /profile [/password] /question"),
+        do(script("history.go", by=-2), hears, again("/mail", 1), history="/ [/mail] /profile /password /question", settings="", help="/mail /question"),
+        do(help_tab, returns("/question"), hears, again("/question", 4), history="/ /mail /profile /password [/question]"))  # fmt: skip
+    add("a_script_goes_forward", "That takes nothing off a stack. The settings still show the password, which is above the page to which the script goes.",
+        *two_stacks,
+        visit("/password", 3, history="/ /mail /profile [/password]", settings="/mail /profile /password", text=""),
+        do(inbox, returns("/mail"), hears, again("/mail", 1), history="/ [/mail] /profile /password"),
+        do(script("history.go", by=1), hears, again("/profile", 2), history="/ /mail [/profile] /password"),
+        do(settings, returns("/password"), hears, again("/password", 3), history="/ /mail /profile [/password]"))  # fmt: skip
+    add("a_script_goes_back_from_an_entry_that_has_come_back",
+        "It leads to the page in the inbox, which comes before in the history. The settings show the page below the one that is gone.",
+        *two_outside, to_the_password,
+        do(script("history.back"), hears, again("/reply", 2), history="/ /mail [/reply] /password", settings="/mail /profile", text="Ada"))  # fmt: skip
+
+    # The profile wants to ask before the user leaves it.
+    listens = script("addEventListener")
+    draft = (
+        *two_stacks[:3],
+        do(listens),
+        do(types("Ada"), can_ask(2), text="Ada"),
+        to_the_inbox,
+        do(opens("/reply"), server("/reply"), hears, shows("/reply", 2), can_ask(OUTSIDE), history="/ /mail [/reply]", inbox="/ /mail /reply"),
+    )
+    add("nobody_asks_about_a_page_that_stays",
+        "The history loses the entry of a page that wants to ask, but the user can still see the page in the settings. It counts when the window closes, and when the user goes back from it.",
+        *draft,
+        do(closes, hears, asks()), do(answers(False)),
+        do(settings, returns("/profile"), hears, again("/profile", 3), can_ask(3), history="/ /mail /reply [/profile]", text="Ada"),
+        do(back | waits, returns("/mail", "/profile"), hears, asks()),
+        do(answers(False), shows("/profile", 3, kind=3)),
+        do(back | waits, returns("/mail", "/profile"), hears, asks()),
+        do(answers(True), again("/mail", 1), can_ask(-1), history="/ [/mail] /reply /profile", settings="", text=""))  # fmt: skip
+    add("one_question_for_two_pages",
+        "The user goes back by two pages, and both have a draft. The lower one is outside of the history. If the user stays, nothing has moved.",
+        *two_stacks[:3],
+        do(listens),
+        do(types("Ada"), can_ask(2), text="Ada"),
+        visit("/password", 3, history="/ /mail /profile [/password]", settings="/mail /profile /password", text=""),
+        do(listens),
+        do(types("1234"), can_ask(3), text="1234"),
+        do(inbox, returns("/mail"), hears, again("/mail", 1), can_ask(2), history="/ [/mail] /profile /password", text=""),
+        do(opens("/reply"), server("/reply"), hears, shows("/reply", 2), can_ask(OUTSIDE), history="/ /mail [/reply]", inbox="/ /mail /reply"),
+        do(settings, returns("/password"), hears, again("/password", 3), can_ask(3), history="/ /mail /reply [/password]", text="1234"),
+        do(back_by_two | waits, returns("/mail", "/password", "/profile"), hears, asks()),
+        do(answers(False), shows("/password", 3, kind=3)),
+        do(back_by_two | waits, returns("/mail", "/password", "/profile"), hears, asks()),
+        do(answers(True), again("/mail", 1), can_ask(-1), history="/ [/mail] /reply /password", settings="", text=""))  # fmt: skip
+    add("only_the_lower_page_has_a_draft",
+        "It is outside of the history, so the client does not learn which entry can ask. A step by one page does not touch it. One that also leaves an entry outside of the history has to wait.",
+        *two_stacks[:3],
+        do(listens),
+        do(types("Ada"), can_ask(2), text="Ada"),
+        visit("/password", 3, history="/ /mail /profile [/password]", settings="/mail /profile /password", text=""),
+        visit("/about", 4, history="/ /mail /profile /password [/about]", settings="/mail /profile /password /about"),
+        do(inbox, returns("/mail"), hears, again("/mail", 1), history="/ [/mail] /profile /password /about"),
+        do(opens("/reply"), server("/reply"), hears, shows("/reply", 2), can_ask(OUTSIDE), history="/ /mail [/reply]", inbox="/ /mail /reply"),
+        do(settings, returns("/about"), hears, again("/about", 3), history="/ /mail /reply [/about]"),
+        do(back, returns("/password", "/about"), hears, again("/password", 3), history="/ /mail /reply [/password]", settings="/mail /profile /password"),
+        do(back_by_two | waits, returns("/mail", "/password", "/profile"), hears, asks()),
+        do(answers(True), again("/mail", 1), can_ask(-1), history="/ [/mail] /reply /password", settings=""))  # fmt: skip
+    add("the_client_forgets_a_page_with_a_draft",
+        "A page without tabs takes the place of the first one, so all its stacks are gone, but the user has not left what they have shown. As soon as the history loses these entries, too, the client says so. Nobody was asked about the draft, and the console says that.",
+        *draft[:-1],
+        do(back, returns("/"), hears, again("/", 0), history="[/] /mail /profile", inbox=""),
+        do(script("location.replace", "/login"), server("/login"), hears, shows("/login", 0, hint=2), history="[/login] /mail /profile", settings=""),
+        do(opens("/start"), server("/start"), hears, shows("/start", 1), can_ask(OUTSIDE), forgets("/mail"), forgets("/profile"), client(4, level=3), can_ask(-1),
+           history="/login [/start]"))  # fmt: skip
+    add("the_hint_pop_to_root", "The new page takes the place of all others, also of those outside of the history.",
+        *draft,
+        do(opens("/start", hint=5), server("/start"), hears, asks()),
+        do(answers(True), shows("/start", 0, hint=5), can_ask(-1), history="[/start]", inbox="", settings=""),
+        do(settings))  # fmt: skip
+
+    add("ten_minutes_later",
+        "A page outside of the history waits as long as every other covered page. After that, the engine builds it again from its source, without the server. What the user has typed is gone, as after \"back\".",
+        *two_outside,
+        do({"time_passes_ms": 600_001}),
+        do(settings, returns("/password"), hears, shows("/password", 3), history="/ /mail /reply [/password]"),
+        do(back, returns("/profile", "/password"), hears, shows("/profile", 3), history="/ /mail /reply [/profile]", settings="/mail /profile"))  # fmt: skip
+    add("memory_is_critical", "The engine keeps no covered page, but it still has the entries.",
+        *two_outside,
+        do({"app": "says_that_memory_is_critical"}),
+        do(settings, returns("/password"), hears, shows("/password", 3), history="/ /mail /reply [/password]"))  # fmt: skip
+    add("the_answer_to_a_form",
+        "It comes back like every other page. If the engine does not have it any more, it asks before it sends the form again.",
+        *two_stacks[:3],
+        do({"user": "sends_the_form", "url": f"{app}/order"}, server("/order", "POST"), hears, shows("/order", 3),
+           history="/ /mail /profile [/order]", settings="/mail /profile /order"),
+        do(inbox, returns("/mail"), hears, again("/mail", 1), history="/ [/mail] /profile /order"),
+        visit("/reply", 2, history="/ /mail [/reply]", inbox="/ /mail /reply"),
+        do(settings, returns("/order"), hears, again("/order", 3), history="/ /mail /reply [/order]"),
+        do(inbox, returns("/reply"), hears, again("/reply", 2), history="/ /mail [/reply] /order"),
+        do({"app": "says_that_memory_is_critical"}),
+        do(settings, returns("/order"), hears, asks(kind=4)),
+        do(answers(True), server("/order", "POST"), shows("/order", 3), history="/ /mail /reply [/order]"))  # fmt: skip
+
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "What happens when a client shows the one history in several back stacks, and a new page in one of them drops entries that another one still shows (SPEC.md Sections 9.1 and 9.5).",
+        "pages_description": "Every page has the same three tabs, `inbox`, `settings` and `help`, and each tab has a stack with a text field in it. Around it is a form with `post`. Only `/login` has no tabs. The tab starts with a page at `/`, where the inbox is chosen. No script listens at the start. Every entry has another address, so the scenarios name an entry by its address, and a client uses its key.",
+        "scenarios_description": "The user `opens` a link in the chosen tab, `chooses_a_tab`, `goes_back` in its stack by one page or by several, `types` into its text field, `sends_the_form` around it, `answers` a question, or `closes_the_window`. A script calls a method, or listens for `beforeunload` and cancels it. `by` is the number for `history.go`. `client_waits`: the client moves nothing by itself, but asks the engine first, because a page can ask. The last CRANE_EVENT_BEFOREUNLOAD has its entry, or 2147483647 for a page outside of the history. Then the client waits if the user leaves any entry that is not in the history. `client_calls` lists what the client then calls. `left` has the entries that no stack shows any more after that, the upper one first. Every other call is the same as with one stack, so it is not there. A client can also call `forgetEntry` for an entry that the user has left. The engine ignores that. `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Commits are left out, and `tab_id`, and the text in the console. After the step, `history` is what a script sees, and `history.length` is the number of its `urls`. `stacks` has what each stack shows, from the bottom to the top. An empty one shows what the page in front has there. While the engine asks, everything stays as it was. `text` is what the text field in the chosen tab shows.",
+        "scenarios": scenarios,
+    }
+    write_json(out_dir / "navigation" / "stacks.json", doc)
     return doc
 
 
@@ -7198,6 +7465,9 @@ def choose_files(element: str, *files: tuple[str, str, str]) -> dict[str, Any]:
     return {"user": "chooses_files", "id": element, "files": [dict(zip(keys, file, strict=True)) for file in files]}
 
 
+COMES_BACK = {"user": "comes_back"}
+
+
 # What a script does, by itself or when it hears an event
 
 
@@ -8059,6 +8329,7 @@ def form_data_cases() -> list[dict[str, Any]]:
             html=None,
             note="In a browser, the attribute no longer counts after an edit, and `dogs` is sent.",
         ),
+        *forgotten_values(),
         sends(
             "a_listener_changes_the_data",
             "4.10.22.4",
@@ -8070,6 +8341,53 @@ def form_data_cases() -> list[dict[str, Any]]:
                 on("formdata", "form", "delete", name="a"),
                 on("formdata", "form", "set", name="b", value="new"),
             ],
+        ),
+    ]
+
+
+def forgotten_values() -> list[dict[str, Any]]:
+    """With `autocomplete="off"`, a control has the value of the page again when the user comes back."""
+
+    def case(name: str, description: str, form: str, written: list[str | None], forgotten: str) -> dict[str, Any]:
+        """`written` has the `autocomplete` of each control. They have the names a, b, c and so on."""
+        names = "abcdefghijklmnopqrstuvwxyz"[: len(written)]
+        words = ["" if text is None else f' autocomplete="{text}"' for text in written]
+        controls = "".join(
+            f'<TextField id="{control}" name="{control}" value="old"{text}/>' for control, text in zip(names, words, strict=True)
+        )
+        return form_case(
+            name,
+            "4.10.19.7.2",
+            description,
+            f'<WebForm id="form" action="/send"{form}>{controls}{GO}</WebForm>',
+            [*(typed(control, "new") for control in names), COMES_BACK, press("go")],
+            SENT,
+            get("/send?" + "&".join(f"{control}={'old' if control in forgotten else 'new'}" for control in names)),
+            html=None,
+            note="By the standard, a browser does the same with a page that it has kept. The comparison with browsers keeps none.",
+        )
+
+    return [
+        case(
+            "autocomplete_off_on_a_control",
+            "The user goes to another page and comes back. Only a control that says `off` has the value of the page again.",
+            "",
+            ["off", " OFF ", None, "on", "name", "false"],
+            "ab",
+        ),
+        case(
+            "autocomplete_off_on_the_form",
+            "The form decides for every control that says nothing. A control that says something else keeps its value.",
+            ' autocomplete="off"',
+            [None, "", "on", "Name", "section-gift shipping home tel webauthn", "webauthn"],
+            "ab",
+        ),
+        case(
+            "a_wrong_autocomplete",
+            "Unknown words, and known ones that do not fit together or are in the wrong order, count as nothing. So the form decides.",
+            ' autocomplete="off"',
+            ["nope", "home name", "tel home", "home shipping tel", "name section-gift", "on name", "name name", "name webauthn off"],
+            "abcdefgh",
         ),
     ]
 
@@ -10233,8 +10551,9 @@ def generate_forms(out_dir: Path) -> dict[str, dict[str, Any]]:
         "`listeners` are there from the start: when `on` hears `event`, its script does something. `steps` come one after the "
         "other. The user `presses` a button, `presses_return` in a field, `chooses_files` in the dialog of an element, or "
         "`edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing "
-        "there is null. A `script` is a method of the element `id`, or of the event or its `formData`. `setValue` sets the "
-        "property `value`. If the script gets a result or an error, `returns` or `throws` says which one."
+        "there is null. The user `comes_back` after a visit to another page. A `script` is a method of the element `id`, or of the "
+        "event or its `formData`. `setValue` sets the property `value`. If the script gets a result or an error, `returns` or "
+        "`throws` says which one."
     )
     results = (
         "`events` lists each click, submit, invalid, formdata and reset that the page hears, in this order, with the element "
@@ -10286,6 +10605,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
     unidirectional_doc = generate_unidirectional_suite(out_dir)
     own_sites_doc = generate_own_sites_suite(out_dir)
     leaving_doc = generate_leaving_suite(out_dir)
+    stacks_doc = generate_stacks_suite(out_dir)
     files_doc = generate_files_suite(out_dir)
     saved_screens_doc = generate_saved_screens_suite(out_dir)
     back_and_forward_doc = generate_back_and_forward_suite(out_dir)
@@ -10313,6 +10633,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "own_site_cases": len(own_sites_doc["cases"]),
         "leaving_scenarios": len(leaving_doc["scenarios"]),
         "leaving_browser_cases": len(leaving_doc["browser_cases"]),
+        "stacks_scenarios": len(stacks_doc["scenarios"]),
         "file_answer_cases": len(files_doc["answer_cases"]),
         "file_name_cases": len(files_doc["name_cases"]),
         "file_scenarios": len(files_doc["scenarios"]),

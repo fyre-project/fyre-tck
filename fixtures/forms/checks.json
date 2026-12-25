@@ -84,6 +84,12 @@
       "value_attributes": [
         "selection"
       ],
+      "form_role_attributes": [
+        "selection",
+        "selectionMode",
+        "allowsMultipleSelection",
+        "multiple"
+      ],
       "state_attributes": [
         {
           "state": 5,
@@ -99,6 +105,12 @@
       "control_state_schema": 3,
       "value_attributes": [
         "selection"
+      ],
+      "form_role_attributes": [
+        "selection",
+        "selectionMode",
+        "allowsMultipleSelection",
+        "multiple"
       ],
       "state_attributes": [
         {
@@ -597,7 +609,7 @@
       "description": "The user has to select at least one row.",
       "note": null,
       "url": "https://app.example/page",
-      "vml": "<WebForm id=\"form\" action=\"/send\"><List id=\"q\" name=\"q\" required=\"true\"><Text tag=\"a\">Inbox</Text><Text tag=\"b\">Drafts</Text></List><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><List id=\"q\" name=\"q\" selection=\"\" required=\"true\"><Text tag=\"a\">Inbox</Text><Text tag=\"b\">Drafts</Text></List><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
       "html": "<form id=\"form\" action=\"/send\"><select id=\"q\" name=\"q\" required=\"\" multiple=\"\"><option value=\"a\">Inbox</option><option value=\"b\">Drafts</option></select><button id=\"go\" type=\"submit\">Go</button></form>",
       "listeners": [],
       "steps": [
@@ -629,6 +641,49 @@
         "id": "q",
         "mistake": "valueMissing"
       },
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_list_that_only_arranges_its_rows",
+      "standard": "4.10.7",
+      "description": "Without a `selection`, nobody can select a row, so the list is no control and `required` means nothing for it.",
+      "note": "In a browser, such a list is a `<ul>`.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><List name=\"q\" required=\"true\"><TextField name=\"a\" value=\"1\"/><TextField name=\"b\" value=\"2\"/></List><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?a=1&b=2",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
       "dismiss": null,
       "differs_in": {}
     },

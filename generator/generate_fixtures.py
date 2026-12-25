@@ -466,6 +466,7 @@ class WireEncoder:
         self.write_str(spec["tag_name"])
         self.write_str_list(spec.get("observed_attributes", []))
         self.write_u8(spec.get("form_role", 0))
+        self.write_str_list(spec.get("form_role_attributes", []))
         self.write_u8(spec.get("control_state_schema", 0))
         self.write_str_list(spec.get("value_attributes", []))
         self.write_str_list(spec.get("presence_attributes", []))
@@ -1358,6 +1359,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             "tag_name": tag_name,
             "observed_attributes": [],
             "form_role": 0,
+            "form_role_attributes": [],
             "control_state_schema": 0,
             "value_attributes": [],
             "presence_attributes": [],
@@ -1510,6 +1512,15 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 value_attributes=["selection"],
                 default_value="#000000",
                 state_attributes=[state_attribute("opaque", "supportsOpacity", "false")],
+            ),
+            # Without one of these attributes, it only arranges its rows and is no control
+            definition(
+                "List",
+                form_role=2,
+                form_role_attributes=["selection", "selectionMode", "allowsMultipleSelection", "multiple"],
+                control_state_schema=3,
+                value_attributes=["selection"],
+                default_aria_role="list",
             ),
             # The user chooses files with it, and it needs no modifier for that. Its files are in no ControlState
             definition(
@@ -2690,6 +2701,13 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
         {**text_control("TextField", ["value", "text"], False), "form_role": 2},
         {"tag_name": "Toggle", "form_role": 2, "control_state_schema": 2, "value_attributes": ["isOn"]},
         {"tag_name": "Slider", "form_role": 2, "control_state_schema": 4, "value_attributes": ["value"]},
+        {
+            "tag_name": "List",
+            "form_role": 2,
+            "form_role_attributes": ["selection", "selectionMode"],
+            "control_state_schema": 3,
+            "value_attributes": ["selection"],
+        },
         {"tag_name": "Button", "form_role": 3},
     ]
 
@@ -3118,7 +3136,7 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
         ),
         case(
             "selectors_of_forms",
-            "`:required`, `:optional`, `:valid` and `:invalid` match the controls of a form as in HTML, also without a form. A form is invalid if one of its controls is, wherever that is on the page. A control that is never checked matches neither `:valid` nor `:invalid`. `required` means nothing for a control that always has a value. Of the buttons, only one with `type=\"submit\"` can be valid. `:user-valid` and `:user-invalid` match nothing before the user has done something (VSS 5.1).",
+            "`:required`, `:optional`, `:valid` and `:invalid` match the controls of a form as in HTML, also without a form. A form is invalid if one of its controls is, wherever that is on the page. A control that is never checked matches neither `:valid` nor `:invalid`. `required` means nothing for a control that always has a value. Of the buttons, only one with `type=\"submit\"` can be valid. A list without a `selection` only arranges its rows, so it is no control. `:user-valid` and `:user-invalid` match nothing before the user has done something (VSS 5.1).",
             [
                 '<WebForm id="wrong_form">',
                 '  <TextField id="empty" required="true"/>',
@@ -3134,6 +3152,9 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
                 '  <Button id="send" type="submit" required="true"/>',
                 '  <Button id="button"/>',
                 '  <Text id="text" required="true">A</Text>',
+                '  <List id="rows" required="true"><Text id="row">A</Text></List>',
+                '  <List id="no_row" required="true" selection=""><Text tag="a">A</Text></List>',
+                '  <List id="one_row" selectionMode="single" selection="a"><Text tag="a">A</Text></List>',
                 "</WebForm>",
                 '<WebForm id="right_form"><TextField id="right" value="Ada"/></WebForm>',
                 '<WebForm id="far_form"/>',
@@ -3161,6 +3182,10 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
                 "send": ["opacity(0.3)"],
                 "button": [],
                 "text": [],
+                "rows": [],
+                "row": [],
+                "no_row": ["opacity(0.1)", "opacity(0.4)"],
+                "one_row": ["opacity(0.2)", "opacity(0.3)"],
                 "right_form": ["opacity(0.3)"],
                 "right": ["opacity(0.2)", "opacity(0.3)"],
                 "far_form": ["opacity(0.4)"],
@@ -9902,8 +9927,17 @@ def form_check_cases() -> list[dict[str, Any]]:
             "a_row_that_is_missing",
             "4.10.7",
             "The user has to select at least one row.",
-            '<List id="q" name="q" required="true"><Text tag="a">Inbox</Text><Text tag="b">Drafts</Text></List>',
+            '<List id="q" name="q" selection="" required="true"><Text tag="a">Inbox</Text><Text tag="b">Drafts</Text></List>',
             "valueMissing",
+        ),
+        sends(
+            "a_list_that_only_arranges_its_rows",
+            "4.10.7",
+            "Without a `selection`, nobody can select a row, so the list is no control and `required` means nothing for it.",
+            '<List name="q" required="true"><TextField name="a" value="1"/><TextField name="b" value="2"/></List>',
+            "a=1&b=2",
+            html=None,
+            note="In a browser, such a list is a `<ul>`.",
         ),
         fails(
             "a_row_with_an_empty_tag",
@@ -11116,6 +11150,11 @@ def form_elements() -> list[dict[str, Any]]:
     a_range = {"min_attributes": ["min", "lowerBound", "in"], "max_attributes": ["max", "upperBound", "in"], "step_attributes": ["step"]}
     of_days = {"min_attributes": ["start", "min"], "max_attributes": ["end", "max"]}
     shown = [state("day_only", "displayedComponents", "date"), state("time_only", "displayedComponents", "hourAndMinute")]
+    # Without one of these attributes, a list only arranges its rows.
+    selectable = {
+        "form_role_attributes": ["selection", "selectionMode", "allowsMultipleSelection", "multiple"],
+        "state_attributes": [state("multiple", "multiple")],
+    }
     others = ("DisclosureGroup", "Form", "HStack", "Section", "Tab", "TableColumn", "TableRow", "TabView", "Text", "ToolbarItem", "VStack")
     return [
         {"tag_name": "WebForm", "form_role": 1},
@@ -11125,8 +11164,8 @@ def form_elements() -> list[dict[str, Any]]:
         control("TextEditor", 1, "value", "text", state_attributes=[state("multiline", "")]),
         control("Toggle", 2, "isOn", "checked", presence_attributes=["checked"]),
         control("Picker", 3, "selection", "value"),
-        control("List", 3, "selection", state_attributes=[state("multiple", "multiple")]),
-        control("Table", 3, "selection", state_attributes=[state("multiple", "multiple")]),
+        control("List", 3, "selection", **selectable),
+        control("Table", 3, "selection", **selectable),
         control("Slider", 4, "value", **a_range, default_min="0", default_max="1"),
         control("Stepper", 4, "value", **a_range),
         control("DatePicker", 5, "selection", "value", "date", default_value="now", **of_days, state_attributes=shown),

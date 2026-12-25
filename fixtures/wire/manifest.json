@@ -341,8 +341,8 @@
       "bin": "dialect_manifest_basic.bin",
       "json": "dialect_manifest_basic.json",
       "record_kind": "DialectManifest",
-      "byte_length": 2745,
-      "sha256": "f07c4ac0f8634feecd7c3e84d2bb7a88469b48a6a81edfbc6fb25d70fe7a5e13"
+      "byte_length": 2970,
+      "sha256": "dd70379a0f7eb4163b053c9ffe41ed2d8d6c6a7a7cc262592f5b8a448e6b1045"
     }
   ],
   "invalid": [
@@ -420,8 +420,8 @@
         "InvalidTag"
       ],
       "reason": "The state 11 of an attribute is unknown; only 0 (disabled) to 10 (opaque) are valid.",
-      "byte_length": 630,
-      "sha256": "0d9dda59504af401db7e08f8ab7b7f4d23f321e23799358b3b802da06cf14778"
+      "byte_length": 634,
+      "sha256": "401ca62ccccb87bc7c2ac3575fc89288f68b9c7b575286ed9f991f55cb775d56"
     },
     {
       "name": "invalid_form_role",
@@ -431,8 +431,8 @@
         "InvalidTag"
       ],
       "reason": "The form_role 4 is unknown; only 0 (none), 1 (form), 2 (control) and 3 (button) are valid.",
-      "byte_length": 609,
-      "sha256": "8e226a9514070a3a1620747a073579aaa537f79ac5ebecee8a4ff27f6d065d0c"
+      "byte_length": 613,
+      "sha256": "2b5bb0c0478f63aa16feb96c0dd096b135f746c6051a494dfcfb32db5f172de5"
     },
     {
       "name": "invalid_control_state_schema",
@@ -442,8 +442,8 @@
         "InvalidTag"
       ],
       "reason": "The control_state_schema 9 is unknown; only 0 (none) to 8 (files) are valid.",
-      "byte_length": 609,
-      "sha256": "01aa5926d50fbcd4712a984dcc2c85ee4d1e1fa2e22c8f316e4993a6c38658e8"
+      "byte_length": 613,
+      "sha256": "f5521ec28a1a6b5313b52f2f5ef761a8095031b66d426dc988248ffeaae79dfd"
     },
     {
       "name": "invalid_call_response_tag_3",

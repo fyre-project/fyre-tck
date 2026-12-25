@@ -84,6 +84,12 @@
       "value_attributes": [
         "selection"
       ],
+      "form_role_attributes": [
+        "selection",
+        "selectionMode",
+        "allowsMultipleSelection",
+        "multiple"
+      ],
       "state_attributes": [
         {
           "state": 5,
@@ -99,6 +105,12 @@
       "control_state_schema": 3,
       "value_attributes": [
         "selection"
+      ],
+      "form_role_attributes": [
+        "selection",
+        "selectionMode",
+        "allowsMultipleSelection",
+        "multiple"
       ],
       "state_attributes": [
         {

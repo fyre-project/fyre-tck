@@ -567,12 +567,13 @@ class IndependentWireDecoder:
         content_type = self.utf8_str()
         vss_media_type = self.utf8_str()
         ecount = self.u32()
-        self._check_prealloc(ecount, MAX_LIST_ITEMS, 65)
+        self._check_prealloc(ecount, MAX_LIST_ITEMS, 71)
         elements = []
         for _ in range(ecount):
             tag_name = self.utf8_str()
             obs = self.str_list()
             form_role = self.choice("FormRole", 3)
+            form_role_attributes = self.str_list()
             schema = self.u8()
             if schema > 8:
                 raise IndependentWireError("InvalidTag", f"ControlStateSchema={schema}")
@@ -580,6 +581,7 @@ class IndependentWireDecoder:
                 "tag_name": tag_name,
                 "observed_attributes": obs,
                 "form_role": form_role,
+                "form_role_attributes": form_role_attributes,
                 "control_state_schema": schema,
                 "value_attributes": self.str_list(),
                 "presence_attributes": self.str_list(),
@@ -1001,7 +1003,10 @@ class StyleModel:
         return next((element.get(name) for name in names if element.get(name)), "")
 
     def role(self, element: ElementTree.Element) -> str | None:
-        return [None, "form", "control", "button"][self.elements.get(element.tag, {}).get("form_role", 0)]
+        spec = self.elements.get(element.tag, {})
+        needed = spec.get("form_role_attributes", [])
+        has_role = not needed or any(name in element.attrib for name in needed)
+        return [None, "form", "control", "button"][spec.get("form_role", 0) if has_role else 0]
 
     def around(self, element: ElementTree.Element) -> list[ElementTree.Element]:
         parent = self.parents.get(element)
@@ -2645,8 +2650,10 @@ class TestWireGoldenFixtures(unittest.TestCase):
         for spec in manifest["elements"]:
             roles.setdefault(spec["form_role"], []).append(spec["tag_name"])
         self.assertEqual(roles[1], ["WebForm"])
-        controls = ["TextField", "SecureField", "Slider", "Toggle", "TextEditor", "DatePicker", "ColorPicker", "PhotosPicker"]
+        controls = ["TextField", "SecureField", "Slider", "Toggle", "TextEditor", "DatePicker", "ColorPicker", "List", "PhotosPicker"]
         self.assertEqual(roles[2], controls)
+        needed = {spec["tag_name"]: spec["form_role_attributes"] for spec in manifest["elements"] if spec["form_role_attributes"]}
+        self.assertEqual(needed, {"List": ["selection", "selectionMode", "allowsMultipleSelection", "multiple"]})
         self.assertEqual(roles[3], ["Button"])
         self.assertEqual(manifest["file_modifiers"], ["fileImporter", "photosPicker"])
         self.assertEqual([text["key"] for text in manifest["validation_messages"]], ["valueMissing", "tooShort"])

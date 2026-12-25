@@ -873,7 +873,7 @@
     },
     {
       "id": "selectors_of_forms",
-      "description": "`:required`, `:optional`, `:valid` and `:invalid` match the controls of a form as in HTML, also without a form. A form is invalid if one of its controls is, wherever that is on the page. A control that is never checked matches neither `:valid` nor `:invalid`. `required` means nothing for a control that always has a value. Of the buttons, only one with `type=\"submit\"` can be valid. `:user-valid` and `:user-invalid` match nothing before the user has done something (VSS 5.1).",
+      "description": "`:required`, `:optional`, `:valid` and `:invalid` match the controls of a form as in HTML, also without a form. A form is invalid if one of its controls is, wherever that is on the page. A control that is never checked matches neither `:valid` nor `:invalid`. `required` means nothing for a control that always has a value. Of the buttons, only one with `type=\"submit\"` can be valid. A list without a `selection` only arranges its rows, so it is no control. `:user-valid` and `:user-invalid` match nothing before the user has done something (VSS 5.1).",
       "elements": [
         {
           "tag_name": "WebForm",
@@ -906,11 +906,23 @@
           ]
         },
         {
+          "tag_name": "List",
+          "form_role": 2,
+          "form_role_attributes": [
+            "selection",
+            "selectionMode"
+          ],
+          "control_state_schema": 3,
+          "value_attributes": [
+            "selection"
+          ]
+        },
+        {
           "tag_name": "Button",
           "form_role": 3
         }
       ],
-      "vml": "<VStack>\n  <WebForm id=\"wrong_form\">\n    <TextField id=\"empty\" required=\"true\"/>\n    <TextField id=\"filled\" required=\"true\" value=\"Ada\"/>\n    <TextField id=\"free\"/>\n    <TextField id=\"no_email\" type=\"email\" value=\"ada\"/>\n    <TextField id=\"read_only\" required=\"true\" readonly=\"true\"/>\n    <TextField id=\"disabled\" required=\"true\" disabled=\"true\"/>\n    <TextField id=\"hidden\" required=\"true\" hidden=\"true\"/>\n    <Toggle id=\"off\" required=\"true\"/>\n    <Toggle id=\"on\" required=\"true\" isOn=\"true\"/>\n    <Slider id=\"slider\" required=\"true\"/>\n    <Button id=\"send\" type=\"submit\" required=\"true\"/>\n    <Button id=\"button\"/>\n    <Text id=\"text\" required=\"true\">A</Text>\n  </WebForm>\n  <WebForm id=\"right_form\"><TextField id=\"right\" value=\"Ada\"/></WebForm>\n  <WebForm id=\"far_form\"/>\n  <TextField id=\"far\" form=\"far_form\" required=\"true\"/>\n  <TextField id=\"alone\" required=\"true\" aria-invalid=\"true\" value=\"Ada\"/>\n</VStack>\n",
+      "vml": "<VStack>\n  <WebForm id=\"wrong_form\">\n    <TextField id=\"empty\" required=\"true\"/>\n    <TextField id=\"filled\" required=\"true\" value=\"Ada\"/>\n    <TextField id=\"free\"/>\n    <TextField id=\"no_email\" type=\"email\" value=\"ada\"/>\n    <TextField id=\"read_only\" required=\"true\" readonly=\"true\"/>\n    <TextField id=\"disabled\" required=\"true\" disabled=\"true\"/>\n    <TextField id=\"hidden\" required=\"true\" hidden=\"true\"/>\n    <Toggle id=\"off\" required=\"true\"/>\n    <Toggle id=\"on\" required=\"true\" isOn=\"true\"/>\n    <Slider id=\"slider\" required=\"true\"/>\n    <Button id=\"send\" type=\"submit\" required=\"true\"/>\n    <Button id=\"button\"/>\n    <Text id=\"text\" required=\"true\">A</Text>\n    <List id=\"rows\" required=\"true\"><Text id=\"row\">A</Text></List>\n    <List id=\"no_row\" required=\"true\" selection=\"\"><Text tag=\"a\">A</Text></List>\n    <List id=\"one_row\" selectionMode=\"single\" selection=\"a\"><Text tag=\"a\">A</Text></List>\n  </WebForm>\n  <WebForm id=\"right_form\"><TextField id=\"right\" value=\"Ada\"/></WebForm>\n  <WebForm id=\"far_form\"/>\n  <TextField id=\"far\" form=\"far_form\" required=\"true\"/>\n  <TextField id=\"alone\" required=\"true\" aria-invalid=\"true\" value=\"Ada\"/>\n</VStack>\n",
       "vss": ":required { opacity(0.1); }\n:optional { opacity(0.2); }\n:valid { opacity(0.3); }\n:invalid { opacity(0.4); }\n:user-valid { opacity(0.5); }\n:user-invalid { opacity(0.6); }\n",
       "expected": {
         "resolved_styles_by_id": {
@@ -958,6 +970,16 @@
           ],
           "button": [],
           "text": [],
+          "rows": [],
+          "row": [],
+          "no_row": [
+            "opacity(0.1)",
+            "opacity(0.4)"
+          ],
+          "one_row": [
+            "opacity(0.2)",
+            "opacity(0.3)"
+          ],
           "right_form": [
             "opacity(0.3)"
           ],
@@ -1011,6 +1033,18 @@
           "control_state_schema": 4,
           "value_attributes": [
             "value"
+          ]
+        },
+        {
+          "tag_name": "List",
+          "form_role": 2,
+          "form_role_attributes": [
+            "selection",
+            "selectionMode"
+          ],
+          "control_state_schema": 3,
+          "value_attributes": [
+            "selection"
           ]
         },
         {

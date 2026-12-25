@@ -633,6 +633,7 @@ class StrictWireDecoder:
         tag_name = self.read_str()
         observed = self.read_str_list()
         form_role = self.read_enum("FormRole", 3)
+        form_role_attributes = self.read_str_list()
         schema = self.read_u8()
         if schema > 8:
             raise WireDecodeError("InvalidTag", f"Invalid ControlStateSchema {schema}")
@@ -663,6 +664,7 @@ class StrictWireDecoder:
             "tag_name": tag_name,
             "observed_attributes": observed,
             "form_role": form_role,
+            "form_role_attributes": form_role_attributes,
             "control_state_schema": schema,
             "value_attributes": value_attributes,
             "presence_attributes": presence_attributes,
@@ -693,7 +695,7 @@ class StrictWireDecoder:
         content_type = self.read_str()
         vss_media_type = self.read_str()
         elem_count = self.read_u32()
-        self.check_list_prealloc(elem_count, MAX_LIST_ITEMS, 65)
+        self.check_list_prealloc(elem_count, MAX_LIST_ITEMS, 71)
         elements = [self.read_element_definition_spec() for _ in range(elem_count)]
         modifiers = self.read_str_list()
         attribute_references = self.read_str_list()
@@ -983,6 +985,11 @@ test "fyre-tck fields arrive where crane-mock expects them" {
         const photos = manifest.elements[manifest.elements.len - 1];
         try expectEqualStrings("PhotosPicker", photos.tag_name);
         try expectEqual(.files, photos.control_state_schema);
+        try expectEqual(0, photos.form_role_attributes.len);
+        const rows = manifest.elements[manifest.elements.len - 2];
+        try expectEqualStrings("List", rows.tag_name);
+        try expectEqualStrings("selection", rows.form_role_attributes[0]);
+        try expectEqualStrings("selection", rows.value_attributes[0]);
         try expectEqualStrings("sheet.isPresented", manifest.attribute_references[0]);
         try expectEqualStrings("scaleEffect", manifest.prepared_modifiers[0]);
         try expectEqualStrings("fileImporter", manifest.file_modifiers[0]);

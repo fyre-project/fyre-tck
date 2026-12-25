@@ -10426,6 +10426,79 @@ def form_check_cases() -> list[dict[str, Any]]:
             "q=ada",
             script("setCustomValidity", "a", value="No."),
         ),
+        form_case(
+            "the_mistakes_of_a_disabled_field",
+            custom,
+            "`validity` says what is wrong with a value, also if nobody checks it. The field takes no part in the checks, so it stops nothing.",
+            page('<TextField id="mail" name="mail" type="email" value="ada" disabled="true"/>'),
+            [
+                script("validity", "mail", returns=["typeMismatch"]),
+                script("setCustomValidity", "mail", value="Taken"),
+                script("validity", "mail", returns=["customError", "typeMismatch"]),
+                script("willValidate", "mail", returns=False),
+                script("checkValidity", "mail", returns=True),
+                script("validationMessage", "mail", returns=""),
+                press("go"),
+            ],
+            SENT,
+            get("/send?"),
+        ),
+        form_case(
+            "what_is_missing_where_nobody_can_change_it",
+            required,
+            "A text that nobody can change is never missing. For a switch, a choice and a file, that makes no difference.",
+            page(
+                '<TextField id="a" name="a" required="true" disabled="true"/><TextField id="b" name="b" required="true" readonly="true"/>'
+                '<TextEditor id="c" name="c" required="true" disabled="true"/><Toggle id="d" name="d" required="true" disabled="true"/>'
+                '<Toggle id="e" name="e" required="true" readonly="true"/>'
+                '<Picker id="f" name="f" required="true" disabled="true"><Text tag="s">Small</Text></Picker>'
+                '<PhotosPicker id="g" name="g" required="true" disabled="true"/>',
+            ),
+            [
+                *(script("validity", control, returns=["valid"]) for control in "abc"),
+                *(script("validity", control, returns=["valueMissing"]) for control in "defg"),
+                *(script("willValidate", control, returns=False) for control in "abcdefg"),
+                press("go"),
+            ],
+            SENT,
+            get("/send?b="),
+        ),
+        form_case(
+            "the_mistakes_of_a_hidden_field",
+            "4.10.5.1.1",
+            "Only what the page itself says is one, as with `type=\"hidden\"` in HTML.",
+            page('<TextField id="step" name="step" value="x" pattern="[0-9]" required="true" hidden="true"/>'),
+            [
+                script("validity", "step", returns=["valid"]),
+                script("setCustomValidity", "step", value="Too late"),
+                script("validity", "step", returns=["customError"]),
+                script("willValidate", "step", returns=False),
+                press("go"),
+            ],
+            SENT,
+            get("/send?step=x"),
+        ),
+        form_case(
+            "the_mistakes_of_buttons",
+            "4.10.6",
+            "A button only has what the page itself says. Only a submit button is checked.",
+            page("", '<Button id="plain">More</Button><Button id="undo" type="reset">Undo</Button>' + GO),
+            [
+                *(script("validity", button, returns=["valid"]) for button in ("plain", "undo", "go")),
+                *(script("setCustomValidity", button, value="We are closed.") for button in ("plain", "undo", "go")),
+                *(script("validity", button, returns=["customError"]) for button in ("plain", "undo", "go")),
+                *(script("willValidate", button, returns=button == "go") for button in ("plain", "undo", "go")),
+                script("validationMessage", "undo", returns=""),
+                script("validationMessage", "go", returns="We are closed."),
+            ],
+        ),
+        form_case(
+            "line_breaks_in_a_message_of_the_page",
+            custom,
+            "Each one is a single LF.",
+            page(field("")),
+            [script("setCustomValidity", "q", value="a\r\nb\rc\n\r\n"), script("validationMessage", "q", returns="a\nb\nc\n\n")],
+        ),
         fails(
             "a_mistake_that_stays_after_a_reset",
             custom,
@@ -10816,8 +10889,9 @@ def generate_forms(out_dir: Path) -> dict[str, dict[str, Any]]:
         "other. The user `presses` a button, `presses_return` in a field, `chooses_files` in the dialog of an element, or "
         "`edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing "
         "there is null. The user `comes_back` after a visit to another page. A `script` is a method of the element `id`, or of the "
-        "event or its `formData`. `setValue` sets the property `value`. If the script gets a result or an error, `returns` or "
-        "`throws` says which one."
+        "event or its `formData`. `setValue` sets the property `value`, and `validity`, `willValidate` and `validationMessage` read "
+        "one. If the script gets a result or an error, `returns` or `throws` says which one. For `validity`, it is a list of what is "
+        "true in it, with `valid` at the end."
     )
     results = (
         "`events` lists each click, submit, invalid, formdata and reset that the page hears, in this order, with the element "

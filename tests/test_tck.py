@@ -3038,6 +3038,7 @@ class TestForms(unittest.TestCase):
     SCRIPTS = {
         "submit": set(), "requestSubmit": {"submitter"}, "reset": set(), "click": set(), "remove": set(),
         "checkValidity": {"returns"}, "reportValidity": {"returns"}, "setCustomValidity": {"value"}, "setValue": {"value"},
+        "validity": {"returns"}, "willValidate": {"returns"}, "validationMessage": {"returns"},
         "setAttribute": {"name", "value"}, "removeAttribute": {"name"}, "dispatchEvent": {"value"},
         "preventDefault": set(), "append": {"name", "value"}, "set": {"name", "value"}, "delete": {"name"},
     }  # fmt: skip

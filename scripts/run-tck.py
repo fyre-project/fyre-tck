@@ -1238,7 +1238,7 @@ const Action = struct {
     submitter: ?[]const u8 = null,
     control_state: ?State = null,
     files: []const File = &.{},
-    returns: ?bool = null,
+    returns: ?std.json.Value = null,
     throws: ?[]const u8 = null,
 };
 const Event = struct { event: []const u8, id: []const u8, submitter: ?[]const u8 };
@@ -1483,14 +1483,22 @@ const World = struct {
         var dec = wire.Decoder.init(answer.ptr.?[0..answer.len]);
         const response = try dec.readCallResponse(self.arena);
         const found = switch (response) {
-            .value => |json| json,
+            .value => |json| if (std.mem.eql(u8, script, "validity")) try self.listOf(json) else json,
             .@"error" => |exception| exception.name,
             .bytes => unreachable,
         };
-        const expected = if (action.throws) |name| name else if (action.returns) |value| (if (value) "true" else "false") else found;
+        const expected = action.throws orelse if (action.returns) |value| try std.json.Stringify.valueAlloc(self.arena, value, .{}) else found;
         if (!std.mem.eql(u8, expected, found) or (response == .@"error") != (action.throws != null)) {
             self.mistake = try std.fmt.allocPrint(self.arena, "{s} returns {s} and not {s}", .{ script, found, expected });
         }
+    }
+
+    /// What is true in a `ValidityState`
+    fn listOf(self: *World, json: []const u8) ![]const u8 {
+        const validity = try std.json.parseFromSliceLeaky(std.json.ArrayHashMap(bool), self.arena, json, .{});
+        var names: std.ArrayList([]const u8) = .empty;
+        for (validity.map.keys(), validity.map.values()) |name, is_true| if (is_true) try names.append(self.arena, name);
+        return std.json.Stringify.valueAlloc(self.arena, names.items, .{});
     }
 
     fn run(self: *World, case: *const Case, profile_wire: []const u8) !void {

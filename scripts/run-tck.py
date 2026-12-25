@@ -2354,6 +2354,39 @@ test "fyre-tck several stacks share one history" {
     try std.testing.expectEqual(0, failures);
 }
 
+// Another stack still shows each of the pages, so the user leaves none of them. Whatever step counts at the end, the page to which the
+// other one leads waits as it was.
+test "fyre-tck two threads go to different pages at the same time" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    var app = App{ .arena = arena_state.allocator() };
+    try app.start(&.{site});
+    defer capi.crane_mock_host_destroy(app.host);
+    const mail, const other = .{ site ++ "/mail", site ++ "/other" };
+    for ([_][]const u8{ mail, other }) |url| try app.serve(url);
+    try app.openPages(&.{ .{ .url = site ++ "/" }, .{ .url = mail } }, false);
+    try app.act(&.{ .user = "types", .text = "Ada" });
+    try app.act(&.{ .user = "opens", .url = other, .presentation_hint = 1 });
+    // The hook of the pages would run in both threads.
+    capi.crane_mock_host_set_event_hook(app.host, null, null, null);
+    for (0..200) |round| {
+        errdefer std.debug.print("in round {d}\n", .{round});
+        var waiting = std.atomic.Value(usize).init(2);
+        var threads: [2]std.Thread = undefined;
+        for (&threads, [_][]const u8{ mail, site ++ "/" }) |*thread, url| thread.* = try std.Thread.spawn(.{}, struct {
+            fn run(host: @TypeOf(app.host), tab_id: u64, entry: []const u8, address: []const u8, others: *std.atomic.Value(usize)) void {
+                _ = others.fetchSub(1, .acq_rel);
+                while (others.load(.acquire) > 0) std.Thread.yield() catch {};
+                capi.crane_mock_host_return_to_entry(host, tab_id, .fromSlice(entry), .fromSlice(address), .fromSlice(""));
+            }
+        }.run, .{ app.host, app.tab_id, app.keys.get(url).?, url, &waiting });
+        for (threads) |thread| thread.join();
+        try app.returnTo(mail, &.{});
+        try std.testing.expectEqualStrings("Ada", (try app.field()).control_state.text.value);
+        try app.returnTo(other, &.{});
+    }
+}
+
 test "fyre-tck steps and jumps within a page" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();

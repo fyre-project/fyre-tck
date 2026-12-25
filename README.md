@@ -34,7 +34,7 @@ Executable conformance test vectors, golden binary wire fixtures, and static-aud
 | 8 | `fixtures/calls/` | `page_calls.json`, `cancelled_requests.json` | Which capability calls need a tap, the five error names, and 54 calls from a page with the one answer that each must get. `file_reads` and `saved_names` say how many bytes `fyre.files` returns, and which file name it offers. And 8 scenarios for calls and dialogs that nobody waits for any more, because their page is gone, and for those of a page that is only covered. |
 | 9 | `fixtures/events/` | `style_event_names.json`, `hover.json`, `fonts.json` | Event names that a modifier in a style must refuse, in other letter cases too, and names that are fine. And 6 scenarios for the pointer: a client only reports it while the page needs it. And 13 for the fonts of a page: which file a name stands for, and when an element hears `load` or `error`. |
 | 10 | `fixtures/vml/` | `boolean_attributes.json`, `raw_text.json`, `page_body.json`, `control_values.json` | 85 values of boolean attributes, and 15 documents with raw text in `<style>` and `<script>`, each with what the parser must return. And 6 pages with what a client shows of them: the root is always the `<body>`, and only its content is shown. And 132 controls with the value that the engine reads from their attributes, also if it is missing, wrong, a list or outside of its range, and 12 scenarios for what a page, a script and the user change later. A date, a number and a color are always written in the same way, a date in the time zone of the user. They also say which values the engine warns about, and that no warning contains a secret. |
-| 11 | `fixtures/forms/` | `data.json`, `requests.json`, `events.json`, `checks.json`, `files.json`, `answers.json`, `scripts.json` | 465 cases for `<WebForm>`, which works like a form in a browser: what it sends (`data.json`) (106), how it sends it (`requests.json`) (77), which events the page hears (`events.json`) (91), which values are wrong (`checks.json`) (122), files (`files.json`) (24), where the answer of the server leads (`answers.json`) (24), and what a script finds (`scripts.json`) (21). 424 of them have the same page for a browser, and Chrome 159, Firefox 161 and WebKit of macOS 27.3 have shown that the results are right. See [below](#forms). |
+| 11 | `fixtures/forms/` | `data.json`, `requests.json`, `events.json`, `checks.json`, `files.json`, `answers.json`, `scripts.json` | 481 cases for `<WebForm>`, which works like a form in a browser: what it sends (`data.json`) (106), how it sends it (`requests.json`) (77), which events the page hears (`events.json`) (91), which values are wrong (`checks.json`) (122), files (`files.json`) (24), where the answer of the server leads (`answers.json`) (40), and what a script finds (`scripts.json`) (21). 440 of them have the same page for a browser, and Chrome 159, Firefox 161 and WebKit of macOS 27.3 have shown that the results are right. See [below](#forms). |
 
 ### Wire Fixtures
 
@@ -69,10 +69,10 @@ A case is a page, what happens there, and what has to come out. Every case has t
 | `request` | The method, the whole address, the content type and the body, or null if nothing is sent |
 | `invalid_controls`, `told` | The controls with a wrong value that the engine reports in the last step, and the one that the user sees a message about |
 | `dismiss` | What the engine reports when the form closes the sheet around it (`method="dialog"`), or null |
-| `html`, `differs_in` | The same page for a browser, and the browsers that do something else than the standard |
+| `html`, `differs_in` | The same page for a browser, and the browsers that do something else than the case, or sometimes do |
 | `profile` | Only in cases about another device, such as a TV: what the window says about itself, in place of the `profile` at the top of the file |
 | `headers` | Only in cases about what a server allows: the headers with which it sends the page, such as `Content-Security-Policy` |
-| `event_names` | Only in cases about `input` and `change`: the events that count, in place of the five above |
+| `event_names` | Only in cases about `input`, `change` and `popstate`: the events that count, in place of the five above |
 | `needs` | Only in cases that not every engine can run. An engine leaves out what it cannot do, as `crane-mock` does with all of them: `scripts` (it runs the JavaScript of a page), `headers` (a test can see all headers of a request), `encodings` (it writes every encoding of the web), and `patterns` (it reads every regular expression of JavaScript) |
 | `opens` | Only if the address does not go to the tab: what the client gets with `CRANE_EVENT_OPEN_URL`. In all other cases, it gets none |
 
@@ -82,7 +82,7 @@ In `answers.json`, it goes on after the form is sent. The user has come to the p
 |---|---|
 | `answers` | What the server answers, one after the other. After the last one, it always answers with a page |
 | `requests` | All requests that it gets, without the fragment of the address |
-| `can_begin` | Only for a browser: what it can already ask for before a later plan counts. Nobody sees the answer |
+| `can_begin` | Only for a browser: what it may ask for, too, before a later plan counts, or because it does not have a page any more |
 | `history` | The address of each entry, and which one is in front |
 | `shows` | The address that the user sees at the end, and whether it is still the same page, with everything that was typed |
 

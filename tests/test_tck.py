@@ -2747,8 +2747,8 @@ class TestForms(unittest.TestCase):
         "customError", "badInput", "valueMissing", "typeMismatch", "patternMismatch", "tooLong", "tooShort",
         "rangeUnderflow", "rangeOverflow", "stepMismatch",
     }  # fmt: skip
-    # What a step of the user or of a script says, apart from its `id`
-    USER = {"edits": {"control_state"}, "presses": set(), "presses_return": set(), "chooses_files": {"files"}}
+    # What a step of the user says, and what one of a script says apart from its `id`
+    USER = {"edits": {"id", "control_state"}, "presses": {"id"}, "presses_return": {"id"}, "chooses_files": {"id", "files"}, "comes_back": set()}
     SCRIPTS = {
         "submit": set(), "requestSubmit": {"submitter"}, "reset": set(), "click": set(), "remove": set(),
         "checkValidity": {"returns"}, "reportValidity": {"returns"}, "setCustomValidity": {"value"}, "setValue": {"value"},
@@ -2794,7 +2794,7 @@ class TestForms(unittest.TestCase):
                 self.assertTrue(case["steps"])
                 for step in case["steps"]:
                     if "user" in step:
-                        self.assertEqual(set(step), {"user", "id"} | self.USER[step["user"]])
+                        self.assertEqual(set(step), {"user"} | self.USER[step["user"]])
                     else:
                         self.check_script(step)
                 for listener in case["listeners"]:

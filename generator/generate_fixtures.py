@@ -7198,6 +7198,9 @@ def choose_files(element: str, *files: tuple[str, str, str]) -> dict[str, Any]:
     return {"user": "chooses_files", "id": element, "files": [dict(zip(keys, file, strict=True)) for file in files]}
 
 
+COMES_BACK = {"user": "comes_back"}
+
+
 # What a script does, by itself or when it hears an event
 
 
@@ -8059,6 +8062,7 @@ def form_data_cases() -> list[dict[str, Any]]:
             html=None,
             note="In a browser, the attribute no longer counts after an edit, and `dogs` is sent.",
         ),
+        *forgotten_values(),
         sends(
             "a_listener_changes_the_data",
             "4.10.22.4",
@@ -8070,6 +8074,53 @@ def form_data_cases() -> list[dict[str, Any]]:
                 on("formdata", "form", "delete", name="a"),
                 on("formdata", "form", "set", name="b", value="new"),
             ],
+        ),
+    ]
+
+
+def forgotten_values() -> list[dict[str, Any]]:
+    """With `autocomplete="off"`, a control has the value of the page again when the user comes back."""
+
+    def case(name: str, description: str, form: str, written: list[str | None], forgotten: str) -> dict[str, Any]:
+        """`written` has the `autocomplete` of each control. They have the names a, b, c and so on."""
+        names = "abcdefghijklmnopqrstuvwxyz"[: len(written)]
+        words = ["" if text is None else f' autocomplete="{text}"' for text in written]
+        controls = "".join(
+            f'<TextField id="{control}" name="{control}" value="old"{text}/>' for control, text in zip(names, words, strict=True)
+        )
+        return form_case(
+            name,
+            "4.10.19.7.2",
+            description,
+            f'<WebForm id="form" action="/send"{form}>{controls}{GO}</WebForm>',
+            [*(typed(control, "new") for control in names), COMES_BACK, press("go")],
+            SENT,
+            get("/send?" + "&".join(f"{control}={'old' if control in forgotten else 'new'}" for control in names)),
+            html=None,
+            note="By the standard, a browser does the same with a page that it has kept. The comparison with browsers keeps none.",
+        )
+
+    return [
+        case(
+            "autocomplete_off_on_a_control",
+            "The user goes to another page and comes back. Only a control that says `off` has the value of the page again.",
+            "",
+            ["off", " OFF ", None, "on", "name", "false"],
+            "ab",
+        ),
+        case(
+            "autocomplete_off_on_the_form",
+            "The form decides for every control that says nothing. A control that says something else keeps its value.",
+            ' autocomplete="off"',
+            [None, "", "on", "Name", "section-gift shipping home tel webauthn", "webauthn"],
+            "ab",
+        ),
+        case(
+            "a_wrong_autocomplete",
+            "Unknown words, and known ones that do not fit together or are in the wrong order, count as nothing. So the form decides.",
+            ' autocomplete="off"',
+            ["nope", "home name", "tel home", "home shipping tel", "name section-gift", "on name", "name name", "name webauthn off"],
+            "abcdefgh",
         ),
     ]
 
@@ -10233,8 +10284,9 @@ def generate_forms(out_dir: Path) -> dict[str, dict[str, Any]]:
         "`listeners` are there from the start: when `on` hears `event`, its script does something. `steps` come one after the "
         "other. The user `presses` a button, `presses_return` in a field, `chooses_files` in the dialog of an element, or "
         "`edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing "
-        "there is null. A `script` is a method of the element `id`, or of the event or its `formData`. `setValue` sets the "
-        "property `value`. If the script gets a result or an error, `returns` or `throws` says which one."
+        "there is null. The user `comes_back` after a visit to another page. A `script` is a method of the element `id`, or of the "
+        "event or its `formData`. `setValue` sets the property `value`. If the script gets a result or an error, `returns` or "
+        "`throws` says which one."
     )
     results = (
         "`events` lists each click, submit, invalid, formdata and reset that the page hears, in this order, with the element "

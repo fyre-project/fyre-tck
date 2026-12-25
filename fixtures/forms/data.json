@@ -277,7 +277,7 @@
     "dir": "ltr",
     "tz": "Europe/Berlin"
   },
-  "steps_description": "`listeners` are there from the start: when `on` hears `event`, its script does something. `steps` come one after the other. The user `presses` a button, `presses_return` in a field, `chooses_files` in the dialog of an element, or `edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing there is null. A `script` is a method of the element `id`, or of the event or its `formData`. `setValue` sets the property `value`. If the script gets a result or an error, `returns` or `throws` says which one.",
+  "steps_description": "`listeners` are there from the start: when `on` hears `event`, its script does something. `steps` come one after the other. The user `presses` a button, `presses_return` in a field, `chooses_files` in the dialog of an element, or `edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing there is null. The user `comes_back` after a visit to another page. A `script` is a method of the element `id`, or of the event or its `formData`. `setValue` sets the property `value`. If the script gets a result or an error, `returns` or `throws` says which one.",
   "results_description": "`events` lists each click, submit, invalid, formdata and reset that the page hears, in this order, with the element and, for `submit`, the button. A `click` only counts from a button. `request` is what is sent, or null. For `multipart/form-data`, take what comes after `boundary=` in the content type, and write BOUNDARY in its place, there and in the body. Then compare the texts. `invalid_controls` lists the wrong controls that the engine reports in the last step (CRANE_EVENT_INVALID_CONTROLS), and `told` is the one of them that the user sees a message about. `dismiss` is what the engine reports for `method=\"dialog\"` (CRANE_EVENT_DISMISS): the form, and the value of the button.",
   "cases": [
     {
@@ -4519,6 +4519,304 @@
       "request": {
         "method": "GET",
         "url": "https://app.example/send?q=birds",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "autocomplete_off_on_a_control",
+      "standard": "4.10.19.7.2",
+      "description": "The user goes to another page and comes back. Only a control that says `off` has the value of the page again.",
+      "note": "By the standard, a browser does the same with a page that it has kept. The comparison with browsers keeps none.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"a\" name=\"a\" value=\"old\" autocomplete=\"off\"/><TextField id=\"b\" name=\"b\" value=\"old\" autocomplete=\" OFF \"/><TextField id=\"c\" name=\"c\" value=\"old\"/><TextField id=\"d\" name=\"d\" value=\"old\" autocomplete=\"on\"/><TextField id=\"e\" name=\"e\" value=\"old\" autocomplete=\"name\"/><TextField id=\"f\" name=\"f\" value=\"old\" autocomplete=\"false\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "edits",
+          "id": "a",
+          "control_state": {
+            "kind": "text",
+            "value": "new"
+          }
+        },
+        {
+          "user": "edits",
+          "id": "b",
+          "control_state": {
+            "kind": "text",
+            "value": "new"
+          }
+        },
+        {
+          "user": "edits",
+          "id": "c",
+          "control_state": {
+            "kind": "text",
+            "value": "new"
+          }
+        },
+        {
+          "user": "edits",
+          "id": "d",
+          "control_state": {
+            "kind": "text",
+            "value": "new"
+          }
+        },
+        {
+          "user": "edits",
+          "id": "e",
+          "control_state": {
+            "kind": "text",
+            "value": "new"
+          }
+        },
+        {
+          "user": "edits",
+          "id": "f",
+          "control_state": {
+            "kind": "text",
+            "value": "new"
+          }
+        },
+        {
+          "user": "comes_back"
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?a=old&b=old&c=new&d=new&e=new&f=new",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "autocomplete_off_on_the_form",
+      "standard": "4.10.19.7.2",
+      "description": "The form decides for every control that says nothing. A control that says something else keeps its value.",
+      "note": "By the standard, a browser does the same with a page that it has kept. The comparison with browsers keeps none.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" autocomplete=\"off\"><TextField id=\"a\" name=\"a\" value=\"old\"/><TextField id=\"b\" name=\"b\" value=\"old\" autocomplete=\"\"/><TextField id=\"c\" name=\"c\" value=\"old\" autocomplete=\"on\"/><TextField id=\"d\" name=\"d\" value=\"old\" autocomplete=\"Name\"/><TextField id=\"e\" name=\"e\" value=\"old\" autocomplete=\"section-gift shipping home tel webauthn\"/><TextField id=\"f\" name=\"f\" value=\"old\" autocomplete=\"webauthn\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "edits",
+          "id": "a",
+          "control_state": {
+            "kind": "text",
+            "value": "new"
+          }
+        },
+        {
+          "user": "edits",
+          "id": "b",
+          "control_state": {
+            "kind": "text",
+            "value": "new"
+          }
+        },
+        {
+          "user": "edits",
+          "id": "c",
+          "control_state": {
+            "kind": "text",
+            "value": "new"
+          }
+        },
+        {
+          "user": "edits",
+          "id": "d",
+          "control_state": {
+            "kind": "text",
+            "value": "new"
+          }
+        },
+        {
+          "user": "edits",
+          "id": "e",
+          "control_state": {
+            "kind": "text",
+            "value": "new"
+          }
+        },
+        {
+          "user": "edits",
+          "id": "f",
+          "control_state": {
+            "kind": "text",
+            "value": "new"
+          }
+        },
+        {
+          "user": "comes_back"
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?a=old&b=old&c=new&d=new&e=new&f=new",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_wrong_autocomplete",
+      "standard": "4.10.19.7.2",
+      "description": "Unknown words, and known ones that do not fit together or are in the wrong order, count as nothing. So the form decides.",
+      "note": "By the standard, a browser does the same with a page that it has kept. The comparison with browsers keeps none.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" autocomplete=\"off\"><TextField id=\"a\" name=\"a\" value=\"old\" autocomplete=\"nope\"/><TextField id=\"b\" name=\"b\" value=\"old\" autocomplete=\"home name\"/><TextField id=\"c\" name=\"c\" value=\"old\" autocomplete=\"tel home\"/><TextField id=\"d\" name=\"d\" value=\"old\" autocomplete=\"home shipping tel\"/><TextField id=\"e\" name=\"e\" value=\"old\" autocomplete=\"name section-gift\"/><TextField id=\"f\" name=\"f\" value=\"old\" autocomplete=\"on name\"/><TextField id=\"g\" name=\"g\" value=\"old\" autocomplete=\"name name\"/><TextField id=\"h\" name=\"h\" value=\"old\" autocomplete=\"name webauthn off\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "edits",
+          "id": "a",
+          "control_state": {
+            "kind": "text",
+            "value": "new"
+          }
+        },
+        {
+          "user": "edits",
+          "id": "b",
+          "control_state": {
+            "kind": "text",
+            "value": "new"
+          }
+        },
+        {
+          "user": "edits",
+          "id": "c",
+          "control_state": {
+            "kind": "text",
+            "value": "new"
+          }
+        },
+        {
+          "user": "edits",
+          "id": "d",
+          "control_state": {
+            "kind": "text",
+            "value": "new"
+          }
+        },
+        {
+          "user": "edits",
+          "id": "e",
+          "control_state": {
+            "kind": "text",
+            "value": "new"
+          }
+        },
+        {
+          "user": "edits",
+          "id": "f",
+          "control_state": {
+            "kind": "text",
+            "value": "new"
+          }
+        },
+        {
+          "user": "edits",
+          "id": "g",
+          "control_state": {
+            "kind": "text",
+            "value": "new"
+          }
+        },
+        {
+          "user": "edits",
+          "id": "h",
+          "control_state": {
+            "kind": "text",
+            "value": "new"
+          }
+        },
+        {
+          "user": "comes_back"
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?a=old&b=old&c=old&d=old&e=old&f=old&g=old&h=old",
         "content_type": null,
         "body": null
       },

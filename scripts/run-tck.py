@@ -1416,6 +1416,10 @@ const World = struct {
 
     fn act(self: *World, step: Action) !void {
         const action = step.user orelse return self.runScript(step, 0);
+        if (std.mem.eql(u8, action, "comes_back")) {
+            capi.crane_mock_host_navigate(self.host, self.tab_id, .fromSlice("https://app.example/another"));
+            return capi.crane_mock_host_go_history(self.host, self.tab_id, -1, true);
+        }
         const node_id = self.nodes.get(step.id).?;
         if (std.mem.eql(u8, action, "presses")) return self.dispatch(.{ .activate = node_id });
         if (std.mem.eql(u8, action, "edits")) {
@@ -1536,6 +1540,7 @@ fn runForms(comptime file: []const u8) !void {
         for ([_][]const u8{ "https://app.example/send", if (case.request) |request| request.url else "/send" }) |url| {
             _ = capi.crane_mock_host_register_dynamic_route(world.host, .fromSlice(url), World.onRequest, &world, null, false);
         }
+        _ = capi.crane_mock_host_register_route(world.host, .fromSlice("/another"), .fromSlice("<Text/>"), false);
         try world.run(case, try encodeProfile(arena, if (case.profile) |*own| own else &suite.profile));
         world.check() catch {
             failures += 1;

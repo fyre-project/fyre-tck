@@ -1148,6 +1148,74 @@
       "differs_in": {}
     },
     {
+      "id": "an_encoded_word",
+      "content_disposition": "attachment; filename=\"=?UTF-8?B?w5xiZXJzaWNodC5jc3Y=?=\"",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "Übersicht.csv",
+      "in_a_browser": "Übersicht.csv",
+      "differs_in": {
+        "WebKit": "=?UTF-8?B?w5xiZXJzaWNodC5jc3Y=?="
+      }
+    },
+    {
+      "id": "an_encoded_word_with_letters",
+      "content_disposition": "attachment; filename=\"=?utf-8?q?=C3=9Cbersicht_1.csv?=\"",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "Übersicht 1.csv",
+      "in_a_browser": "Übersicht 1.csv",
+      "differs_in": {
+        "WebKit": "=?utf-8?q?=C3=9Cbersicht_1.csv?="
+      }
+    },
+    {
+      "id": "an_encoded_word_in_latin_1",
+      "content_disposition": "attachment; filename=\"=?ISO-8859-1?Q?=DCbersicht.csv?=\"",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "Übersicht.csv",
+      "in_a_browser": "Übersicht.csv",
+      "differs_in": {
+        "WebKit": "=?ISO-8859-1?Q?=DCbersicht.csv?="
+      }
+    },
+    {
+      "id": "several_encoded_words",
+      "content_disposition": "attachment; filename=\"Bericht =?UTF-8?B?w5xiZXI=?= =?UTF-8?B?c2ljaHQuY3N2?=\"",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "Bericht Übersicht.csv",
+      "in_a_browser": "Bericht Übersicht.csv",
+      "differs_in": {
+        "WebKit": "Bericht =?UTF-8?B?w5xiZXI=?= =?UTF-8?B?c2ljaHQuY3N2?="
+      }
+    },
+    {
+      "id": "a_text_after_an_encoded_word",
+      "content_disposition": "attachment; filename=\"=?UTF-8?Q?=C3=9Cb?= 1.csv\"",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "Üb 1.csv",
+      "in_a_browser": "Üb 1.csv",
+      "differs_in": {
+        "WebKit": "=?UTF-8?Q?=C3=9Cb?= 1.csv",
+        "Chrome": "Üb1.csv"
+      }
+    },
+    {
+      "id": "a_broken_encoded_word",
+      "content_disposition": "attachment; filename=\"=?UTF-8?Q?=C3=9Cb.csv\"",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "=_UTF-8_Q_=C3=9Cb.csv",
+      "in_a_browser": "=_UTF-8_Q_=C3=9Cb.csv",
+      "differs_in": {
+        "WebKit": "=?UTF-8?Q?=C3=9Cb.csv",
+        "Chrome": "report"
+      }
+    },
+    {
       "id": "only_the_address",
       "content_disposition": null,
       "url": "https://app.example/files/a.csv?as=/b.csv#c.csv",

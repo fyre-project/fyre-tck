@@ -5669,6 +5669,18 @@ def generate_files_suite(out_dir: Path) -> dict[str, Any]:
         name("other_letters_with_percent_signs", 'filename="%C3%9Cbersicht.csv"', "Übersicht.csv", WebKit="%C3%9Cbersicht.csv"),
         name("a_percent_sign_that_stands_for_itself", 'filename="100%.csv"', "100%.csv", Firefox="100_.csv"),
         name("other_letters_as_they_are", 'filename="Übersicht.csv"', "Übersicht.csv"),
+        # As in an old mail (RFC 2047)
+        *(
+            name(case_id, f'filename="{written}"', expected, **{"WebKit": written, **differs_in})
+            for case_id, written, expected, differs_in in (
+                ("an_encoded_word", "=?UTF-8?B?w5xiZXJzaWNodC5jc3Y=?=", "Übersicht.csv", {}),
+                ("an_encoded_word_with_letters", "=?utf-8?q?=C3=9Cbersicht_1.csv?=", "Übersicht 1.csv", {}),
+                ("an_encoded_word_in_latin_1", "=?ISO-8859-1?Q?=DCbersicht.csv?=", "Übersicht.csv", {}),
+                ("several_encoded_words", "Bericht =?UTF-8?B?w5xiZXI=?= =?UTF-8?B?c2ljaHQuY3N2?=", "Bericht Übersicht.csv", {}),
+                ("a_text_after_an_encoded_word", "=?UTF-8?Q?=C3=9Cb?= 1.csv", "Üb 1.csv", {"Chrome": "Üb1.csv"}),
+                ("a_broken_encoded_word", "=?UTF-8?Q?=C3=9Cb.csv", "=_UTF-8_Q_=C3=9Cb.csv", {"Chrome": "report"}),
+            )
+        ),
         name("only_the_address", None, "a.csv", path="/files/a.csv?as=/b.csv#c.csv"),
         name("a_header_without_a_name", "size=3", "a.csv", path="/files/a.csv"),
         name("other_letters_in_the_address", None, "Größe #1.csv", path="/Gr%C3%B6%C3%9Fe%20%231.csv"),

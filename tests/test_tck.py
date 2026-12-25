@@ -24,6 +24,7 @@ import tempfile
 import unittest
 import zoneinfo
 from decimal import Decimal
+from email.header import decode_header, make_header
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urljoin, urlsplit
@@ -1688,8 +1689,9 @@ def name_of_file(disposition: str | None, url: str) -> str:
     for match in re.finditer(r';?\s*(?<![\w*])([\w*]+)\s*=\s*(?:"((?:\\.|[^"\\])*)"|([^;]*))', disposition or ""):
         quoted, plain = match[2], (match[3] or "").strip()
         parameters.setdefault(match[1].lower(), plain if quoted is None else re.sub(r"\\(.)", r"\1", quoted))
+    given = str(make_header(decode_header(parameters.get("filename", ""))))  # With words as in an old mail (RFC 2047)
     # What an escape stands for only counts if the whole name is text then.
-    names = [unquote(name) if "\ufffd" not in unquote(name) else name for name in (parameters.get("filename", ""), urlsplit(url).path.split("/")[-1])]
+    names = [unquote(name) if "\ufffd" not in unquote(name) else name for name in (given, urlsplit(url).path.split("/")[-1])]
     extended = re.fullmatch(r"([\w-]+)'[\w-]*'(.*)", parameters.get("filename*", ""))
     if extended and extended[1].lower() in ("utf-8", "iso-8859-1"):
         with contextlib.suppress(UnicodeDecodeError):

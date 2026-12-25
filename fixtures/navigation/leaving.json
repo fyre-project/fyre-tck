@@ -44,7 +44,7 @@
       "the_user_can_be_asked": true
     },
     "a_form_to_the_page_itself": {
-      "description": "A form with `post` to the address of the page itself, or out of a page that still loads",
+      "description": "A form with `post` to the address of the page itself. The answer is an entry of its own, as in browsers",
       "the_page_hears_it": true,
       "the_user_can_be_asked": true
     },
@@ -1680,8 +1680,8 @@
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/form",
-                "entry_index": 1,
-                "presentation_hint": 2,
+                "entry_index": 2,
+                "presentation_hint": 0,
                 "is_restored": false
               }
             },
@@ -1799,8 +1799,8 @@
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/form",
-                "entry_index": 1,
-                "presentation_hint": 2,
+                "entry_index": 2,
+                "presentation_hint": 0,
                 "is_restored": false
               }
             },
@@ -1861,8 +1861,8 @@
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/form",
-                "entry_index": 1,
-                "presentation_hint": 2,
+                "entry_index": 2,
+                "presentation_hint": 0,
                 "is_restored": false
               }
             }
@@ -6783,7 +6783,7 @@
     },
     {
       "id": "a_page_that_sends_its_form_by_itself",
-      "what_happens": "a_form_to_the_page_itself",
+      "what_happens": "a_form_to_another_page",
       "how_it_ends": "not_asked",
       "description": "The page sends its form before it has loaded completely. So the answer takes its place, and the client does not keep it.",
       "pages": [

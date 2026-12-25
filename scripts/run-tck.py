@@ -1260,6 +1260,7 @@ const Action = struct {
     control_state: ?State = null,
     is_final: bool = true,
     files: []const File = &.{},
+    success: bool = true,
     returns: ?std.json.Value = null,
     throws: ?[]const u8 = null,
     /// For a method of the window
@@ -1295,6 +1296,8 @@ const Case = struct {
     requests: []const Request = &.{},
     history: ?History = null,
     shows: ?Shown = null,
+    /// The steps come before the page has loaded completely.
+    while_it_loads: bool = false,
     /// Null if it is the one of all others
     profile: ?std.json.ArrayHashMap([]const u8) = null,
     /// What the server sends with the page
@@ -1493,6 +1496,7 @@ const World = struct {
         if (std.mem.eql(u8, event.name, "load")) {
             if (!self.has_page or self.first != null) return false;
             self.findElements() catch |err| std.debug.panic("{t}", .{err});
+            if (self.case.while_it_loads) self.takeSteps() catch |err| std.debug.panic("{t}", .{err});
         }
         const id = self.nameOf(event.node_id);
         for (self.case.event_names) |name| {
@@ -1551,7 +1555,7 @@ const World = struct {
         const start = std.mem.indexOf(u8, self.case.vml, "onCompletion: ");
         const name = if (start) |i| self.case.vml[i + "onCompletion: ".len ..] else "change";
         const end = std.mem.indexOfNone(u8, name, std.ascii.letters) orelse name.len;
-        const detail = try std.json.Stringify.valueAlloc(self.arena, .{ .success = true, .files = records, .text = [_][]const u8{} }, .{});
+        const detail = try std.json.Stringify.valueAlloc(self.arena, .{ .success = step.success, .files = records, .text = [_][]const u8{} }, .{});
         try self.dispatch(.{ .custom_event = .{ .node_id = node_id, .name = name[0..end], .detail_json = detail, .is_from_user = true } });
     }
 
@@ -1620,11 +1624,15 @@ const World = struct {
         capi.crane_mock_host_navigate(self.host, self.tab_id, .fromSlice(case.url), 0);
         try std.testing.expect(self.has_page);
         if (self.first == null) try self.findElements();
-        for (case.steps) |step| {
+        if (!case.while_it_loads) try self.takeSteps();
+        if (case.history != null) try self.look();
+    }
+
+    fn takeSteps(self: *World) !void {
+        for (self.case.steps) |step| {
             self.invalid_controls.clearRetainingCapacity();
             try self.act(step);
         }
-        if (case.history != null) try self.look();
     }
 
     fn findElements(self: *World) !void {

@@ -259,6 +259,7 @@ class Site:
         self.is_answering = threading.Event()
         self.is_answering.set()
         self.has_heard = threading.Event()
+        self.is_picture_there = threading.Event()  # A page with a picture has only loaded completely after that.
 
     def receive(self, method: str, path: str, headers: Any, body: bytes | None) -> Response:
         if self.page is not None:
@@ -267,6 +268,9 @@ class Site:
             content = page.encode()
             own = {"Content-Type": f"{kind}; charset=utf-8", "Content-Length": str(len(content))}
             return Response(content, {**own, **self.headers})
+        if path == "/picture":
+            self.is_picture_there.wait(PATIENCE)
+            return Response(b"", status=404)
         if path == "/heard":
             self.has_heard.set()
             return Response(b"", status=204)
@@ -733,14 +737,20 @@ def take_step(browser: Browser, step: dict[str, Any]) -> str | None:
         return None if answer == expected else f"{step['script']}() gave {answer or 'nothing'}"
     if step["user"] == "edits":
         edit(browser, step["id"], step["control_state"])
-    elif step["user"] == "chooses_files":
+    elif step["user"] == "chooses_files" and (step["files"] or step.get("success", True)):
         browser.evaluate(f"kit.chooseFiles({json.dumps(step['id'])}, {json.dumps(step['files'])})")
     elif step["user"] == "presses_return":
         browser.evaluate(f"kit.element({json.dumps(step['id'])}).focus()")
         browser.press("Enter")
     elif step["user"] == "presses":
         browser.click(*browser.ask(f"kit.target({json.dumps(step['id'])})"))
-    else:
+    elif step["user"] == "comes_back":
+        browser.evaluate(later("location.href = '/another'"))
+        wait_for("another page", lambda: try_to_ask(browser, "document.readyState == 'complete' && location.pathname == '/another'"))
+        browser.evaluate(later("history.back()"))
+        wait_for("the page of before", lambda: try_to_ask(browser, "window.kit != undefined && location.pathname != '/another'"))
+        browser.evaluate("void (kit.isLeft = false)")
+    elif step["user"] != "chooses_files":
         raise ValueError(step)
     return None
 
@@ -753,11 +763,17 @@ def run(browser: Browser, site: Site, case: dict[str, Any]) -> dict[str, Any]:
     """What a browser does with a case, in the form of the case itself."""
     browser.open("about:blank")  # Otherwise an address that only differs in its fragment would load nothing.
     wait_for("an empty page", lambda: browser.ask("location.href") == "about:blank")
-    site.expect(page_of(case), case.get("headers"), [Response(IN_A_WINDOW.encode())] if "opens" in case else None)
+    comes_back = {"user": "comes_back"} in case["steps"]
+    headers = {"Cache-Control": "no-cache"} if comes_back else case.get("headers")  # Firefox keeps no page with "no-store".
+    site.expect(page_of(case), headers, [Response(IN_A_WINDOW.encode())] if "opens" in case else None)
     browser.open(case["url"].replace(APP, site.origin))
     wait_for("the page", lambda: browser.ask("document.readyState == 'complete' && window.kit != undefined"))
     browser.evaluate(f"kit.listen({json.dumps(case['listeners'])})")
-    surprises = [take_step(browser, step) for step in case["steps"]]
+    surprises = []
+    for step in case["steps"]:
+        surprises.append(take_step(browser, step))
+        if step == {"user": "comes_back"}:
+            site.requests.clear()
     browser.evaluate("void (window.kit && kit.settle())")
 
     def result() -> Any:
@@ -775,8 +791,7 @@ def run(browser: Browser, site: Site, case: dict[str, Any]) -> dict[str, Any]:
         browser.new_page()  # The one that has opened the window is behind it.
     if len(site.requests) != (1 if url else 0):
         surprises.append(f"{len(site.requests)} requests, and the browser shows {url or 'the page of the case'}")
-    if browser.name in ("Chrome", "WebKit"):
-        found["events"] = without_habits(case, found["events"], found["dismiss"])
+    found["events"] = without_habits(browser, case, found["events"], found["dismiss"])
     request = as_in_a_case(site.requests[-1], url.replace(site.origin, APP)) if url and site.requests else None
     if request and "headers" in (case["request"] or {}):
         request["headers"] = {name: site.requests[-1]["headers"].get(name) for name in case["request"]["headers"]}
@@ -793,16 +808,16 @@ def as_in_a_case(request: dict[str, Any], url: str) -> dict[str, Any]:
 
 
 def without_habits(
-    case: dict[str, Any], events: list[dict[str, Any]], dismiss: dict[str, Any] | None
+    browser: Browser, case: dict[str, Any], events: list[dict[str, Any]], dismiss: dict[str, Any] | None
 ) -> list[dict[str, Any]]:
-    """Chrome and WebKit do two things with `formdata` that the standard does not say. One case names each of them. In all
-    others they are left out here, so that they do not hide another difference."""
+    """The browsers do not agree about `formdata`. One case names each difference. In all others they are left out here, so that
+    they do not hide another one."""
     if case["name"] in ("formdata_comes_once", "a_dialog"):
         return events
-    if dismiss:  # They send none if the form only closes a dialog.
-        return [*events, {"event": "formdata", "id": dismiss["id"], "submitter": None}]
+    if browser.name == "Firefox":  # It also sends one if the form only closes a dialog.
+        return events[:-1] if dismiss and events[-1]["event"] == "formdata" else events
     is_post = re.search(r'<form[^>]* method="post"', case["html"], re.IGNORECASE)
-    # They send a second one for `post`, because their event `navigate` needs the data, too. It can come before or after `popstate`.
+    # Chrome and WebKit send a second one for `post`, because their event `navigate` needs the data, too. It can come before or after `popstate`.
     ends = [place for place, event in enumerate(events) if event["event"] != "popstate"][-2:]
     if is_post and [events[place]["event"] for place in ends] == ["formdata", "formdata"]:
         return events[: ends[-1]] + events[ends[-1] + 1 :]
@@ -816,10 +831,12 @@ def run_with_answers(browser: Browser, site: Site, case: dict[str, Any]) -> dict
     browser.open(f"{site.origin}/start")
     wait_for("the start", lambda: try_to_ask(browser, "document.readyState == 'complete' && location.pathname == '/start'"))
     # The listeners are a part of the page, because it can send its form while it loads.
-    listeners = f"<script>kit.listen({json.dumps(case['listeners'])})</script>"
+    listeners, state = f"<script>kit.listen({json.dumps(case['listeners'])})</script>", "complete"
+    if "while_it_loads" in case:
+        listeners, state = f'{listeners}<img src="/picture"/>', "interactive"
     site.expect(page_of(case, listeners), case.get("headers"), [response_of(answer) for answer in case["answers"]])
     browser.evaluate(later(f"location.href = {json.dumps(case['url'].removeprefix(APP))}"))
-    wait_for("the page", lambda: try_to_ask(browser, "document.readyState == 'complete' && sessionStorage.events != undefined"))
+    wait_for("the page", lambda: try_to_ask(browser, f"document.readyState == '{state}' && sessionStorage.events != undefined"))
     surprises = [take_step(browser, step) for step in case["steps"]]
 
     expected = {key: case[key] for key in ("requests", "events", "history", "shows")}
@@ -831,12 +848,12 @@ def run_with_answers(browser: Browser, site: Site, case: dict[str, Any]) -> dict
         if (place := try_to_ask(browser, PLACE)) is None:
             continue
         place = json.loads(json.dumps(place).replace(site.origin, APP))
-        if browser.name in ("Chrome", "WebKit"):
-            place["events"] = without_habits(case, place["events"], None)
+        place["events"] = without_habits(browser, case, place["events"], None)
         requests = [{"method": request["method"], "url": APP + request["path"]} for request in site.requests]
         place["requests"] = [request for request in requests if request not in case.get("can_begin", [])]
         if place != found:
             found, changed = place, time.monotonic()
+    site.is_picture_there.set()
     return {**found, "surprises": [surprise for surprise in surprises if surprise]}
 
 

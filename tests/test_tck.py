@@ -1680,14 +1680,17 @@ def name_of_file(disposition: str | None, url: str) -> str:
     for match in re.finditer(r';?\s*(?<![\w*])([\w*]+)\s*=\s*(?:"((?:\\.|[^"\\])*)"|([^;]*))', disposition or ""):
         quoted, plain = match[2], (match[3] or "").strip()
         parameters.setdefault(match[1].lower(), plain if quoted is None else re.sub(r"\\(.)", r"\1", quoted))
-    names = [parameters.get("filename", ""), unquote(urlsplit(url).path.split("/")[-1])]
+    # What an escape stands for only counts if the whole name is text then.
+    names = [unquote(name) if "\ufffd" not in unquote(name) else name for name in (parameters.get("filename", ""), urlsplit(url).path.split("/")[-1])]
     extended = re.fullmatch(r"([\w-]+)'[\w-]*'(.*)", parameters.get("filename*", ""))
     if extended and extended[1].lower() in ("utf-8", "iso-8859-1"):
         with contextlib.suppress(UnicodeDecodeError):
             names.insert(0, unquote(extended[2], extended[1], "strict"))
     for name in names:
         name = re.split(r"[/\\]", name)[-1]
-        name = re.sub("[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]", "", name).strip(" .\u00a0")
+        # Signs that a system forbids, and all that nobody sees
+        hidden = "\x00-\x1f\x7f-\x9f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb\U000e0001-\U000e007f"
+        name = re.sub(f'["*:<>?|{hidden}]', "_", name).strip(" .\u00a0")
         if name:
             stem, dot, ending = name.rpartition(".")
             if len(name.encode()) <= 200 or not dot:
@@ -1830,7 +1833,8 @@ class PagesThatAsk:
         if "#" in url and url.split("#")[0] == self.url.split("#")[0]:
             self.change_address(url, is_new_entry=True)
             return
-        hint = 2 if action == "location.replace" or url == self.url else step.get("presentation_hint", 0)
+        is_replaced = action == "location.replace" or (url == self.url and not is_form)
+        hint = 2 if is_replaced else step.get("presentation_hint", 0)
 
         def ask_and_load(answers: list[dict[str, Any]], can_ask: bool = True) -> None:
             self.leave(self.lost_with(hint), lambda: self.load(url, "POST" if is_form else "GET", hint, answers), can_ask=can_ask)
@@ -3451,6 +3455,7 @@ class TestForms(unittest.TestCase):
     """Real browsers say whether the results are right (scripts/compare-with-browsers.py). This checks the cases."""
 
     GROUPS = ("data", "requests", "events", "checks", "files", "answers", "scripts")
+    SOMETIMES = ("profile", "headers", "event_names", "can_begin", "while_it_loads", "opens", "needs")
     MISTAKES = {
         "customError", "badInput", "valueMissing", "typeMismatch", "patternMismatch", "tooLong", "tooShort",
         "rangeUnderflow", "rangeOverflow", "stepMismatch",
@@ -3493,7 +3498,7 @@ class TestForms(unittest.TestCase):
                 if case in self.groups["answers"]:
                     results = ["answers", "requests", "history", "shows"]
                 self.assertEqual(
-                    [field for field in case if field not in ("profile", "headers", "event_names", "can_begin", "opens", "needs")],
+                    [field for field in case if field not in self.SOMETIMES],
                     ["name", "standard", "description", "note", "url", "vml", "html", "listeners", "steps", "events"]
                     + [*results, "differs_in"],
                 )
@@ -3511,7 +3516,7 @@ class TestForms(unittest.TestCase):
                 self.assertTrue(case["steps"] or [listener["event"] for listener in case["listeners"]] == ["load"])
                 for step in case["steps"]:
                     if "user" in step:
-                        self.assertEqual(set(step) - {"is_final"}, {"user"} | self.USER[step["user"]])
+                        self.assertEqual(set(step) - {"is_final", "success"}, {"user"} | self.USER[step["user"]])
                     else:
                         self.check_script(step)
                 for listener in case["listeners"]:
@@ -3995,7 +4000,7 @@ class TestFiles(unittest.TestCase):
             with self.subTest(case["id"]):
                 self.assertEqual(name_of_file(case["content_disposition"], case["url"]), case["name"])
                 self.assertLessEqual(len(case["name"].encode()), 200)
-                self.assertNotRegex(case["name"], "^[. ]|[. ]$|[/\\\\\x00-\x1f\u202e]")
+                self.assertNotRegex(case["name"], '^[. ]|[. ]$|[/\\\\"*:<>?|\x00-\x1f\u202e]')
 
     def test_the_page_hears_it_before_the_request(self) -> None:
         for scenario in self.doc["scenarios"]:

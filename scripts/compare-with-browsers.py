@@ -383,6 +383,7 @@ class Browser:
     name: str
     version = ""
     opens_windows = True
+    runs_scripts_while_it_loads = False
     process: subprocess.Popen[Any] | None = None
 
     def __init__(self, folder: Path) -> None:
@@ -636,6 +637,7 @@ class WebKit(Browser):
 
     name = "WebKit"
     opens_windows = False  # A web view has only one.
+    runs_scripts_while_it_loads = True
     keys = {"Enter": ("\r", 36), "Backspace": ("\x7f", 51), "ArrowRight": ("\uf703", 124)}
     # The program must not play the alert sound of the Mac. And without the service for trackers, macOS saves no settings
     # for it in the library of the user.
@@ -1079,7 +1081,8 @@ def show_the_last(browser: Browser, site: Site, case: dict[str, Any]) -> str:
     site.slow_path = "/slow"
     site.requests.clear()
     site.is_answering.clear()
-    if "script" in case["then"]:
+    waits_for_the_server = "script" in case["then"] and not browser.runs_scripts_while_it_loads
+    if waits_for_the_server:
         # Nobody can ask Chrome to run a script while it loads. So the page asks the server when it can go on. It asks again and again,
         # because Firefox drops what still loads as soon as a link is clicked.
         browser.evaluate(ASKS_THE_SERVER % case["then"]["script"])
@@ -1100,7 +1103,7 @@ def show_the_last(browser: Browser, site: Site, case: dict[str, Any]) -> str:
         time.sleep(1)
     else:
         wait_for("the first request", lambda: any(request["path"] == "/slow" for request in site.requests))
-    if "script" in case["then"]:
+    if waits_for_the_server:
         site.goes_on.set()
         site.has_run.wait(PATIENCE - 1)
     else:
@@ -1108,7 +1111,9 @@ def show_the_last(browser: Browser, site: Site, case: dict[str, Any]) -> str:
     time.sleep(0.5)
     site.is_answering.set()
     where = "document.readyState == 'complete' ? location.pathname : null"
-    last, since, end = None, time.monotonic(), time.monotonic() + SOON
+    # Only a case in which nothing comes gives up so early.
+    patience = SOON if case["shows"] == "/start" or browser.name in case["differs_in"] else PATIENCE
+    last, since, end = None, time.monotonic(), time.monotonic() + patience
     while time.monotonic() < end:
         found = try_to_ask(browser, where)
         if found != last:

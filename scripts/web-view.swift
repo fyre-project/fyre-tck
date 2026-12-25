@@ -98,10 +98,16 @@ final class Driver: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         answer(error: "\(error)")
     }
 
-    /// The public method makes the page believe that the user has just tapped.
+    /// The public method makes the page believe that the user has just tapped. If the page goes away right then, WebKit sometimes never
+    /// answers.
     private func evaluate(_ script: String) {
+        let once = Once()
         let completion: @convention(block) (Any?, (any Error)?) -> Void = { result, error in
+            guard once.isFirst() else { return }
             if let error { answer(error: "\(error)") } else { answer(result ?? NSNull()) }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+            if once.isFirst() { answer(error: "the page does not answer") }
         }
         let method = Selector(("_evaluateJavaScriptWithoutUserGesture:completionHandler:"))
         webView.perform(method, with: script, with: unsafeBitCast(completion, to: AnyObject.self))
@@ -173,6 +179,16 @@ final class Driver: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
             ) else { continue }
             if type == .keyDown { webView.keyDown(with: event) } else { webView.keyUp(with: event) }
         }
+    }
+}
+
+/// Everything here happens on the main thread.
+final class Once: @unchecked Sendable {
+    private var isDone = false
+
+    func isFirst() -> Bool {
+        defer { isDone = true }
+        return !isDone
     }
 }
 

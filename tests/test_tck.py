@@ -1638,6 +1638,9 @@ def name_of_file(disposition: str | None, url: str) -> str:
     return ""
 
 
+OUTSIDE = 2**31 - 1  # The `entry_index` of a page outside of the history that can ask
+
+
 class PagesThatAsk:
     """A tab and its history: which page hears `beforeunload`, when the user is asked, and what the client gets (9.5)."""
 
@@ -1646,6 +1649,7 @@ class PagesThatAsk:
     def __init__(self, scenario: dict[str, Any]) -> None:
         pages = [{**page, "has_cancelled": page["listener"] == "cancels", "is_left": False} for page in scenario["pages"]]
         self.entries = [(page["url"], page) for page in pages]
+        self.outside: list[tuple[str, dict[str, Any]]] = []  # What only another stack still shows
         self.current = len(pages) - 1
         self.is_script_closable = scenario["is_script_closable"]
         self.log: list[dict[str, Any]] = []
@@ -1667,6 +1671,7 @@ class PagesThatAsk:
         if self.front["listener"] and self.front["is_touched"]:
             return self.first_entry(self.front)
         covered = {self.first_entry(page) for _, page in self.entries if page is not self.front and self.would_be_missed(page)}
+        covered |= {OUTSIDE for _, page in self.outside if self.would_be_missed(page)}
         below = [entry for entry in covered if entry < self.current]
         return max(below) if below else min(covered, default=-1)
 
@@ -1698,7 +1703,7 @@ class PagesThatAsk:
         return self.log
 
     def act(self, action: str, step: dict[str, Any]) -> None:
-        everything = [page for _, page in self.entries]
+        everything = [page for _, page in self.entries + self.outside]
         self.is_from_page = "script" in step
         if action == "types":
             self.touch()
@@ -1720,21 +1725,22 @@ class PagesThatAsk:
         elif self.departure:
             if "by" in step:  # The user has to answer first. The client can have gone back already.
                 self.navigates(3)
+        elif action == "goes_to_another_stack":
+            self.leave([], lambda: self.go_to_stack(step["url"]))
         elif action == "window.close" and not self.is_script_closable:
             self.client_gets(4)
         elif action in ("closes_the_window", "window.close"):
             self.leave(everything, lambda: self.client_gets(16))
         elif action in ("reloads", "location.reload", "retries"):
             self.leave([self.front], lambda: self.load_again(step), can_ask="app" not in step)
-        elif action in ("goes_back", "history.back", "goes_to_another_stack"):
+        elif action in ("goes_back", "history.back"):
             target = self.current - step["by"]
             if self.entries[target][1] is self.front:
                 self.current = target
                 self.navigates(3)
                 return
-            over = [page for page in everything if target < self.first_entry(page) <= self.current]
-            lost = [] if action == "goes_to_another_stack" else over
-            self.leave(lost, lambda: self.go_back(target, lost), stays=lambda: self.navigates(3))
+            over = [page for _, page in self.entries if target < self.first_entry(page) <= self.current]
+            self.leave(over, lambda: self.go_back(target, over), stays=lambda: self.navigates(3))
         elif action in ("history.pushState", "history.replaceState"):
             self.change_address(step["url"], is_new_entry=action == "history.pushState")
         else:
@@ -1758,8 +1764,7 @@ class PagesThatAsk:
         answer = step["answers"][0] if step["answers"] else None
         if answer is None:
             hint = 2 if action == "location.replace" or url == self.url else step.get("presentation_hint", 0)
-            lost = self.lost_with(hint)
-            self.leave(lost, lambda: self.show(url, hint), stays=lambda: self.show_anyway(url, lost) if is_form else None)
+            self.leave(self.lost_with(hint), lambda: self.show(url, hint), stays=lambda: self.show(url, 0) if is_form else None)
         elif "Content-Type" in answer["headers"]:
             file = {"name": url.split("/")[-1], "type": answer["headers"]["Content-Type"], "size": None, "is_attachment": False}
             self.client_gets(17, url=url, **file, has_user_activation=True)
@@ -1767,12 +1772,11 @@ class PagesThatAsk:
             self.client_gets(5, url=url, status_code=answer["status"], is_offline=False)
 
     def lost_with(self, hint: int) -> list[dict[str, Any]]:
-        """The pages that have no entry any more when the new one is there."""
+        """The pages that have no entry any more when the new one is there. What a new page drops stays outside of the history."""
         if hint == 5:
-            return [page for _, page in self.entries]
-        rest = [page for _, page in (self.entries[: self.current] if hint == 2 else self.entries[: self.current + 1])]
-        gone = [self.front] if hint == 2 else [page for _, page in self.entries[self.current + 1 :]]
-        return [page for page in gone if not any(page is other for other in rest)]
+            return [page for _, page in self.entries + self.outside]
+        others = [page for index, (_, page) in enumerate(self.entries) if index != self.current]
+        return [self.front] if hint == 2 and not any(page is self.front for page in others) else []
 
     # --- Who has to agree
 
@@ -1822,21 +1826,26 @@ class PagesThatAsk:
 
     def show(self, url: str, hint: int) -> None:
         if hint == 5:
-            self.entries, self.current = [], 0
+            self.entries, self.outside, self.current = [], [], 0
         elif hint == 2:
             del self.entries[self.current]
         else:
-            self.current += 1
-            del self.entries[self.current :]
+            self.drop_later_entries()
         self.entries.insert(self.current, self.new_page(url))
         self.navigates(0, hint)
 
-    def show_anyway(self, url: str, lost: list[dict[str, Any]]) -> None:
-        """The user has said no, but the data of the form is with the server already."""
-        for page in lost:
-            if self.would_be_missed(page) and page is not self.front:
-                self.client_gets(4, level=3)
-        self.show(url, 0)
+    def drop_later_entries(self) -> None:
+        self.current += 1
+        self.outside += [entry for entry in self.entries[self.current :] if not entry[1]["is_left"]]
+        del self.entries[self.current :]
+
+    def go_to_stack(self, url: str) -> None:
+        """Nothing is left. An entry from outside comes to the end of the history."""
+        for entry in [entry for entry in self.outside if entry[0] == url]:
+            self.outside.remove(entry)
+            self.drop_later_entries()
+            self.entries.append(entry)
+        self.go_back([entry_url for entry_url, _ in self.entries].index(url), [])
 
     def load_again(self, step: dict[str, Any]) -> None:
         self.server_gets(self.url)
@@ -1856,15 +1865,279 @@ class PagesThatAsk:
     def change_address(self, url: str, is_new_entry: bool) -> None:
         page = self.front
         if is_new_entry:
-            for lost in self.lost_with(0):  # A script does not wait there.
-                if self.would_be_missed(lost):
-                    self.client_gets(4, level=3)
-            self.current += 1
-            del self.entries[self.current :]
+            self.drop_later_entries()
             self.entries.append((url, page))
         else:
             self.entries[self.current] = (url, page)
         self.navigates(1 if is_new_entry else 2)
+
+
+class SeveralStacks:
+    """A client with a stack in each tab, and an engine with one history for all of them (9.1 and 9.5; VML 7.1). An entry is known
+    by its address. No page takes longer than the engine waits."""
+
+    LIFE_MS, KEPT_PAGES = 600_000, 8
+
+    def __init__(self) -> None:
+        self.stacks: dict[str, list[str]] = {"inbox": [], "settings": [], "help": []}
+        self.tab = "inbox"
+        first = "https://app.example/"
+        self.documents = {first: self.new_document()}  # By the entries. One document can have several.
+        self.homes: dict[str, tuple[str, list[str]]] = {}  # In which stack each entry was, and what was below it
+        self.history, self.index = [first], 0
+        self.left: set[str] = set()  # The user has gone back from these.
+        self.outside: list[str] = []
+        self.now_ms, self.told = 0, -1
+        self.question: Any = None
+
+    def new_document(self, method: str = "GET", has_tabs: bool = True) -> dict[str, Any]:
+        state = {"texts": {}, "asks": False, "is_touched": False, "covered_at_ms": None, "is_kept": True}
+        return {"method": method, "has_tabs": has_tabs, **state}
+
+    @property
+    def front(self) -> str:
+        return self.history[self.index]
+
+    @property
+    def document(self) -> dict[str, Any]:
+        return self.documents[self.front]
+
+    def shows(self, entry: str) -> bool:
+        return any(entry in stack for stack in self.stacks.values())
+
+    def can_ask(self, document: dict[str, Any]) -> bool:
+        return document["asks"] and document["is_touched"] and document["is_kept"]
+
+    def entries_of(self, document: dict[str, Any]) -> list[str]:
+        """Without those that the user has left"""
+        return [entry for entry in self.history + self.outside if self.documents[entry] is document and entry not in self.left]
+
+    def lost_with(self, entries: list[str]) -> list[dict[str, Any]]:
+        """The documents to which the user can come back now, but not without these entries"""
+        documents = {id(self.documents[entry]): self.documents[entry] for entry in entries if entry not in self.left}
+        return [document for document in documents.values() if all(entry in entries for entry in self.entries_of(document))]
+
+    # --- A step
+
+    def run(self, step: dict[str, Any]) -> dict[str, Any]:
+        self.calls: list[dict[str, Any]] = []
+        self.log: list[dict[str, Any]] = []
+        action = next(step[who] for who in ("user", "script", "app", "time_passes_ms") if who in step)
+        getattr(self, f"on_{action}".replace(".", "_") if isinstance(action, str) else "on_time")(step)
+        self.tell_who_can_ask()
+        # Nobody needs an entry that is neither in the history nor in a stack.
+        for entry in [entry for entry in self.outside if not self.shows(entry)]:
+            self.calls.append({"call": "forgetEntry", "url": entry})
+            document = self.documents[entry]
+            self.outside.remove(entry)
+            if self.can_ask(document) and not self.entries_of(document):
+                self.client_gets(4, level=3)
+            self.tell_who_can_ask()
+        seen = (self.stacks[self.tab] or [self.front])[-1]
+        return {
+            "client_calls": self.calls,
+            "expected": self.log,
+            "history": {"urls": self.history, "index": self.index},
+            "stacks": self.stacks,
+            "text": self.documents[seen]["texts"].get(self.tab, "") if self.documents[seen]["is_kept"] else "",
+        }
+
+    def client_gets(self, event_kind: int, **fields: Any) -> None:
+        self.log.append({"client_gets": {"event_kind": event_kind, **fields}})
+
+    def server_gets(self, url: str, method: str = "GET") -> None:
+        self.log.append({"server_gets": {"method": method, "url": url}})
+
+    def hears(self, event: str) -> None:
+        self.log.append({"page_hears": event})
+
+    def navigates(self, kind: int, hint: int = 0, is_restored: bool = False) -> None:
+        where = {"url": self.front, "entry_index": self.index}
+        self.client_gets(2, kind=kind, **where, presentation_hint=hint, is_restored=is_restored)
+
+    def tell_who_can_ask(self) -> None:
+        def place(document: dict[str, Any]) -> int:
+            return min((self.history.index(entry) for entry in self.entries_of(document) if entry in self.history), default=OUTSIDE)
+
+        found = {place(document) for document in self.documents.values() if self.can_ask(document) and self.entries_of(document)}
+        below = [index for index in found if index <= self.index]
+        nearest = place(self.document) if self.can_ask(self.document) else max(below) if below else min(found, default=-1)
+        if nearest != self.told and self.question is None:
+            self.told = nearest
+            self.client_gets(15, entry_index=nearest)
+
+    def ask(self, lost: list[dict[str, Any]], goes_on: Any, stays: Any = lambda: None) -> None:
+        if not any(self.can_ask(document) for document in lost):
+            goes_on()
+            return
+        self.question = (goes_on, stays)
+        self.client_gets(3, kind=3, origin="https://app.example", message="", default_text="")
+
+    # --- What somebody does
+
+    def on_time(self, step: dict[str, Any]) -> None:
+        self.now_ms += step["time_passes_ms"]
+        for document in self.documents.values():
+            waits_ms = 0 if document["covered_at_ms"] is None else self.now_ms - document["covered_at_ms"]
+            if waits_ms > self.LIFE_MS and not self.can_ask(document):
+                document["is_kept"] = False
+
+    def on_says_that_memory_is_critical(self, _: dict[str, Any]) -> None:
+        for document in self.documents.values():
+            document["is_kept"] = document is self.document
+
+    def on_types(self, step: dict[str, Any]) -> None:
+        self.document["texts"][self.tab] = step["text"]
+        self.document["is_touched"] = True
+
+    def on_addEventListener(self, _: dict[str, Any]) -> None:
+        self.document["asks"] = True
+
+    def on_answers(self, step: dict[str, Any]) -> None:
+        (goes_on, stays), self.question = self.question, None
+        (goes_on if step["accepted"] else stays)()
+
+    def on_closes_the_window(self, _: dict[str, Any]) -> None:
+        self.hears("beforeunload")
+        self.ask(self.lost_with(self.history + self.outside), lambda: self.client_gets(16))
+
+    def on_opens(self, step: dict[str, Any]) -> None:
+        self.server_gets(step["url"])
+        self.hears("beforeunload")
+        if step["presentation_hint"] == 5:
+            self.ask(self.lost_with(self.history + self.outside), lambda: self.start_anew(step["url"]))
+        else:
+            self.add_entry(step["url"], self.new_document(), kind=0)
+
+    def on_sends_the_form(self, step: dict[str, Any]) -> None:
+        self.server_gets(step["url"], "POST")
+        self.hears("beforeunload")
+        self.document["is_touched"] = True
+        self.add_entry(step["url"], self.new_document("POST"), kind=0)
+
+    def on_history_pushState(self, step: dict[str, Any]) -> None:
+        self.add_entry(step["url"], self.document, kind=1)
+
+    def on_chooses_a_tab(self, step: dict[str, Any]) -> None:
+        self.tab = step["tab"]
+        stack = self.stacks[self.tab]
+        if stack and stack[-1] != self.front:
+            self.go_to(stack[-1], [])
+
+    def on_goes_back(self, step: dict[str, Any]) -> None:
+        before = copy.deepcopy(self.stacks)
+        stack = self.stacks[self.tab]
+        popped = [stack.pop() for _ in range(step["by"])]
+        target = stack[-1]
+        self.forget_short_stacks()
+        self.go_to(target, [entry for entry in popped if not self.shows(entry)], before)
+
+    def on_location_replace(self, step: dict[str, Any]) -> None:
+        """The new page has no tabs, so all stacks are gone."""
+        self.server_gets(step["url"])
+        self.hears("beforeunload")
+        self.documents[step["url"]] = self.new_document(has_tabs=False)
+        self.history[self.index] = step["url"]
+        self.stacks = {tab: [] for tab in self.stacks}
+        self.navigates(0, hint=2)
+
+    def on_history_back(self, _: dict[str, Any]) -> None:
+        self.go_by(-1)
+
+    def on_history_go(self, step: dict[str, Any]) -> None:
+        self.go_by(step["by"])
+
+    def go_by(self, steps: int) -> None:
+        """A script leaves the pages that the step goes back over, so they go off their stacks. All others stay there."""
+        self.hears("beforeunload")
+        self.cover()
+        gone = self.history[self.index + steps + 1 : self.index + 1]
+        self.left |= set(gone)
+        self.index += steps
+        for tab, stack in self.stacks.items():
+            first = [self.front if entry in gone else entry for entry in stack[:1]]
+            self.stacks[tab] = first + [entry for entry in stack[1:] if entry not in gone]
+        self.forget_short_stacks()
+        self.arrive(kind=0)
+
+    # --- The history
+
+    def cover(self) -> None:
+        self.document["covered_at_ms"] = self.now_ms
+
+    def put(self, entry: str, place: int) -> None:
+        self.outside += [old for old in self.history[place:] if old not in self.left]
+        self.history = [*self.history[:place], entry]
+        self.index = place
+
+    def add_entry(self, url: str, document: dict[str, Any], kind: int) -> None:
+        if self.document["has_tabs"]:  # Otherwise, the page covers everything.
+            stack = self.stacks[self.tab] or [self.front]
+            self.homes[url] = (self.tab, list(stack))
+            self.stacks[self.tab] = [*stack, url]
+        if document is not self.document:
+            self.cover()
+        self.documents[url] = document
+        self.put(url, self.index + 1)
+        self.navigates(kind)
+
+    def start_anew(self, url: str) -> None:
+        self.stacks = {tab: [] for tab in self.stacks}
+        self.documents = {url: self.new_document()}
+        self.history, self.index, self.outside = [url], 0, []
+        self.navigates(0, hint=5)
+
+    def go_to(self, entry: str, left: list[str], before: dict[str, list[str]] | None = None) -> None:
+        self.calls.append({"call": "returnToEntry", "url": entry, "left": left})
+        after, document = self.stacks, self.documents[entry]
+        if document is not self.document:
+            self.hears("beforeunload")
+        self.stacks = before or after  # Until the engine agrees
+
+        def goes_on() -> None:
+            self.stacks = after
+            if document["method"] == "POST" and not document["is_kept"]:
+                self.question = (lambda: self.finish(entry, left, sends_again=True), None)
+                self.client_gets(3, kind=4, origin="https://app.example", message="", default_text="")
+            else:
+                self.finish(entry, left)
+
+        lost = [lost for lost in self.lost_with(left) if lost is not document]
+        self.ask(lost, goes_on, stays=lambda: self.navigates(3))
+
+    def finish(self, entry: str, left: list[str], sends_again: bool = False) -> None:
+        self.left |= set(left)
+        is_same_document = self.documents[entry] is self.document
+        if not is_same_document:
+            self.cover()
+        self.outside = [other for other in self.outside if other not in left]
+        is_new_there = entry not in self.history
+        if is_new_there:
+            self.outside.remove(entry)
+            place = next(index for index in range(self.index, -1, -1) if self.history[index] not in self.left) + 1
+            self.put(entry, place)
+        self.index = self.history.index(entry)
+        if sends_again:
+            self.server_gets(entry, "POST")
+        self.arrive(kind=0 if not is_same_document else 1 if is_new_there else 3)
+        if is_same_document:
+            self.hears("popstate")
+
+    def arrive(self, kind: int) -> None:
+        self.left -= set(self.history[: self.index + 1])
+        document = self.document
+        self.navigates(kind, is_restored=kind == 0 and document["is_kept"])
+        if not document["is_kept"]:
+            document.update(texts={}, asks=False, is_touched=False, is_kept=True)
+        document["covered_at_ms"] = None
+        # It is again in the stack in which it was, if the user has left that.
+        tab, below = self.homes.get(self.front, (self.tab, []))
+        if below and not self.stacks[tab]:
+            known = [entry for entry in below if entry in self.history[: self.index]]
+            self.stacks[tab] = [*known, self.front] if known else []
+
+    def forget_short_stacks(self) -> None:
+        self.stacks = {tab: stack if len(stack) > 1 else [] for tab, stack in self.stacks.items()}
 
 
 class SavedScreens:
@@ -3102,9 +3375,9 @@ class TestLeaving(unittest.TestCase):
                 self.assertEqual(model.told, scenario["entry_that_can_ask"])
                 for step in scenario["steps"]:
                     if "client_waits" in step:
-                        # A step back or the window goes over a page that can ask.
-                        target = model.current - step["by"] if "by" in step else -1
-                        self.assertEqual(target < model.told <= model.current, step["client_waits"], step)
+                        # A step back goes over a page that can ask, or the window closes while there is one.
+                        waits = model.current - step["by"] < model.told <= model.current if "by" in step else model.told != -1
+                        self.assertEqual(waits, step["client_waits"], step)
                     self.assertEqual(model.run(step), step["expected"], step)
 
     def test_every_row_of_the_table_is_covered(self) -> None:
@@ -3135,6 +3408,12 @@ class TestLeaving(unittest.TestCase):
         self.assertIn(f"{len(self.doc['scenarios'])} scenarios for leaving a page", readme)
         self.assertIn(f"{len(self.doc['browser_cases'])} cases for a browser", readme)
 
+    def test_another_stack_is_left_by_nobody(self) -> None:
+        """The table says it for each way out of a page, and the scenarios for a page in another stack."""
+        ids = {scenario["id"] for scenario in self.doc["scenarios"]}
+        self.assertLessEqual({"push_state_in_another_stack", "a_form_in_another_stack", "back_in_another_stack"}, ids)
+        self.assertFalse(self.doc["what_happens"]["the_user_goes_to_another_stack"]["the_user_can_be_asked"])
+
     def test_browser_cases(self) -> None:
         cases = self.doc["browser_cases"]
         self.assertEqual(len({case["id"] for case in cases}), len(cases))
@@ -3144,6 +3423,56 @@ class TestLeaving(unittest.TestCase):
                 self.assertLessEqual(set(case["differs_in"]), {"Chrome", "Firefox", "WebKit"})
                 if case["the_user_is_asked"]:
                     self.assertTrue(case["the_page_hears_it"] != "no" and case["is_touched"] and case["listener"])
+
+
+class TestSeveralStacks(unittest.TestCase):
+    def setUp(self) -> None:
+        self.doc = load_json("navigation", "stacks.json")
+
+    def test_scenarios_follow_the_rules(self) -> None:
+        for scenario in self.doc["scenarios"]:
+            with self.subTest(scenario["id"]):
+                model = SeveralStacks()
+                for number, step in enumerate(scenario["steps"], 1):
+                    history, told = list(model.history), model.told
+                    found = model.run(step)
+                    self.assertEqual(found, {key: step[key] for key in found}, f"step {number}")
+                    if step.get("user") == "goes_back":
+                        left = step["client_calls"][0]["left"]
+                        waits = any(entry not in history for entry in left) if told == OUTSIDE else told != -1 and history[told] in left
+                        self.assertEqual(waits, step["client_waits"], f"step {number}")
+
+    def test_a_script_sees_the_history_of_a_browser(self) -> None:
+        """Every step is a visit, a step through the history, or a step back and then a visit. Going back makes it no longer."""
+        for scenario in self.doc["scenarios"]:
+            before = {"urls": ["https://app.example/"], "index": 0}
+            for step in scenario["steps"]:
+                with self.subTest(scenario["id"], step=step):
+                    after = step["history"]
+                    if step.get("script") == "location.replace":
+                        before = {**before, "urls": [step["url"] if url == before["urls"][before["index"]] else url for url in before["urls"]]}
+                    is_new = after["index"] == len(after["urls"]) - 1 and after["urls"][:-1] == before["urls"][: after["index"]]
+                    self.assertTrue(after["urls"] == before["urls"] or is_new)
+                    leaves_front = any(before["urls"][before["index"]] in call.get("left", []) for call in step["client_calls"])
+                    if leaves_front:
+                        self.assertLessEqual(len(after["urls"]), len(before["urls"]))
+                    before = after
+
+    def test_everything_is_covered(self) -> None:
+        steps = [step for scenario in self.doc["scenarios"] for step in scenario["steps"]]
+        calls = [call for step in steps for call in step["client_calls"]]
+        self.assertEqual({call["call"] for call in calls}, {"returnToEntry", "forgetEntry"})
+        self.assertEqual({len(call["left"]) for call in calls if "left" in call}, {0, 1, 2})
+        messages = [entry["client_gets"] for step in steps for entry in step["expected"] if "client_gets" in entry]
+        self.assertLessEqual({2, 3, 4, 15}, {message["event_kind"] for message in messages})
+        pages = {(message["kind"], message["is_restored"]) for message in messages if message["event_kind"] == 2}
+        self.assertEqual(pages, {(0, True), (0, False), (1, False), (3, False)})
+        self.assertIn(OUTSIDE, {message["entry_index"] for message in messages if message["event_kind"] == 15})
+        self.assertEqual({step["tab"] for step in steps if "tab" in step}, {"inbox", "settings", "help"})
+
+    def test_the_readme_has_the_right_number(self) -> None:
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f"{len(self.doc['scenarios'])} scenarios for several stacks", readme)
 
 
 class TestFiles(unittest.TestCase):

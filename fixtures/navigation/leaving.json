@@ -49,7 +49,7 @@
       "the_user_can_be_asked": true
     },
     "the_user_goes_back": {
-      "description": "goHistory(-1, isLeaving: true), also after closing a sheet",
+      "description": "goHistory(-1), also after closing a sheet",
       "the_page_hears_it": "at_once",
       "the_user_can_be_asked": true
     },
@@ -59,7 +59,7 @@
       "the_user_can_be_asked": true
     },
     "the_user_goes_to_another_stack": {
-      "description": "goHistory(-1, isLeaving: false), for example to another tab",
+      "description": "returnToEntry with an empty `left`, for example to another tab",
       "the_page_hears_it": "at_once",
       "the_user_can_be_asked": false
     },
@@ -119,7 +119,7 @@
       "the_user_can_be_asked": false
     }
   },
-  "scenarios_description": "Each one is about one tab. The user has opened `pages` one after the other, so the last one is in front and covers the others. `listener` says what the script of a page does with `beforeunload`: it `cancels` it, `does_nothing`, or `hangs` and never comes back. It needs `answers_after_ms` for that. Null: it does not listen. `is_touched`: the user has pressed a key on this page. `entry_that_can_ask` is what the last CRANE_EVENT_BEFOREUNLOAD said before the first step, or -1. Each page has a form with `post`, and `url` is its address in `sends_the_form`, where the user presses its button, and in `form.submit`. `answers` are those of the server to the next requests. After them, it always answers with a page. Time only passes with `time_passes_ms`. `client_waits`: the client moves nothing by itself, but asks the engine first. `app` stands for what the client does without the user: it closes the tab with `promptUnload = false`, or calls `retry(tabID, false)`. `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Commits are left out, and `tab_id`, and the text in the console. A message in the console without a `level` can have any.",
+  "scenarios_description": "Each one is about one tab. The user has opened `pages` one after the other, so the last one is in front and covers the others. `listener` says what the script of a page does with `beforeunload`: it `cancels` it, `does_nothing`, or `hangs` and never comes back. It needs `answers_after_ms` for that. Null: it does not listen. `is_touched`: the user has pressed a key on this page. `entry_that_can_ask` is what the last CRANE_EVENT_BEFOREUNLOAD said before the first step, or -1. Each page has a form with `post`, and `url` is its address in `sends_the_form`, where the user presses its button, and in `form.submit`. `answers` are those of the server to the next requests. After them, it always answers with a page. Time only passes with `time_passes_ms`. `client_waits`: the client moves nothing by itself, but asks the engine first. `app` stands for what the client does without the user: it closes the tab with `promptUnload = false`, or calls `retry(tabID, false)`. The user `goes_to_another_stack` that shows the page with this `url`. An `entry_index` of 2147483647 stands for a page outside of the history (SPEC.md Section 9.1). `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Commits are left out, and `tab_id`, and the text in the console. A message in the console without a `level` can have any.",
   "scenarios": [
     {
       "id": "a_script_replaces_the_page_yes",
@@ -3223,7 +3223,7 @@
       "steps": [
         {
           "user": "goes_to_another_stack",
-          "by": 1,
+          "url": "https://app.example/",
           "expected": [
             {
               "page_hears": "beforeunload"
@@ -3266,7 +3266,7 @@
       "steps": [
         {
           "user": "goes_to_another_stack",
-          "by": 1,
+          "url": "https://app.example/",
           "expected": [
             {
               "page_hears": "beforeunload"
@@ -4571,10 +4571,10 @@
       ]
     },
     {
-      "id": "a_new_page_takes_the_entry_of_a_page_in_another_stack",
+      "id": "a_new_page_drops_the_entry_of_a_page_in_another_stack",
       "what_happens": "a_link_to_another_page",
-      "how_it_ends": "yes",
-      "description": "The history is one list, so the page in the other stack has to go.",
+      "how_it_ends": "not_asked",
+      "description": "The other stack still shows the page, so it is not lost. The engine keeps it outside of the history. It still counts when the window closes.",
       "pages": [
         {
           "url": "https://app.example/",
@@ -4594,7 +4594,7 @@
       "steps": [
         {
           "user": "goes_to_another_stack",
-          "by": 1,
+          "url": "https://app.example/",
           "expected": [
             {
               "page_hears": "beforeunload"
@@ -4628,32 +4628,26 @@
             },
             {
               "client_gets": {
-                "event_kind": 3,
-                "kind": 3,
-                "origin": "https://app.example",
-                "message": "",
-                "default_text": ""
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/done",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 15,
+                "entry_index": 2147483647
               }
             }
           ]
         },
         {
-          "user": "answers",
-          "accepted": false,
-          "expected": []
-        },
-        {
-          "user": "follows_a_link",
-          "url": "https://app.example/done",
-          "presentation_hint": 0,
-          "answers": [],
+          "user": "closes_the_window",
+          "client_waits": true,
           "expected": [
-            {
-              "server_gets": {
-                "method": "GET",
-                "url": "https://app.example/done"
-              }
-            },
             {
               "page_hears": "beforeunload"
             },
@@ -4670,22 +4664,65 @@
         },
         {
           "user": "answers",
-          "accepted": true,
+          "accepted": false,
+          "expected": []
+        },
+        {
+          "user": "goes_to_another_stack",
+          "url": "https://app.example/form",
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
-                "url": "https://app.example/done",
-                "entry_index": 1,
+                "url": "https://app.example/form",
+                "entry_index": 2,
                 "presentation_hint": 0,
-                "is_restored": false
+                "is_restored": true
               }
             },
             {
               "client_gets": {
                 "event_kind": 15,
-                "entry_index": -1
+                "entry_index": 2
+              }
+            }
+          ]
+        },
+        {
+          "user": "goes_back",
+          "by": 1,
+          "client_waits": true,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 3,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": false,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 3,
+                "url": "https://app.example/form",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false
               }
             }
           ]
@@ -4926,7 +4963,7 @@
       "id": "push_state_in_another_stack",
       "what_happens": "push_state",
       "how_it_ends": "not_asked",
-      "description": "A script does not wait there. The page in the other stack has to go for the new entry, and the console says so.",
+      "description": "The page in the other stack is not lost here either.",
       "pages": [
         {
           "url": "https://app.example/",
@@ -4946,7 +4983,7 @@
       "steps": [
         {
           "user": "goes_to_another_stack",
-          "by": 1,
+          "url": "https://app.example/",
           "expected": [
             {
               "page_hears": "beforeunload"
@@ -4970,12 +5007,6 @@
           "expected": [
             {
               "client_gets": {
-                "event_kind": 4,
-                "level": 3
-              }
-            },
-            {
-              "client_gets": {
                 "event_kind": 2,
                 "kind": 1,
                 "url": "https://app.example/?page=2",
@@ -4987,7 +5018,7 @@
             {
               "client_gets": {
                 "event_kind": 15,
-                "entry_index": -1
+                "entry_index": 2147483647
               }
             }
           ]
@@ -5024,7 +5055,7 @@
       "steps": [
         {
           "user": "goes_to_another_stack",
-          "by": 1,
+          "url": "https://app.example/done",
           "expected": [
             {
               "page_hears": "beforeunload"
@@ -5064,10 +5095,10 @@
       ]
     },
     {
-      "id": "the_answer_to_a_form_after_a_no",
+      "id": "a_form_in_another_stack",
       "what_happens": "a_form_to_another_page",
-      "how_it_ends": "no",
-      "description": "The data is with the server already, so its answer comes. The page in the other stack is lost, and the console says so.",
+      "how_it_ends": "not_asked",
+      "description": "The same after a form.",
       "pages": [
         {
           "url": "https://app.example/",
@@ -5087,7 +5118,7 @@
       "steps": [
         {
           "user": "goes_to_another_stack",
-          "by": 1,
+          "url": "https://app.example/",
           "expected": [
             {
               "page_hears": "beforeunload"
@@ -5120,27 +5151,6 @@
             },
             {
               "client_gets": {
-                "event_kind": 3,
-                "kind": 3,
-                "origin": "https://app.example",
-                "message": "",
-                "default_text": ""
-              }
-            }
-          ]
-        },
-        {
-          "user": "answers",
-          "accepted": false,
-          "expected": [
-            {
-              "client_gets": {
-                "event_kind": 4,
-                "level": 3
-              }
-            },
-            {
-              "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/done",
@@ -5152,7 +5162,7 @@
             {
               "client_gets": {
                 "event_kind": 15,
-                "entry_index": -1
+                "entry_index": 2147483647
               }
             }
           ]

@@ -75,7 +75,7 @@ window.kit = {
         case "reportValidity": return {returns: element.reportValidity()};
         case "setCustomValidity": return {returns: element.setCustomValidity(step.value)};
         case "validity": return {returns: [...kit.mistakes, "valid"].filter(name => element.validity[name])};
-        case "willValidate": case "validationMessage": return {returns: element[step.script]};
+        case "value": case "willValidate": case "validationMessage": return {returns: element[step.script]};
         case "setValue": element.value = step.value; return {};
         case "setAttribute": return {returns: element.setAttribute(step.name, step.value)};
         case "removeAttribute": return {returns: element.removeAttribute(step.name)};

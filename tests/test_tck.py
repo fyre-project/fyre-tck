@@ -3038,8 +3038,8 @@ class TestForms(unittest.TestCase):
     SCRIPTS = {
         "submit": set(), "requestSubmit": {"submitter"}, "reset": set(), "click": set(), "remove": set(),
         "checkValidity": {"returns"}, "reportValidity": {"returns"}, "setCustomValidity": {"value"}, "setValue": {"value"},
-        "validity": {"returns"}, "willValidate": {"returns"}, "validationMessage": {"returns"},
-        "setAttribute": {"name", "value"}, "removeAttribute": {"name"}, "dispatchEvent": {"value"},
+        "value": {"returns"}, "validity": {"returns"}, "willValidate": {"returns"}, "validationMessage": {"returns"},
+        "setAttribute": {"name", "value"}, "removeAttribute": {"name"}, "dispatchEvent": {"value", "interface"},
         "preventDefault": set(), "append": {"name", "value"}, "set": {"name", "value"}, "delete": {"name"},
         "location.assign": {"url"},
     }  # fmt: skip
@@ -3052,7 +3052,7 @@ class TestForms(unittest.TestCase):
     def check_script(self, script: dict[str, Any], *more: str) -> None:
         name = script["script"]
         fields = set(script) - {"script", "throws", *more}
-        optional = {"submitter"} if name == "requestSubmit" else set()
+        optional = {"requestSubmit": {"submitter"}, "dispatchEvent": {"interface"}}.get(name, set())
         self.assertLessEqual(self.SCRIPTS[name] - optional, fields)
         event_only = {"preventDefault", "append", "set", "delete"}
         self.assertEqual(fields - self.SCRIPTS[name], set() if name in event_only or "." in name else {"id"})

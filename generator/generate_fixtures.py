@@ -7369,8 +7369,10 @@ def html_of(element: ElementTree.Element) -> str:
         choices = []
         for row in rows:
             choice = row.get("tag", row.get("id"))
-            selected = {"selected": ""} if (row.text if choice is None else choice) in picked else {}
-            choices.append(tag("option", ({} if choice is None else {"value": choice}) | selected, escape(row.text or "")))
+            text = " ".join((row.text or "").split())
+            state = {"selected": ""} if (text if choice is None else choice) in picked else {}
+            state |= {"disabled": ""} if row.get("disabled") == "true" else {}
+            choices.append(tag("option", ({} if choice is None else {"value": choice}) | state, escape(row.text or "")))
         return "".join(choices)
 
     match element.tag:
@@ -8103,6 +8105,30 @@ def form_data_cases() -> list[dict[str, Any]]:
             "row=a&row=c&row=x",
             html=None,
             note="A `<select>` in a browser can only select options that it has.",
+        ),
+        sends(
+            "a_disabled_row",
+            entry_list,
+            "It stays selected, but it is not sent.",
+            '<List name="row" selection=\'["a", "b"]\'><Text tag="a">Inbox</Text><Text tag="b" disabled="true">Drafts</Text></List>',
+            "row=a",
+        ),
+        sends(
+            "a_disabled_choice_without_a_tag",
+            entry_list,
+            "Its value is its text, without the spaces around it and in between.",
+            '<Picker name="size" selection="Extra large"><Text>Small</Text><Text disabled="true"> Extra\n  large </Text></Picker>'
+            + cats,
+            "q=cats",
+        ),
+        sends(
+            "the_value_of_a_list",
+            "4.10.7",
+            "A script gets the first selected row in the order of the page, also if it is disabled.",
+            '<List id="row" name="row" selection=\'["c", "b"]\'><Text tag="a">Inbox</Text><Text tag="b" disabled="true">Drafts</Text>'
+            '<Text tag="c">Archive</Text></List>',
+            "row=c",
+            script("value", "row", returns="b"),
         ),
         sends(
             "rows_of_a_table",
@@ -9777,6 +9803,15 @@ def form_check_cases() -> list[dict[str, Any]]:
             "valueMissing",
         ),
         fails(
+            "a_row_with_an_empty_tag",
+            "4.10.7",
+            "`selection=\"\"` is how a page says that no row is selected. So this row means nothing, as in a picker.",
+            '<List id="q" name="q" selection="" required="true"><Text tag="">All folders</Text><Text tag="a">Inbox</Text></List>',
+            "valueMissing",
+            html=None,
+            note="In a browser, only the first option of a closed `<select>` can mean \"Please choose\", and a list is an open one.",
+        ),
+        fails(
             "a_day_that_is_missing",
             "4.10.7",
             "The user has to select at least one day.",
@@ -11025,7 +11060,7 @@ def generate_forms(out_dir: Path) -> dict[str, dict[str, Any]]:
         "other. The user `presses` a button, `presses_return` in a field, `chooses_files` in the dialog of an element, or "
         "`edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing "
         "there is null. The user `comes_back` after a visit to another page. A `script` is a method of the element `id`, or of the "
-        "event or its `formData`, or one of the window, such as `location.assign` with a `url`. `setValue` sets the property `value`, and `validity`, `willValidate` and `validationMessage` read "
+        "event or its `formData`, or one of the window, such as `location.assign` with a `url`. `setValue` sets the property `value`, and `value`, `validity`, `willValidate` and `validationMessage` read "
         "one. If the script gets a result or an error, `returns` or `throws` says which one. For `validity`, it is a list of what is "
         "true in it, with `valid` at the end."
     )

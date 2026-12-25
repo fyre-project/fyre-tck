@@ -317,6 +317,7 @@ class WireEncoder:
         self.write_str(ev["entry_key"])
         self.write_u8(ev["presentation_hint"])
         self.write_bool(ev["is_restored"])
+        self.write_opt_u64(ev["source_node_id"])
 
     def write_dialog_request(self, request: dict[str, Any]) -> None:
         self.write_u64(request["id"])
@@ -484,6 +485,8 @@ class WireEncoder:
             self.write_u8(item["state"])
             self.write_str(item["name"])
             self.write_opt_str(item["value"])
+        self.write_str_list(spec.get("link_attributes", []))
+        self.write_u8(spec.get("link_opens", 0))
         self.write_str(spec.get("selection_start_attribute", ""))
         self.write_str(spec.get("selection_end_attribute", ""))
         self.write_str(spec.get("default_aria_role", ""))
@@ -1031,9 +1034,10 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         "title": "Order 5",
         "entry_index": 2,
         "entry_key": "entry-2",
-        "presentation_hint": 3,
-        "presentation_hint_name": "sheet",
+        "presentation_hint": 1,
+        "presentation_hint_name": "push",
         "is_restored": False,
+        "source_node_id": 12,
     }
     add_valid(
         "host_event_navigation",
@@ -1053,6 +1057,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         "presentation_hint": 0,
         "presentation_hint_name": "none",
         "is_restored": True,
+        "source_node_id": None,
     }
     add_valid(
         "host_event_navigation_restored",
@@ -1383,6 +1388,8 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             "default_min": None,
             "default_max": None,
             "state_attributes": [],
+            "link_attributes": [],
+            "link_opens": 0,
             "selection_start_attribute": "",
             "selection_end_attribute": "",
             "default_aria_role": "",
@@ -1404,6 +1411,8 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             definition(
                 "Link",
                 observed_attributes=["destination", "href"],
+                link_attributes=["destination", "href"],
+                link_opens=2,
                 default_aria_role="link",
                 template_slots=["label"],
                 js_properties=["destination"],
@@ -1496,6 +1505,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             definition("Section", control_state_schema=2, value_attributes=["isExpanded"], default_value="true"),
             definition("WebForm", form_role=1),
             definition("Button", form_role=3, default_aria_role="button"),
+            definition("NavigationLink", link_attributes=["destination"], link_opens=1, default_aria_role="link", dispatched_events=["click"]),
             # Always has several lines
             definition(
                 "TextEditor",
@@ -1684,6 +1694,17 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         ),
         ["InvalidTag"],
         "The control_state_schema 9 is unknown; only 0 (none) to 8 (files) are valid.",
+    )
+
+    add_invalid(
+        "invalid_link_opens",
+        "DialectManifest",
+        encode(
+            WireEncoder.write_dialect_manifest,
+            {**manifest_record, "elements": [definition("Link", link_attributes=["href"], link_opens=3)]},
+        ),
+        ["InvalidTag"],
+        "The link_opens 3 is unknown; only 0 (in place), 1 (push) and 2 (in the browser) are valid.",
     )
 
     enc = WireEncoder()
@@ -4200,7 +4221,7 @@ def generate_security_suite(out_dir: Path) -> dict[str, Any]:
     doc = {
         "schema_version": 1,
         "spec_version": CLIENT_SPEC_VERSION,
-        "description": "Which addresses a client may use for what (SPEC.md Sections 4.4 and 5.3).",
+        "description": "Which addresses a client may use for what (SPEC.md Sections 4.4 and 5.3). The engine checks those of `navigation_link` and `link` itself, because it follows a link after the tap.",
         "address_cases_description": "`address` is written on `page`, which is null for a deep link. `sites` are the app's own sites. `redirects` are the Location headers that the server sends, one after the other. `resolved` is what the WHATWG URL parser returns for the address and for each redirect, or null. The last entry is the one that is loaded, or refused if `allowed` is false. What a <NavigationLink> to another website does is in fixtures/navigation/own_sites.json.",
         "address_cases": generate_address_cases(),
     }
@@ -4621,15 +4642,20 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
 
     no_tap = {"tap": False, "diagnostic": "FYRE-NAV-004"}
     cases = [
-        case("link_to_an_own_site", "link", f"{app}/orders", "open_outside"),
-        case("link_to_another_site", "link", elsewhere, "open_outside"),
-        case("link_to_a_mail_address", "link", "mailto:help@app.example", "open_outside"),
-        case("link_to_a_phone_number", "link", "tel:+15551234567", "open_outside"),
-        case("link_without_a_browser", "link", elsewhere, "show_address", system_has_browser=False),
+        case("link_to_an_own_site", "link", f"{app}/orders", "open_outside", target=0),
+        case("link_to_an_own_site_without_a_tap", "link", f"{app}/orders", "nothing", target=0, **no_tap),
+        case("link_to_another_site", "link", elsewhere, "open_outside", target=0),
+        case("link_to_another_site_without_a_tap", "link", elsewhere, "nothing", target=0, **no_tap),
+        case("link_to_a_mail_address", "link", "mailto:help@app.example", "open_outside", target=0),
+        case("link_to_a_phone_number", "link", "tel:+15551234567", "open_outside", target=0),
+        case("link_without_a_browser", "link", elsewhere, "show_address", target=0, system_has_browser=False),
         case("navigation_link_to_an_own_site", "navigation_link", f"{app}/orders", "navigate_tab"),
+        case("navigation_link_to_an_own_site_without_a_tap", "navigation_link", f"{app}/orders", "navigate_tab", tap=False),
         case("navigation_link_to_the_second_own_site", "navigation_link", f"{shop}/cart", "navigate_tab"),
-        case("navigation_link_to_another_site", "navigation_link", elsewhere, "open_outside"),
-        case("navigation_link_without_a_browser", "navigation_link", elsewhere, "show_address", system_has_browser=False),
+        case("navigation_link_to_another_site", "navigation_link", elsewhere, "open_outside", target=0),
+        case("navigation_link_to_another_site_without_a_tap", "navigation_link", elsewhere, "nothing", target=0, **no_tap),
+        case("navigation_link_to_a_phone_number", "navigation_link", "tel:+15551234567", "open_outside", target=0),
+        case("navigation_link_without_a_browser", "navigation_link", elsewhere, "show_address", target=0, system_has_browser=False),
         case("script_to_an_own_site", "script", f"{app}/orders", "navigate_tab"),
         case("script_to_about_blank", "script", "about:blank", "navigate_tab"),
         case("script_to_an_own_site_without_a_tap", "script", f"{app}/orders", "navigate_tab", tap=False),
@@ -4710,6 +4736,10 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
             diagnostic="FYRE-ATTR-001",
         ),
         # The client never sees these addresses, so the engine makes the check. The console says why nothing happens
+        case("link_to_an_own_site_with_a_user_name", "link", "https://me@app.example/orders", "nothing"),
+        case("link_to_another_site_with_a_user_name", "link", "https://bank.example@evil.example/", "nothing"),
+        case("navigation_link_to_an_own_site_with_a_user_name", "navigation_link", "https://me@app.example/orders", "nothing"),
+        case("navigation_link_to_another_site_with_a_user_name", "navigation_link", "https://bank.example@evil.example/", "nothing"),
         case("script_to_an_own_site_with_a_user_name", "script", "https://me@app.example/orders", "nothing"),
         case("redirect_to_an_own_site_with_a_user_name", "redirect", "https://me:secret@app.example/orders", "fails"),
         case("form_with_get_to_an_own_site_with_a_user_name", "form_get", "https://me@app.example/search?q=cats", "nothing"),
@@ -4742,6 +4772,7 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
             "navigation_link",
             "http://localhost:4001/orders",
             "open_outside",
+            target=0,
             sites=["http://localhost:4000"],
         ),
     ]
@@ -4769,8 +4800,8 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
             {"address": "about:blank", "origin": None},
         ],
         "via": {
-            "link": "A tap on <Link>, also inside <Text>",
-            "navigation_link": "A tap on <NavigationLink>",
+            "link": "A tap on `<Link>`, also inside of `<Text>`, for which the client sends `activate`. Without a tap, it is `click()` of a script",
+            "navigation_link": "The same on `<NavigationLink>`",
             "script": "A script of the page navigates",
             "redirect": "The server or the page redirects",
             "form_get": "A <WebForm> with `get`, with the data in the address",
@@ -6447,6 +6478,147 @@ def generate_within_a_page_suite(out_dir: Path) -> dict[str, Any]:
         "scenarios": scenarios,
     }
     write_json(out_dir / "navigation" / "within_a_page.json", doc)
+    return doc
+
+
+def generate_links_suite(out_dir: Path) -> dict[str, Any]:
+    app, news = "https://app.example", "https://news.example/today"
+    scenarios: list[dict[str, Any]] = []
+
+    # What is on the page
+    def link(name: str, address: str | None = None, **more: str) -> str:
+        where = {} if address is None else {"destination": address}
+        return tag("NavigationLink", {"id": name, **where, **more}, "A link")
+
+    def browser_link(name: str, address: str, **more: str) -> str:
+        return tag("Link", {"id": name, "destination": address, **more}, "A link")
+
+    # What a step leads to, one after the other
+    def client(event_kind: int, **fields: Any) -> dict[str, Any]:
+        return {"client_gets": {"event_kind": event_kind, **fields}}
+
+    def shows(path: str, entry: int, hint: int = 0, source: str | None = None, kind: int = 0, is_restored: bool = False) -> dict[str, Any]:
+        fields = {"kind": kind, "url": app + path, "entry_index": entry, "presentation_hint": hint}
+        return client(2, **fields, is_restored=is_restored, source=source)
+
+    def outside(url: str, has_tapped: bool = True) -> dict[str, Any]:
+        return client(8, url=url, target=0, has_user_activation=has_tapped, window_name=None)
+
+    leaves, popstate, hashchange = ({"page_hears": event} for event in ("beforeunload", "popstate", "hashchange"))
+
+    def opens(path: str, entry: int, hint: int = 0, source: str | None = None, method: str = "GET") -> list[dict[str, Any]]:
+        return [{"server_gets": {"method": method, "url": app + path}}, leaves, shows(path, entry, hint, source)]
+
+    # What somebody does
+    def is_clicked(name: str, *expected: dict[str, Any], stopped: bool = False) -> dict[str, Any]:
+        return {"id": name, "stopped": stopped, "expected": [{"page_hears": "click", "id": name}, *expected]}
+
+    def taps(name: str, *expected: dict[str, Any], stopped: bool = False) -> dict[str, Any]:
+        return {"user": "taps", **is_clicked(name, *expected, stopped=stopped)}
+
+    def click(name: str, *expected: dict[str, Any]) -> dict[str, Any]:
+        return {"script": "click", **is_clicked(name, *expected)}
+
+    def push(path: str, entry: int, hint: int = 0, source: str | None = None) -> dict[str, Any]:
+        return {"script": "history.pushState", "url": app + path, "expected": [shows(path, entry, hint, source, kind=1)]}
+
+    def back(*expected: dict[str, Any]) -> dict[str, Any]:
+        return {"user": "goes_back", "by": 1, "expected": list(expected)}
+
+    def the_app_opens(path: str, entry: int, hint: int) -> dict[str, Any]:
+        return {"app": "opens", "url": app + path, "presentation_hint": hint, "expected": opens(path, entry, hint)}
+
+    def add(name: str, description: str, views: list[str], *steps: dict[str, Any]) -> None:
+        vml = f"<vml><body>{tag('ScrollView', {}, ''.join(views))}</body></vml>"
+        scenarios.append({"id": name, "description": description, "url": f"{app}/mail", "vml": vml, "steps": list(steps)})
+
+    orders, profile = link("orders", "/orders"), link("profile", "/profile")
+    first_again = [leaves, shows("/mail", 0, is_restored=True)]
+
+    # Where a link leads
+    add("a_navigation_link", "First the page hears the tap, as a `click`. Then the next page comes as a push, and the event names the link. A step back has no hint and names nothing.",
+        [orders], taps("orders", *opens("/orders", 1, 1, "orders")), back(*first_again))  # fmt: skip
+    add("a_link_in_place", "WinUI 3 has only one element for links. It shows the next page in the place of this one, without a transition.",
+        [tag("HyperlinkButton", {"id": "orders", "NavigateUri": "/orders"}, "A link")],
+        taps("orders", *opens("/orders", 1, 0, "orders")), back(*first_again))  # fmt: skip
+    add("a_link_for_the_browser", "The browser of the system also opens the pages of the app's own sites.",
+        [browser_link("help", "/help"), browser_link("news", news)], taps("help", outside(f"{app}/help")), taps("news", outside(news)))  # fmt: skip
+    mail, phone = "mailto:help@app.example", "tel:+15551234567"
+    add("a_navigation_link_to_another_website", "The system opens it, and also a mail and a phone number.",
+        [link("news", news), link("write", mail), link("call", phone)],
+        *(taps(name, outside(url)) for name, url in (("news", news), ("write", mail), ("call", phone))))  # fmt: skip
+    add("the_address_of_the_page_itself", "As in a browser, the new page takes the place of the old one.",
+        [link("again", "/mail")], taps("again", *opens("/mail", 0, 2, "again")))  # fmt: skip
+    add("a_place_on_the_page", "The page is already there, so this is never a push.", [link("jump", "#prices"), tag("Text", {"id": "prices"}, "A heading")],
+        taps("jump", shows("/mail#prices", 1, 0, "jump", kind=1), popstate, hashchange), taps("jump", shows("/mail#prices", 1, 0, "jump", kind=2), popstate),
+        back(shows("/mail", 0, kind=3), popstate, hashchange))  # fmt: skip
+    add("a_page_in_the_fragment", "Some routers write the address of a page like this. No element has this ID, so it is no place on the page.",
+        [link("order", "#/orders/5")], taps("order", shows("/mail#/orders/5", 1, 1, "order", kind=1), popstate, hashchange))  # fmt: skip
+    add("links_in_a_text", "The client finds out which of them the user has tapped.",
+        [tag("Text", {"id": "terms"}, f"Please read {browser_link('rules', '/rules')} and {browser_link('privacy', '/privacy')}.")],
+        taps("privacy", outside(f"{app}/privacy")), taps("rules", outside(f"{app}/rules")))  # fmt: skip
+    add("the_first_attribute_that_is_not_blank", "It has the address. A link without an address leads nowhere.",
+        [browser_link("help", " ", href="/help"), browser_link("nothing", "")], taps("help", outside(f"{app}/help")), taps("nothing"))  # fmt: skip
+    add("addresses_that_nobody_opens", "The console says why nothing happens. The page has heard the tap, so a script of it can still open something.",
+        [link("empty", "javascript:void(0)"), browser_link("other app", "exampleapp://orders"),
+         browser_link("disguised", "https://bank.example@evil.example/"), link("broken", "https://app example/")],
+        *(taps(name, client(4)) for name in ("other app", "disguised", "broken", "empty")), push("/orders", 1, 1, "empty"))  # fmt: skip
+    disabled = {"disabled": ""}
+    add("a_disabled_link", "The page does not hear the tap either, and a script cannot click it.",
+        [link("orders", "/orders", **disabled), browser_link("help", "/help", **disabled)],
+        *({**action(name), "expected": []} for name in ("orders", "help") for action in (taps, click)))  # fmt: skip
+    add("a_script_clicks_a_link", "That leads there, too. But it is no tap of the user, so the client opens no browser. After the user has typed something, it does.",
+        [browser_link("help", "/help"), orders, tag("TextField", {"id": "search"})],
+        click("help", outside(f"{app}/help", has_tapped=False)), {"user": "types", "id": "search", "text": "A", "expected": []},
+        click("help", outside(f"{app}/help")), click("orders", *opens("/orders", 1, 1, "orders")))  # fmt: skip
+
+    # A script stops the `click` and does it all by itself
+    add("a_stopped_click", "The page hears the tap, and nothing else happens.", [orders, browser_link("help", "/help")], taps("orders", stopped=True), taps("help", stopped=True))
+    where_it_was = {"script": "history.replaceState", "url": f"{app}/mail?at=300", "expected": [shows("/mail?at=300", 0, kind=2)]}
+    add("a_router", "The routers of all frameworks work like this. First, this one notes in the old entry where the page was. Then it makes the entry to which the link leads, and that one is a push. Every other entry of a script is in place.",
+        [orders], taps("orders", stopped=True), where_it_was, push("/orders", 1, 1, "orders"), push("/orders?page=2", 2),
+        back(shows("/orders", 1, kind=3), popstate))  # fmt: skip
+    add("a_router_that_loads_first", "What the next page needs can take long.",
+        [orders], taps("orders", stopped=True), {"time_passes_ms": 20_000, "expected": []}, push("/orders", 1, 1, "orders"))  # fmt: skip
+    add("a_router_that_leads_elsewhere", "The user has to log in first. The next new entry is the push, whatever its address is. What comes after that is in place.",
+        [orders], taps("orders", stopped=True), push("/login", 1, 1, "orders"), push("/orders", 2))  # fmt: skip
+    add("the_user_does_something_else", "The router still loads, and the user sorts the list. From then on, only the address of the link still counts.",
+        [orders, tag("Button", {"id": "sort"}, "Sort")],
+        taps("orders", stopped=True), taps("sort"), push("/mail?sorted", 1), push("/orders", 2, 1, "orders"))  # fmt: skip
+    add("two_links_one_after_the_other", "Only the last one counts.", [orders, profile],
+        taps("orders", stopped=True), taps("profile", stopped=True), push("/profile", 1, 1, "profile"), push("/orders", 2))  # fmt: skip
+    add("back_before_the_router_is_ready", "The link was on the page that the user has left.", [orders, profile],
+        taps("orders", *opens("/orders", 1, 1, "orders")), taps("profile", stopped=True), back(*first_again), push("/profile", 1))  # fmt: skip
+    add("a_router_and_a_place_on_the_page", "This is never a push, whoever makes the entry.", [link("jump", "#prices"), tag("Text", {"id": "prices"}, "A heading")],
+        taps("jump", stopped=True), push("/mail#prices", 1, 0, "jump"))  # fmt: skip
+    add("a_script_opens_the_address", "Here, the next page comes from the server.", [orders],
+        taps("orders", stopped=True), {"script": "location.assign", "url": f"{app}/orders", "expected": opens("/orders", 1, 1, "orders")})  # fmt: skip
+    add("a_link_without_an_address", "Only a script of the page knows where it leads, and opens it when it hears the tap.",
+        [tag("NavigationLink", {"id": "order", "value": "5"}, "A link")], taps("order"), push("/orders/5", 1, 1, "order"), push("/orders/6", 2), taps("order"))  # fmt: skip
+
+    # What else leads to a new page
+    form = tag("WebForm", {"id": "form", "action": "/search", "method": "post"}, tag("Button", {"id": "send", "type": "submit"}, "Send"))
+    add("the_button_of_a_form", "The event names it, as it names a link.", [form], taps("send", *opens("/search", 1, 0, "send", method="POST")))
+    add("the_app_asks_for_a_push", "For example after a tap on a notification. Without the hint, the page is in place.", [orders],
+        the_app_opens("/orders", 1, 1), the_app_opens("/profile", 2, 0))  # fmt: skip
+
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "What a tap on a link does, also if a script of the page stops the `click` and opens the next page itself (SPEC.md Section 9.1).",
+        "elements_description": "What the client has told the engine about its elements. `HyperlinkButton` is one of WinUI 3, and the others are of SwiftUI.",
+        "elements": [
+            {"tag_name": "NavigationLink", "link_attributes": ["destination"], "link_opens": 1},
+            {"tag_name": "Link", "link_attributes": ["destination", "href"], "link_opens": 2},
+            {"tag_name": "HyperlinkButton", "link_attributes": ["NavigateUri"], "link_opens": 0},
+            {"tag_name": "WebForm", "form_role": 1},
+            {"tag_name": "Button", "form_role": 3},
+            {"tag_name": "TextField", "form_role": 2, "control_state_schema": 1, "value_attributes": ["value"]},
+        ],
+        "scenarios_description": "Each one is about one tab, which opens `url`. The server answers every request with `vml`. The user `taps` the element `id`: the client sends `activate` for it. `stopped` says that a script of the page calls `preventDefault()` during the `click`. A script can also `click` an element. `expected` lists what happens after each step, one after the other. `page_hears` names the element that is clicked. `source` in CRANE_EVENT_NAVIGATION is the `id` of the element that `source_node_id` names, or null.",
+        "scenarios": scenarios,
+    }
+    write_json(out_dir / "navigation" / "links.json", doc)
     return doc
 
 
@@ -12847,6 +13019,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
     saved_screens_doc = generate_saved_screens_suite(out_dir)
     back_and_forward_doc = generate_back_and_forward_suite(out_dir)
     within_a_page_doc = generate_within_a_page_suite(out_dir)
+    links_doc = generate_links_suite(out_dir)
     page_calls_doc = generate_page_calls_suite(out_dir)
     cancelled_requests_doc = generate_cancelled_requests_suite(out_dir)
     style_event_names_doc = generate_style_event_names_suite(out_dir)
@@ -12878,6 +13051,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "saved_screen_scenarios": len(saved_screens_doc["scenarios"]),
         "back_and_forward_scenarios": len(back_and_forward_doc["scenarios"]),
         "within_a_page_scenarios": len(within_a_page_doc["scenarios"]),
+        "link_scenarios": len(links_doc["scenarios"]),
         "page_call_cases": len(page_calls_doc["cases"]),
         "cancelled_request_scenarios": len(cancelled_requests_doc["scenarios"]),
         "style_event_name_cases": len(style_event_names_doc["cases"]),

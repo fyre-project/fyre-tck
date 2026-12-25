@@ -393,6 +393,7 @@ class IndependentWireDecoder:
             "entry_key": self.utf8_str(),
             "presentation_hint": self.choice("PresentationHint", 5),
             "is_restored": self.flag(),
+            "source_node_id": self.opt_u64(),
         }
 
     def dialog_request(self) -> dict[str, Any]:
@@ -568,7 +569,7 @@ class IndependentWireDecoder:
         content_type = self.utf8_str()
         vss_media_type = self.utf8_str()
         ecount = self.u32()
-        self._check_prealloc(ecount, MAX_LIST_ITEMS, 71)
+        self._check_prealloc(ecount, MAX_LIST_ITEMS, 76)
         elements = []
         for _ in range(ecount):
             tag_name = self.utf8_str()
@@ -594,6 +595,8 @@ class IndependentWireDecoder:
                 "default_min": self.opt_str(),
                 "default_max": self.opt_str(),
                 "state_attributes": self.state_attributes(),
+                "link_attributes": self.str_list(),
+                "link_opens": self.choice("LinkOpens", 2),
                 "selection_start_attribute": self.utf8_str(),
                 "selection_end_attribute": self.utf8_str(),
                 "default_aria_role": self.utf8_str(),
@@ -1597,11 +1600,11 @@ def follow_address(case: dict[str, Any]) -> dict[str, Any]:
     is_own = is_own_site(case["address"], case["sites"])
     outside = "open_outside" if case["system_has_browser"] else "show_address"
     result = {"engine_sends": None, "result": outside, "diagnostic": None, "error_screen": False}
-    if via == "link" or (via in ("navigation_link", "app") and not is_own):
+    if via == "app" and not is_own:
         return result
     # The client does not see these addresses, so the engine makes the check of 5.3.
     has_user_name = "@" in urlsplit(case["address"]).netloc
-    if has_user_name and via in ("form_get", "form_post"):
+    if has_user_name and via in ("link", "navigation_link", "form_get", "form_post"):
         return {**result, "result": "nothing"}
     if has_user_name and is_own and via in ("script", "redirect"):
         return {**result, "result": "fails" if via == "redirect" else "nothing"}
@@ -1615,15 +1618,15 @@ def follow_address(case: dict[str, Any]) -> dict[str, Any]:
             assert "@" in urlsplit(last["location"]).netloc
             return {**result, "result": "fails"}
         return follow_address({**case, "via": "redirect", "address": last["location"]})
-    if (is_own and via != "window_open") or case["address"] == "about:blank":
+    if (is_own and via not in ("link", "window_open")) or case["address"] == "about:blank":
         return {**result, "result": "navigate_tab"}
-    target = 1 if is_own else 0
+    target = 1 if is_own and via == "window_open" else 0
     result["engine_sends"] = {
         "event_kind": 8,
         "url": case["address"],
         "target": target,
         "has_user_activation": case["has_user_activation"],
-        "window_name": case["window_name"] if is_own else None,
+        "window_name": case["window_name"] if target == 1 else None,
     }
     result["error_screen"] = not case["tab_has_shown_a_document"]
     if not case["has_user_activation"]:
@@ -2353,6 +2356,136 @@ class WithinAPage:
         return []
 
 
+class Links:
+    """A tab in which somebody follows links (9.1): what the page hears, what the server is asked for, and what the client gets."""
+
+    SITE = "https://app.example"
+
+    def __init__(self, url: str, vml: str, elements: list[dict[str, Any]]) -> None:
+        self.elements = {spec["tag_name"]: spec for spec in elements}
+        self.views = {view.get("id"): view for view in ElementTree.fromstring(vml).iter() if view.get("id")}
+        # The address of each entry, and the number of its page. A page can have several entries.
+        self.entries = [(url, 0)]
+        self.index = self.last_page = 0
+        self.has_tapped = False
+        # The link that waits for the next entry of a script: its ID, its address, and whether only this address still counts
+        self.waits: tuple[str, str | None, bool] | None = None
+
+    @property
+    def url(self) -> str:
+        return self.entries[self.index][0]
+
+    def says(self, kind: int, hint: int = 0, source: str | None = None, is_restored: bool = False) -> dict[str, Any]:
+        event = {"event_kind": 2, "kind": kind, "url": self.url, "entry_index": self.index}
+        return {"client_gets": {**event, "presentation_hint": hint, "is_restored": is_restored, "source": source}}
+
+    def touches(self) -> None:
+        self.has_tapped = True
+        if self.waits:
+            self.waits = (*self.waits[:2], True)
+
+    def is_on_the_page(self, url: str) -> bool:
+        """Whether the address only has another fragment than the page, or the same one"""
+        return "#" in url and url.partition("#")[0] == self.url.partition("#")[0]
+
+    def names_a_place(self, url: str) -> bool:
+        fragment = unquote(url.partition("#")[2])
+        return self.is_on_the_page(url) and (fragment in self.views or fragment.lower() in ("", "top"))
+
+    def shown_for_a_script(self, url: str) -> tuple[int, str | None]:
+        """The hint and the source of a new entry. It only gets them once."""
+        name, address, only_its_address = self.waits or (None, None, True)
+        if name is None or (only_its_address and address != url):
+            return 0, None
+        self.waits = None
+        return 1, name
+
+    def adds(self, url: str, page: int, replaces: bool = False) -> None:
+        self.entries[self.index + (not replaces) : self.index + 1 if replaces else None] = [(url, page)]
+        self.index += not replaces
+
+    def opens(self, url: str, hint: int, source: str | None, method: str = "GET") -> list[dict[str, Any]]:
+        if self.is_on_the_page(url) and method == "GET":
+            is_new = url != self.url and hint != 2
+            hint = 0 if self.names_a_place(url) or not is_new else hint
+            self.adds(url, self.entries[self.index][1], replaces=not is_new)
+            moved = [{"page_hears": "hashchange"}] if is_new else []
+            return [self.says(1 if is_new else 2, hint, source), {"page_hears": "popstate"}, *moved]
+        hint = 2 if url == self.url else hint
+        self.waits = None
+        self.last_page += 1
+        self.adds(url, self.last_page, replaces=hint == 2)
+        asks = [{"server_gets": {"method": method, "url": url.partition("#")[0]}}, {"page_hears": "beforeunload"}]
+        return [*asks, self.says(0, hint, source)]
+
+    def clicks(self, name: str, is_stopped: bool) -> list[dict[str, Any]]:
+        view = self.views[name]
+        if view.get("disabled") is not None:
+            return []
+        spec = self.elements[view.tag]
+        written = next((view.get(name) for name in spec.get("link_attributes", []) if (view.get(name) or "").strip()), None)
+        way = spec.get("link_opens", 0)
+        is_link = way > 0 or "link_attributes" in spec
+        url = None if written is None else urljoin(self.url, written.strip())
+        if is_link:
+            self.waits = (name, url, False) if way == 1 else None
+        hears = {"page_hears": "click", "id": name}
+        if is_stopped or (is_link and url is None):
+            return [hears]
+        if not is_link:
+            form = next((form for form in self.views.values() if view in list(form) and form.tag == "WebForm"), None)
+            if form is None:
+                return [hears]
+            self.waits = None
+            return [hears, *self.opens(urljoin(self.url, form.get("action")), 0, name, form.get("method", "get").upper())]
+        parts = urlsplit(url)
+        if parts.scheme not in ("https", "http", "mailto", "tel") or re.search(r"[@ ]", parts.netloc):
+            return [hears, {"client_gets": {"event_kind": 4}}]
+        self.waits = None
+        if way == 2 or f"{parts.scheme}://{parts.netloc}" != self.SITE:
+            event = {"event_kind": 8, "url": url, "target": 0, "has_user_activation": self.has_tapped, "window_name": None}
+            return [hears, {"client_gets": event}]
+        return [hears, *self.opens(url, way, name)]
+
+    def goes(self, by: int) -> list[dict[str, Any]]:
+        old_url, old_page = self.entries[self.index]
+        self.index += by
+        self.waits = None
+        if self.entries[self.index][1] != old_page:
+            return [{"page_hears": "beforeunload"}, self.says(0, is_restored=True)]
+        is_other_place = old_url.partition("#")[1:] != self.url.partition("#")[1:]
+        return [self.says(3), {"page_hears": "popstate"}, *([{"page_hears": "hashchange"}] if is_other_place else [])]
+
+    def run(self, step: dict[str, Any]) -> list[dict[str, Any]]:
+        if "time_passes_ms" in step:
+            self.has_tapped = self.has_tapped and step["time_passes_ms"] <= 5000
+            return []
+        match step.get("user") or step.get("script") or step["app"]:
+            case "taps":
+                if self.views[step["id"]].get("disabled") is None:
+                    self.touches()
+                return self.clicks(step["id"], step.get("stopped", False))
+            case "click":
+                return self.clicks(step["id"], step.get("stopped", False))
+            case "types":
+                self.touches()
+            case "goes_back":
+                return self.goes(-step["by"])
+            case "history.replaceState":
+                self.adds(step["url"], self.entries[self.index][1], replaces=True)
+                return [self.says(2)]
+            case "history.pushState":
+                hint, source = self.shown_for_a_script(step["url"])
+                hint = 0 if self.names_a_place(step["url"]) else hint
+                self.adds(step["url"], self.entries[self.index][1])
+                return [self.says(1, hint, source)]
+            case "location.assign":
+                return self.opens(step["url"], *self.shown_for_a_script(step["url"]))
+            case "opens":
+                return self.opens(step["url"], step["presentation_hint"], None)
+        return []
+
+
 class SavedScreens:
     """The lifecycle screens that a client keeps (9.3, Tiers 1 and 2)."""
 
@@ -2864,6 +2997,16 @@ class TestWireGoldenFixtures(unittest.TestCase):
         selection = [(spec["selection_start_attribute"], spec["selection_end_attribute"]) for spec in elements.values()]
         self.assertEqual({names for names in selection if any(names)}, {("selectionStart", "selectionEnd")})
 
+    def test_manifest_names_the_links(self) -> None:
+        raw, _ = self.load("dialect_manifest_basic")
+        elements = decode_record("DialectManifest", raw)["elements"]
+        links = {spec["tag_name"]: (spec["link_attributes"], spec["link_opens"]) for spec in elements if spec["link_attributes"]}
+        self.assertEqual(links, {"Link": (["destination", "href"], 2), "NavigationLink": (["destination"], 1)})
+
+    def test_navigation_event_names_the_link(self) -> None:
+        sources = [decode_record("NavigationEvent", self.load(name)[0]) for name in ("host_event_navigation", "host_event_navigation_restored")]
+        self.assertEqual([(event["presentation_hint"], event["source_node_id"]) for event in sources], [(1, 12), (0, None)])
+
     def test_manifest_names_the_modifiers_to_prepare_for(self) -> None:
         raw, _ = self.load("dialect_manifest_basic")
         manifest = decode_record("DialectManifest", raw)
@@ -2957,6 +3100,7 @@ class TestWireNegativeFixtures(unittest.TestCase):
         "invalid_element_state": "InvalidTag",
         "invalid_form_role": "InvalidTag",
         "invalid_control_state_schema": "InvalidTag",
+        "invalid_link_opens": "InvalidTag",
         "invalid_call_response_tag_3": "InvalidTag",
         "invalid_utf8_in_string": "InvalidUtf8",
         "oom_prealloc_bomb_str_list": "LimitExceeded",
@@ -3656,16 +3800,14 @@ class TestOwnSites(unittest.TestCase):
             for case in self.doc["cases"]
         }
         for is_own in (True, False):
-            for via in ("link", "navigation_link"):
-                self.assertIn((via, is_own, True), covered)
-            for via in ("script", "redirect", "window_open", "form_get", "form_post"):
+            for via in ("link", "navigation_link", "script", "redirect", "window_open", "form_get", "form_post"):
                 self.assertIn((via, is_own, True), covered)
                 self.assertIn((via, is_own, False), covered)
             self.assertIn(("app", is_own, False), covered)
         with_user_name = [case for case in self.doc["cases"] if "@" in urlsplit(case["address"]).netloc]
         self.assertEqual({(case["expected"]["engine_sends"] or {}).get("target") for case in with_user_name}, {None, 0, 1})
         by_the_engine = {case["via"] for case in with_user_name if case["expected"]["engine_sends"] is None}
-        self.assertEqual(by_the_engine, {"script", "redirect", "form_get", "form_post"})
+        self.assertEqual(by_the_engine, {"link", "navigation_link", "script", "redirect", "form_get", "form_post"})
         two_forms = {
             (case["sites"][0].isascii(), urlsplit(case["address"]).netloc.isascii())
             for case in self.doc["cases"]
@@ -3916,6 +4058,31 @@ class TestWithinAPage(unittest.TestCase):
     def test_the_readme_has_the_right_number(self) -> None:
         readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn(f"{len(self.doc['scenarios'])} scenarios within one page", readme)
+
+
+class TestLinks(unittest.TestCase):
+    def setUp(self) -> None:
+        self.doc = load_json("navigation", "links.json")
+
+    def test_scenarios_follow_the_rules(self) -> None:
+        for scenario in self.doc["scenarios"]:
+            with self.subTest(scenario["id"]):
+                model = Links(scenario["url"], scenario["vml"], self.doc["elements"])
+                for number, step in enumerate(scenario["steps"], 1):
+                    self.assertEqual(model.run(step), step["expected"], f"step {number}")
+
+    def test_every_way_of_a_link_is_covered(self) -> None:
+        steps = [step for scenario in self.doc["scenarios"] for step in scenario["steps"]]
+        messages = [entry["client_gets"] for step in steps for entry in step["expected"] if "client_gets" in entry]
+        entries = {(event["kind"], event["presentation_hint"], event["source"] is not None) for event in messages if event["event_kind"] == 2}
+        self.assertLessEqual({(0, 0, True), (0, 1, True), (0, 1, False), (0, 2, True), (1, 0, True), (1, 0, False), (1, 1, True)}, entries)
+        self.assertEqual({event["has_user_activation"] for event in messages if event["event_kind"] == 8}, {True, False})
+        self.assertEqual({spec.get("link_opens") for spec in self.doc["elements"] if "link_attributes" in spec}, {0, 1, 2})
+        self.assertTrue(any(step.get("stopped") for step in steps))
+
+    def test_the_readme_has_the_right_number(self) -> None:
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f"{len(self.doc['scenarios'])} scenarios for links", readme)
 
 
 class TestPageCalls(unittest.TestCase):

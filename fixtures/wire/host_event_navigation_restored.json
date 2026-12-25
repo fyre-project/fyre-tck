@@ -13,6 +13,7 @@
   "presentation_hint": 0,
   "presentation_hint_name": "none",
   "is_restored": true,
-  "byte_length": 67,
-  "sha256": "2064ad8bc7ab91908a50096f4237afe0f4ce638e008b1195ea6101cc10d7fcd8"
+  "source_node_id": null,
+  "byte_length": 68,
+  "sha256": "631467f3b9ee73bdf79e6f9785b3dbba8fe0e5751a89ab46d5fdfb3a5cca9fea"
 }

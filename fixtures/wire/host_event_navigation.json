@@ -10,9 +10,10 @@
   "title": "Order 5",
   "entry_index": 2,
   "entry_key": "entry-2",
-  "presentation_hint": 3,
-  "presentation_hint_name": "sheet",
+  "presentation_hint": 1,
+  "presentation_hint_name": "push",
   "is_restored": false,
-  "byte_length": 76,
-  "sha256": "e801b0aafe771e1aab9c3ed96a8acca692c1ac12ef0fdec42a1b989d46d22813"
+  "source_node_id": 12,
+  "byte_length": 85,
+  "sha256": "b67100749507e078056b2245b339fdd7f8e6fecba1838ffedd02cb351f81b7a4"
 }

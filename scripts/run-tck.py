@@ -467,6 +467,7 @@ class StrictWireDecoder:
             "entry_key": self.read_str(),
             "presentation_hint": self.read_enum("PresentationHint", 5),
             "is_restored": self.read_bool(),
+            "source_node_id": self.read_opt_u64(),
         }
 
     def read_dialog_request(self) -> dict[str, Any]:
@@ -653,6 +654,8 @@ class StrictWireDecoder:
             {"state": self.read_enum("ElementState", 10), "name": self.read_str(), "value": self.read_opt_str()}
             for _ in range(state_count)
         ]
+        link_attributes = self.read_str_list()
+        link_opens = self.read_enum("LinkOpens", 2)
         selection_start_attribute = self.read_str()
         selection_end_attribute = self.read_str()
         role = self.read_str()
@@ -677,6 +680,8 @@ class StrictWireDecoder:
             "default_min": default_min,
             "default_max": default_max,
             "state_attributes": state_attributes,
+            "link_attributes": link_attributes,
+            "link_opens": link_opens,
             "selection_start_attribute": selection_start_attribute,
             "selection_end_attribute": selection_end_attribute,
             "default_aria_role": role,
@@ -696,7 +701,7 @@ class StrictWireDecoder:
         content_type = self.read_str()
         vss_media_type = self.read_str()
         elem_count = self.read_u32()
-        self.check_list_prealloc(elem_count, MAX_LIST_ITEMS, 71)
+        self.check_list_prealloc(elem_count, MAX_LIST_ITEMS, 76)
         elements = [self.read_element_definition_spec() for _ in range(elem_count)]
         modifiers = self.read_str_list()
         attribute_references = self.read_str_list()
@@ -983,6 +988,12 @@ test "fyre-tck fields arrive where crane-mock expects them" {
         try expectEqualStrings("checked", toggle.presence_attributes[0]);
         try expectEqual(null, toggle.default_value);
         try expectEqualStrings("true", manifest.elements[9].default_value.?);
+        const link = manifest.elements[1];
+        try expectEqualStrings("Link", link.tag_name);
+        try expectEqualStrings("destination", link.link_attributes[0]);
+        try expectEqualStrings("href", link.link_attributes[1]);
+        try expectEqual(.in_browser, link.link_opens);
+        try expectEqualStrings("link", link.default_aria_role);
         const photos = manifest.elements[manifest.elements.len - 1];
         try expectEqualStrings("PhotosPicker", photos.tag_name);
         try expectEqual(.files, photos.control_state_schema);
@@ -1517,7 +1528,7 @@ const World = struct {
     fn act(self: *World, step: Action) !void {
         const action = step.user orelse return self.runScript(step, 0);
         if (std.mem.eql(u8, action, "comes_back")) {
-            capi.crane_mock_host_navigate(self.host, self.tab_id, .fromSlice("https://app.example/another"));
+            capi.crane_mock_host_navigate(self.host, self.tab_id, .fromSlice("https://app.example/another"), 0);
             return capi.crane_mock_host_go_history(self.host, self.tab_id, -1);
         }
         const node_id = self.nodes.get(step.id).?;
@@ -1605,8 +1616,8 @@ const World = struct {
         try std.testing.expectEqual(.ok, capi.crane_mock_host_create_tab(self.host, .fromSlice(""), .fromSlice(profile_wire), false, &self.tab_id));
         defer capi.crane_mock_host_close_tab(self.host, self.tab_id, false);
         self.answers = case.answers;
-        if (case.history != null) capi.crane_mock_host_navigate(self.host, self.tab_id, .fromSlice("https://app.example/start"));
-        capi.crane_mock_host_navigate(self.host, self.tab_id, .fromSlice(case.url));
+        if (case.history != null) capi.crane_mock_host_navigate(self.host, self.tab_id, .fromSlice("https://app.example/start"), 0);
+        capi.crane_mock_host_navigate(self.host, self.tab_id, .fromSlice(case.url), 0);
         try std.testing.expect(self.has_page);
         if (self.first == null) try self.findElements();
         for (case.steps) |step| {
@@ -1782,6 +1793,9 @@ const Step = struct {
     by: i64 = 1,
     to: f64 = 0,
     presentation_hint: u8 = 0,
+    /// The element that is clicked, or into which the user types. A script can stop the `click`.
+    id: ?[]const u8 = null,
+    stopped: bool = false,
     accepted: bool = false,
     listener: ?[]const u8 = null,
     answers_after_ms: u64 = 0,
@@ -1828,6 +1842,17 @@ const App = struct {
     /// What the server answers without `answers`, and which events of the page count
     page: []const u8 = some_page,
     events: []const []const u8 = &.{"beforeunload"},
+    /// What the client tells the engine about its elements
+    elements: []const types.ElementDefinitionSpec = &.{
+        .{ .tag_name = "WebForm", .form_role = .form },
+        .{ .tag_name = "Button", .form_role = .button },
+        .{ .tag_name = "TextField", .form_role = .control, .control_state_schema = .text, .value_attributes = &.{"value"} },
+        .{ .tag_name = "NavigationLink", .link_attributes = &.{"destination"}, .link_opens = .push },
+        .{ .tag_name = "Link", .link_attributes = &.{ "destination", "href" }, .link_opens = .in_browser },
+    },
+    stops_clicks: bool = false,
+    /// The IDs of the elements that were clicked. If there are any, a navigation event also has the one that has led there.
+    clicked: ?std.AutoHashMapUnmanaged(u64, []const u8) = null,
     /// Where the scroll view `main` is. Without `geometry`, the page has none.
     geometry: @typeInfo(@TypeOf(capi.crane_geometry_create)).@"fn".return_type.? = null,
     position: f64 = 0,
@@ -1844,13 +1869,8 @@ const App = struct {
         _ = capi.crane_mock_host_start(self.host);
         // Everything below takes no time.
         capi.crane_mock_host_set_time(self.host, 0);
-        var elements = [_]types.ElementDefinitionSpec{
-            .{ .tag_name = "WebForm", .form_role = .form },
-            .{ .tag_name = "Button", .form_role = .button },
-            .{ .tag_name = "TextField", .form_role = .control, .control_state_schema = .text, .value_attributes = &.{"value"} },
-        };
         var enc = wire.Encoder.init(self.arena);
-        try enc.writeDialectManifest(&.{ .dialect = "swiftui", .elements = &elements });
+        try enc.writeDialectManifest(&.{ .dialect = "swiftui", .elements = try self.arena.dupe(types.ElementDefinitionSpec, self.elements) });
         try std.testing.expectEqual(.ok, capi.crane_mock_host_register_dialect_manifest(self.host, .fromSlice(enc.buf.items)));
         capi.crane_mock_host_set_event_hook(self.host, onPageEvent, self, null);
         capi.crane_mock_host_set_sites(self.host, .fromSlice(try self.list(sites)));
@@ -1868,7 +1888,7 @@ const App = struct {
     fn openPages(self: *App, pages: []const Page, is_script_closable: bool) !void {
         try self.openTab("", is_script_closable);
         for (pages) |page| {
-            capi.crane_mock_host_navigate(self.host, self.tab_id, .fromSlice(page.url));
+            capi.crane_mock_host_navigate(self.host, self.tab_id, .fromSlice(page.url), 0);
             if (page.listener != null) try self.listen(page.listener, page.answers_after_ms);
             if (page.is_touched) try self.dispatch(.{ .key = .{ .node_id = null, .key = "a", .code = "KeyA", .is_down = true, .modifiers = 0 } });
         }
@@ -1934,8 +1954,12 @@ const App = struct {
             const form_node = self.formTo(url) catch @panic("no form");
             self.run(form_node.id, "submit", &.{}) catch @panic("the form is not sent");
         };
-        for (self.events) |name| if (std.mem.eql(u8, event.name, name)) self.note(.{ .page_hears = event.name });
-        return false;
+        const is_click = std.mem.eql(u8, event.name, "click");
+        for (self.events) |name| if (std.mem.eql(u8, event.name, name)) {
+            const id = if (is_click) self.nameOf(event.node_id) catch @panic("an unknown element") else null;
+            self.noteWith(.{ .emit_null_optional_fields = false }, .{ .page_hears = event.name, .id = id });
+        };
+        return is_click and self.stops_clicks;
     }
 
     fn onEvent(ctx: ?*anyopaque, kind: u32, _: u64, payload: capi.CBytes) callconv(.c) void {
@@ -1967,13 +1991,16 @@ const App = struct {
                 const event = try dec.readNavigationEvent(self.arena);
                 const known = try self.keys.getOrPut(self.arena, event.url);
                 known.value_ptr.* = event.entry_key;
-                self.note(.{ .client_gets = .{
+                var source: ?std.json.Value = null;
+                if (self.clicked) |clicked| source = if (event.source_node_id) |id| .{ .string = clicked.get(id).? } else .null;
+                self.noteWith(.{ .emit_null_optional_fields = false }, .{ .client_gets = .{
                     .event_kind = kind,
                     .kind = @intFromEnum(event.kind),
                     .url = event.url,
                     .entry_index = event.entry_index,
                     .presentation_hint = @intFromEnum(event.presentation_hint),
                     .is_restored = event.is_restored,
+                    .source = source,
                 } });
             },
             3 => {
@@ -2078,6 +2105,15 @@ const App = struct {
         return found.items;
     }
 
+    /// The element that somebody is about to click
+    fn withId(self: *App, id: []const u8) !u64 {
+        for (try self.everything()) |node| if (std.mem.eql(u8, node.getAttribute("id") orelse continue, id)) {
+            if (self.clicked) |*clicked| try clicked.put(self.arena, node.id, id);
+            return node.id;
+        };
+        return error.NoSuchElement;
+    }
+
     fn nameOf(self: *App, node_id: u64) ![]const u8 {
         for (try self.everything()) |node| if (node.id == node_id) return node.getAttribute("id") orelse node.tag_name;
         return error.NoSuchElement;
@@ -2154,6 +2190,10 @@ const App = struct {
         if (step.script) |name| {
             if (step.listener != null) return self.listen(step.listener, step.answers_after_ms);
             if (std.mem.eql(u8, name, "removeEventListener")) return self.run(0, name, &.{"beforeunload"});
+            if (std.mem.eql(u8, name, "click")) {
+                self.stops_clicks = step.stopped;
+                return self.run(try self.withId(step.id.?), name, &.{});
+            }
             if (std.mem.eql(u8, name, "form.submit")) return self.run((try self.formTo(step.url)).id, "submit", &.{});
             if (std.mem.eql(u8, name, "history.go")) return self.run(0, name, &.{try std.fmt.allocPrint(self.arena, "{d}", .{step.by})});
             if (step.value) |value| return self.run(0, name, &.{value});
@@ -2163,11 +2203,12 @@ const App = struct {
             const result = capi.crane_mock_host_send_body(host, self.request, .fromSlice(step.body), @intFromEnum(step.ending));
             return std.testing.expectEqualStrings(step.result, @tagName(result));
         }
-        const Action = enum { types, scrolls, chooses_a_tab, opens, follows_a_link, sends_the_form, goes_back, goes_to_another_stack, reloads, retries, retries_the_file, closes_the_window, goes_through_the_history, answers, opens_a_tab, names_a_place, refuses_the_file, says_that_memory_is_critical };
+        const Action = enum { taps, types, scrolls, chooses_a_tab, opens, follows_a_link, sends_the_form, goes_back, goes_to_another_stack, reloads, retries, retries_the_file, closes_the_window, goes_through_the_history, answers, opens_a_tab, names_a_place, refuses_the_file, says_that_memory_is_critical };
         switch (std.meta.stringToEnum(Action, step.user orelse step.app orelse step.client.?).?) {
             .types => if (step.text.len > 0) {
                 self.edits += 1;
-                try self.dispatch(.{ .edit_control = .{ .node_id = (try self.field()).id, .state = .{ .text = .{ .value = step.text } }, .edit_revision = self.edits, .is_final = true } });
+                const node_id = if (step.id) |id| try self.withId(id) else (try self.field()).id;
+                try self.dispatch(.{ .edit_control = .{ .node_id = node_id, .state = .{ .text = .{ .value = step.text } }, .edit_revision = self.edits, .is_final = true } });
             } else try self.dispatch(.{ .key = .{ .node_id = null, .key = "a", .code = "KeyA", .is_down = true, .modifiers = 0 } }),
             .scrolls => {
                 self.position = step.to;
@@ -2175,12 +2216,10 @@ const App = struct {
             },
             .chooses_a_tab => self.tab = step.tab,
             .says_that_memory_is_critical => capi.crane_mock_host_notify_memory_pressure(host, 1),
-            .opens, .follows_a_link => if (step.presentation_hint == 0)
-                capi.crane_mock_host_navigate(host, tab_id, .fromSlice(step.url))
-            else {
-                // This engine only hears of a hint from an app that has the page already.
-                self.note(.{ .server_gets = .{ .method = "GET", .url = step.url } });
-                _ = capi.crane_mock_host_load_vml_ex(host, tab_id, .fromSlice(step.url), .fromSlice(some_page), step.presentation_hint, null);
+            .opens, .follows_a_link => capi.crane_mock_host_navigate(host, tab_id, .fromSlice(step.url), step.presentation_hint),
+            .taps => {
+                self.stops_clicks = step.stopped;
+                try self.dispatch(.{ .activate = try self.withId(step.id.?) });
             },
             .sends_the_form => try self.dispatch(.{ .activate = (try self.formTo(step.url)).children[0].id }),
             // With several stacks, the client names the entries.
@@ -2311,7 +2350,7 @@ test "fyre-tck steps and jumps within a page" {
         for ([_][]const u8{ "/article", "/other" }) |path| try app.serve(path);
         try app.openPages(&.{}, false);
         try std.testing.expectEqual(.ok, capi.crane_mock_host_set_geometry(app.host, app.tab_id, app.geometry));
-        capi.crane_mock_host_navigate(app.host, app.tab_id, .fromSlice(scenario.url));
+        capi.crane_mock_host_navigate(app.host, app.tab_id, .fromSlice(scenario.url), 0);
         for (scenario.steps, 1..) |*step, number| {
             errdefer std.debug.print("in step {d} of {s}\n", .{ number, scenario.id });
             try app.reportPosition(false);
@@ -2324,6 +2363,72 @@ test "fyre-tck steps and jumps within a page" {
         }
     }
     try std.testing.expectEqual(0, failures);
+}
+
+test "fyre-tck a link, and a router that opens the next page itself" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const Scenario = struct { id: []const u8, url: []const u8, vml: []const u8, steps: []const Step };
+    const suite = try parse(struct { elements: []const types.ElementDefinitionSpec, scenarios: []const Scenario }, arena, "links.json");
+    var failures: usize = 0;
+    for (suite.scenarios) |scenario| {
+        errdefer std.debug.print("in {s}\n", .{scenario.id});
+        var app = App{ .arena = arena, .page = scenario.vml, .events = &.{ "click", "beforeunload", "popstate", "hashchange" }, .elements = suite.elements, .clicked = .empty };
+        try app.start(&.{site});
+        defer capi.crane_mock_host_destroy(app.host);
+        for ([_][]const u8{ "/mail", "/orders", "/profile", "/search" }) |path| try app.serve(path);
+        try app.openPages(&.{.{ .url = scenario.url }}, false);
+        app.play(scenario.steps) catch {
+            failures += 1;
+            std.debug.print("in {s}\n", .{scenario.id});
+        };
+    }
+    try std.testing.expectEqual(0, failures);
+}
+
+test "fyre-tck which addresses a link can have" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const Case = struct {
+        id: []const u8,
+        page: ?[]const u8,
+        sites: []const []const u8,
+        address: []const u8,
+        used_for: []const u8,
+        expected: struct { allowed: bool, resolved: []const ?[]const u8 },
+    };
+    for ((try parse(struct { address_cases: []const Case }, arena, "url_and_injection.json")).address_cases) |case| {
+        const element = switch (std.meta.stringToEnum(enum { link, navigation_link }, case.used_for) orelse continue) {
+            .link => "Link",
+            .navigation_link => "NavigationLink",
+        };
+        errdefer std.debug.print("in {s}\n", .{case.id});
+        var app = App{ .arena = arena };
+        try app.start(case.sites);
+        defer capi.crane_mock_host_destroy(app.host);
+        if (case.expected.allowed) try app.serve(case.expected.resolved[0].?);
+        try app.openTab("", false);
+        const page = try std.fmt.allocPrint(arena, "<{s} id=\"a\"/>", .{element});
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_load_vml(app.host, app.tab_id, .fromSlice(case.page.?), .fromSlice(page), null));
+        const node_id = try app.withId("a");
+        // As a script writes it. The parser would change some of the letters.
+        var ops = wire.Encoder.init(arena);
+        try ops.writeU32(1);
+        try ops.writeRenderOp(&.{ .set_attribute = .{ .node_id = node_id, .name = "destination", .value = case.address } });
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_emit_ops(app.host, app.tab_id, .fromSlice(ops.buf.items), .fromSlice(""), false, 0, null));
+        app.log.clearRetainingCapacity();
+        try app.dispatch(.{ .activate = node_id });
+        const expected = if (!case.expected.allowed)
+            "{\"client_gets\":{\"event_kind\":4}}"
+        else if (std.mem.eql(u8, case.used_for, "link"))
+            try std.fmt.allocPrint(arena, "{{\"client_gets\":{{\"event_kind\":8,\"url\":\"{s}\",\"target\":0,\"has_user_activation\":true,\"window_name\":null}}}}", .{case.expected.resolved[0].?})
+        else
+            try std.fmt.allocPrint(arena, "{{\"server_gets\":{{\"method\":\"GET\",\"url\":\"{s}\"}}}}", .{case.expected.resolved[0].?});
+        try std.testing.expectEqualStrings(expected, app.log.items[0]);
+        if (!case.expected.allowed) try std.testing.expectEqual(1, app.log.items.len);
+    }
 }
 
 test "fyre-tck a file from a server" {
@@ -2366,7 +2471,7 @@ const Outcome = struct {
         app.answers = &.{answer};
         // Without the site, a route also answers to addresses with a query.
         try app.serve(url[site.len .. std.mem.indexOfAny(u8, url, "?#") orelse url.len]);
-        capi.crane_mock_host_navigate(app.host, app.tab_id, .fromSlice(url));
+        capi.crane_mock_host_navigate(app.host, app.tab_id, .fromSlice(url), 0);
         const Message = struct { client_gets: ?struct {
             event_kind: u32,
             status_code: ?i32 = null,
@@ -2431,13 +2536,17 @@ test "fyre-tck where an address leads" {
         expected: struct { result: []const u8, engine_sends: ?std.json.Value },
     };
     for ((try parse(struct { cases: []const Case }, arena, "own_sites.json")).cases) |case| {
-        // With a link and an address of the app itself, the client decides, and this engine has no `window.open`.
-        const via = std.meta.stringToEnum(enum { script, redirect, form_get, form_post }, case.via) orelse continue;
+        // With an address of the app itself, the client decides, and this engine has no `window.open`.
+        const via = std.meta.stringToEnum(enum { link, navigation_link, script, redirect, form_get, form_post }, case.via) orelse continue;
         errdefer std.debug.print("in {s}\n", .{case.id});
         const end = std.mem.indexOfScalar(u8, case.address, '?') orelse case.address.len;
         const field = if (end < case.address.len) "<TextField name=\"q\" value=\"cats\"/>" else "";
         const method = if (via == .form_post) "post" else "get";
-        const page = try std.fmt.allocPrint(arena, "<WebForm action=\"{s}\" method=\"{s}\"><Button type=\"submit\"/>{s}</WebForm>", .{ case.address[0..end], method, field });
+        const page = switch (via) {
+            .link => try std.fmt.allocPrint(arena, "<Link destination=\"{s}\"/>", .{case.address}),
+            .navigation_link => try std.fmt.allocPrint(arena, "<NavigationLink destination=\"{s}\"/>", .{case.address}),
+            else => try std.fmt.allocPrint(arena, "<WebForm action=\"{s}\" method=\"{s}\"><Button type=\"submit\"/>{s}</WebForm>", .{ case.address[0..end], method, field }),
+        };
         var app = App{ .arena = arena };
         try app.start(case.sites);
         defer capi.crane_mock_host_destroy(app.host);
@@ -2450,15 +2559,20 @@ test "fyre-tck where an address leads" {
             try std.testing.expectEqual(.ok, capi.crane_mock_host_load_vml(app.host, app.tab_id, .fromSlice(first), .fromSlice(page), null));
             app.log.clearRetainingCapacity();
             const is_form = via == .form_get or via == .form_post;
-            if (case.has_user_activation and !is_form) try app.dispatch(.{ .key = .{ .node_id = null, .key = "a", .code = "KeyA", .is_down = true, .modifiers = 0 } });
-            // The document is the first node, then come the form and its button.
-            if (is_form and case.has_user_activation) {
+            const is_link = via == .link or via == .navigation_link;
+            if (case.has_user_activation and !is_form and !is_link) try app.dispatch(.{ .key = .{ .node_id = null, .key = "a", .code = "KeyA", .is_down = true, .modifiers = 0 } });
+            // The document is the first node, then come the link, or the form and its button.
+            if (is_link and case.has_user_activation) {
+                try app.dispatch(.{ .activate = 2 });
+            } else if (is_link) {
+                try app.run(2, "click", &.{});
+            } else if (is_form and case.has_user_activation) {
                 try app.dispatch(.{ .activate = 3 });
             } else if (is_form) {
                 try app.run(2, "submit", &.{});
             } else if (via == .script) {
                 try app.run(0, "location.assign", &.{case.address});
-            } else capi.crane_mock_host_navigate(app.host, app.tab_id, .fromSlice(passing));
+            } else capi.crane_mock_host_navigate(app.host, app.tab_id, .fromSlice(passing), 0);
         } else try app.openTab(passing, false);
 
         const sent = if (case.expected.engine_sends) |value| try std.fmt.allocPrint(arena, "{{\"client_gets\":{f}}}", .{std.json.fmt(value, .{})}) else null;
@@ -2642,7 +2756,8 @@ def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str
             shutil.copy2(bin_file, tmp_path / bin_file.name)
         control_values = repo_root / "fixtures" / "vml" / "control_values.json"
         shutil.copy2(control_values, tmp_path)
-        for file in ("vss/vss_conformance.json", *(f"navigation/{name}.json" for name in ("own_sites", "leaving", "stacks", "within_a_page", "files"))):
+        names = ("own_sites", "leaving", "stacks", "within_a_page", "links", "files")
+        for file in ("vss/vss_conformance.json", "security/url_and_injection.json", *(f"navigation/{name}.json" for name in names)):
             shutil.copy2(repo_root / "fixtures" / file, tmp_path)
         for forms_file in (repo_root / "fixtures" / "forms").glob("*.json"):
             shutil.copy2(forms_file, tmp_path / f"forms_{forms_file.name}")
@@ -2694,6 +2809,7 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
         "navigation/saved_screens.json",
         "navigation/back_and_forward.json",
         "navigation/within_a_page.json",
+        "navigation/links.json",
         "calls/page_calls.json",
         "calls/cancelled_requests.json",
         "events/style_event_names.json",

@@ -26,6 +26,8 @@
       "default_min": null,
       "default_max": null,
       "state_attributes": [],
+      "link_attributes": [],
+      "link_opens": 0,
       "selection_start_attribute": "",
       "selection_end_attribute": "",
       "default_aria_role": "group",
@@ -54,6 +56,11 @@
       "default_min": null,
       "default_max": null,
       "state_attributes": [],
+      "link_attributes": [
+        "destination",
+        "href"
+      ],
+      "link_opens": 2,
       "selection_start_attribute": "",
       "selection_end_attribute": "",
       "default_aria_role": "link",
@@ -87,6 +94,8 @@
       "default_min": null,
       "default_max": null,
       "state_attributes": [],
+      "link_attributes": [],
+      "link_opens": 0,
       "selection_start_attribute": "",
       "selection_end_attribute": "",
       "default_aria_role": "heading",
@@ -149,6 +158,8 @@
           "value": null
         }
       ],
+      "link_attributes": [],
+      "link_opens": 0,
       "selection_start_attribute": "selectionStart",
       "selection_end_attribute": "selectionEnd",
       "default_aria_role": "textbox",
@@ -192,6 +203,8 @@
       "default_min": null,
       "default_max": null,
       "state_attributes": [],
+      "link_attributes": [],
+      "link_opens": 0,
       "selection_start_attribute": "",
       "selection_end_attribute": "",
       "default_aria_role": "textbox",
@@ -236,6 +249,8 @@
       "default_min": "0",
       "default_max": "1",
       "state_attributes": [],
+      "link_attributes": [],
+      "link_opens": 0,
       "selection_start_attribute": "",
       "selection_end_attribute": "",
       "default_aria_role": "slider",
@@ -271,6 +286,8 @@
       "default_min": null,
       "default_max": null,
       "state_attributes": [],
+      "link_attributes": [],
+      "link_opens": 0,
       "selection_start_attribute": "",
       "selection_end_attribute": "",
       "default_aria_role": "",
@@ -329,6 +346,8 @@
           "value": null
         }
       ],
+      "link_attributes": [],
+      "link_opens": 0,
       "selection_start_attribute": "",
       "selection_end_attribute": "",
       "default_aria_role": "",
@@ -359,6 +378,8 @@
       "default_min": null,
       "default_max": null,
       "state_attributes": [],
+      "link_attributes": [],
+      "link_opens": 0,
       "selection_start_attribute": "",
       "selection_end_attribute": "",
       "default_aria_role": "switch",
@@ -386,6 +407,8 @@
       "default_min": null,
       "default_max": null,
       "state_attributes": [],
+      "link_attributes": [],
+      "link_opens": 0,
       "selection_start_attribute": "",
       "selection_end_attribute": "",
       "default_aria_role": "",
@@ -411,6 +434,8 @@
       "default_min": null,
       "default_max": null,
       "state_attributes": [],
+      "link_attributes": [],
+      "link_opens": 0,
       "selection_start_attribute": "",
       "selection_end_attribute": "",
       "default_aria_role": "",
@@ -436,6 +461,8 @@
       "default_min": null,
       "default_max": null,
       "state_attributes": [],
+      "link_attributes": [],
+      "link_opens": 0,
       "selection_start_attribute": "",
       "selection_end_attribute": "",
       "default_aria_role": "button",
@@ -444,6 +471,37 @@
       "js_properties": [],
       "js_methods": [],
       "dispatched_events": []
+    },
+    {
+      "tag_name": "NavigationLink",
+      "observed_attributes": [],
+      "form_role": 0,
+      "form_role_attributes": [],
+      "control_state_schema": 0,
+      "value_attributes": [],
+      "presence_attributes": [],
+      "default_value": null,
+      "value_is_secret": false,
+      "min_attributes": [],
+      "max_attributes": [],
+      "step_attributes": [],
+      "default_min": null,
+      "default_max": null,
+      "state_attributes": [],
+      "link_attributes": [
+        "destination"
+      ],
+      "link_opens": 1,
+      "selection_start_attribute": "",
+      "selection_end_attribute": "",
+      "default_aria_role": "link",
+      "template_slots": [],
+      "context_specific_modifiers": false,
+      "js_properties": [],
+      "js_methods": [],
+      "dispatched_events": [
+        "click"
+      ]
     },
     {
       "tag_name": "TextEditor",
@@ -470,6 +528,8 @@
           "value": null
         }
       ],
+      "link_attributes": [],
+      "link_opens": 0,
       "selection_start_attribute": "",
       "selection_end_attribute": "",
       "default_aria_role": "",
@@ -516,6 +576,8 @@
           "value": "hourAndMinute"
         }
       ],
+      "link_attributes": [],
+      "link_opens": 0,
       "selection_start_attribute": "",
       "selection_end_attribute": "",
       "default_aria_role": "",
@@ -550,6 +612,8 @@
           "value": "false"
         }
       ],
+      "link_attributes": [],
+      "link_opens": 0,
       "selection_start_attribute": "",
       "selection_end_attribute": "",
       "default_aria_role": "",
@@ -582,6 +646,8 @@
       "default_min": null,
       "default_max": null,
       "state_attributes": [],
+      "link_attributes": [],
+      "link_opens": 0,
       "selection_start_attribute": "",
       "selection_end_attribute": "",
       "default_aria_role": "list",
@@ -607,6 +673,8 @@
       "default_min": null,
       "default_max": null,
       "state_attributes": [],
+      "link_attributes": [],
+      "link_opens": 0,
       "selection_start_attribute": "",
       "selection_end_attribute": "",
       "default_aria_role": "button",
@@ -662,6 +730,6 @@
       "value": "Use at least {minlength} characters. There are only {length}."
     }
   ],
-  "byte_length": 2970,
-  "sha256": "dd70379a0f7eb4163b053c9ffe41ed2d8d6c6a7a7cc262592f5b8a448e6b1045"
+  "byte_length": 3196,
+  "sha256": "fcbbeda57f0e1da41fea4411bc1fc68fe376b281af7eda5133361b8c28f66e6a"
 }

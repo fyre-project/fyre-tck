@@ -81,8 +81,11 @@ window.kit = {
         case "setAttribute": return {returns: element.setAttribute(step.name, step.value)};
         case "removeAttribute": return {returns: element.removeAttribute(step.name)};
         case "remove": return {returns: element.remove()};
+        case "appendChild": element.appendChild(kit.element(step.child)); return {};
+        case "matches": return {returns: element.matches(step.value)};
         case "location.assign": return {returns: location.assign(step.url)};
         case "location.replace": return {returns: location.replace(step.url)};
+        case "history.pushState": return {returns: history.pushState(null, "", step.url)};
         case "dispatchEvent":
           element.dispatchEvent(new window[step.interface ?? "Event"](step.value, {bubbles: true, cancelable: true}));
           return {};
@@ -135,7 +138,7 @@ window.kit = {
   // The controls with a wrong value that the page has heard about in the last step, and the one that has the focus: a
   // browser gives it to the control that it tells the user about.
   wrong() {
-    const controls = kit.invalid.filter(event => !event.defaultPrevented).map(event => event.target);
+    const controls = kit.invalid.filter(event => !event.defaultPrevented && event.target.isConnected).map(event => event.target);
     const describe = element => ({id: element.id, mistake: kit.mistakes.find(mistake => element.validity[mistake])});
     const told = controls.find(element => element == document.activeElement);
     return {invalid_controls: controls.map(describe), told: told ? describe(told) : null};
@@ -210,7 +213,7 @@ class Site:
                 if self.path == "/favicon.ico":
                     response = Response(b"", status=404)
                 else:
-                    response = site.receive(self.command, self.path, self.headers["Content-Type"], body)
+                    response = site.receive(self.command, self.path, self.headers, body)
                 headers, content = dict(response.headers), response.body
                 if headers.get("Content-Encoding") == "gzip":
                     content = gzip.compress(content)
@@ -249,7 +252,7 @@ class Site:
         self.is_answering.set()
         self.has_heard = threading.Event()
 
-    def receive(self, method: str, path: str, content_type: str | None, body: bytes | None) -> Response:
+    def receive(self, method: str, path: str, headers: Any, body: bytes | None) -> Response:
         if self.page is not None:
             page, self.page = self.page, None
             kind = "application/xhtml+xml" if page.startswith("<html xmlns") else "text/html"
@@ -262,7 +265,8 @@ class Site:
         if path.startswith("/window?"):
             self.window_name = unquote(path.partition("?")[2])
             return Response(b"", status=204)
-        self.requests.append({"method": method, "path": path, "content_type": content_type, "body": body})
+        request = {"method": method, "path": path, "content_type": headers["Content-Type"], "body": body}
+        self.requests.append(request | {"headers": {name: value.replace(self.origin, APP) for name, value in headers.items()}})
         self.is_answering.wait(PATIENCE)
         if self.answers:
             return self.answers.pop(0)
@@ -694,13 +698,14 @@ def edit(browser: Browser, control: str, state: dict[str, Any]) -> None:
     elif state["kind"] == "text":
         old, new = browser.ask(f"{element}.value"), state["value"]
         browser.evaluate(f"{element}.focus(), {element}.select()")
-        if new and old.startswith(new):
-            browser.press("ArrowRight")
-            while browser.ask(f"{element}.value") != new:
-                browser.press("Backspace")
-        elif not new:
+        if not new:
             browser.press("Backspace")
-        for number, line in enumerate(new.split("\n") if new and not old.startswith(new) else []):
+        elif old and (old.startswith(new) or new.startswith(old)):
+            browser.press("ArrowRight")  # What is there already stays.
+            while len(browser.ask(f"{element}.value")) > len(new):
+                browser.press("Backspace")
+            new = new[len(old) :]
+        for number, line in enumerate(new.split("\n") if new else []):
             if number:
                 browser.press("Enter")
             browser.insert(line)
@@ -763,6 +768,8 @@ def run(browser: Browser, site: Site, case: dict[str, Any]) -> dict[str, Any]:
     if browser.name in ("Chrome", "WebKit"):
         found["events"] = without_habits(case, found["events"], found["dismiss"])
     request = as_in_a_case(site.requests[-1], url.replace(site.origin, APP)) if url and site.requests else None
+    if request and "headers" in (case["request"] or {}):
+        request["headers"] = {name: site.requests[-1]["headers"].get(name) for name in case["request"]["headers"]}
     return {**found, "request": request, "surprises": [surprise for surprise in surprises if surprise]}
 
 
@@ -819,6 +826,19 @@ def run_with_answers(browser: Browser, site: Site, case: dict[str, Any]) -> dict
         if place != found:
             found, changed = place, time.monotonic()
     return {**found, "surprises": [surprise for surprise in surprises if surprise]}
+
+
+def run_script(browser: Browser, site: Site, case: dict[str, Any]) -> dict[str, Any]:
+    """The same for a case that is a script of the page."""
+    browser.open("about:blank")
+    wait_for("an empty page", lambda: browser.ask("location.href") == "about:blank")
+    site.expect(f'<!doctype html><html><head><meta charset="utf-8"><title>{case["name"]}</title></head><body>{case["html"]}</body></html>')
+    browser.open(case["url"].replace(APP, site.origin))
+    wait_for("the page", lambda: browser.ask("document.readyState == 'complete' && location.href != 'about:blank'"))
+    keep = "value => { window.found = {returns: value}; }, error => { window.found = {returns: String(error)}; }"
+    browser.evaluate(f"void (async () => {{\n{case['script']}\n}})().then({keep})")
+    found = wait_for("the end of the script", lambda: browser.ask("window.found ?? null"))
+    return json.loads(json.dumps(found).replace(site.origin, APP)) | {"surprises": []}
 
 
 def differences(case: dict[str, Any], found: dict[str, Any]) -> list[str]:
@@ -954,7 +974,7 @@ class Case(NamedTuple):
 
 
 def form_case(case: dict[str, Any]) -> Case:
-    play = run_with_answers if "answers" in case else run
+    play = run_with_answers if "answers" in case else run_script if "script" in case else run
     return Case(
         case["name"], case["standard"], case["differs_in"], lambda *place: differences(case, play(*place, case)), "opens" in case
     )

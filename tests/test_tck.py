@@ -3085,7 +3085,7 @@ class TestMarkup(unittest.TestCase):
 class TestForms(unittest.TestCase):
     """Real browsers say whether the results are right (scripts/compare-with-browsers.py). This checks the cases."""
 
-    GROUPS = ("data", "requests", "events", "checks", "files", "answers")
+    GROUPS = ("data", "requests", "events", "checks", "files", "answers", "scripts")
     MISTAKES = {
         "customError", "badInput", "valueMissing", "typeMismatch", "patternMismatch", "tooLong", "tooShort",
         "rangeUnderflow", "rangeOverflow", "stepMismatch",
@@ -3098,13 +3098,15 @@ class TestForms(unittest.TestCase):
         "value": {"returns"}, "validity": {"returns"}, "willValidate": {"returns"}, "validationMessage": {"returns"},
         "setAttribute": {"name", "value"}, "removeAttribute": {"name"}, "dispatchEvent": {"value", "interface"},
         "preventDefault": set(), "append": {"name", "value"}, "set": {"name", "value"}, "delete": {"name"},
-        "location.assign": {"url"}, "location.replace": {"url"},
+        "matches": {"value", "returns"}, "appendChild": {"child"},
+        "location.assign": {"url"}, "location.replace": {"url"}, "history.pushState": {"url"},
     }  # fmt: skip
 
     def setUp(self) -> None:
         self.documents = {group: load_json("forms", f"{group}.json") for group in self.GROUPS}
         self.groups = {group: document["cases"] for group, document in self.documents.items()}
-        self.cases = [case for cases in self.groups.values() for case in cases]
+        self.all_cases = [case for cases in self.groups.values() for case in cases]
+        self.cases = [case for case in self.all_cases if case not in self.groups["scripts"]]
 
     def check_script(self, script: dict[str, Any], *more: str) -> None:
         name = script["script"]
@@ -3116,7 +3118,7 @@ class TestForms(unittest.TestCase):
         self.assertTrue("event" in script or name not in event_only, "only a listener has an event")
 
     def test_every_case_is_complete(self) -> None:
-        names = [case["name"] for case in self.cases]
+        names = [case["name"] for case in self.all_cases]
         self.assertEqual(len(names), len(set(names)))
         self.assertEqual([case["profile"] for case in self.cases if "profile" in case], [{"input": "focus"}] * 2)
         for case in self.cases:
@@ -3125,12 +3127,12 @@ class TestForms(unittest.TestCase):
                 if case in self.groups["answers"]:
                     results = ["answers", "requests", "history", "shows"]
                 self.assertEqual(
-                    [field for field in case if field not in ("profile", "headers", "event_names", "can_begin", "opens")],
+                    [field for field in case if field not in ("profile", "headers", "event_names", "can_begin", "opens", "needs")],
                     ["name", "standard", "description", "note", "url", "vml", "html", "listeners", "steps", "events"]
                     + [*results, "differs_in"],
                 )
                 self.assertRegex(case["name"], r"^[a-z0-9_]+$")
-                self.assertRegex(case["standard"], r"^4\.10\.\d+(\.\d+)*$")
+                self.assertRegex(case["standard"], r"^4\.(10\.\d+(\.\d+)*|16\.3)$")
                 for text in (case["description"], case["note"], *case["differs_in"].values()):
                     self.assertTrue(text is None or re.search(r"[.?!`]$", text), text)
                 self.assertTrue(case["description"])
@@ -3143,11 +3145,24 @@ class TestForms(unittest.TestCase):
                 self.assertTrue(case["steps"] or [listener["event"] for listener in case["listeners"]] == ["load"])
                 for step in case["steps"]:
                     if "user" in step:
-                        self.assertEqual(set(step), {"user"} | self.USER[step["user"]])
+                        self.assertEqual(set(step) - {"is_final"}, {"user"} | self.USER[step["user"]])
                     else:
                         self.check_script(step)
                 for listener in case["listeners"]:
                     self.check_script(listener, "on", "event")
+
+    def test_every_script_is_complete(self) -> None:
+        for case in self.groups["scripts"]:
+            with self.subTest(case["name"]):
+                fields = ["name", "standard", "description", "note", "url", "vml", "html", "needs", "script", "returns", "differs_in"]
+                self.assertEqual((list(case), case["needs"]), (fields, ["scripts"]))
+                self.assertRegex(case["standard"], r"^\d+(\.\d+)+$")
+                self.assertRegex(case["description"], r"[.!]$")
+                self.assertRegex(case["script"], r"(?m)^return ")
+                # The page is VML, so no script may count on an element of HTML.
+                self.assertNotRegex(case["script"], r"HTMLFormElement|HTMLInputElement|innerHTML|tagName")
+                ids = {element.get("id") for element in ElementTree.fromstring(f"<body>{case['vml']}</body>").iter()}
+                self.assertLessEqual(set(re.findall(r'getElementById\("(\w+)"\)', case["script"])), ids)
 
     def test_the_results_fit_together(self) -> None:
         for case in self.cases:
@@ -3173,7 +3188,7 @@ class TestForms(unittest.TestCase):
                     continue
                 last = [event["event"] for event in case["events"] if event["event"] not in ("input", "change")][-1]
                 self.assertEqual((wrong, last), ([], "formdata"))
-                self.assertEqual(list(request), ["method", "url", "content_type", "body"])
+                self.assertEqual(list(request), ["method", "url", "content_type", "body"] + ["headers"] * (case.get("needs") == ["headers"]))
                 self.assertRegex(request["url"], r"^https://app\.example/[!-~]*$")
                 if request["method"] == "GET":
                     self.assertEqual((request["content_type"], request["body"]), (None, None))
@@ -3206,18 +3221,21 @@ class TestForms(unittest.TestCase):
                     continue
                 # Each redirect leads to the next request. The last fragment counts, and the first one comes from the page.
                 first, *_ = requests
-                address = f"{first['url']}#{re.search('#([a-z]+)', case['vml'] + json.dumps(case['steps'])).group(1)}"
+                written = re.search("#[a-z]+", case["vml"] + json.dumps(case["steps"]))
+                address, fragment = first["url"], written[0] if written else ""
                 asked = [first]
                 for location in redirects:
-                    _, _, fragment = address.partition("#")
-                    address = urljoin(address, location)
-                    address += "" if "#" in address else f"#{fragment}"
-                    asked.append({"method": "GET", "url": address.partition("#")[0]})
+                    address, sign, own = urljoin(address, location).partition("#")
+                    fragment = sign + own or fragment
+                    asked.append({"method": "GET", "url": address})
+                address += fragment
                 self.assertEqual((asked, address, False), (requests, shows["url"], shows["is_the_same_page"]))
 
     def test_every_name_is_in_the_page(self) -> None:
         for case in self.cases:
-            used = [entry[key] for key in ("id", "submitter", "on") for entry in (*case["steps"], *case["listeners"]) if key in entry]
+            scripts = [*case["steps"], *case["listeners"]]
+            used = [entry[key] for key in ("id", "submitter", "on", "child") for entry in scripts if key in entry]
+            new_ids = {entry["value"] for entry in scripts if entry.get("script") == "setAttribute" and entry["name"] == "id"}
             used += [event[key] for event in case["events"] for key in ("id", "submitter")]
             used += [control["id"] for control in case.get("invalid_controls", [])]
             used += [case["dismiss"]["id"]] if case.get("dismiss") else []
@@ -3225,7 +3243,7 @@ class TestForms(unittest.TestCase):
             for page in pages:
                 with self.subTest(case["name"]):
                     ids = [element.get("id") for element in page.iter() if element.get("id")]
-                    self.assertLessEqual({name for name in used if name}, {*ids, "window"})
+                    self.assertLessEqual({name for name in used if name}, {*ids, *new_ids, "window"})
             if len(pages) == 2:
                 with self.subTest(case["name"]):
                     vml, html = ([element.get("name") for element in page.iter() if element.get("name")] for page in pages)
@@ -3255,11 +3273,13 @@ class TestForms(unittest.TestCase):
         requests = [case["request"] for case in self.cases if case.get("request")]
         types = {request["content_type"] for request in requests}
         self.assertEqual(len(types), 4)
+        needs = {word for case in self.all_cases for word in case.get("needs", [])}
+        self.assertEqual(needs, {"scripts", "headers", "encodings", "patterns"})
 
     def test_the_readme_has_the_right_numbers(self) -> None:
         readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
-        with_html = sum(case["html"] is not None for case in self.cases)
-        numbers = [f"{len(self.cases)} cases for `<WebForm>`", f"{with_html} of them have the same page for a browser"]
+        with_html = sum(case["html"] is not None for case in self.all_cases)
+        numbers = [f"{len(self.all_cases)} cases for `<WebForm>`", f"{with_html} of them have the same page for a browser"]
         numbers += [f"(`{group}.json`) ({len(cases)})" for group, cases in self.groups.items()]
         for number in numbers:
             self.assertTrue(number in readme, f"the README does not say: {number}")

@@ -7609,6 +7609,8 @@ def html_of(element: ElementTree.Element) -> str:
         case "DisclosureGroup":
             is_open = {"open": ""} if given.pop("isExpanded", "false") == "true" else {}
             return tag("details", given | is_open, children)
+    if "-" in element.tag:  # An element that a script defines
+        return tag(element.tag, given, children)
     return tag("fieldset" if "disabled" in given else "div", given, children)
 
 
@@ -7633,10 +7635,12 @@ def form_case(
     headers: dict[str, str] | None = None,
     event_names: list[str] | None = None,
     opens: dict[str, Any] | None = None,
+    needs: str | None = None,
 ) -> dict[str, Any]:
     """`events` is written like "click go, submit form go". `wrong` has the id of each wrong control and its mistake, and
     the user is told about the first one, unless `told` names another one or nobody. `headers` come with the page.
-    `event_names` says which events count, if they are not the usual ones. `opens` is what the client opens outside of the tab."""
+    `event_names` says which events count, if they are not the usual ones. `opens` is what the client opens outside of the tab.
+    `needs` is what not every engine can do."""
     if html == SAME_PAGE:
         html = "".join(map(html_of, ElementTree.fromstring(f"<body>{vml}</body>")))
     controls = [{"id": control, "mistake": mistake} for control, mistake in (wrong or {}).items()]
@@ -7663,6 +7667,7 @@ def form_case(
         **({"headers": headers} if headers else {}),
         **({"event_names": event_names} if event_names else {}),
         **({"opens": opens} if opens else {}),
+        **({"needs": [needs]} if needs else {}),
     }
 
 
@@ -7682,8 +7687,9 @@ def edit(control: str, kind: str, value: Any) -> dict[str, Any]:
     return {"user": "edits", "id": control, "control_state": {"kind": kind, key: value}}
 
 
-def typed(field: str, text: str) -> dict[str, Any]:
-    return edit(field, "text", text)
+def typed(field: str, text: str, goes_on: bool = False) -> dict[str, Any]:
+    """`goes_on`: the user is still in the field after that."""
+    return {**edit(field, "text", text), **({"is_final": False} if goes_on else {})}
 
 
 def choose_files(element: str, *files: tuple[str, str, str]) -> dict[str, Any]:
@@ -7696,6 +7702,26 @@ COMES_BACK = {"user": "comes_back"}
 
 
 # What a script does, by itself or when it hears an event
+
+
+def script_case(name: str, standard: str, description: str, vml: str, script: str, returns: Any, **more: Any) -> dict[str, Any]:
+    """`script` is JavaScript, the content of an `async` function, and `returns` is its result."""
+    more = {"note": None, "url": f"{APP}/page", "differs_in": {}, **more}
+    html = "".join(map(html_of, ElementTree.fromstring(f"<body>{vml}</body>")))
+    lines = [line.removeprefix(" " * 12) for line in script.strip("\n").splitlines()]
+    return {
+        "name": name,
+        "standard": standard,
+        "description": description,
+        "note": more["note"],
+        "url": more["url"],
+        "vml": vml,
+        "html": html,
+        "needs": ["scripts"],
+        "script": "\n".join(lines).strip(),
+        "returns": returns,
+        "differs_in": more["differs_in"],
+    }
 
 
 def script(name: str, element: str, /, **more: Any) -> dict[str, Any]:
@@ -8231,6 +8257,34 @@ def form_data_cases() -> list[dict[str, Any]]:
             '<TextField name="_charset_" value="a"/><VStack hidden="true"><TextField name="_charset_" value="b"/></VStack>',
             "_charset_=a&_charset_=b",
         ),
+        # What changes while the page is open
+        form_case(
+            "a_form_that_gets_the_id_of_a_control",
+            owner,
+            "The control names a form that is not there at first. It belongs to the form as soon as this has the `id`.",
+            f'<TextField name="q" value="cats" form="order"/><WebForm id="form" action="/send">{GO}</WebForm>',
+            [script("setAttribute", "form", name="id", value="order"), press("go")],
+            SENT.replace("form go", "order go").replace("formdata form", "formdata order"),
+            get("/send?q=cats"),
+        ),
+        form_case(
+            "a_control_that_moves_into_the_form",
+            owner,
+            "It belongs to the form then, after the controls that are there already.",
+            f'<TextField id="late" name="late" value="1"/><WebForm id="form" action="/send">{cats}{GO}</WebForm>',
+            [script("appendChild", "form", child="late"), press("go")],
+            SENT,
+            get("/send?q=cats&late=1"),
+        ),
+        form_case(
+            "a_form_that_moves_out_of_a_disabled_element",
+            disabling,
+            "Nothing in it is disabled any more.",
+            f'<VStack id="page"><VStack disabled="true"><WebForm id="form" action="/send">{cats}{GO}</WebForm></VStack></VStack>',
+            [script("appendChild", "page", child="form"), press("go")],
+            SENT,
+            get("/send?q=cats"),
+        ),
         # Choices and rows
         sends(
             "a_choice",
@@ -8656,6 +8710,11 @@ def in_window(path: str, name: str | None = None) -> dict[str, Any]:
     return {"url": APP + path, "target": 1, "window_name": name}
 
 
+def in_mail(address: str) -> dict[str, Any]:
+    """What the client gets for a mail, which the system writes"""
+    return {"url": f"mailto:{address}", "target": 0, "window_name": None}
+
+
 def form_request_cases() -> list[dict[str, Any]]:
     """How it is sent. Web platform tests about it: urlencoded2.window.js, multipart-formdata.window.js, text-plain.window.js,
     form-action-submission.html, submit-entity-body.html."""
@@ -8687,6 +8746,8 @@ def form_request_cases() -> list[dict[str, Any]]:
     def part(name: str, value: str) -> str:
         return f'--BOUNDARY\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'
 
+    order = '<TextField name="subject" value="Order"/><TextField name="body" value="Two cups &amp; milk"/>'
+    of_a_mail = "A browser gives such an address to the mail app, where no script can see it."
     end = "--BOUNDARY--\r\n"
     signs = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
     encoded_signs = "%21%22%23%24%25%26%27%28%29*%2B%2C-.%2F%3A%3B%3C%3D%3E%3F%40%5B%5C%5D%5E_%60%7B%7C%7D%7E"
@@ -8736,6 +8797,67 @@ def form_request_cases() -> list[dict[str, Any]]:
             'action="/search" enctype="multipart/form-data"',
             get("/search?q=cats"),
         ),
+        # What the server learns about the page
+        goes(
+            "post_with_the_origin",
+            algorithm,
+            "Many servers refuse data without the `Origin` of a page that they know.",
+            'action="/send" method="post"',
+            post("/send", "q=cats") | {"headers": {"Origin": APP, "Referer": f"{APP}/page"}},
+            needs="headers",
+        ),
+        goes(
+            "get_without_an_origin",
+            algorithm,
+            "With `get`, there is only the `Referer`.",
+            'action="/send"',
+            get("/send?q=cats") | {"headers": {"Origin": None, "Referer": f"{APP}/page"}},
+            needs="headers",
+        ),
+        goes(
+            "post_without_a_referrer",
+            algorithm,
+            "With `rel=\"noreferrer\"`, the server does not learn which page has sent the form.",
+            'action="/send" method="post" rel="noreferrer"',
+            post("/send", "q=cats") | {"headers": {"Referer": None}},
+            needs="headers",
+            note="By the standard, `Origin` is `null` then. Chrome, Firefox and WebKit send the real one.",
+            differs_in={"Chrome": "It sends the `Referer` anyway."},
+        ),
+        # Mails
+        goes(
+            "a_mail",
+            algorithm,
+            "With `get`, the data takes the place of the headers in the address. A space is `%20`.",
+            'action="mailto:shop@app.example?subject=Tea"',
+            None,
+            controls=order,
+            html=None,
+            note=of_a_mail,
+            opens=in_mail("shop@app.example?subject=Order&body=Two%20cups%20%26%20milk"),
+        ),
+        goes(
+            "a_mail_with_the_data_in_its_text",
+            algorithm,
+            "With `post`, the headers stay, and the data is the text, written as in an address.",
+            'action="mailto:shop@app.example?subject=Tea" method="post"',
+            None,
+            controls=order,
+            html=None,
+            note=of_a_mail,
+            opens=in_mail("shop@app.example?subject=Tea&body=subject=Order&body=Two+cups+%26+milk"),
+        ),
+        goes(
+            "a_mail_that_people_can_read",
+            algorithm,
+            "With `text/plain`, each entry is a line. `%` and `&` are encoded, too, or a mail app would lose the rest of the text.",
+            'action="mailto:shop@app.example" method="post" enctype="text/plain"',
+            None,
+            controls=order,
+            html=None,
+            note=f"{of_a_mail} The standard leaves the `&` as it is (client-spec 4.5).",
+            opens=in_mail("shop@app.example?body=subject=Order%0D%0Abody=Two%20cups%20%26%20milk%0D%0A"),
+        ),
         # The method
         goes("post", algorithm, "The data is the body of the request.", 'action="/send" method="post"', post("/send", "q=cats")),
         goes(
@@ -8779,6 +8901,41 @@ def form_request_cases() -> list[dict[str, Any]]:
             'action="/orders/print" target="print"',
             None,
             opens=in_window("/orders/print?q=cats", "print"),
+        ),
+        goes(
+            "a_new_window",
+            "4.10.19.6",
+            "`_blank` is a new window each time, so it has no name.",
+            'action="/orders/print" target="_blank"',
+            None,
+            opens=in_window("/orders/print?q=cats"),
+        ),
+        goes(
+            "a_window_that_is_this_one",
+            "4.10.19.6",
+            "`_self`, `_parent` and `_top` are the tab itself, in upper and lower case.",
+            'action="/send" target="_blank"',
+            get("/send?q=cats"),
+            button=button('formtarget="_SELF"'),
+        ),
+        goes(
+            "data_for_a_new_window",
+            "4.10.19.6",
+            "With `post`, the answer comes in this window.",
+            'action="/send" method="post" target="_blank"',
+            post("/send", "q=cats"),
+            html=None,
+            note="A browser opens a new window. In an app, a new window only gets an address, and no data (client-spec 4.5).",
+        ),
+        goes(
+            "a_password_for_a_new_window",
+            "4.10.19.6",
+            "It comes in this window, too, so that nobody else sees the address with the password.",
+            'action="/send" target="_blank"',
+            get("/send?pin=1234"),
+            controls='<SecureField name="pin" value="1234"/>',
+            html=None,
+            note="A browser opens a new window (VML 6.5).",
         ),
         goes(
             "a_button_that_names_another_window",
@@ -8982,6 +9139,23 @@ def form_request_cases() -> list[dict[str, Any]]:
             'action="/send" accept-charset="iso-8859-1"',
             get("/send?_charset_=windows-1252&q=%E9%80%26%23128512%3B"),
             controls='<TextField name="_charset_" hidden="true"/><TextField name="q" value="\u00e9\u20ac\U0001f600"/>',
+        ),
+        *(
+            goes(
+                f"letters_in_{name.lower().replace('-', '_')}",
+                charset,
+                f"`{name}` is one of the encodings that every browser knows.",
+                f'action="/send" accept-charset="{name.lower()}"',
+                get(f"/send?_charset_={name}&q={encoded}"),
+                controls=f'<TextField name="_charset_" hidden="true"/><TextField name="q" value="{letter}"/>',
+                needs="encodings",
+            )
+            for name, letter, encoded in (
+                ("Shift_JIS", "\u3042", "%82%A0"),
+                ("EUC-KR", "\uac00", "%B0%A1"),
+                ("gb18030", "\u4e2d", "%D6%D0"),
+                ("KOI8-R", "\u044f", "%D1"),
+            )
         ),
         goes(
             "the_first_encoding_of_letters_that_is_known",
@@ -9232,7 +9406,7 @@ def form_event_cases() -> list[dict[str, Any]]:
     """What happens. Web platform tests about it: form-submission-algorithm.html, form-double-submit*.html, reset-form.html,
     implicit-submission.optional.html, dialog-form-submission.html."""
     algorithm, implicit, resetting, buttons = "4.10.22.3", "4.10.22.2", "4.10.23", "4.10.6"
-    dialogs, toggles = algorithm, "4.10.5.1.15"
+    dialogs, toggles, edits = algorithm, "4.10.5.1.15", "4.10.5.5"
     cats = '<TextField id="q" name="q" value="cats"/>'
     answers = '<Button id="yes" type="submit" value="yes">Yes</Button><Button id="no" type="submit">No</Button>'
 
@@ -9393,6 +9567,67 @@ def form_event_cases() -> list[dict[str, Any]]:
             [script("dispatchEvent", "form", value="submit")],
             "submit form",
             differs_in={"Firefox": "It sends the form."},
+        ),
+        # `input` and `change`
+        form_case(
+            "a_text_that_the_user_types",
+            edits,
+            "The page hears `input` for the new text, and `change` when the user leaves the field.",
+            page('<TextField id="q" name="q"/>'),
+            [typed("q", "c"), press("go")],
+            f"input q, change q, {SENT}",
+            get("/send?q=c"),
+            event_names=WITH_INPUT,
+        ),
+        form_case(
+            "letter_after_letter",
+            edits,
+            "There is one `input` for each new text, but only one `change` at the end.",
+            page('<TextField id="q" name="q"/>'),
+            [typed("q", "c", goes_on=True), typed("q", "ca", goes_on=True), typed("q", "cat"), press("go")],
+            f"input q, input q, input q, change q, {SENT}",
+            get("/send?q=cat"),
+            event_names=WITH_INPUT,
+        ),
+        form_case(
+            "return_after_typing",
+            implicit,
+            "The page hears `change` before Return sends the form.",
+            page('<TextField id="q" name="q"/>'),
+            [typed("q", "c"), press_return("q")],
+            f"input q, change q, {SENT}",
+            get("/send?q=c"),
+            event_names=WITH_INPUT,
+        ),
+        form_case(
+            "a_toggle_that_the_user_switches",
+            toggles,
+            "It is changed as soon as it is switched. In an app, there is no `click` from a toggle.",
+            page('<Toggle id="mail" name="mail"/>'),
+            [edit("mail", "checked", True), press("go")],
+            f"input mail, change mail, {SENT}",
+            get("/send?mail=on"),
+            event_names=WITH_INPUT,
+        ),
+        form_case(
+            "no_input_after_a_reset",
+            resetting,
+            "The value changes back, but the page only hears `reset`.",
+            page('<TextField id="q" name="q" value="cats"/><Button id="undo" type="reset">Undo</Button>'),
+            [typed("q", "d"), press("undo"), press("go")],
+            f"input q, change q, click undo, reset form, {SENT}",
+            get("/send?q=cats"),
+            event_names=[*WITH_INPUT, "reset"],
+        ),
+        form_case(
+            "no_input_after_a_script",
+            edits,
+            "Only what the user does leads to `input` and `change`, and not a new `value` from a script.",
+            page('<TextField id="q" name="q"/>'),
+            [script("setValue", "q", value="cats"), press("go")],
+            SENT,
+            get("/send?q=cats"),
+            event_names=WITH_INPUT,
         ),
         # A click of a script on a toggle
         form_case(
@@ -9980,6 +10215,27 @@ def form_event_cases() -> list[dict[str, Any]]:
             f"reset form, {SENT}",
             get("/send?q=cats"),
         ),
+        # In `invalid`
+        form_case(
+            "request_submit_in_invalid",
+            algorithm,
+            "The form is still being checked, so another `requestSubmit()` does nothing.",
+            page('<TextField id="q" name="q" required="true"/>'),
+            [press("go")],
+            "click go, invalid q",
+            wrong={"q": "valueMissing"},
+            listeners=[on("invalid", "q", "requestSubmit", "form")],
+        ),
+        form_case(
+            "a_control_that_is_removed_in_invalid",
+            "4.10.20.2",
+            "Nobody can correct it any more, so the user hears only about the other one.",
+            page('<TextField id="a" name="a" required="true"/><TextField id="b" name="b" required="true"/>'),
+            [press("go")],
+            "click go, invalid a, invalid b",
+            wrong={"b": "valueMissing"},
+            listeners=[on("invalid", "a", "remove", "a")],
+        ),
         # Dialogs
         form_case(
             "a_dialog",
@@ -10075,11 +10331,16 @@ def form_check_cases() -> list[dict[str, Any]]:
     """What is checked. Web platform tests about it: form-validation-*.html, pattern_attribute_v_flag.html,
     form-submit-invalid.html."""
     required, lengths, pattern, limits, steps = "4.10.5.3.4", "4.10.19.4", "4.10.5.3.6", "4.10.5.3.7", "4.10.5.3.8"
-    validation, custom = "4.10.21.2", "4.10.21.3"
+    validation, custom, matching = "4.10.21.2", "4.10.21.3", "4.16.3"
     needed = '<TextField id="q" name="q" required="true"/>'
 
     def page(controls: str, buttons: str = GO) -> str:
         return f'<WebForm id="form" action="/send">{controls}{buttons}</WebForm>'
+
+    def all_patterns(*texts: str) -> str:
+        patterns = (r"(.)\1", r".*(?<=\.pdf)", "(?i:a)b", r"\p{Script=Greek}+")
+        fields = zip("abcd", patterns, texts, strict=True)
+        return "".join(f'<TextField id="{name}" name="{name}" value="{text}" pattern="{escape(one)}"/>' for name, one, text in fields)
 
     def fails(
         name: str,
@@ -10945,6 +11206,95 @@ def form_check_cases() -> list[dict[str, Any]]:
             script("reset", "form"),
             events="reset form, click go, invalid q",
         ),
+        # Patterns that need all regular expressions of JavaScript
+        sends(
+            "patterns_of_javascript_that_fit",
+            pattern,
+            "They can refer to a group, look back, change a flag, and name a script.",
+            all_patterns("aa", "a.pdf", "Ab", "\u03b1\u03b2"),
+            "a=aa&b=a.pdf&c=Ab&d=%CE%B1%CE%B2",
+            needs="patterns",
+        ),
+        form_case(
+            "patterns_of_javascript_that_do_not_fit",
+            pattern,
+            "The same patterns with other texts.",
+            page(all_patterns("ab", "a.txt", "AB", "ab")),
+            [press("go")],
+            "click go, invalid a, invalid b, invalid c, invalid d",
+            wrong=dict.fromkeys("abcd", "patternMismatch"),
+            needs="patterns",
+        ),
+        # Everything that a script can read
+        form_case(
+            "every_mistake_of_a_control",
+            "4.10.21.3",
+            "`validity` has all of them at the same time, and not only the first one.",
+            page(
+                '<TextField id="a" type="email" required="true" pattern="[0-9]+" minlength="4"/><TextField id="b" value="abcdef" maxlength="3"/>'
+                '<TextField id="c" type="number" min="5" step="2" value="2"/><TextField id="d" type="number" min="0" max="5" value="6.5"/>'
+                '<TextField id="e" type="number"/><TextField id="f" required="true"/>',
+            ),
+            [
+                typed("a", "ada"),
+                typed("b", "abcde"),
+                typed("e", "-"),
+                script("setCustomValidity", "f", value="Taken"),
+                script("validity", "a", returns=["typeMismatch", "patternMismatch", "tooShort"]),
+                script("validity", "b", returns=["tooLong"]),
+                script("validity", "c", returns=["rangeUnderflow", "stepMismatch"]),
+                script("validity", "d", returns=["rangeOverflow", "stepMismatch"]),
+                script("validity", "e", returns=["badInput"]),
+                script("validity", "f", returns=["customError", "valueMissing"]),
+                script("validationMessage", "f", returns="Taken"),
+                *(script("willValidate", control, returns=True) for control in "abcdef"),
+                script("setValue", "f", value="Ada"),
+                script("setCustomValidity", "f", value=""),
+                script("validity", "f", returns=["valid"]),
+                script("validationMessage", "f", returns=""),
+            ],
+        ),
+        form_case(
+            "user_invalid_after_an_edit",
+            matching,
+            "`:invalid` matches at once, and `:user-invalid` only when the user has left the field.",
+            page('<TextField id="q" name="q" required="true"/><TextField id="mail" name="mail"/>'),
+            [
+                script("matches", "q", value=":invalid", returns=True),
+                script("matches", "q", value=":user-invalid", returns=False),
+                typed("q", "a"),
+                typed("q", ""),
+                typed("mail", "b"),
+                script("matches", "q", value=":user-invalid", returns=True),
+                script("matches", "q", value=":user-valid", returns=False),
+            ],
+        ),
+        form_case(
+            "user_invalid_after_a_refused_press",
+            matching,
+            "The user has tried to send the form, so this counts for all of its controls.",
+            page('<TextField id="q" name="q" required="true"/><TextField id="mail" name="mail"/>'),
+            [
+                press("go"),
+                script("matches", "q", value=":user-invalid", returns=True),
+                script("matches", "mail", value=":user-valid", returns=True),
+            ],
+            "click go, invalid q",
+        ),
+        form_case(
+            "user_invalid_after_a_reset",
+            matching,
+            "The form starts anew, as if the user had done nothing.",
+            page('<TextField id="q" name="q" required="true"/><TextField id="mail" name="mail"/>'),
+            [
+                press("go"),
+                script("reset", "form"),
+                script("matches", "q", value=":user-invalid", returns=False),
+                script("matches", "mail", value=":user-valid", returns=False),
+                script("matches", "q", value=":invalid", returns=True),
+            ],
+            "click go, invalid q, reset form",
+        ),
         # Several mistakes
         form_case(
             "two_wrong_controls",
@@ -11103,6 +11453,17 @@ def form_file_cases() -> list[dict[str, Any]]:
         uploads_as("a_file", multipart, "Its part has the name, the type and what is in it.", picker(), part(*cat), cat),
         uploads_as("no_file", entry_list, "An empty file without a name is sent.", picker(), nothing),
         uploads_as("several_files", entry_list, "Each one is a part of its own.", several, part(*cat) + part(*dog), cat, dog),
+        form_case(
+            "the_events_of_a_file",
+            uploads,
+            "The page hears `input` and `change`, as from every control.",
+            page(picker()),
+            [choose_files("file", cat)],
+            "input file, change file",
+            html=None,
+            note="In a browser, only the user can choose files, so the script that runs these cases sets them without an event.",
+            event_names=["input", "change"],
+        ),
         form_case(
             "another_file",
             uploads,
@@ -11515,6 +11876,37 @@ def form_answer_cases() -> list[dict[str, Any]]:
             "POST /page",
             "/start /page#a [/page#b]",
         ),
+        searches(
+            "a_form_without_an_action",
+            "It goes to the page itself. The data is another query, so this is a new page.",
+            "/page",
+            "",
+            "GET /page?q=cats",
+            "/start /page [/page?q=cats]",
+        ),
+        answer_case(
+            "a_redirect_back_to_the_form",
+            algorithm,
+            "The form goes to another address first, so the page with the form is there twice.",
+            page('action="/comments" method="post"'),
+            [press("go")],
+            SENT,
+            "POST /comments, GET /page",
+            "/start /page [/page]",
+            answers=[redirect("/page")],
+        ),
+        answer_case(
+            "push_state_in_submit",
+            algorithm,
+            "Without an `action`, the form goes to the address that the page has now. The answer takes the place of that entry.",
+            page('method="post"'),
+            [press("go")],
+            SENT,
+            "POST /sent",
+            "/start /page [/sent]",
+            listeners=[{"on": "form", "event": "submit", **open_address("history.pushState", "/sent")}],
+            differs_in=dict.fromkeys(("Chrome", "Firefox", "WebKit"), "It adds an entry."),
+        ),
         # A page that only passes the user on
         by_itself(
             "a_page_that_sends_its_form_by_itself",
@@ -11540,6 +11932,321 @@ def form_answer_cases() -> list[dict[str, Any]]:
             "/start [/thanks]",
             thanks,
             differs_in={"WebKit": entries},
+        ),
+    ]
+
+
+def form_script_cases() -> list[dict[str, Any]]:
+    """What a script finds. Web platform tests about it: FormData, form-elements-*.html, form-associated custom elements."""
+    form_data, travels, members, properties = "4.10.22.4", "4.10.22.3", "4.10.3", "4.10.19.6"
+    own_controls, numbers, selections = "4.13.7.3", "4.10.5.4", "4.10.20"
+    cats = '<TextField id="q" name="q" value="cats"/>'
+    save = '<Button id="save" type="submit" name="do" value="save">Save</Button>'
+
+    def page(controls: str = cats, buttons: str = save, attributes: str = 'action="/send"') -> str:
+        return f'<WebForm id="form" {attributes}>{controls}{buttons}</WebForm>'
+
+    rating = '<x-rating id="rating" name="stars"/>'
+    # The class of an element in VML, and in HTML.
+    define = """
+            const Element = globalThis.VMLElement ?? HTMLElement;
+            const log = [];
+            customElements.define("x-rating", class extends Element {
+              static formAssociated = true;
+              inside = this.attachInternals();
+              formAssociatedCallback(form) { log.push(`belongs to ${form?.id}`); }
+              formDisabledCallback(isDisabled) { log.push(`disabled ${isDisabled}`); }
+              formResetCallback() { log.push("reset"); }
+            });
+            const form = document.getElementById("form"), rating = document.getElementById("rating");
+"""
+    return [
+        # FormData
+        script_case(
+            "form_data",
+            form_data,
+            "`new FormData(form)` has what the form sends, without a button.",
+            page(f'{cats}<Toggle name="news"/><Toggle name="mail" value="1" isOn="true"/>'),
+            """
+            const data = new FormData(document.getElementById("form"));
+            return [...data];
+            """,
+            [["q", "cats"], ["mail", "1"]],
+        ),
+        script_case(
+            "form_data_with_a_button",
+            form_data,
+            "The second argument is the button that sends the form.",
+            page(),
+            """
+            const data = new FormData(document.getElementById("form"), document.getElementById("save"));
+            return [...data];
+            """,
+            [["q", "cats"], ["do", "save"]],
+        ),
+        script_case(
+            "form_data_fires_formdata",
+            form_data,
+            "A listener for `formdata` can change the data here, too.",
+            page(),
+            """
+            const form = document.getElementById("form");
+            form.addEventListener("formdata", event => { event.formData.append("late", "1"); });
+            return [...new FormData(form)];
+            """,
+            [["q", "cats"], ["late", "1"]],
+        ),
+        script_case(
+            "form_data_with_a_wrong_button",
+            form_data,
+            "It has to be a submit button of this form.",
+            page(buttons=save + '<Button id="more">More</Button>') + '<WebForm id="other"><Button id="far" type="submit">Go</Button></WebForm>',
+            """
+            const form = document.getElementById("form");
+            return ["more", "far"].map(id => {
+              try { return new FormData(form, document.getElementById(id)).constructor.name; } catch (error) { return error.name; }
+            });
+            """,
+            ["TypeError", "NotFoundError"],
+        ),
+        script_case(
+            "form_data_in_formdata",
+            form_data,
+            "While the form collects its data, nobody can start that a second time.",
+            page(),
+            """
+            const form = document.getElementById("form"), names = [];
+            form.addEventListener("formdata", () => { try { new FormData(form); } catch (error) { names.push(error.name); } });
+            new FormData(form);
+            return names;
+            """,
+            ["InvalidStateError"],
+        ),
+        # Events
+        script_case(
+            "how_the_events_of_a_form_travel",
+            travels,
+            "`submit`, `reset` and `formdata` also reach the window, and `invalid` does not. Nobody can cancel `formdata`.",
+            page('<TextField id="q" name="q" required="true"/>'),
+            """
+            const form = document.getElementById("form"), found = [];
+            const names = ["submit", "reset", "formdata", "invalid"];
+            for (const name of names) addEventListener(name, event => { found.push([name, event.target.id, event.cancelable]); event.preventDefault(); });
+            form.requestSubmit();
+            document.getElementById("q").value = "cats";
+            form.requestSubmit();
+            form.reset();
+            new FormData(form);
+            return found;
+            """,
+            [["submit", "form", True], ["reset", "form", True], ["formdata", "form", False]],
+        ),
+        script_case(
+            "invalid_on_the_way_down",
+            travels,
+            "It does not bubble, but a listener on the form that catches events hears it.",
+            page('<TextField id="q" name="q" required="true"/>'),
+            """
+            const form = document.getElementById("form"), found = [];
+            form.addEventListener("invalid", event => { found.push([event.target.id, event.bubbles, event.cancelable]); event.preventDefault(); }, true);
+            found.push(form.reportValidity());
+            return found;
+            """,
+            [["q", False, True], False],
+        ),
+        script_case(
+            "the_classes_of_the_events",
+            travels,
+            "`submit` says which button was pressed, and `formdata` has the data.",
+            page(),
+            """
+            const form = document.getElementById("form"), found = [];
+            form.addEventListener("submit", event => { found.push([event.constructor.name, event.submitter?.id ?? null]); event.preventDefault(); });
+            form.addEventListener("formdata", event => { found.push([event.constructor.name, event.formData.get("q")]); });
+            form.requestSubmit(document.getElementById("save"));
+            form.requestSubmit();
+            new FormData(form);
+            return found;
+            """,
+            [["SubmitEvent", "save"], ["SubmitEvent", None], ["FormDataEvent", "cats"]],
+        ),
+        # The form as an object
+        script_case(
+            "the_controls_of_a_form",
+            members,
+            "`elements` has all controls and buttons of the form in the order of the page, also one that is somewhere else.",
+            f'<TextField id="before" form="form"/>{page()}<TextField id="after"/>',
+            """
+            const form = document.getElementById("form");
+            const ids = [...form.elements].map(element => element.id);
+            const owners = ["before", "q", "save", "after"].map(id => document.getElementById(id).form?.id ?? null);
+            return [ids, form.length, form.elements.length, form[1].id, form.elements.q.id, form.q.id, owners];
+            """,
+            [["before", "q", "save"], 3, 3, "q", "q", "q", ["form", "form", "form", None]],
+        ),
+        script_case(
+            "several_controls_with_one_name",
+            members,
+            "They come as a `RadioNodeList`.",
+            page('<TextField id="a" name="tag" value="1"/><TextField id="b" name="tag" value="2"/>'),
+            """
+            const found = document.getElementById("form").elements.namedItem("tag");
+            return [found.constructor.name, found.length, [...found].map(element => element.value)];
+            """,
+            ["RadioNodeList", 2, ["1", "2"]],
+        ),
+        script_case(
+            "the_forms_of_a_page",
+            members,
+            "`document.forms` has every form, and finds one by its name.",
+            '<WebForm id="a" name="first"/><WebForm id="b"/>',
+            """
+            return [document.forms.length, [...document.forms].map(form => form.id), document.forms.first.id, document.forms.b.id, document.forms.first.name];
+            """,
+            [2, ["a", "b"], "a", "b", "first"],
+        ),
+        script_case(
+            "the_properties_of_a_form",
+            properties,
+            "An address is always a full one, and a word that is not known counts as the default.",
+            page(attributes='action="send?a=1" method="PUT" enctype="text/none" target="print" novalidate="true"'),
+            """
+            const form = document.getElementById("form");
+            const found = [form.action, form.method, form.enctype, form.encoding, form.target, form.noValidate];
+            form.method = "POST";
+            form.enctype = "text/plain";
+            form.removeAttribute("action");
+            return [...found, form.method, form.getAttribute("method"), form.enctype, form.action];
+            """,
+            [f"{APP}/send?a=1", "get", URLENCODED, URLENCODED, "print", True, "post", "POST", "text/plain", f"{APP}/page"],
+        ),
+        script_case(
+            "the_properties_of_a_button",
+            properties,
+            "They are full addresses and known words, too. Without the attribute, `formAction` is the address of the page.",
+            page(buttons='<Button id="save" type="submit" formaction="/later" formmethod="post">Save</Button><Button id="go" type="submit">Go</Button>'),
+            """
+            const [save, go] = ["save", "go"].map(id => document.getElementById(id));
+            return [save.formAction, save.formMethod, save.type, go.formAction, go.formMethod, save.form.id];
+            """,
+            [f"{APP}/later", "post", "submit", f"{APP}/page", "", "form"],
+        ),
+        # Elements that a script defines
+        script_case(
+            "an_own_element_sends_a_value",
+            own_controls,
+            "`setFormValue()` says what it sends. Before that, it sends nothing.",
+            page(rating),
+            define + """
+            const before = [...new FormData(form)];
+            rating.inside.setFormValue("5");
+            return [before, [...new FormData(form)], [...form.elements].map(element => element.id), rating.inside.form.id];
+            """,
+            [[], [["stars", "5"]], ["rating", "save"], "form"],
+        ),
+        script_case(
+            "an_own_element_is_checked",
+            own_controls,
+            "`setValidity()` says what is wrong with it.",
+            page(rating),
+            define + """
+            rating.inside.setValidity({valueMissing: true}, "How many stars?");
+            const wrong = [form.checkValidity(), rating.inside.validity.valueMissing, rating.inside.validationMessage, rating.matches(":invalid")];
+            rating.inside.setValidity({});
+            return [...wrong, form.checkValidity(), rating.inside.willValidate];
+            """,
+            [False, True, "How many stars?", True, True, True],
+        ),
+        script_case(
+            "an_own_element_hears_about_its_form",
+            own_controls,
+            "It learns to which form it belongs, when it is disabled, and when the form is reset.",
+            page(rating),
+            define + """
+            rating.setAttribute("disabled", "true");
+            rating.removeAttribute("disabled");
+            form.reset();
+            rating.remove();
+            await null;
+            return log;
+            """,
+            ["belongs to form", "disabled true", "disabled false", "reset", "belongs to undefined"],
+        ),
+        # Values
+        script_case(
+            "steps_of_a_number",
+            numbers,
+            "`stepUp()` and `stepDown()` go from one right value to the next, and stop at the end of the range.",
+            page('<TextField id="q" type="number" min="1" max="9" step="2" value="5"/>'),
+            """
+            const field = document.getElementById("q"), found = [];
+            field.stepUp(); found.push(field.value);
+            field.stepDown(2); found.push(field.value);
+            field.stepUp(9); found.push(field.value);
+            field.value = "4"; field.stepUp(); found.push(field.value);
+            return found;
+            """,
+            ["7", "3", "9", "5"],
+        ),
+        script_case(
+            "a_value_as_a_number",
+            numbers,
+            "Without a number, it is `NaN`, which is `null` here.",
+            page('<TextField id="q" type="number" value="1.50"/><TextField id="text" value="1.50"/>'),
+            """
+            const field = document.getElementById("q");
+            const found = [field.valueAsNumber, document.getElementById("text").valueAsNumber];
+            field.valueAsNumber = 2.5; found.push(field.value);
+            field.value = ""; found.push(field.valueAsNumber);
+            return found;
+            """,
+            [1.5, None, "2.5", None],
+        ),
+        script_case(
+            "a_selection_in_a_text",
+            selections,
+            "The positions are those of a text in JavaScript.",
+            page('<TextField id="q" value="Hello"/>'),
+            """
+            const field = document.getElementById("q"), found = [];
+            const note = () => found.push([field.selectionStart, field.selectionEnd]);
+            field.setSelectionRange(1, 3); note();
+            field.select(); note();
+            field.setRangeText("ow", 1, 5, "end"); note(); found.push(field.value);
+            return found;
+            """,
+            [[1, 3], [0, 5], [3, 3], "How"],
+        ),
+        script_case(
+            "a_copy_of_a_control",
+            "4.10.5",
+            "`cloneNode()` also copies what the user or a script has put in, although no attribute has it.",
+            page('<TextField id="q" value="cats"/><Toggle id="news"/>'),
+            """
+            const [field, toggle] = ["q", "news"].map(id => document.getElementById(id));
+            field.value = "dogs"; toggle.checked = true;
+            const copies = [field.cloneNode(), toggle.cloneNode()];
+            return [copies[0].value, copies[0].getAttribute("value"), copies[1].checked];
+            """,
+            ["dogs", "cats", True],
+        ),
+        script_case(
+            "the_navigate_event_of_a_form",
+            "7.2.6.10",
+            "The Navigation API also hears of a form. With `post`, the event has the data. A script can stop it here.",
+            page(attributes='action="/send" method="post"'),
+            """
+            const found = [];
+            navigation.addEventListener("navigate", event => {
+              found.push([event.navigationType, event.destination.url, event.formData ? [...event.formData] : null, event.cancelable]);
+              event.preventDefault();
+            });
+            const form = document.getElementById("form");
+            form.requestSubmit(document.getElementById("save"));
+            await new Promise(done => setTimeout(done, 100));
+            return found;
+            """,
+            [["push", f"{APP}/send", [["q", "cats"], ["do", "save"]], True]],
         ),
     ]
 
@@ -11608,9 +12315,11 @@ def generate_forms(out_dir: Path) -> dict[str, dict[str, Any]]:
         "`listeners` are there from the start: when `on` hears `event`, its script does something. `steps` come one after the "
         "other. The user `presses` a button, `presses_return` in a field, `chooses_files` in the dialog of an element, or "
         "`edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing "
-        "there is null. The user `comes_back` after a visit to another page. A `script` is a method of the element `id`, or of the "
-        "event or its `formData`, or one of the window, such as `location.assign` with a `url`. `setValue` sets the property `value`, and `value`, `validity`, `willValidate` and `validationMessage` read "
-        "one. If the script gets a result or an error, `returns` or `throws` says which one. For `validity`, it is a list of what is "
+        "there is null. With `is_final` false, the user goes on typing. The user `comes_back` after a visit to another page. A "
+        "`script` is a method of the element `id`, or of the event or its `formData`, or one of the window, such as "
+        "`location.assign` with a `url`. `setValue` sets the property `value`, and `value`, `validity`, `willValidate` and "
+        "`validationMessage` read one. `matches` asks about the selector in `value`, and `appendChild` moves the element `child`. "
+        "If the script gets a result or an error, `returns` or `throws` says which one. For `validity`, it is a list of what is "
         "true in it, with `valid` at the end."
     )
     results = (
@@ -11621,6 +12330,16 @@ def generate_forms(out_dir: Path) -> dict[str, dict[str, Any]]:
         "last step (CRANE_EVENT_INVALID_CONTROLS), and `told` is the one of them that the user sees a message about. `dismiss` "
         'is what the engine reports for `method="dialog"` (CRANE_EVENT_DISMISS): the form, and the value of the button.'
     )
+    needs = (
+        "`needs` is only there if not every engine can run the case. An engine leaves out what it cannot do: `scripts` (it runs the "
+        "JavaScript of a page), `headers` (a test can see all headers of a request), `encodings` (it writes every encoding of the "
+        "web), and `patterns` (it reads every regular expression of JavaScript)."
+    )
+    code = (
+        "`script` is the content of an `async` function. It runs once the page is there, and may use everything that a page can. "
+        "Where it needs a class for an element of its own, it takes `VMLElement`, or `HTMLElement` in a browser."
+    )
+    found = "`returns` is what the function gives back, as JSON. A number that is `NaN` is null there."
     ways = (
         "The user has come from https://app.example/start, so this is the first entry of the history. `answers` are those of the "
         "server to the requests that follow from the page, one after the other. After them, it always answers with a page. "
@@ -11635,6 +12354,7 @@ def generate_forms(out_dir: Path) -> dict[str, dict[str, Any]]:
         "checks": ("Which values are wrong, and what happens then.", form_check_cases()),
         "files": ("Files in a form.", form_file_cases()),
         "answers": ("Where the answer to a form leads, and what the history is then.", form_answer_cases()),
+        "scripts": ("What a script of the page finds. This needs an engine that runs JavaScript.", form_script_cases()),
     }
     docs = {}
     for group, (title, cases) in groups.items():
@@ -11646,8 +12366,9 @@ def generate_forms(out_dir: Path) -> dict[str, dict[str, Any]]:
             "elements": form_elements(),
             "file_modifiers": ["fileImporter", "photosPicker"],
             "profile": {"dir": "ltr", "tz": "Europe/Berlin"},
-            "steps_description": steps,
-            "results_description": ways if group == "answers" else results,
+            "steps_description": code if group == "scripts" else steps,
+            "results_description": {"answers": ways, "scripts": found}.get(group, results),
+            "needs_description": needs,
             "cases": cases,
         }
         write_json(out_dir / "forms" / f"{group}.json", docs[group])

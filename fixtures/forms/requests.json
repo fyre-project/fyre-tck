@@ -295,8 +295,9 @@
     "dir": "ltr",
     "tz": "Europe/Berlin"
   },
-  "steps_description": "`listeners` are there from the start: when `on` hears `event`, its script does something. `steps` come one after the other. The user `presses` a button, `presses_return` in a field, `chooses_files` in the dialog of an element, or `edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing there is null. The user `comes_back` after a visit to another page. A `script` is a method of the element `id`, or of the event or its `formData`, or one of the window, such as `location.assign` with a `url`. `setValue` sets the property `value`, and `value`, `validity`, `willValidate` and `validationMessage` read one. If the script gets a result or an error, `returns` or `throws` says which one. For `validity`, it is a list of what is true in it, with `valid` at the end.",
+  "steps_description": "`listeners` are there from the start: when `on` hears `event`, its script does something. `steps` come one after the other. The user `presses` a button, `presses_return` in a field, `chooses_files` in the dialog of an element, or `edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing there is null. With `is_final` false, the user goes on typing. The user `comes_back` after a visit to another page. A `script` is a method of the element `id`, or of the event or its `formData`, or one of the window, such as `location.assign` with a `url`. `setValue` sets the property `value`, and `value`, `validity`, `willValidate` and `validationMessage` read one. `matches` asks about the selector in `value`, and `appendChild` moves the element `child`. If the script gets a result or an error, `returns` or `throws` says which one. For `validity`, it is a list of what is true in it, with `valid` at the end.",
   "results_description": "`events` lists each click, submit, invalid, formdata and reset that the page hears, in this order, with the element and, for `submit`, the button. A `click` only counts from a button. `request` is what is sent, or null. For `multipart/form-data`, take what comes after `boundary=` in the content type, and write BOUNDARY in its place, there and in the body. Then compare the texts. `invalid_controls` lists the wrong controls that the engine reports in the last step (CRANE_EVENT_INVALID_CONTROLS), and `told` is the one of them that the user sees a message about. `dismiss` is what the engine reports for `method=\"dialog\"` (CRANE_EVENT_DISMISS): the form, and the value of the button.",
+  "needs_description": "`needs` is only there if not every engine can run the case. An engine leaves out what it cannot do: `scripts` (it runs the JavaScript of a page), `headers` (a test can see all headers of a request), `encodings` (it writes every encoding of the web), and `patterns` (it reads every regular expression of JavaScript).",
   "cases": [
     {
       "name": "get_without_a_method",
@@ -512,6 +513,286 @@
       "told": null,
       "dismiss": null,
       "differs_in": {}
+    },
+    {
+      "name": "post_with_the_origin",
+      "standard": "4.10.22.3",
+      "description": "Many servers refuse data without the `Origin` of a page that they know.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\"><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"post\"><input name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://app.example/send",
+        "content_type": "application/x-www-form-urlencoded",
+        "body": "q=cats",
+        "headers": {
+          "Origin": "https://app.example",
+          "Referer": "https://app.example/page"
+        }
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {},
+      "needs": [
+        "headers"
+      ]
+    },
+    {
+      "name": "get_without_an_origin",
+      "standard": "4.10.22.3",
+      "description": "With `get`, there is only the `Referer`.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?q=cats",
+        "content_type": null,
+        "body": null,
+        "headers": {
+          "Origin": null,
+          "Referer": "https://app.example/page"
+        }
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {},
+      "needs": [
+        "headers"
+      ]
+    },
+    {
+      "name": "post_without_a_referrer",
+      "standard": "4.10.22.3",
+      "description": "With `rel=\"noreferrer\"`, the server does not learn which page has sent the form.",
+      "note": "By the standard, `Origin` is `null` then. Chrome, Firefox and WebKit send the real one.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\" rel=\"noreferrer\"><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"post\" rel=\"noreferrer\"><input name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://app.example/send",
+        "content_type": "application/x-www-form-urlencoded",
+        "body": "q=cats",
+        "headers": {
+          "Referer": null
+        }
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {
+        "Chrome": "It sends the `Referer` anyway."
+      },
+      "needs": [
+        "headers"
+      ]
+    },
+    {
+      "name": "a_mail",
+      "standard": "4.10.22.3",
+      "description": "With `get`, the data takes the place of the headers in the address. A space is `%20`.",
+      "note": "A browser gives such an address to the mail app, where no script can see it.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"mailto:shop@app.example?subject=Tea\"><TextField name=\"subject\" value=\"Order\"/><TextField name=\"body\" value=\"Two cups &amp; milk\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": null,
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {},
+      "opens": {
+        "url": "mailto:shop@app.example?subject=Order&body=Two%20cups%20%26%20milk",
+        "target": 0,
+        "window_name": null
+      }
+    },
+    {
+      "name": "a_mail_with_the_data_in_its_text",
+      "standard": "4.10.22.3",
+      "description": "With `post`, the headers stay, and the data is the text, written as in an address.",
+      "note": "A browser gives such an address to the mail app, where no script can see it.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"mailto:shop@app.example?subject=Tea\" method=\"post\"><TextField name=\"subject\" value=\"Order\"/><TextField name=\"body\" value=\"Two cups &amp; milk\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": null,
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {},
+      "opens": {
+        "url": "mailto:shop@app.example?subject=Tea&body=subject=Order&body=Two+cups+%26+milk",
+        "target": 0,
+        "window_name": null
+      }
+    },
+    {
+      "name": "a_mail_that_people_can_read",
+      "standard": "4.10.22.3",
+      "description": "With `text/plain`, each entry is a line. `%` and `&` are encoded, too, or a mail app would lose the rest of the text.",
+      "note": "A browser gives such an address to the mail app, where no script can see it. The standard leaves the `&` as it is (client-spec 4.5).",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"mailto:shop@app.example\" method=\"post\" enctype=\"text/plain\"><TextField name=\"subject\" value=\"Order\"/><TextField name=\"body\" value=\"Two cups &amp; milk\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": null,
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {},
+      "opens": {
+        "url": "mailto:shop@app.example?body=subject=Order%0D%0Abody=Two%20cups%20%26%20milk%0D%0A",
+        "target": 0,
+        "window_name": null
+      }
     },
     {
       "name": "post",
@@ -749,6 +1030,178 @@
         "target": 1,
         "window_name": "print"
       }
+    },
+    {
+      "name": "a_new_window",
+      "standard": "4.10.19.6",
+      "description": "`_blank` is a new window each time, so it has no name.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/orders/print\" target=\"_blank\"><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/orders/print\" target=\"_blank\"><input name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": null,
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {},
+      "opens": {
+        "url": "https://app.example/orders/print?q=cats",
+        "target": 1,
+        "window_name": null
+      }
+    },
+    {
+      "name": "a_window_that_is_this_one",
+      "standard": "4.10.19.6",
+      "description": "`_self`, `_parent` and `_top` are the tab itself, in upper and lower case.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" target=\"_blank\"><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\" formtarget=\"_SELF\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" target=\"_blank\"><input name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\" formtarget=\"_SELF\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?q=cats",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "data_for_a_new_window",
+      "standard": "4.10.19.6",
+      "description": "With `post`, the answer comes in this window.",
+      "note": "A browser opens a new window. In an app, a new window only gets an address, and no data (client-spec 4.5).",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\" target=\"_blank\"><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://app.example/send",
+        "content_type": "application/x-www-form-urlencoded",
+        "body": "q=cats"
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_password_for_a_new_window",
+      "standard": "4.10.19.6",
+      "description": "It comes in this window, too, so that nobody else sees the address with the password.",
+      "note": "A browser opens a new window (VML 6.5).",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" target=\"_blank\"><SecureField name=\"pin\" value=\"1234\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?pin=1234",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
     },
     {
       "name": "a_button_that_names_another_window",
@@ -1778,6 +2231,190 @@
       "told": null,
       "dismiss": null,
       "differs_in": {}
+    },
+    {
+      "name": "letters_in_shift_jis",
+      "standard": "4.10.22.5",
+      "description": "`Shift_JIS` is one of the encodings that every browser knows.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" accept-charset=\"shift_jis\"><TextField name=\"_charset_\" hidden=\"true\"/><TextField name=\"q\" value=\"あ\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" accept-charset=\"shift_jis\"><input type=\"hidden\" name=\"_charset_\"/><input name=\"q\" value=\"あ\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?_charset_=Shift_JIS&q=%82%A0",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {},
+      "needs": [
+        "encodings"
+      ]
+    },
+    {
+      "name": "letters_in_euc_kr",
+      "standard": "4.10.22.5",
+      "description": "`EUC-KR` is one of the encodings that every browser knows.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" accept-charset=\"euc-kr\"><TextField name=\"_charset_\" hidden=\"true\"/><TextField name=\"q\" value=\"가\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" accept-charset=\"euc-kr\"><input type=\"hidden\" name=\"_charset_\"/><input name=\"q\" value=\"가\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?_charset_=EUC-KR&q=%B0%A1",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {},
+      "needs": [
+        "encodings"
+      ]
+    },
+    {
+      "name": "letters_in_gb18030",
+      "standard": "4.10.22.5",
+      "description": "`gb18030` is one of the encodings that every browser knows.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" accept-charset=\"gb18030\"><TextField name=\"_charset_\" hidden=\"true\"/><TextField name=\"q\" value=\"中\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" accept-charset=\"gb18030\"><input type=\"hidden\" name=\"_charset_\"/><input name=\"q\" value=\"中\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?_charset_=gb18030&q=%D6%D0",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {},
+      "needs": [
+        "encodings"
+      ]
+    },
+    {
+      "name": "letters_in_koi8_r",
+      "standard": "4.10.22.5",
+      "description": "`KOI8-R` is one of the encodings that every browser knows.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" accept-charset=\"koi8-r\"><TextField name=\"_charset_\" hidden=\"true\"/><TextField name=\"q\" value=\"я\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" accept-charset=\"koi8-r\"><input type=\"hidden\" name=\"_charset_\"/><input name=\"q\" value=\"я\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?_charset_=KOI8-R&q=%D1",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {},
+      "needs": [
+        "encodings"
+      ]
     },
     {
       "name": "the_first_encoding_of_letters_that_is_known",

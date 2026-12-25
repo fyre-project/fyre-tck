@@ -295,8 +295,9 @@
     "dir": "ltr",
     "tz": "Europe/Berlin"
   },
-  "steps_description": "`listeners` are there from the start: when `on` hears `event`, its script does something. `steps` come one after the other. The user `presses` a button, `presses_return` in a field, `chooses_files` in the dialog of an element, or `edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing there is null. The user `comes_back` after a visit to another page. A `script` is a method of the element `id`, or of the event or its `formData`, or one of the window, such as `location.assign` with a `url`. `setValue` sets the property `value`, and `value`, `validity`, `willValidate` and `validationMessage` read one. If the script gets a result or an error, `returns` or `throws` says which one. For `validity`, it is a list of what is true in it, with `valid` at the end.",
+  "steps_description": "`listeners` are there from the start: when `on` hears `event`, its script does something. `steps` come one after the other. The user `presses` a button, `presses_return` in a field, `chooses_files` in the dialog of an element, or `edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing there is null. With `is_final` false, the user goes on typing. The user `comes_back` after a visit to another page. A `script` is a method of the element `id`, or of the event or its `formData`, or one of the window, such as `location.assign` with a `url`. `setValue` sets the property `value`, and `value`, `validity`, `willValidate` and `validationMessage` read one. `matches` asks about the selector in `value`, and `appendChild` moves the element `child`. If the script gets a result or an error, `returns` or `throws` says which one. For `validity`, it is a list of what is true in it, with `valid` at the end.",
   "results_description": "The user has come from https://app.example/start, so this is the first entry of the history. `answers` are those of the server to the requests that follow from the page, one after the other. After them, it always answers with a page. `requests` are all that it gets, without the fragment of the address, which no server hears of. `shows` is what the user sees at the end: the address, and whether it is still the same page, with everything that was typed. `history` has the address of each entry, and `index` is the one in front. `events` lists the same as in the other files.",
+  "needs_description": "`needs` is only there if not every engine can run the case. An engine leaves out what it cannot do: `scripts` (it runs the JavaScript of a page), `headers` (a test can see all headers of a request), `encodings` (it writes every encoding of the web), and `patterns` (it reads every regular expression of JavaScript).",
   "cases": [
     {
       "name": "a_redirect_without_a_fragment",
@@ -1364,6 +1365,188 @@
         "is_the_same_page": false
       },
       "differs_in": {}
+    },
+    {
+      "name": "a_form_without_an_action",
+      "standard": "4.10.22.3",
+      "description": "It goes to the page itself. The data is another query, so this is a new page.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" ><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "answers": [],
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://app.example/page?q=cats"
+        }
+      ],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/page",
+          "https://app.example/page?q=cats"
+        ],
+        "index": 2
+      },
+      "shows": {
+        "url": "https://app.example/page?q=cats",
+        "is_the_same_page": false
+      },
+      "differs_in": {}
+    },
+    {
+      "name": "a_redirect_back_to_the_form",
+      "standard": "4.10.22.3",
+      "description": "The form goes to another address first, so the page with the form is there twice.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/comments\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/comments\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "answers": [
+        {
+          "status": 303,
+          "headers": {
+            "Location": "/page"
+          },
+          "body": ""
+        }
+      ],
+      "requests": [
+        {
+          "method": "POST",
+          "url": "https://app.example/comments"
+        },
+        {
+          "method": "GET",
+          "url": "https://app.example/page"
+        }
+      ],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/page",
+          "https://app.example/page"
+        ],
+        "index": 2
+      },
+      "shows": {
+        "url": "https://app.example/page",
+        "is_the_same_page": false
+      },
+      "differs_in": {}
+    },
+    {
+      "name": "push_state_in_submit",
+      "standard": "4.10.22.3",
+      "description": "Without an `action`, the form goes to the address that the page has now. The answer takes the place of that entry.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [
+        {
+          "on": "form",
+          "event": "submit",
+          "script": "history.pushState",
+          "url": "/sent"
+        }
+      ],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "answers": [],
+      "requests": [
+        {
+          "method": "POST",
+          "url": "https://app.example/sent"
+        }
+      ],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/page",
+          "https://app.example/sent"
+        ],
+        "index": 2
+      },
+      "shows": {
+        "url": "https://app.example/sent",
+        "is_the_same_page": false
+      },
+      "differs_in": {
+        "Chrome": "It adds an entry.",
+        "Firefox": "It adds an entry.",
+        "WebKit": "It adds an entry."
+      }
     },
     {
       "name": "a_page_that_sends_its_form_by_itself",

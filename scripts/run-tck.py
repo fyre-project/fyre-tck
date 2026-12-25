@@ -1244,7 +1244,10 @@ const Action = struct {
     name: ?[]const u8 = null,
     value: ?[]const u8 = null,
     submitter: ?[]const u8 = null,
+    /// For `appendChild`
+    child: ?[]const u8 = null,
     control_state: ?State = null,
+    is_final: bool = true,
     files: []const File = &.{},
     returns: ?std.json.Value = null,
     throws: ?[]const u8 = null,
@@ -1266,9 +1269,11 @@ const Case = struct {
     name: []const u8,
     url: []const u8,
     vml: []const u8,
-    listeners: []const Action,
-    steps: []const Action,
-    events: []const Event,
+    /// What this engine cannot do: run JavaScript, send real headers, write every encoding, and read every pattern
+    needs: []const []const u8 = &.{},
+    listeners: []const Action = &.{},
+    steps: []const Action = &.{},
+    events: []const Event = &.{},
     request: ?Request = null,
     invalid_controls: []const InvalidControl = &.{},
     dismiss: ?Dismiss = null,
@@ -1405,7 +1410,7 @@ const World = struct {
         const self = of(ctx);
         if (!self.has_page) {
             self.has_page = true;
-            return self.respond(&.{ .headers = self.case.headers, .body = self.case.vml });
+            return self.respond(&.{ .headers = self.case.headers, .body = self.pageWithStyles() catch @panic("out of memory") });
         }
         var dec = wire.Decoder.init(request_wire.toSlice().?);
         const asked = dec.readRouteRequest(self.arena) catch @panic("a broken request");
@@ -1435,6 +1440,35 @@ const World = struct {
         const owned = capi.crane_alloc_bytes(enc.buf.items.len);
         @memcpy(owned.ptr.?[0..owned.len], enc.buf.items);
         return owned;
+    }
+
+    /// Each selector that a script asks about gets a style of its own. An element that has it matches the selector.
+    fn pageWithStyles(self: *World) ![]const u8 {
+        var styles: std.ArrayList(u8) = .empty;
+        for (self.case.steps, 1..) |step, number| {
+            if (std.mem.eql(u8, step.script orelse continue, "matches")) try styles.print(self.arena, "{s} {{ matches({d}); }}\n", .{ step.value.?, number });
+        }
+        if (styles.items.len == 0) return self.case.vml;
+        return std.fmt.allocPrint(self.arena, "<vml><head><style>{s}</style></head><body>{s}</body></vml>", .{ styles.items, self.case.vml });
+    }
+
+    fn matches(self: *World, node_id: u64, selector: []const u8) !bool {
+        const number = for (self.case.steps, 1..) |step, i| {
+            if (std.mem.eql(u8, step.script orelse continue, "matches") and std.mem.eql(u8, step.value.?, selector)) break i;
+        } else unreachable;
+        const style = try std.fmt.allocPrint(self.arena, "matches({d})", .{number});
+        return types.containsString((try self.find(node_id)).resolved_style_statements orelse &.{}, style);
+    }
+
+    fn find(self: *World, node_id: u64) !types.SubtreeNode {
+        var tree = try self.query(3);
+        var stack: std.ArrayList(types.SubtreeNode) = .empty;
+        try stack.append(self.arena, try tree.readSubtreeNode(self.arena));
+        while (stack.pop()) |node| {
+            if (node.id == node_id) return node;
+            try stack.appendSlice(self.arena, node.children);
+        }
+        return error.NotInThePage;
     }
 
     // --- What the page hears
@@ -1489,7 +1523,7 @@ const World = struct {
         if (std.mem.eql(u8, action, "presses")) return self.dispatch(.{ .activate = node_id });
         if (std.mem.eql(u8, action, "edits")) {
             self.last_edit += 1;
-            return self.dispatch(.{ .edit_control = .{ .node_id = node_id, .state = step.control_state.?.read(), .edit_revision = self.last_edit, .is_final = true } });
+            return self.dispatch(.{ .edit_control = .{ .node_id = node_id, .state = step.control_state.?.read(), .edit_revision = self.last_edit, .is_final = step.is_final } });
         }
         // An on-screen keyboard tells nothing about the key.
         if (std.mem.eql(u8, action, "presses_return")) return self.dispatch(.{ .custom_event = .{ .node_id = node_id, .name = "submit", .detail_json = null, .is_from_user = true } });
@@ -1514,7 +1548,23 @@ const World = struct {
         const script = action.script.?;
         const is_for_window = std.mem.indexOfScalar(u8, script, '.') != null;
         const node_id = if (is_for_window) 0 else if (action.id.len > 0) self.nodes.get(action.id).? else target;
-        if (std.mem.eql(u8, script, "setAttribute")) return self.emit(.{ .set_attribute = .{ .node_id = node_id, .name = action.name.?, .value = action.value.? } });
+        if (std.mem.eql(u8, script, "setAttribute")) {
+            if (std.mem.eql(u8, action.name.?, "id")) {
+                try self.names.put(self.arena, node_id, action.value.?);
+                try self.nodes.put(self.arena, action.value.?, node_id);
+            }
+            return self.emit(.{ .set_attribute = .{ .node_id = node_id, .name = action.name.?, .value = action.value.? } });
+        }
+        if (std.mem.eql(u8, script, "appendChild")) {
+            const parent, const child = .{ try self.find(node_id), try self.find(self.nodes.get(action.child.?).?) };
+            const last = if (parent.children.len > 0) parent.children[parent.children.len - 1].id else null;
+            return self.emit(.{ .insert_subtree = .{ .parent_id = node_id, .previous_sibling_id = last, .node = child } });
+        }
+        if (std.mem.eql(u8, script, "matches")) {
+            const found = try self.matches(node_id, action.value.?);
+            if (found != action.returns.?.bool) self.mistake = try std.fmt.allocPrint(self.arena, "{s} matches {s}: {}", .{ action.id, action.value.?, found });
+            return;
+        }
         if (std.mem.eql(u8, script, "removeAttribute")) return self.emit(.{ .remove_attribute = .{ .node_id = node_id, .name = action.name.? } });
         if (std.mem.eql(u8, script, "remove")) return self.emit(.{ .remove_node = node_id });
 
@@ -1636,7 +1686,12 @@ fn runForms(comptime file: []const u8) !void {
     var manifest = wire.Encoder.init(arena);
     try manifest.writeDialectManifest(&.{ .dialect = "swiftui", .elements = suite.elements, .file_modifiers = suite.file_modifiers, .validation_messages = @constCast(&messages) });
     var failures: usize = 0;
+    var skipped: usize = 0;
     for (suite.cases) |*case| {
+        if (case.needs.len > 0) {
+            skipped += 1;
+            continue;
+        }
         var world = World{ .arena = arena, .host = undefined };
         const options = capi.MockHostOptions{ .struct_size = @sizeOf(capi.MockHostOptions), .mode = 0, .dialect = .fromSlice("swiftui"), .on_event = World.onEvent, .event_ctx = &world };
         world.host = capi.crane_mock_host_create(&options);
@@ -1663,7 +1718,7 @@ fn runForms(comptime file: []const u8) !void {
             }, .{}) });
         };
     }
-    std.debug.print("{s}: {d} of {d} cases pass\n", .{ file, suite.cases.len - failures, suite.cases.len });
+    std.debug.print("{s}: {d} of {d} cases pass, {d} skipped\n", .{ file, suite.cases.len - skipped - failures, suite.cases.len - skipped, skipped });
     try std.testing.expectEqual(0, failures);
 }
 
@@ -1689,6 +1744,10 @@ test "fyre-tck files in a form" {
 
 test "fyre-tck where the answer to a form leads" {
     try runForms("forms_answers.json");
+}
+
+test "fyre-tck what a script finds" {
+    try runForms("forms_scripts.json");
 }
 """
 
@@ -2489,6 +2548,7 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
         "forms/checks.json",
         "forms/files.json",
         "forms/answers.json",
+        "forms/scripts.json",
         "vss/vss_conformance.json",
         "vss/media_features.json",
         "vss/prepared_modifiers.json",

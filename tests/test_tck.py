@@ -2301,6 +2301,20 @@ class History:
             "sends": self.fonts.run({"receives": fonts, "arrives": arrives})["sends"],
         }
 
+    def move(self, navigation: dict[str, Any], *commits: dict[str, Any]) -> dict[str, Any]:
+        """The user is at another entry of the same page. No command is in the page, so each one counts."""
+        assert navigation["kind"] in (1, 3) and navigation["entry_key"] != self.entry_key
+        self.entry_key = navigation["entry_key"]
+        _, *elements = (node["id"] for node in self.nodes())
+        expected = {
+            "texts": {str(node_id): field.text for node_id, field in self.fields.items()},
+            "carries_out": [command for commit in commits for command in self.change(commit)["carries_out"]],
+            "sends": [],
+        }
+        # A client can show a new entry with new views.
+        kept = {} if navigation["kind"] == 1 else {"must_keep_their_view": [] if self.drops_covered_views else sorted(elements)}
+        return expected | kept
+
     def scroll(self, node_id: int, offset_y: float, comes_to_rest_at_row: int | None) -> dict[str, Any]:
         (view,) = (node for node in self.nodes() if node["id"] == node_id)
         reports: list[Any] = [{"update_scroll": {"node_id": node_id, "offset_y": offset_y, "is_from_user": True}}]
@@ -2311,8 +2325,10 @@ class History:
 
     def run(self, step: dict[str, Any]) -> dict[str, Any]:
         if "receives" in step:
-            is_navigation = step["receives"][-1]["event_kind"] == 2
-            return self.show(step["receives"]) if is_navigation else self.change(*step["receives"])
+            first, last = step["receives"][0], step["receives"][-1]
+            if first["event_kind"] == 2:
+                return self.move(*step["receives"])
+            return self.show(step["receives"]) if last["event_kind"] == 2 else self.change(first)
         if "user_scrolls" in step:
             return self.scroll(**step["user_scrolls"])
         edit = step["user_types"]

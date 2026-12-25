@@ -5842,6 +5842,14 @@ def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
             "node": element(node_id, "HStack"),
         }
 
+    def moves(entry: int, url: str, keep: list[int] | None = None, commands: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        """Another entry of the same page. A script has made it, or the user comes back to it. Then the engine scrolls."""
+        step = shows(entry, [reset(url, orders(1, 4))], {}, keep or [], carries_out=commands)
+        navigation = {**step["receives"][-1], "kind": 1 if commands is None else 3}
+        if keep is None:
+            del step["expected"]["must_keep_their_view"]
+        return {**step, "receives": [navigation, *([{"event_kind": 1, "ops": commands}] if commands else [])]}
+
     form_page = shows(0, [reset("/form", form(1))], {3: ""}, [])
     help_page = shows(1, [reset("/help", body(11, [element(12, "Text")]))], {}, [])
     typed = [form_page, types(3, "te", 1), types(3, "tea", 2)]
@@ -5856,6 +5864,17 @@ def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
     orders_again = [reset("/orders", orders(1, 4), is_from_cache=True), *same_place]
     orders_rebuilt = [reset("/orders", orders(21, 4), is_from_cache=True), *new_place]
     orders_reloaded = [reset("/orders", orders(21, 4)), *new_place]
+    # A script has made another entry with `pushState`, and the user has scrolled there, too.
+    def within_the_page(keep: list[int]) -> list[dict[str, Any]]:
+        return [
+            *scrolled[:-1],
+            moves(1, "/orders?page=2"),
+            user_scrolls(2, 800.0),
+            user_scrolls(3, 450.0, 5),
+            moves(0, "/orders", keep, same_place),
+            moves(1, "/orders?page=2", keep, [row_to_top(5), scroll_to(2, 800.0)]),
+        ]
+
     # The <FontFace> is in the <head>, so it is not in the tree of the client.
     def styled(first_id: int, is_from_cache: bool = True) -> list[dict[str, Any]]:
         return [reset("/styled", body(first_id, [element(first_id + 1, "Text")]), is_from_cache=is_from_cache)]
@@ -5958,6 +5977,18 @@ def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
             "steps": [*scrolled[:-1], shows(0, orders_reloaded, {}, [], carries_out=new_place)],
         },
         {
+            "id": "positions_within_one_page",
+            "description": "The user has scrolled at both entries. The client carries out the commands, although it still has the views, because they can also show the other entry.",
+            "client_drops_covered_views": False,
+            "steps": within_the_page([2, 3, 4, 5, 6, 7]),
+        },
+        {
+            "id": "positions_within_one_page_without_its_views",
+            "description": "The same for a client that shows each entry as a page with new views.",
+            "client_drops_covered_views": True,
+            "steps": within_the_page([]),
+        },
+        {
             "id": "a_list_that_grows_later",
             "description": "The new page only has two rows. The row that was at the top comes later, and the command for it comes in the same commit.",
             "client_drops_covered_views": True,
@@ -6006,7 +6037,7 @@ def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
         "schema_version": 1,
         "spec_version": CLIENT_SPEC_VERSION,
         "description": "What a client shows when the user goes back or forward in the history, or reloads a page (SPEC.md Sections 4.4, 9.1 and 10.4).",
-        "scenarios_description": "Each one is about one tab. `receives` lists the events of the engine that belong together: a commit, the fonts of the page and the navigation event. `texts` is what the text fields of the page show after them. `must_keep_their_view` lists the elements in the <body> that have a view already and keep it, by their node ID in the new page. `client_drops_covered_views` says that the client drops the views of a page as soon as another one covers or replaces it. A client that never does that skips these scenarios, and one that always does it skips the others. `sent_edit_revision` is the number of the `edit_control` that the client sends. `carries_out` lists the commands for scrolling that the client carries out, and none of them is animated. `user_scrolls` moves a view with a finger, a wheel or a key until it comes to rest, a list with the row `comes_to_rest_at_row` at the top. `reports` are the calls that the client then makes, `update_scroll` also for the steps before: `crane_geometry_update_scroll`, `crane_geometry_update_first_row` and `crane_mock_host_notify_layout_updated`. `sends` lists the `custom_event`s for fonts. The file of a font is there at once.",
+        "scenarios_description": "Each one is about one tab. `receives` lists the events of the engine that belong together: a commit, the fonts of the page and the navigation event. For another entry of the same page, the navigation event comes first, and then the commands for scrolling. `texts` is what the text fields of the page show after them. `must_keep_their_view` lists the elements in the <body> that have a view already and keep it, by their node ID in the new page. It is not there for a new entry of the same page, because a client can show that with new views. `client_drops_covered_views` says that the client drops the views of a page as soon as another one covers or replaces it. A client that never does that skips these scenarios, and one that always does it skips the others. `sent_edit_revision` is the number of the `edit_control` that the client sends. `carries_out` lists the commands for scrolling that the client carries out, and none of them is animated. `user_scrolls` moves a view with a finger, a wheel or a key until it comes to rest, a list with the row `comes_to_rest_at_row` at the top. `reports` are the calls that the client then makes, `update_scroll` also for the steps before: `crane_geometry_update_scroll`, `crane_geometry_update_first_row` and `crane_mock_host_notify_layout_updated`. `sends` lists the `custom_event`s for fonts. The file of a font is there at once.",
         "scenarios": scenarios,
     }
     write_json(out_dir / "navigation" / "back_and_forward.json", doc)

@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "spec_version": "2.0.0",
-  "description": "What happens when a page has several entries in the history, and when a link leads to a place on a page (SPEC.md Sections 9.1 and 10.4): what the scripts hear, where the page scrolls to, and what gets the focus.",
-  "scenarios_description": "Each one is about one tab, which opens `url`. The server answers every request with `vml`. Its scroll view `main` fills the window, and each heading and each text field in it is 2,000 points high. The client reports where the scroll view is as soon as a page is there, and after each step. `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Of the commits, only those are here that have `commands` for scrolling or for the focus. None of them is animated, and `id` names the element, or is `body` for the root. A command that comes before the navigation event is in the commit with `reset_document`. After the step, the page on the screen has `scrolled_to` this many points, this field has the `focus`, and `:target` finds the element `target`, which is bold then. Null: none. `html` is the same page for a browser, which cannot run the scenarios with a step of the `client`. `differs_in` names the browsers that do something else than the standard.",
+  "description": "What happens when a page has several entries in the history, and when a link leads to a place on a page (SPEC.md Sections 9.1 and 10.4): what the scripts hear, where the page scrolls to, what gets the focus, and which native pages a client shows.",
+  "scenarios_description": "Each one is about one tab, which opens `url`. The server answers every request with `vml`. Its scroll view `main` fills the window, and each heading and each text field in it is 2,000 points high. The client reports where the scroll view is as soon as a page is there, and after each step. When the user `follows_a_link`, `presentation_hint` says whether it is one for a push (1) or one in place (0). The user `goes_back` with the back button of the native stack, and the app `goes_through_the_history` by a number of entries. `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Of the commits, only those are here that have `commands` for scrolling or for the focus. None of them is animated, and `id` names the element, or is `body` for the root. A command that comes before the navigation event is in the commit with `reset_document`. After the step, the page on the screen has `scrolled_to` this many points, this field has the `focus`, and `:target` finds the element `target`, which is bold then. Null: none. `stack` has the address that each native page shows, from the bottom to the top. `html` is the same page for a browser, which cannot run the scenarios with a step of the `client`. `differs_in` names the browsers that do something else than the standard.",
   "scenarios": [
     {
       "id": "back_to_the_first_of_two_entries",
@@ -22,7 +22,10 @@
           "expected": [],
           "scrolled_to": 300,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article"
+          ]
         },
         {
           "script": "history.pushState",
@@ -41,7 +44,10 @@
           ],
           "scrolled_to": 300,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article?tab=2"
+          ]
         },
         {
           "user": "scrolls",
@@ -49,12 +55,19 @@
           "expected": [],
           "scrolled_to": 800,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article?tab=2"
+          ]
         },
         {
           "user": "follows_a_link",
           "url": "https://app.example/other",
+          "presentation_hint": 1,
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -62,26 +75,27 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/other",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
           ],
           "scrolled_to": 0,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article?tab=2",
+            "https://app.example/other"
+          ]
         },
         {
-          "user": "goes_back",
-          "by": 2,
+          "app": "goes_through_the_history",
+          "by": -2,
           "expected": [
             {
               "page_hears": "beforeunload"
@@ -114,7 +128,10 @@
           ],
           "scrolled_to": 300,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article"
+          ]
         },
         {
           "app": "goes_through_the_history",
@@ -148,7 +165,10 @@
           ],
           "scrolled_to": 800,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article?tab=2"
+          ]
         },
         {
           "app": "goes_through_the_history",
@@ -182,7 +202,11 @@
           ],
           "scrolled_to": 0,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article?tab=2",
+            "https://app.example/other"
+          ]
         }
       ]
     },
@@ -204,7 +228,10 @@
           "expected": [],
           "scrolled_to": 300,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article"
+          ]
         },
         {
           "script": "history.pushState",
@@ -223,7 +250,10 @@
           ],
           "scrolled_to": 300,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article?tab=2"
+          ]
         },
         {
           "user": "scrolls",
@@ -231,7 +261,10 @@
           "expected": [],
           "scrolled_to": 800,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article?tab=2"
+          ]
         },
         {
           "script": "history.pushState",
@@ -250,7 +283,10 @@
           ],
           "scrolled_to": 800,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article?tab=3"
+          ]
         },
         {
           "user": "scrolls",
@@ -258,12 +294,19 @@
           "expected": [],
           "scrolled_to": 1300,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article?tab=3"
+          ]
         },
         {
           "user": "follows_a_link",
           "url": "https://app.example/other",
+          "presentation_hint": 1,
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -271,26 +314,27 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/other",
                 "entry_index": 3,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
           ],
           "scrolled_to": 0,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article?tab=3",
+            "https://app.example/other"
+          ]
         },
         {
-          "user": "goes_back",
-          "by": 2,
+          "app": "goes_through_the_history",
+          "by": -2,
           "expected": [
             {
               "page_hears": "beforeunload"
@@ -323,11 +367,14 @@
           ],
           "scrolled_to": 800,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article?tab=2"
+          ]
         },
         {
-          "user": "goes_back",
-          "by": 1,
+          "app": "goes_through_the_history",
+          "by": -1,
           "expected": [
             {
               "client_gets": {
@@ -357,7 +404,10 @@
           ],
           "scrolled_to": 300,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article"
+          ]
         }
       ]
     },
@@ -375,7 +425,10 @@
           "expected": [],
           "scrolled_to": 300,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article"
+          ]
         },
         {
           "script": "history.pushState",
@@ -394,7 +447,10 @@
           ],
           "scrolled_to": 300,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article?tab=2"
+          ]
         },
         {
           "user": "scrolls",
@@ -402,12 +458,19 @@
           "expected": [],
           "scrolled_to": 800,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article?tab=2"
+          ]
         },
         {
           "user": "follows_a_link",
           "url": "https://app.example/other",
+          "presentation_hint": 1,
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -415,22 +478,23 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/other",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
           ],
           "scrolled_to": 0,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article?tab=2",
+            "https://app.example/other"
+          ]
         },
         {
           "user": "goes_back",
@@ -464,7 +528,10 @@
           ],
           "scrolled_to": 800,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article?tab=2"
+          ]
         }
       ]
     },
@@ -486,7 +553,10 @@
           "expected": [],
           "scrolled_to": 300,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article"
+          ]
         },
         {
           "script": "history.pushState",
@@ -505,7 +575,10 @@
           ],
           "scrolled_to": 300,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article#notes"
+          ]
         },
         {
           "user": "scrolls",
@@ -513,12 +586,19 @@
           "expected": [],
           "scrolled_to": 800,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article#notes"
+          ]
         },
         {
           "user": "follows_a_link",
           "url": "https://app.example/other",
+          "presentation_hint": 1,
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -526,26 +606,27 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/other",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
           ],
           "scrolled_to": 0,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article#notes",
+            "https://app.example/other"
+          ]
         },
         {
-          "user": "goes_back",
-          "by": 2,
+          "app": "goes_through_the_history",
+          "by": -2,
           "expected": [
             {
               "page_hears": "beforeunload"
@@ -581,7 +662,10 @@
           ],
           "scrolled_to": 300,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article"
+          ]
         },
         {
           "app": "goes_through_the_history",
@@ -618,13 +702,16 @@
           ],
           "scrolled_to": 800,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article#notes"
+          ]
         }
       ]
     },
     {
       "id": "another_page_has_taken_the_place_of_the_second_entry",
-      "description": "The entry at which the page was is gone, but the page still has the first one.",
+      "description": "The entry at which the page was is gone, but the page still has the first one. One native page stands for both.",
       "url": "https://app.example/article",
       "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"end\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"end\" style=\"height: 2000px; margin: 0\">A heading</h2>",
@@ -640,7 +727,10 @@
           "expected": [],
           "scrolled_to": 300,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article"
+          ]
         },
         {
           "script": "history.pushState",
@@ -659,7 +749,10 @@
           ],
           "scrolled_to": 300,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article?tab=2"
+          ]
         },
         {
           "user": "scrolls",
@@ -667,20 +760,23 @@
           "expected": [],
           "scrolled_to": 800,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article?tab=2"
+          ]
         },
         {
           "script": "location.replace",
           "url": "https://app.example/other",
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/other"
               }
-            },
-            {
-              "page_hears": "beforeunload"
             },
             {
               "client_gets": {
@@ -695,11 +791,14 @@
           ],
           "scrolled_to": 0,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/other"
+          ]
         },
         {
-          "user": "goes_back",
-          "by": 1,
+          "app": "goes_through_the_history",
+          "by": -1,
           "expected": [
             {
               "page_hears": "beforeunload"
@@ -732,7 +831,10 @@
           ],
           "scrolled_to": 300,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article"
+          ]
         }
       ]
     },
@@ -750,7 +852,10 @@
           "expected": [],
           "scrolled_to": 300,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article"
+          ]
         },
         {
           "script": "history.pushState",
@@ -769,7 +874,10 @@
           ],
           "scrolled_to": 300,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article?tab=2"
+          ]
         },
         {
           "user": "scrolls",
@@ -777,12 +885,19 @@
           "expected": [],
           "scrolled_to": 800,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article?tab=2"
+          ]
         },
         {
           "user": "follows_a_link",
           "url": "https://app.example/other",
+          "presentation_hint": 1,
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -790,33 +905,38 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/other",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
           ],
           "scrolled_to": 0,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article?tab=2",
+            "https://app.example/other"
+          ]
         },
         {
           "client": "says_that_memory_is_critical",
           "expected": [],
           "scrolled_to": 0,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article?tab=2",
+            "https://app.example/other"
+          ]
         },
         {
-          "user": "goes_back",
-          "by": 2,
+          "app": "goes_through_the_history",
+          "by": -2,
           "expected": [
             {
               "page_hears": "beforeunload"
@@ -846,7 +966,289 @@
           ],
           "scrolled_to": 300,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "the_back_button_goes_over_all_entries_of_a_native_page",
+      "description": "The user opens a page with a push, and that one has two entries. Its native page stands for both, so the back button of the native stack leaves both at once.",
+      "url": "https://app.example/article",
+      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"end\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
+      "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"end\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "differs_in": {},
+      "steps": [
+        {
+          "user": "scrolls",
+          "to": 300,
+          "expected": [],
+          "scrolled_to": 300,
+          "focus": null,
+          "target": null,
+          "stack": [
+            "https://app.example/article"
+          ]
+        },
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/other",
+          "presentation_hint": 1,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/other"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/other",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false
+              }
+            }
+          ],
+          "scrolled_to": 0,
+          "focus": null,
+          "target": null,
+          "stack": [
+            "https://app.example/article",
+            "https://app.example/other"
+          ]
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/other?tab=2",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/other?tab=2",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ],
+          "scrolled_to": 0,
+          "focus": null,
+          "target": null,
+          "stack": [
+            "https://app.example/article",
+            "https://app.example/other?tab=2"
+          ]
+        },
+        {
+          "user": "goes_back",
+          "by": 2,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 300
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/article",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": true
+              }
+            }
+          ],
+          "scrolled_to": 300,
+          "focus": null,
+          "target": null,
+          "stack": [
+            "https://app.example/article"
+          ]
+        },
+        {
+          "app": "goes_through_the_history",
+          "by": 2,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 0
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/other?tab=2",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": true
+              }
+            }
+          ],
+          "scrolled_to": 0,
+          "focus": null,
+          "target": null,
+          "stack": [
+            "https://app.example/article",
+            "https://app.example/other?tab=2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_page_in_place",
+      "description": "Without a push, the native page of the article also stands for the next page. So the native stack has no way back, but the history has.",
+      "url": "https://app.example/article",
+      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"end\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
+      "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"end\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "differs_in": {},
+      "steps": [
+        {
+          "user": "scrolls",
+          "to": 300,
+          "expected": [],
+          "scrolled_to": 300,
+          "focus": null,
+          "target": null,
+          "stack": [
+            "https://app.example/article"
+          ]
+        },
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/other",
+          "presentation_hint": 0,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/other"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/other",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ],
+          "scrolled_to": 0,
+          "focus": null,
+          "target": null,
+          "stack": [
+            "https://app.example/other"
+          ]
+        },
+        {
+          "app": "goes_through_the_history",
+          "by": -1,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 300
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/article",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": true
+              }
+            }
+          ],
+          "scrolled_to": 300,
+          "focus": null,
+          "target": null,
+          "stack": [
+            "https://app.example/article"
+          ]
+        },
+        {
+          "app": "goes_through_the_history",
+          "by": 1,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 0
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/other",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": true
+              }
+            }
+          ],
+          "scrolled_to": 0,
+          "focus": null,
+          "target": null,
+          "stack": [
+            "https://app.example/other"
+          ]
         }
       ]
     },
@@ -864,11 +1266,15 @@
           "expected": [],
           "scrolled_to": 500,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article"
+          ]
         },
         {
           "user": "follows_a_link",
           "url": "https://app.example/article#prices",
+          "presentation_hint": 0,
           "expected": [
             {
               "client_gets": {
@@ -905,11 +1311,15 @@
           ],
           "scrolled_to": 2000,
           "focus": null,
-          "target": "prices"
+          "target": "prices",
+          "stack": [
+            "https://app.example/article#prices"
+          ]
         },
         {
           "user": "follows_a_link",
           "url": "https://app.example/article#contact",
+          "presentation_hint": 0,
           "expected": [
             {
               "client_gets": {
@@ -946,11 +1356,14 @@
           ],
           "scrolled_to": 6000,
           "focus": null,
-          "target": "contact"
+          "target": "contact",
+          "stack": [
+            "https://app.example/article#contact"
+          ]
         },
         {
-          "user": "goes_back",
-          "by": 1,
+          "app": "goes_through_the_history",
+          "by": -1,
           "expected": [
             {
               "client_gets": {
@@ -983,11 +1396,14 @@
           ],
           "scrolled_to": 2000,
           "focus": null,
-          "target": "prices"
+          "target": "prices",
+          "stack": [
+            "https://app.example/article#prices"
+          ]
         },
         {
-          "user": "goes_back",
-          "by": 1,
+          "app": "goes_through_the_history",
+          "by": -1,
           "expected": [
             {
               "client_gets": {
@@ -1020,7 +1436,10 @@
           ],
           "scrolled_to": 500,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article"
+          ]
         },
         {
           "app": "goes_through_the_history",
@@ -1057,7 +1476,10 @@
           ],
           "scrolled_to": 6000,
           "focus": null,
-          "target": "contact"
+          "target": "contact",
+          "stack": [
+            "https://app.example/article#contact"
+          ]
         }
       ]
     },
@@ -1074,6 +1496,7 @@
         {
           "user": "follows_a_link",
           "url": "https://app.example/article#prices",
+          "presentation_hint": 0,
           "expected": [
             {
               "client_gets": {
@@ -1110,7 +1533,10 @@
           ],
           "scrolled_to": 2000,
           "focus": null,
-          "target": "prices"
+          "target": "prices",
+          "stack": [
+            "https://app.example/article#prices"
+          ]
         },
         {
           "user": "scrolls",
@@ -1118,11 +1544,15 @@
           "expected": [],
           "scrolled_to": 2300,
           "focus": null,
-          "target": "prices"
+          "target": "prices",
+          "stack": [
+            "https://app.example/article#prices"
+          ]
         },
         {
           "user": "follows_a_link",
           "url": "https://app.example/article#contact",
+          "presentation_hint": 0,
           "expected": [
             {
               "client_gets": {
@@ -1159,11 +1589,14 @@
           ],
           "scrolled_to": 6000,
           "focus": null,
-          "target": "contact"
+          "target": "contact",
+          "stack": [
+            "https://app.example/article#contact"
+          ]
         },
         {
-          "user": "goes_back",
-          "by": 1,
+          "app": "goes_through_the_history",
+          "by": -1,
           "expected": [
             {
               "client_gets": {
@@ -1196,7 +1629,10 @@
           ],
           "scrolled_to": 2300,
           "focus": null,
-          "target": "prices"
+          "target": "prices",
+          "stack": [
+            "https://app.example/article#prices"
+          ]
         }
       ]
     },
@@ -1214,11 +1650,15 @@
           "expected": [],
           "scrolled_to": 500,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article"
+          ]
         },
         {
           "user": "follows_a_link",
           "url": "https://app.example/article#prices",
+          "presentation_hint": 0,
           "expected": [
             {
               "client_gets": {
@@ -1255,7 +1695,10 @@
           ],
           "scrolled_to": 2000,
           "focus": null,
-          "target": "prices"
+          "target": "prices",
+          "stack": [
+            "https://app.example/article#prices"
+          ]
         },
         {
           "user": "scrolls",
@@ -1263,11 +1706,15 @@
           "expected": [],
           "scrolled_to": 2700,
           "focus": null,
-          "target": "prices"
+          "target": "prices",
+          "stack": [
+            "https://app.example/article#prices"
+          ]
         },
         {
           "user": "follows_a_link",
           "url": "https://app.example/article#prices",
+          "presentation_hint": 0,
           "expected": [
             {
               "client_gets": {
@@ -1301,11 +1748,14 @@
           ],
           "scrolled_to": 2000,
           "focus": null,
-          "target": "prices"
+          "target": "prices",
+          "stack": [
+            "https://app.example/article#prices"
+          ]
         },
         {
-          "user": "goes_back",
-          "by": 1,
+          "app": "goes_through_the_history",
+          "by": -1,
           "expected": [
             {
               "client_gets": {
@@ -1338,7 +1788,10 @@
           ],
           "scrolled_to": 500,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article"
+          ]
         }
       ]
     },
@@ -1356,11 +1809,15 @@
           "expected": [],
           "scrolled_to": 2500,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article"
+          ]
         },
         {
           "user": "follows_a_link",
           "url": "https://app.example/article#top",
+          "presentation_hint": 0,
           "expected": [
             {
               "client_gets": {
@@ -1393,7 +1850,10 @@
           ],
           "scrolled_to": 0,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article#top"
+          ]
         },
         {
           "user": "scrolls",
@@ -1401,11 +1861,15 @@
           "expected": [],
           "scrolled_to": 2500,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article#top"
+          ]
         },
         {
           "user": "follows_a_link",
           "url": "https://app.example/article#",
+          "presentation_hint": 0,
           "expected": [
             {
               "client_gets": {
@@ -1438,7 +1902,10 @@
           ],
           "scrolled_to": 0,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article#"
+          ]
         },
         {
           "user": "scrolls",
@@ -1446,11 +1913,15 @@
           "expected": [],
           "scrolled_to": 2500,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article#"
+          ]
         },
         {
           "user": "follows_a_link",
           "url": "https://app.example/article#TOP",
+          "presentation_hint": 0,
           "expected": [
             {
               "client_gets": {
@@ -1483,7 +1954,10 @@
           ],
           "scrolled_to": 0,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article#TOP"
+          ]
         },
         {
           "user": "scrolls",
@@ -1491,11 +1965,15 @@
           "expected": [],
           "scrolled_to": 2500,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article#TOP"
+          ]
         },
         {
           "user": "follows_a_link",
           "url": "https://app.example/article#%74op",
+          "presentation_hint": 0,
           "expected": [
             {
               "client_gets": {
@@ -1528,7 +2006,10 @@
           ],
           "scrolled_to": 0,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article#%74op"
+          ]
         }
       ]
     },
@@ -1543,6 +2024,7 @@
         {
           "user": "follows_a_link",
           "url": "https://app.example/article#top",
+          "presentation_hint": 0,
           "expected": [
             {
               "client_gets": {
@@ -1579,11 +2061,15 @@
           ],
           "scrolled_to": 2000,
           "focus": null,
-          "target": "top"
+          "target": "top",
+          "stack": [
+            "https://app.example/article#top"
+          ]
         },
         {
           "user": "follows_a_link",
           "url": "https://app.example/article#TOP",
+          "presentation_hint": 0,
           "expected": [
             {
               "client_gets": {
@@ -1616,7 +2102,10 @@
           ],
           "scrolled_to": 0,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article#TOP"
+          ]
         }
       ]
     },
@@ -1634,11 +2123,15 @@
           "expected": [],
           "scrolled_to": 500,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article"
+          ]
         },
         {
           "user": "follows_a_link",
           "url": "https://app.example/article#nothing",
+          "presentation_hint": 0,
           "expected": [
             {
               "client_gets": {
@@ -1659,11 +2152,15 @@
           ],
           "scrolled_to": 500,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article#nothing"
+          ]
         },
         {
           "user": "follows_a_link",
           "url": "https://app.example/article#Prices",
+          "presentation_hint": 0,
           "expected": [
             {
               "client_gets": {
@@ -1684,7 +2181,10 @@
           ],
           "scrolled_to": 500,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article#Prices"
+          ]
         }
       ]
     },
@@ -1699,6 +2199,7 @@
         {
           "user": "follows_a_link",
           "url": "https://app.example/article#caf%C3%A9%20one",
+          "presentation_hint": 0,
           "expected": [
             {
               "client_gets": {
@@ -1735,11 +2236,15 @@
           ],
           "scrolled_to": 2000,
           "focus": null,
-          "target": "café one"
+          "target": "café one",
+          "stack": [
+            "https://app.example/article#caf%C3%A9%20one"
+          ]
         },
         {
           "user": "follows_a_link",
           "url": "https://app.example/article#a%20b",
+          "presentation_hint": 0,
           "expected": [
             {
               "client_gets": {
@@ -1776,11 +2281,15 @@
           ],
           "scrolled_to": 4000,
           "focus": null,
-          "target": "a%20b"
+          "target": "a%20b",
+          "stack": [
+            "https://app.example/article#a%20b"
+          ]
         },
         {
           "user": "follows_a_link",
           "url": "https://app.example/article#100%25",
+          "presentation_hint": 0,
           "expected": [
             {
               "client_gets": {
@@ -1817,7 +2326,10 @@
           ],
           "scrolled_to": 8000,
           "focus": null,
-          "target": "100%"
+          "target": "100%",
+          "stack": [
+            "https://app.example/article#100%25"
+          ]
         }
       ]
     },
@@ -1832,6 +2344,7 @@
         {
           "user": "follows_a_link",
           "url": "https://app.example/article#twice",
+          "presentation_hint": 0,
           "expected": [
             {
               "client_gets": {
@@ -1868,7 +2381,10 @@
           ],
           "scrolled_to": 2000,
           "focus": null,
-          "target": "twice"
+          "target": "twice",
+          "stack": [
+            "https://app.example/article#twice"
+          ]
         }
       ]
     },
@@ -1883,6 +2399,7 @@
         {
           "user": "follows_a_link",
           "url": "https://app.example/article#email",
+          "presentation_hint": 0,
           "expected": [
             {
               "client_gets": {
@@ -1919,11 +2436,15 @@
           ],
           "scrolled_to": 4000,
           "focus": "email",
-          "target": "email"
+          "target": "email",
+          "stack": [
+            "https://app.example/article#email"
+          ]
         },
         {
           "user": "follows_a_link",
           "url": "https://app.example/article#prices",
+          "presentation_hint": 0,
           "expected": [
             {
               "client_gets": {
@@ -1960,11 +2481,15 @@
           ],
           "scrolled_to": 2000,
           "focus": null,
-          "target": "prices"
+          "target": "prices",
+          "stack": [
+            "https://app.example/article#prices"
+          ]
         },
         {
           "user": "follows_a_link",
           "url": "https://app.example/article#email",
+          "presentation_hint": 0,
           "expected": [
             {
               "client_gets": {
@@ -2001,11 +2526,15 @@
           ],
           "scrolled_to": 4000,
           "focus": "email",
-          "target": "email"
+          "target": "email",
+          "stack": [
+            "https://app.example/article#email"
+          ]
         },
         {
           "user": "follows_a_link",
           "url": "https://app.example/article#top",
+          "presentation_hint": 0,
           "expected": [
             {
               "client_gets": {
@@ -2038,11 +2567,15 @@
           ],
           "scrolled_to": 0,
           "focus": "email",
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article#top"
+          ]
         },
         {
           "user": "follows_a_link",
           "url": "https://app.example/article#nothing",
+          "presentation_hint": 0,
           "expected": [
             {
               "client_gets": {
@@ -2063,7 +2596,10 @@
           ],
           "scrolled_to": 0,
           "focus": "email",
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article#nothing"
+          ]
         }
       ]
     },
@@ -2081,7 +2617,10 @@
           "expected": [],
           "scrolled_to": 500,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article"
+          ]
         },
         {
           "script": "location.hash",
@@ -2089,7 +2628,10 @@
           "expected": [],
           "scrolled_to": 500,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article"
+          ]
         },
         {
           "script": "location.hash",
@@ -2130,7 +2672,10 @@
           ],
           "scrolled_to": 2000,
           "focus": null,
-          "target": "prices"
+          "target": "prices",
+          "stack": [
+            "https://app.example/article#prices"
+          ]
         },
         {
           "user": "scrolls",
@@ -2138,7 +2683,10 @@
           "expected": [],
           "scrolled_to": 500,
           "focus": null,
-          "target": "prices"
+          "target": "prices",
+          "stack": [
+            "https://app.example/article#prices"
+          ]
         },
         {
           "script": "location.hash",
@@ -2146,7 +2694,10 @@
           "expected": [],
           "scrolled_to": 500,
           "focus": null,
-          "target": "prices"
+          "target": "prices",
+          "stack": [
+            "https://app.example/article#prices"
+          ]
         },
         {
           "script": "location.hash",
@@ -2154,7 +2705,10 @@
           "expected": [],
           "scrolled_to": 500,
           "focus": null,
-          "target": "prices"
+          "target": "prices",
+          "stack": [
+            "https://app.example/article#prices"
+          ]
         },
         {
           "script": "location.hash",
@@ -2191,7 +2745,10 @@
           ],
           "scrolled_to": 0,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article#"
+          ]
         },
         {
           "user": "scrolls",
@@ -2199,7 +2756,10 @@
           "expected": [],
           "scrolled_to": 500,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article#"
+          ]
         },
         {
           "script": "location.hash",
@@ -2207,7 +2767,10 @@
           "expected": [],
           "scrolled_to": 500,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article#"
+          ]
         }
       ]
     },
@@ -2258,7 +2821,10 @@
           ],
           "scrolled_to": 2000,
           "focus": null,
-          "target": "prices"
+          "target": "prices",
+          "stack": [
+            "https://app.example/article#prices"
+          ]
         }
       ]
     },
@@ -2276,7 +2842,10 @@
           "expected": [],
           "scrolled_to": 500,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article"
+          ]
         },
         {
           "script": "history.pushState",
@@ -2295,7 +2864,10 @@
           ],
           "scrolled_to": 500,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article#prices"
+          ]
         },
         {
           "user": "scrolls",
@@ -2303,11 +2875,15 @@
           "expected": [],
           "scrolled_to": 700,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article#prices"
+          ]
         },
         {
           "user": "follows_a_link",
           "url": "https://app.example/article#prices",
+          "presentation_hint": 0,
           "expected": [
             {
               "client_gets": {
@@ -2341,7 +2917,10 @@
           ],
           "scrolled_to": 2000,
           "focus": null,
-          "target": "prices"
+          "target": "prices",
+          "stack": [
+            "https://app.example/article#prices"
+          ]
         }
       ]
     },
@@ -2356,7 +2935,11 @@
         {
           "user": "follows_a_link",
           "url": "https://app.example/other#prices",
+          "presentation_hint": 1,
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -2364,15 +2947,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/other#prices",
                 "entry_index": 1,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             },
@@ -2395,12 +2975,20 @@
           ],
           "scrolled_to": 2000,
           "focus": null,
-          "target": "prices"
+          "target": "prices",
+          "stack": [
+            "https://app.example/article",
+            "https://app.example/other#prices"
+          ]
         },
         {
           "user": "follows_a_link",
           "url": "https://app.example/article?page=2#email",
+          "presentation_hint": 1,
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -2408,15 +2996,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/article?page=2#email",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             },
@@ -2439,7 +3024,12 @@
           ],
           "scrolled_to": 4000,
           "focus": "email",
-          "target": "email"
+          "target": "email",
+          "stack": [
+            "https://app.example/article",
+            "https://app.example/other#prices",
+            "https://app.example/article?page=2#email"
+          ]
         }
       ]
     },
@@ -2457,7 +3047,10 @@
           "expected": [],
           "scrolled_to": 2500,
           "focus": null,
-          "target": "prices"
+          "target": "prices",
+          "stack": [
+            "https://app.example/article#prices"
+          ]
         },
         {
           "user": "reloads",
@@ -2496,7 +3089,10 @@
           ],
           "scrolled_to": 2500,
           "focus": null,
-          "target": "prices"
+          "target": "prices",
+          "stack": [
+            "https://app.example/article#prices"
+          ]
         }
       ]
     },
@@ -2514,12 +3110,19 @@
           "expected": [],
           "scrolled_to": 2500,
           "focus": null,
-          "target": "prices"
+          "target": "prices",
+          "stack": [
+            "https://app.example/article#prices"
+          ]
         },
         {
           "user": "follows_a_link",
           "url": "https://app.example/other",
+          "presentation_hint": 1,
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -2527,29 +3130,34 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/other",
                 "entry_index": 1,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
           ],
           "scrolled_to": 0,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article#prices",
+            "https://app.example/other"
+          ]
         },
         {
           "client": "says_that_memory_is_critical",
           "expected": [],
           "scrolled_to": 0,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article#prices",
+            "https://app.example/other"
+          ]
         },
         {
           "user": "goes_back",
@@ -2583,7 +3191,10 @@
           ],
           "scrolled_to": 2500,
           "focus": null,
-          "target": "prices"
+          "target": "prices",
+          "stack": [
+            "https://app.example/article#prices"
+          ]
         }
       ]
     },
@@ -2598,7 +3209,11 @@
         {
           "user": "follows_a_link",
           "url": "https://app.example/article",
+          "presentation_hint": 1,
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -2606,22 +3221,23 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/article",
                 "entry_index": 1,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
           ],
           "scrolled_to": 0,
           "focus": null,
-          "target": null
+          "target": null,
+          "stack": [
+            "https://app.example/article#prices",
+            "https://app.example/article"
+          ]
         }
       ]
     },
@@ -2641,11 +3257,15 @@
           "expected": [],
           "scrolled_to": 2000,
           "focus": null,
-          "target": "prices"
+          "target": "prices",
+          "stack": [
+            "https://app.example/article#prices"
+          ]
         },
         {
           "user": "follows_a_link",
           "url": "https://app.example/article#contact",
+          "presentation_hint": 0,
           "expected": [
             {
               "client_gets": {
@@ -2682,11 +3302,14 @@
           ],
           "scrolled_to": 6000,
           "focus": null,
-          "target": "contact"
+          "target": "contact",
+          "stack": [
+            "https://app.example/article#contact"
+          ]
         },
         {
-          "user": "goes_back",
-          "by": 1,
+          "app": "goes_through_the_history",
+          "by": -1,
           "expected": [
             {
               "client_gets": {
@@ -2707,7 +3330,10 @@
           ],
           "scrolled_to": 6000,
           "focus": null,
-          "target": "prices"
+          "target": "prices",
+          "stack": [
+            "https://app.example/article#prices"
+          ]
         },
         {
           "user": "reloads",
@@ -2734,7 +3360,10 @@
           ],
           "scrolled_to": 0,
           "focus": null,
-          "target": "prices"
+          "target": "prices",
+          "stack": [
+            "https://app.example/article#prices"
+          ]
         }
       ]
     }

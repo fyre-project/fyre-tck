@@ -174,7 +174,7 @@
               "title": null,
               "entry_index": 1,
               "entry_key": "entry-1",
-              "presentation_hint": 0,
+              "presentation_hint": 1,
               "is_restored": false
             }
           ],
@@ -477,7 +477,7 @@
               "title": null,
               "entry_index": 1,
               "entry_key": "entry-1",
-              "presentation_hint": 0,
+              "presentation_hint": 1,
               "is_restored": false
             }
           ],
@@ -776,7 +776,7 @@
               "title": null,
               "entry_index": 1,
               "entry_key": "entry-1",
-              "presentation_hint": 0,
+              "presentation_hint": 1,
               "is_restored": false
             }
           ],
@@ -1068,7 +1068,7 @@
               "title": null,
               "entry_index": 1,
               "entry_key": "entry-1",
-              "presentation_hint": 0,
+              "presentation_hint": 1,
               "is_restored": false
             }
           ],
@@ -1242,7 +1242,7 @@
               "title": null,
               "entry_index": 1,
               "entry_key": "entry-1",
-              "presentation_hint": 0,
+              "presentation_hint": 1,
               "is_restored": false
             }
           ],
@@ -1336,7 +1336,7 @@
               "title": null,
               "entry_index": 2,
               "entry_key": "entry-2",
-              "presentation_hint": 0,
+              "presentation_hint": 1,
               "is_restored": false
             }
           ],
@@ -1746,7 +1746,7 @@
               "title": null,
               "entry_index": 1,
               "entry_key": "entry-1",
-              "presentation_hint": 0,
+              "presentation_hint": 1,
               "is_restored": false
             }
           ],
@@ -2003,7 +2003,7 @@
               "title": null,
               "entry_index": 1,
               "entry_key": "entry-1",
-              "presentation_hint": 0,
+              "presentation_hint": 1,
               "is_restored": false
             }
           ],
@@ -2402,7 +2402,7 @@
               "title": null,
               "entry_index": 1,
               "entry_key": "entry-1",
-              "presentation_hint": 0,
+              "presentation_hint": 1,
               "is_restored": false
             }
           ],
@@ -2808,7 +2808,7 @@
               "title": null,
               "entry_index": 1,
               "entry_key": "entry-1",
-              "presentation_hint": 0,
+              "presentation_hint": 1,
               "is_restored": false
             }
           ],
@@ -3207,7 +3207,7 @@
               "title": null,
               "entry_index": 1,
               "entry_key": "entry-1",
-              "presentation_hint": 0,
+              "presentation_hint": 1,
               "is_restored": false
             }
           ],
@@ -4063,7 +4063,7 @@
     },
     {
       "id": "positions_within_one_page",
-      "description": "The user has scrolled at both entries. The client carries out the commands, although it still has the views, because they can also show the other entry.",
+      "description": "A script has made the second entry. The native page stands for both, so its views stay. The user has scrolled at both of them, so the client carries out the commands.",
       "client_drops_covered_views": false,
       "steps": [
         {
@@ -4428,7 +4428,7 @@
     },
     {
       "id": "positions_within_one_page_without_its_views",
-      "description": "The same for a client that shows each entry as a page with new views.",
+      "description": "The second entry is a push of a router, so it has a native page of its own, with new views.",
       "client_drops_covered_views": true,
       "steps": [
         {
@@ -4617,7 +4617,7 @@
               "title": null,
               "entry_index": 1,
               "entry_key": "entry-1",
-              "presentation_hint": 0,
+              "presentation_hint": 1,
               "is_restored": false
             }
           ],
@@ -5073,7 +5073,7 @@
               "title": null,
               "entry_index": 2,
               "entry_key": "entry-2",
-              "presentation_hint": 0,
+              "presentation_hint": 1,
               "is_restored": false
             }
           ],
@@ -5554,7 +5554,7 @@
               "title": null,
               "entry_index": 2,
               "entry_key": "entry-2",
-              "presentation_hint": 0,
+              "presentation_hint": 1,
               "is_restored": false
             }
           ],
@@ -6236,7 +6236,7 @@
               "title": null,
               "entry_index": 1,
               "entry_key": "entry-1",
-              "presentation_hint": 0,
+              "presentation_hint": 1,
               "is_restored": false
             },
             {
@@ -6504,7 +6504,7 @@
               "title": null,
               "entry_index": 1,
               "entry_key": "entry-1",
-              "presentation_hint": 0,
+              "presentation_hint": 1,
               "is_restored": false
             }
           ],
@@ -6914,7 +6914,7 @@
               "title": null,
               "entry_index": 1,
               "entry_key": "entry-1",
-              "presentation_hint": 0,
+              "presentation_hint": 1,
               "is_restored": false
             }
           ],
@@ -7321,7 +7321,7 @@
               "title": null,
               "entry_index": 1,
               "entry_key": "entry-1",
-              "presentation_hint": 0,
+              "presentation_hint": 1,
               "is_restored": false
             }
           ],
@@ -7654,7 +7654,7 @@
               "title": null,
               "entry_index": 1,
               "entry_key": "entry-1",
-              "presentation_hint": 0,
+              "presentation_hint": 1,
               "is_restored": false
             }
           ],
@@ -7874,7 +7874,7 @@
               "title": null,
               "entry_index": 1,
               "entry_key": "entry-1",
-              "presentation_hint": 0,
+              "presentation_hint": 1,
               "is_restored": false
             }
           ],
@@ -8097,7 +8097,7 @@
               "title": null,
               "entry_index": 1,
               "entry_key": "entry-1",
-              "presentation_hint": 0,
+              "presentation_hint": 1,
               "is_restored": false
             }
           ],

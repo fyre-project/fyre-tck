@@ -2,7 +2,7 @@
   "schema_version": 1,
   "spec_version": "2.0.0",
   "description": "What a tap on a link does, also if a script of the page stops the `click` and opens the next page itself (SPEC.md Section 9.1).",
-  "elements_description": "What the client has told the engine about its elements. `HyperlinkButton` is one of WinUI 3, and the others are of SwiftUI.",
+  "elements_description": "What the client has told the engine about its elements. `HyperlinkButton` stands for a toolkit with only one element for links, and the others are of SwiftUI.",
   "elements": [
     {
       "tag_name": "NavigationLink",
@@ -61,13 +61,13 @@
               "id": "orders"
             },
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/orders"
               }
-            },
-            {
-              "page_hears": "beforeunload"
             },
             {
               "client_gets": {
@@ -106,7 +106,7 @@
     },
     {
       "id": "a_link_in_place",
-      "description": "WinUI 3 has only one element for links. It shows the next page in the place of this one, without a transition.",
+      "description": "Some toolkits have only one element for links. The next page comes in the place of this one, without a transition.",
       "url": "https://app.example/mail",
       "vml": "<vml><body><ScrollView><HyperlinkButton id=\"orders\" NavigateUri=\"/orders\">A link</HyperlinkButton></ScrollView></body></vml>",
       "steps": [
@@ -120,13 +120,13 @@
               "id": "orders"
             },
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/orders"
               }
-            },
-            {
-              "page_hears": "beforeunload"
             },
             {
               "client_gets": {
@@ -295,13 +295,13 @@
               "id": "again"
             },
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/mail"
               }
-            },
-            {
-              "page_hears": "beforeunload"
             },
             {
               "client_gets": {
@@ -708,13 +708,13 @@
               "id": "orders"
             },
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/orders"
               }
-            },
-            {
-              "page_hears": "beforeunload"
             },
             {
               "client_gets": {
@@ -1088,13 +1088,13 @@
               "id": "orders"
             },
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/orders"
               }
-            },
-            {
-              "page_hears": "beforeunload"
             },
             {
               "client_gets": {
@@ -1217,13 +1217,13 @@
           "url": "https://app.example/orders",
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/orders"
               }
-            },
-            {
-              "page_hears": "beforeunload"
             },
             {
               "client_gets": {
@@ -1320,13 +1320,13 @@
               "id": "send"
             },
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "POST",
                 "url": "https://app.example/search"
               }
-            },
-            {
-              "page_hears": "beforeunload"
             },
             {
               "client_gets": {
@@ -1355,13 +1355,13 @@
           "presentation_hint": 1,
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/orders"
               }
-            },
-            {
-              "page_hears": "beforeunload"
             },
             {
               "client_gets": {
@@ -1382,13 +1382,13 @@
           "presentation_hint": 0,
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/profile"
               }
-            },
-            {
-              "page_hears": "beforeunload"
             },
             {
               "client_gets": {

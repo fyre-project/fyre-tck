@@ -4,123 +4,1130 @@
   "description": "When a page hears `beforeunload`, when the user is asked whether to leave it, and what follows (SPEC.md Section 9.5). An engine does exactly what `expected` says. A client finds here what it gets, and when it has to wait.",
   "what_happens": {
     "a_link_to_another_page": {
-      "description": "A link or the app opens another page, which covers this one",
-      "the_page_hears_it": "after_the_answer",
-      "the_user_can_be_asked": false
+      "description": "The next page takes the place of this one on the screen (`presentation_hint` 0)",
+      "the_page_hears_it": true,
+      "the_user_can_be_asked": true
     },
     "a_script_opens_another_page": {
-      "description": "location.assign",
-      "the_page_hears_it": "after_the_answer",
-      "the_user_can_be_asked": false
+      "description": "The same with location.assign",
+      "the_page_hears_it": true,
+      "the_user_can_be_asked": true
     },
     "a_form_to_another_page": {
-      "description": "A form with `post` goes to another page",
-      "the_page_hears_it": "after_the_answer",
+      "description": "The same with a form",
+      "the_page_hears_it": true,
+      "the_user_can_be_asked": true
+    },
+    "the_app_opens_another_page": {
+      "description": "The same with `navigate`, for example for a deep link",
+      "the_page_hears_it": true,
+      "the_user_can_be_asked": true
+    },
+    "a_link_that_pushes": {
+      "description": "The next page comes on top of this one (`presentation_hint` 1)",
+      "the_page_hears_it": true,
       "the_user_can_be_asked": false
     },
-    "a_link_that_opens_a_sheet": {
+    "the_app_opens_a_sheet": {
       "description": "The other page comes in a sheet (`presentation_hint` 3)",
-      "the_page_hears_it": "after_the_answer",
+      "the_page_hears_it": true,
       "the_user_can_be_asked": false
     },
     "a_script_replaces_the_page": {
       "description": "location.replace",
-      "the_page_hears_it": "after_the_answer",
+      "the_page_hears_it": true,
       "the_user_can_be_asked": true
     },
     "a_link_to_the_page_itself": {
       "description": "A link to the address of the page itself",
-      "the_page_hears_it": "after_the_answer",
+      "the_page_hears_it": true,
       "the_user_can_be_asked": true
     },
     "a_form_to_the_page_itself": {
-      "description": "A form with `post` to the address of the page itself, or out of a page that still loads. The data only goes out after a yes",
-      "the_page_hears_it": "at_once",
+      "description": "A form with `post` to the address of the page itself, or out of a page that still loads",
+      "the_page_hears_it": true,
       "the_user_can_be_asked": true
     },
-    "a_link_with_the_hint_replace": {
-      "description": "The other page takes the place of this one (`presentation_hint` 2)",
-      "the_page_hears_it": "after_the_answer",
+    "the_app_replaces_the_page": {
+      "description": "The other page also takes the place of this one in the history (`presentation_hint` 2)",
+      "the_page_hears_it": true,
       "the_user_can_be_asked": true
     },
-    "a_link_with_the_hint_pop_to_root": {
+    "the_app_replaces_all_pages": {
       "description": "The other page takes the place of all pages (`presentation_hint` 5)",
-      "the_page_hears_it": "after_the_answer",
+      "the_page_hears_it": true,
       "the_user_can_be_asked": true
     },
     "the_user_goes_back": {
       "description": "goHistory(-1), also after closing a sheet",
-      "the_page_hears_it": "at_once",
+      "the_page_hears_it": true,
       "the_user_can_be_asked": true
     },
     "a_script_goes_back": {
       "description": "history.back",
-      "the_page_hears_it": "at_once",
+      "the_page_hears_it": true,
       "the_user_can_be_asked": true
     },
     "the_user_goes_to_another_stack": {
       "description": "returnToEntry with an empty `left`, for example to another tab",
-      "the_page_hears_it": "at_once",
+      "the_page_hears_it": true,
       "the_user_can_be_asked": false
     },
     "the_user_reloads": {
       "description": "reload",
-      "the_page_hears_it": "at_once",
+      "the_page_hears_it": true,
       "the_user_can_be_asked": true
     },
     "a_script_reloads": {
       "description": "location.reload",
-      "the_page_hears_it": "at_once",
+      "the_page_hears_it": true,
       "the_user_can_be_asked": true
     },
     "the_user_closes_the_window": {
       "description": "closeTab with `promptUnload = true`",
-      "the_page_hears_it": "at_once",
+      "the_page_hears_it": true,
       "the_user_can_be_asked": true
     },
     "a_script_closes_the_window": {
       "description": "window.close",
-      "the_page_hears_it": "at_once",
+      "the_page_hears_it": true,
+      "the_user_can_be_asked": true
+    },
+    "no_content": {
+      "description": "The server answers with 204, so the page stays. Nobody knows that before",
+      "the_page_hears_it": true,
+      "the_user_can_be_asked": true
+    },
+    "a_file": {
+      "description": "The server answers with a file. The same",
+      "the_page_hears_it": true,
+      "the_user_can_be_asked": true
+    },
+    "a_failure": {
+      "description": "The server answers with an error and without a page. The same",
+      "the_page_hears_it": true,
       "the_user_can_be_asked": true
     },
     "push_state": {
       "description": "history.pushState",
-      "the_page_hears_it": null,
+      "the_page_hears_it": false,
       "the_user_can_be_asked": false
     },
     "replace_state": {
       "description": "history.replaceState",
-      "the_page_hears_it": null,
+      "the_page_hears_it": false,
       "the_user_can_be_asked": false
     },
     "a_link_within_the_page": {
       "description": "A link to another place on the page",
-      "the_page_hears_it": null,
+      "the_page_hears_it": false,
       "the_user_can_be_asked": false
     },
     "another_website": {
       "description": "A script leads to another website, which the browser opens",
-      "the_page_hears_it": null,
+      "the_page_hears_it": false,
       "the_user_can_be_asked": false
     },
-    "no_content": {
-      "description": "The server answers with 204",
-      "the_page_hears_it": null,
-      "the_user_can_be_asked": false
-    },
-    "a_file": {
-      "description": "The server answers with a file",
-      "the_page_hears_it": null,
-      "the_user_can_be_asked": false
-    },
-    "a_failure": {
-      "description": "The server answers with an error and without a page",
-      "the_page_hears_it": null,
+    "another_app": {
+      "description": "A script leads to another app, such as the one for mails",
+      "the_page_hears_it": false,
       "the_user_can_be_asked": false
     }
   },
-  "scenarios_description": "Each one is about one tab. The user has opened `pages` one after the other, so the last one is in front and covers the others. `listener` says what the script of a page does with `beforeunload`: it `cancels` it, `does_nothing`, or `hangs` and never comes back. It needs `answers_after_ms` for that. Null: it does not listen. `is_touched`: the user has pressed a key on this page. `entry_that_can_ask` is what the last CRANE_EVENT_BEFOREUNLOAD said before the first step, or -1. Each page has a form with `post`, and `url` is its address in `sends_the_form`, where the user presses its button, and in `form.submit`. `answers` are those of the server to the next requests. After them, it always answers with a page. Time only passes with `time_passes_ms`. `client_waits`: the client moves nothing by itself, but asks the engine first. `app` stands for what the client does without the user: it closes the tab with `promptUnload = false`, or calls `retry(tabID, false)` or `goHistory(tabID, by)`. For `history.go`, `by` is its number, too. The user `goes_to_another_stack` that shows the page with this `url`. `while_it_loads`: what a script of the new page does before that has loaded completely. An `entry_index` of 2147483647 stands for a page outside of the history (SPEC.md Section 9.1). `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Commits are left out, and `tab_id`, and the text in the console. A message in the console without a `level` can have any.",
+  "scenarios_description": "Each one is about one tab. The user has opened `pages` one after the other, each as a push, so the last one lies on top of the others. The page hears the event before the engine asks the server for anything. `listener` says what the script of a page does with `beforeunload`: it `cancels` it, `does_nothing`, or `hangs` and never comes back. It needs `answers_after_ms` for that. Null: it does not listen. `is_touched`: the user has pressed a key on this page. `entry_that_can_ask` is what the last CRANE_EVENT_BEFOREUNLOAD said before the first step, or -1. Each page has a form with `post`, and `url` is its address in `sends_the_form`, where the user presses its button, and in `form.submit`. When the user `follows_a_link`, `presentation_hint` says whether it is one for a push (1) or one in place (0). `answers` are those of the server to the next requests. After them, it always answers with a page. Time only passes with `time_passes_ms`. `client_waits`: the client moves nothing by itself, but asks the engine first. `app` stands for what the client does without the user: it closes the tab with `promptUnload = false`, or calls `retry(tabID, false)`, `goHistory(tabID, by)` or `navigate(tabID, url, presentation_hint)`. For `history.go`, `by` is its number, too. The user `goes_to_another_stack` that shows the page with this `url`. `while_it_loads`: what a script of the new page does before that has loaded completely. An `entry_index` of 2147483647 stands for a page outside of the history (SPEC.md Section 9.1). `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Commits are left out, and `tab_id`, and the text in the console. A message in the console without a `level` can have any.",
   "scenarios": [
+    {
+      "id": "a_link_to_another_page_yes",
+      "what_happens": "a_link_to_another_page",
+      "how_it_ends": "yes",
+      "description": "The user wants to leave.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 1,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/done",
+          "presentation_hint": 0,
+          "answers": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 3,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": true,
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/done",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 15,
+                "entry_index": -1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_link_to_another_page_no",
+      "what_happens": "a_link_to_another_page",
+      "how_it_ends": "no",
+      "description": "The user wants to stay, so nothing changes.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 1,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/done",
+          "presentation_hint": 0,
+          "answers": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 3,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": false,
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "a_link_to_another_page_hangs",
+      "what_happens": "a_link_to_another_page",
+      "how_it_ends": "hangs",
+      "description": "The script of the page does not come back. After one second, it no longer counts.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "hangs",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 1,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/done",
+          "presentation_hint": 0,
+          "answers": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            }
+          ]
+        },
+        {
+          "time_passes_ms": 999,
+          "expected": []
+        },
+        {
+          "time_passes_ms": 1,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4,
+                "level": 3
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/done",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 15,
+                "entry_index": -1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_link_to_another_page_untouched",
+      "what_happens": "a_link_to_another_page",
+      "how_it_ends": "untouched",
+      "description": "The user has only done something on the page before, so nobody asks.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "is_touched": false
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": -1,
+      "steps": [
+        {
+          "app": "opens",
+          "url": "https://app.example/done",
+          "presentation_hint": 0,
+          "answers": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 4,
+                "level": 3
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/done",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_script_opens_another_page_yes",
+      "what_happens": "a_script_opens_another_page",
+      "how_it_ends": "yes",
+      "description": "The user wants to leave.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 1,
+      "steps": [
+        {
+          "script": "location.assign",
+          "url": "https://app.example/done",
+          "answers": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 3,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": true,
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/done",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 15,
+                "entry_index": -1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_script_opens_another_page_no",
+      "what_happens": "a_script_opens_another_page",
+      "how_it_ends": "no",
+      "description": "The user wants to stay, so nothing changes.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 1,
+      "steps": [
+        {
+          "script": "location.assign",
+          "url": "https://app.example/done",
+          "answers": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 3,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": false,
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "a_script_opens_another_page_hangs",
+      "what_happens": "a_script_opens_another_page",
+      "how_it_ends": "hangs",
+      "description": "The script of the page does not come back. After one second, it no longer counts.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "hangs",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 1,
+      "steps": [
+        {
+          "script": "location.assign",
+          "url": "https://app.example/done",
+          "answers": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            }
+          ]
+        },
+        {
+          "time_passes_ms": 999,
+          "expected": []
+        },
+        {
+          "time_passes_ms": 1,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4,
+                "level": 3
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/done",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 15,
+                "entry_index": -1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_script_opens_another_page_untouched",
+      "what_happens": "a_script_opens_another_page",
+      "how_it_ends": "untouched",
+      "description": "The user has only done something on the page before, so nobody asks.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "is_touched": false
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": -1,
+      "steps": [
+        {
+          "script": "location.assign",
+          "url": "https://app.example/done",
+          "answers": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 4,
+                "level": 3
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/done",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_form_to_another_page_yes",
+      "what_happens": "a_form_to_another_page",
+      "how_it_ends": "yes",
+      "description": "The user wants to leave.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 1,
+      "steps": [
+        {
+          "user": "sends_the_form",
+          "url": "https://app.example/done",
+          "answers": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 3,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": true,
+          "expected": [
+            {
+              "server_gets": {
+                "method": "POST",
+                "url": "https://app.example/done"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/done",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 15,
+                "entry_index": -1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_form_to_another_page_no",
+      "what_happens": "a_form_to_another_page",
+      "how_it_ends": "no",
+      "description": "The user wants to stay, so nothing changes.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 1,
+      "steps": [
+        {
+          "user": "sends_the_form",
+          "url": "https://app.example/done",
+          "answers": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 3,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": false,
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "a_form_to_another_page_hangs",
+      "what_happens": "a_form_to_another_page",
+      "how_it_ends": "hangs",
+      "description": "The script of the page does not come back. After one second, it no longer counts.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "hangs",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 1,
+      "steps": [
+        {
+          "user": "sends_the_form",
+          "url": "https://app.example/done",
+          "answers": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            }
+          ]
+        },
+        {
+          "time_passes_ms": 999,
+          "expected": []
+        },
+        {
+          "time_passes_ms": 1,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4,
+                "level": 3
+              }
+            },
+            {
+              "server_gets": {
+                "method": "POST",
+                "url": "https://app.example/done"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/done",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 15,
+                "entry_index": -1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_form_to_another_page_untouched",
+      "what_happens": "a_form_to_another_page",
+      "how_it_ends": "untouched",
+      "description": "The user has only done something on the page before, so nobody asks.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "is_touched": false
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": -1,
+      "steps": [
+        {
+          "script": "form.submit",
+          "url": "https://app.example/done",
+          "answers": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 4,
+                "level": 3
+              }
+            },
+            {
+              "server_gets": {
+                "method": "POST",
+                "url": "https://app.example/done"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/done",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "the_app_opens_another_page_yes",
+      "what_happens": "the_app_opens_another_page",
+      "how_it_ends": "yes",
+      "description": "The user wants to leave.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 1,
+      "steps": [
+        {
+          "app": "opens",
+          "url": "https://app.example/done",
+          "presentation_hint": 0,
+          "answers": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 3,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": true,
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/done",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 15,
+                "entry_index": -1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "the_app_opens_another_page_no",
+      "what_happens": "the_app_opens_another_page",
+      "how_it_ends": "no",
+      "description": "The user wants to stay, so nothing changes.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 1,
+      "steps": [
+        {
+          "app": "opens",
+          "url": "https://app.example/done",
+          "presentation_hint": 0,
+          "answers": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 3,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": false,
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "the_app_opens_another_page_hangs",
+      "what_happens": "the_app_opens_another_page",
+      "how_it_ends": "hangs",
+      "description": "The script of the page does not come back. After one second, it no longer counts.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "hangs",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 1,
+      "steps": [
+        {
+          "app": "opens",
+          "url": "https://app.example/done",
+          "presentation_hint": 0,
+          "answers": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            }
+          ]
+        },
+        {
+          "time_passes_ms": 999,
+          "expected": []
+        },
+        {
+          "time_passes_ms": 1,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4,
+                "level": 3
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/done",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 15,
+                "entry_index": -1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "the_app_opens_another_page_untouched",
+      "what_happens": "the_app_opens_another_page",
+      "how_it_ends": "untouched",
+      "description": "The user has only done something on the page before, so nobody asks.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "is_touched": false
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": -1,
+      "steps": [
+        {
+          "app": "opens",
+          "url": "https://app.example/done",
+          "presentation_hint": 0,
+          "answers": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 4,
+                "level": 3
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/done",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ]
+        }
+      ]
+    },
     {
       "id": "a_script_replaces_the_page_yes",
       "what_happens": "a_script_replaces_the_page",
@@ -149,12 +1156,6 @@
           "answers": [],
           "expected": [
             {
-              "server_gets": {
-                "method": "GET",
-                "url": "https://app.example/done"
-              }
-            },
-            {
               "page_hears": "beforeunload"
             },
             {
@@ -172,6 +1173,12 @@
           "user": "answers",
           "accepted": true,
           "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
+              }
+            },
             {
               "client_gets": {
                 "event_kind": 2,
@@ -219,12 +1226,6 @@
           "url": "https://app.example/done",
           "answers": [],
           "expected": [
-            {
-              "server_gets": {
-                "method": "GET",
-                "url": "https://app.example/done"
-              }
-            },
             {
               "page_hears": "beforeunload"
             },
@@ -274,12 +1275,6 @@
           "answers": [],
           "expected": [
             {
-              "server_gets": {
-                "method": "GET",
-                "url": "https://app.example/done"
-              }
-            },
-            {
               "page_hears": "beforeunload"
             }
           ]
@@ -295,6 +1290,12 @@
               "client_gets": {
                 "event_kind": 4,
                 "level": 3
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
               }
             },
             {
@@ -345,18 +1346,18 @@
           "answers": [],
           "expected": [
             {
-              "server_gets": {
-                "method": "GET",
-                "url": "https://app.example/done"
-              }
-            },
-            {
               "page_hears": "beforeunload"
             },
             {
               "client_gets": {
                 "event_kind": 4,
                 "level": 3
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
               }
             },
             {
@@ -402,12 +1403,6 @@
           "answers": [],
           "expected": [
             {
-              "server_gets": {
-                "method": "GET",
-                "url": "https://app.example/form"
-              }
-            },
-            {
               "page_hears": "beforeunload"
             },
             {
@@ -425,6 +1420,12 @@
           "user": "answers",
           "accepted": true,
           "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/form"
+              }
+            },
             {
               "client_gets": {
                 "event_kind": 2,
@@ -473,12 +1474,6 @@
           "presentation_hint": 0,
           "answers": [],
           "expected": [
-            {
-              "server_gets": {
-                "method": "GET",
-                "url": "https://app.example/form"
-              }
-            },
             {
               "page_hears": "beforeunload"
             },
@@ -529,12 +1524,6 @@
           "answers": [],
           "expected": [
             {
-              "server_gets": {
-                "method": "GET",
-                "url": "https://app.example/form"
-              }
-            },
-            {
               "page_hears": "beforeunload"
             }
           ]
@@ -550,6 +1539,12 @@
               "client_gets": {
                 "event_kind": 4,
                 "level": 3
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/form"
               }
             },
             {
@@ -595,17 +1590,11 @@
       "entry_that_can_ask": -1,
       "steps": [
         {
-          "user": "follows_a_link",
+          "app": "opens",
           "url": "https://app.example/form",
           "presentation_hint": 0,
           "answers": [],
           "expected": [
-            {
-              "server_gets": {
-                "method": "GET",
-                "url": "https://app.example/form"
-              }
-            },
             {
               "page_hears": "beforeunload"
             },
@@ -613,6 +1602,12 @@
               "client_gets": {
                 "event_kind": 4,
                 "level": 3
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/form"
               }
             },
             {
@@ -876,8 +1871,8 @@
       ]
     },
     {
-      "id": "a_link_with_the_hint_replace_yes",
-      "what_happens": "a_link_with_the_hint_replace",
+      "id": "the_app_replaces_the_page_yes",
+      "what_happens": "the_app_replaces_the_page",
       "how_it_ends": "yes",
       "description": "The user wants to leave.",
       "pages": [
@@ -898,17 +1893,11 @@
       "entry_that_can_ask": 1,
       "steps": [
         {
-          "user": "follows_a_link",
+          "app": "opens",
           "url": "https://app.example/done",
           "presentation_hint": 2,
           "answers": [],
           "expected": [
-            {
-              "server_gets": {
-                "method": "GET",
-                "url": "https://app.example/done"
-              }
-            },
             {
               "page_hears": "beforeunload"
             },
@@ -927,6 +1916,12 @@
           "user": "answers",
           "accepted": true,
           "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
+              }
+            },
             {
               "client_gets": {
                 "event_kind": 2,
@@ -948,8 +1943,8 @@
       ]
     },
     {
-      "id": "a_link_with_the_hint_replace_no",
-      "what_happens": "a_link_with_the_hint_replace",
+      "id": "the_app_replaces_the_page_no",
+      "what_happens": "the_app_replaces_the_page",
       "how_it_ends": "no",
       "description": "The user wants to stay, so nothing changes.",
       "pages": [
@@ -970,17 +1965,11 @@
       "entry_that_can_ask": 1,
       "steps": [
         {
-          "user": "follows_a_link",
+          "app": "opens",
           "url": "https://app.example/done",
           "presentation_hint": 2,
           "answers": [],
           "expected": [
-            {
-              "server_gets": {
-                "method": "GET",
-                "url": "https://app.example/done"
-              }
-            },
             {
               "page_hears": "beforeunload"
             },
@@ -1003,8 +1992,8 @@
       ]
     },
     {
-      "id": "a_link_with_the_hint_replace_hangs",
-      "what_happens": "a_link_with_the_hint_replace",
+      "id": "the_app_replaces_the_page_hangs",
+      "what_happens": "the_app_replaces_the_page",
       "how_it_ends": "hangs",
       "description": "The script of the page does not come back. After one second, it no longer counts.",
       "pages": [
@@ -1025,17 +2014,11 @@
       "entry_that_can_ask": 1,
       "steps": [
         {
-          "user": "follows_a_link",
+          "app": "opens",
           "url": "https://app.example/done",
           "presentation_hint": 2,
           "answers": [],
           "expected": [
-            {
-              "server_gets": {
-                "method": "GET",
-                "url": "https://app.example/done"
-              }
-            },
             {
               "page_hears": "beforeunload"
             }
@@ -1052,6 +2035,12 @@
               "client_gets": {
                 "event_kind": 4,
                 "level": 3
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
               }
             },
             {
@@ -1075,8 +2064,8 @@
       ]
     },
     {
-      "id": "a_link_with_the_hint_replace_untouched",
-      "what_happens": "a_link_with_the_hint_replace",
+      "id": "the_app_replaces_the_page_untouched",
+      "what_happens": "the_app_replaces_the_page",
       "how_it_ends": "untouched",
       "description": "The user has only done something on the page before, so nobody asks.",
       "pages": [
@@ -1097,17 +2086,11 @@
       "entry_that_can_ask": -1,
       "steps": [
         {
-          "user": "follows_a_link",
+          "app": "opens",
           "url": "https://app.example/done",
           "presentation_hint": 2,
           "answers": [],
           "expected": [
-            {
-              "server_gets": {
-                "method": "GET",
-                "url": "https://app.example/done"
-              }
-            },
             {
               "page_hears": "beforeunload"
             },
@@ -1115,6 +2098,12 @@
               "client_gets": {
                 "event_kind": 4,
                 "level": 3
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
               }
             },
             {
@@ -1132,8 +2121,8 @@
       ]
     },
     {
-      "id": "a_link_with_the_hint_pop_to_root_yes",
-      "what_happens": "a_link_with_the_hint_pop_to_root",
+      "id": "the_app_replaces_all_pages_yes",
+      "what_happens": "the_app_replaces_all_pages",
       "how_it_ends": "yes",
       "description": "The user wants to leave.",
       "pages": [
@@ -1154,17 +2143,11 @@
       "entry_that_can_ask": 1,
       "steps": [
         {
-          "user": "follows_a_link",
+          "app": "opens",
           "url": "https://app.example/done",
           "presentation_hint": 5,
           "answers": [],
           "expected": [
-            {
-              "server_gets": {
-                "method": "GET",
-                "url": "https://app.example/done"
-              }
-            },
             {
               "page_hears": "beforeunload"
             },
@@ -1184,130 +2167,9 @@
           "accepted": true,
           "expected": [
             {
-              "client_gets": {
-                "event_kind": 2,
-                "kind": 0,
-                "url": "https://app.example/done",
-                "entry_index": 0,
-                "presentation_hint": 5,
-                "is_restored": false
-              }
-            },
-            {
-              "client_gets": {
-                "event_kind": 15,
-                "entry_index": -1
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "a_link_with_the_hint_pop_to_root_no",
-      "what_happens": "a_link_with_the_hint_pop_to_root",
-      "how_it_ends": "no",
-      "description": "The user wants to stay, so nothing changes.",
-      "pages": [
-        {
-          "url": "https://app.example/",
-          "listener": null,
-          "answers_after_ms": 0,
-          "is_touched": true
-        },
-        {
-          "url": "https://app.example/form",
-          "listener": "cancels",
-          "answers_after_ms": 0,
-          "is_touched": true
-        }
-      ],
-      "is_script_closable": true,
-      "entry_that_can_ask": 1,
-      "steps": [
-        {
-          "user": "follows_a_link",
-          "url": "https://app.example/done",
-          "presentation_hint": 5,
-          "answers": [],
-          "expected": [
-            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/done"
-              }
-            },
-            {
-              "page_hears": "beforeunload"
-            },
-            {
-              "client_gets": {
-                "event_kind": 3,
-                "kind": 3,
-                "origin": "https://app.example",
-                "message": "",
-                "default_text": ""
-              }
-            }
-          ]
-        },
-        {
-          "user": "answers",
-          "accepted": false,
-          "expected": []
-        }
-      ]
-    },
-    {
-      "id": "a_link_with_the_hint_pop_to_root_hangs",
-      "what_happens": "a_link_with_the_hint_pop_to_root",
-      "how_it_ends": "hangs",
-      "description": "The script of the page does not come back. After one second, it no longer counts.",
-      "pages": [
-        {
-          "url": "https://app.example/",
-          "listener": null,
-          "answers_after_ms": 0,
-          "is_touched": true
-        },
-        {
-          "url": "https://app.example/form",
-          "listener": "hangs",
-          "answers_after_ms": 0,
-          "is_touched": true
-        }
-      ],
-      "is_script_closable": true,
-      "entry_that_can_ask": 1,
-      "steps": [
-        {
-          "user": "follows_a_link",
-          "url": "https://app.example/done",
-          "presentation_hint": 5,
-          "answers": [],
-          "expected": [
-            {
-              "server_gets": {
-                "method": "GET",
-                "url": "https://app.example/done"
-              }
-            },
-            {
-              "page_hears": "beforeunload"
-            }
-          ]
-        },
-        {
-          "time_passes_ms": 999,
-          "expected": []
-        },
-        {
-          "time_passes_ms": 1,
-          "expected": [
-            {
-              "client_gets": {
-                "event_kind": 4,
-                "level": 3
               }
             },
             {
@@ -1331,8 +2193,129 @@
       ]
     },
     {
-      "id": "a_link_with_the_hint_pop_to_root_untouched",
-      "what_happens": "a_link_with_the_hint_pop_to_root",
+      "id": "the_app_replaces_all_pages_no",
+      "what_happens": "the_app_replaces_all_pages",
+      "how_it_ends": "no",
+      "description": "The user wants to stay, so nothing changes.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 1,
+      "steps": [
+        {
+          "app": "opens",
+          "url": "https://app.example/done",
+          "presentation_hint": 5,
+          "answers": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 3,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": false,
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "the_app_replaces_all_pages_hangs",
+      "what_happens": "the_app_replaces_all_pages",
+      "how_it_ends": "hangs",
+      "description": "The script of the page does not come back. After one second, it no longer counts.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "hangs",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 1,
+      "steps": [
+        {
+          "app": "opens",
+          "url": "https://app.example/done",
+          "presentation_hint": 5,
+          "answers": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            }
+          ]
+        },
+        {
+          "time_passes_ms": 999,
+          "expected": []
+        },
+        {
+          "time_passes_ms": 1,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4,
+                "level": 3
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/done",
+                "entry_index": 0,
+                "presentation_hint": 5,
+                "is_restored": false
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 15,
+                "entry_index": -1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "the_app_replaces_all_pages_untouched",
+      "what_happens": "the_app_replaces_all_pages",
       "how_it_ends": "untouched",
       "description": "The user has only done something on the page before, so nobody asks.",
       "pages": [
@@ -1353,17 +2336,11 @@
       "entry_that_can_ask": -1,
       "steps": [
         {
-          "user": "follows_a_link",
+          "app": "opens",
           "url": "https://app.example/done",
           "presentation_hint": 5,
           "answers": [],
           "expected": [
-            {
-              "server_gets": {
-                "method": "GET",
-                "url": "https://app.example/done"
-              }
-            },
             {
               "page_hears": "beforeunload"
             },
@@ -1371,6 +2348,12 @@
               "client_gets": {
                 "event_kind": 4,
                 "level": 3
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
               }
             },
             {
@@ -2736,10 +3719,10 @@
       ]
     },
     {
-      "id": "a_link_to_another_page",
-      "what_happens": "a_link_to_another_page",
-      "how_it_ends": "not_asked",
-      "description": "The user can come back to the page.",
+      "id": "no_content_yes",
+      "what_happens": "no_content",
+      "how_it_ends": "yes",
+      "description": "The user wants to leave.",
       "pages": [
         {
           "url": "https://app.example/",
@@ -2761,25 +3744,36 @@
           "user": "follows_a_link",
           "url": "https://app.example/done",
           "presentation_hint": 0,
-          "answers": [],
-          "expected": [
+          "answers": [
             {
-              "server_gets": {
-                "method": "GET",
-                "url": "https://app.example/done"
-              }
-            },
+              "status": 204,
+              "headers": {},
+              "body": ""
+            }
+          ],
+          "expected": [
             {
               "page_hears": "beforeunload"
             },
             {
               "client_gets": {
-                "event_kind": 2,
-                "kind": 0,
-                "url": "https://app.example/done",
-                "entry_index": 2,
-                "presentation_hint": 0,
-                "is_restored": false
+                "event_kind": 3,
+                "kind": 3,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": true,
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
               }
             }
           ]
@@ -2787,10 +3781,65 @@
       ]
     },
     {
-      "id": "a_link_to_another_page_hangs",
-      "what_happens": "a_link_to_another_page",
+      "id": "no_content_no",
+      "what_happens": "no_content",
+      "how_it_ends": "no",
+      "description": "The user wants to stay, so nothing changes.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 1,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/done",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 204,
+              "headers": {},
+              "body": ""
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 3,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": false,
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "no_content_hangs",
+      "what_happens": "no_content",
       "how_it_ends": "hangs",
-      "description": "After one second, the page is covered. Nobody knows whether it would have asked.",
+      "description": "The script of the page does not come back. After one second, it no longer counts.",
       "pages": [
         {
           "url": "https://app.example/",
@@ -2812,14 +3861,14 @@
           "user": "follows_a_link",
           "url": "https://app.example/done",
           "presentation_hint": 0,
-          "answers": [],
-          "expected": [
+          "answers": [
             {
-              "server_gets": {
-                "method": "GET",
-                "url": "https://app.example/done"
-              }
-            },
+              "status": 204,
+              "headers": {},
+              "body": ""
+            }
+          ],
+          "expected": [
             {
               "page_hears": "beforeunload"
             }
@@ -2834,18 +3883,14 @@
           "expected": [
             {
               "client_gets": {
-                "event_kind": 2,
-                "kind": 0,
-                "url": "https://app.example/done",
-                "entry_index": 2,
-                "presentation_hint": 0,
-                "is_restored": false
+                "event_kind": 4,
+                "level": 3
               }
             },
             {
-              "client_gets": {
-                "event_kind": 15,
-                "entry_index": -1
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
               }
             }
           ]
@@ -2853,10 +3898,10 @@
       ]
     },
     {
-      "id": "a_script_opens_another_page",
-      "what_happens": "a_script_opens_another_page",
-      "how_it_ends": "not_asked",
-      "description": "The user can come back to the page.",
+      "id": "no_content_untouched",
+      "what_happens": "no_content",
+      "how_it_ends": "untouched",
+      "description": "The user has only done something on the page before, so nobody asks.",
       "pages": [
         {
           "url": "https://app.example/",
@@ -2868,225 +3913,48 @@
           "url": "https://app.example/form",
           "listener": "cancels",
           "answers_after_ms": 0,
-          "is_touched": true
+          "is_touched": false
         }
       ],
       "is_script_closable": true,
-      "entry_that_can_ask": 1,
+      "entry_that_can_ask": -1,
       "steps": [
         {
-          "script": "location.assign",
+          "app": "opens",
           "url": "https://app.example/done",
-          "answers": [],
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 204,
+              "headers": {},
+              "body": ""
+            }
+          ],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 4,
+                "level": 3
+              }
+            },
             {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/done"
               }
-            },
-            {
-              "page_hears": "beforeunload"
-            },
-            {
-              "client_gets": {
-                "event_kind": 2,
-                "kind": 0,
-                "url": "https://app.example/done",
-                "entry_index": 2,
-                "presentation_hint": 0,
-                "is_restored": false
-              }
             }
           ]
         }
       ]
     },
     {
-      "id": "a_script_opens_another_page_hangs",
-      "what_happens": "a_script_opens_another_page",
-      "how_it_ends": "hangs",
-      "description": "After one second, the page is covered. Nobody knows whether it would have asked.",
-      "pages": [
-        {
-          "url": "https://app.example/",
-          "listener": null,
-          "answers_after_ms": 0,
-          "is_touched": true
-        },
-        {
-          "url": "https://app.example/form",
-          "listener": "hangs",
-          "answers_after_ms": 0,
-          "is_touched": true
-        }
-      ],
-      "is_script_closable": true,
-      "entry_that_can_ask": 1,
-      "steps": [
-        {
-          "script": "location.assign",
-          "url": "https://app.example/done",
-          "answers": [],
-          "expected": [
-            {
-              "server_gets": {
-                "method": "GET",
-                "url": "https://app.example/done"
-              }
-            },
-            {
-              "page_hears": "beforeunload"
-            }
-          ]
-        },
-        {
-          "time_passes_ms": 999,
-          "expected": []
-        },
-        {
-          "time_passes_ms": 1,
-          "expected": [
-            {
-              "client_gets": {
-                "event_kind": 2,
-                "kind": 0,
-                "url": "https://app.example/done",
-                "entry_index": 2,
-                "presentation_hint": 0,
-                "is_restored": false
-              }
-            },
-            {
-              "client_gets": {
-                "event_kind": 15,
-                "entry_index": -1
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "a_form_to_another_page",
-      "what_happens": "a_form_to_another_page",
-      "how_it_ends": "not_asked",
-      "description": "The user can come back to the page.",
-      "pages": [
-        {
-          "url": "https://app.example/",
-          "listener": null,
-          "answers_after_ms": 0,
-          "is_touched": true
-        },
-        {
-          "url": "https://app.example/form",
-          "listener": "cancels",
-          "answers_after_ms": 0,
-          "is_touched": true
-        }
-      ],
-      "is_script_closable": true,
-      "entry_that_can_ask": 1,
-      "steps": [
-        {
-          "user": "sends_the_form",
-          "url": "https://app.example/done",
-          "answers": [],
-          "expected": [
-            {
-              "server_gets": {
-                "method": "POST",
-                "url": "https://app.example/done"
-              }
-            },
-            {
-              "page_hears": "beforeunload"
-            },
-            {
-              "client_gets": {
-                "event_kind": 2,
-                "kind": 0,
-                "url": "https://app.example/done",
-                "entry_index": 2,
-                "presentation_hint": 0,
-                "is_restored": false
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "a_form_to_another_page_hangs",
-      "what_happens": "a_form_to_another_page",
-      "how_it_ends": "hangs",
-      "description": "After one second, the page is covered. Nobody knows whether it would have asked.",
-      "pages": [
-        {
-          "url": "https://app.example/",
-          "listener": null,
-          "answers_after_ms": 0,
-          "is_touched": true
-        },
-        {
-          "url": "https://app.example/form",
-          "listener": "hangs",
-          "answers_after_ms": 0,
-          "is_touched": true
-        }
-      ],
-      "is_script_closable": true,
-      "entry_that_can_ask": 1,
-      "steps": [
-        {
-          "user": "sends_the_form",
-          "url": "https://app.example/done",
-          "answers": [],
-          "expected": [
-            {
-              "server_gets": {
-                "method": "POST",
-                "url": "https://app.example/done"
-              }
-            },
-            {
-              "page_hears": "beforeunload"
-            }
-          ]
-        },
-        {
-          "time_passes_ms": 999,
-          "expected": []
-        },
-        {
-          "time_passes_ms": 1,
-          "expected": [
-            {
-              "client_gets": {
-                "event_kind": 2,
-                "kind": 0,
-                "url": "https://app.example/done",
-                "entry_index": 2,
-                "presentation_hint": 0,
-                "is_restored": false
-              }
-            },
-            {
-              "client_gets": {
-                "event_kind": 15,
-                "entry_index": -1
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "a_link_that_opens_a_sheet",
-      "what_happens": "a_link_that_opens_a_sheet",
-      "how_it_ends": "not_asked",
-      "description": "The user can come back to the page.",
+      "id": "a_file_yes",
+      "what_happens": "a_file",
+      "how_it_ends": "yes",
+      "description": "The user wants to leave.",
       "pages": [
         {
           "url": "https://app.example/",
@@ -3106,18 +3974,664 @@
       "steps": [
         {
           "user": "follows_a_link",
+          "url": "https://app.example/done",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf"
+              },
+              "body": ""
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 3,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": true,
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/done",
+                "name": "done",
+                "type": "application/pdf",
+                "size": null,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_file_no",
+      "what_happens": "a_file",
+      "how_it_ends": "no",
+      "description": "The user wants to stay, so nothing changes.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 1,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/done",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf"
+              },
+              "body": ""
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 3,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": false,
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "a_file_hangs",
+      "what_happens": "a_file",
+      "how_it_ends": "hangs",
+      "description": "The script of the page does not come back. After one second, it no longer counts.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "hangs",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 1,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/done",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf"
+              },
+              "body": ""
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            }
+          ]
+        },
+        {
+          "time_passes_ms": 999,
+          "expected": []
+        },
+        {
+          "time_passes_ms": 1,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4,
+                "level": 3
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/done",
+                "name": "done",
+                "type": "application/pdf",
+                "size": null,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_file_untouched",
+      "what_happens": "a_file",
+      "how_it_ends": "untouched",
+      "description": "The user has only done something on the page before, so nobody asks.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "is_touched": false
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": -1,
+      "steps": [
+        {
+          "app": "opens",
+          "url": "https://app.example/done",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "application/pdf"
+              },
+              "body": ""
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 4,
+                "level": 3
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 17,
+                "url": "https://app.example/done",
+                "name": "done",
+                "type": "application/pdf",
+                "size": null,
+                "is_attachment": false,
+                "has_user_activation": true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_failure_yes",
+      "what_happens": "a_failure",
+      "how_it_ends": "yes",
+      "description": "The user wants to leave.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 1,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/done",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 500,
+              "headers": {},
+              "body": ""
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 3,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": true,
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 5,
+                "url": "https://app.example/done",
+                "status_code": 500,
+                "is_offline": false
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_failure_no",
+      "what_happens": "a_failure",
+      "how_it_ends": "no",
+      "description": "The user wants to stay, so nothing changes.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 1,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/done",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 500,
+              "headers": {},
+              "body": ""
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 3,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": false,
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "a_failure_hangs",
+      "what_happens": "a_failure",
+      "how_it_ends": "hangs",
+      "description": "The script of the page does not come back. After one second, it no longer counts.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "hangs",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 1,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/done",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 500,
+              "headers": {},
+              "body": ""
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            }
+          ]
+        },
+        {
+          "time_passes_ms": 999,
+          "expected": []
+        },
+        {
+          "time_passes_ms": 1,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4,
+                "level": 3
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 5,
+                "url": "https://app.example/done",
+                "status_code": 500,
+                "is_offline": false
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_failure_untouched",
+      "what_happens": "a_failure",
+      "how_it_ends": "untouched",
+      "description": "The user has only done something on the page before, so nobody asks.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "is_touched": false
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": -1,
+      "steps": [
+        {
+          "app": "opens",
+          "url": "https://app.example/done",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 500,
+              "headers": {},
+              "body": ""
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 4,
+                "level": 3
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 5,
+                "url": "https://app.example/done",
+                "status_code": 500,
+                "is_offline": false
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_link_that_pushes",
+      "what_happens": "a_link_that_pushes",
+      "how_it_ends": "not_asked",
+      "description": "The page is still there, below the other one or in its stack.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 1,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/done",
+          "presentation_hint": 1,
+          "answers": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/done",
+                "entry_index": 2,
+                "presentation_hint": 1,
+                "is_restored": false
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_link_that_pushes_hangs",
+      "what_happens": "a_link_that_pushes",
+      "how_it_ends": "hangs",
+      "description": "It goes on after one second. Nobody knows whether the page would have asked.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "hangs",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 1,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/done",
+          "presentation_hint": 1,
+          "answers": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            }
+          ]
+        },
+        {
+          "time_passes_ms": 999,
+          "expected": []
+        },
+        {
+          "time_passes_ms": 1,
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/done",
+                "entry_index": 2,
+                "presentation_hint": 1,
+                "is_restored": false
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 15,
+                "entry_index": -1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "the_app_opens_a_sheet",
+      "what_happens": "the_app_opens_a_sheet",
+      "how_it_ends": "not_asked",
+      "description": "The page is still there, below the other one or in its stack.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 1,
+      "steps": [
+        {
+          "app": "opens",
           "url": "https://app.example/done",
           "presentation_hint": 3,
           "answers": [],
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/done"
               }
-            },
-            {
-              "page_hears": "beforeunload"
             },
             {
               "client_gets": {
@@ -3134,10 +4648,10 @@
       ]
     },
     {
-      "id": "a_link_that_opens_a_sheet_hangs",
-      "what_happens": "a_link_that_opens_a_sheet",
+      "id": "the_app_opens_a_sheet_hangs",
+      "what_happens": "the_app_opens_a_sheet",
       "how_it_ends": "hangs",
-      "description": "After one second, the page is covered. Nobody knows whether it would have asked.",
+      "description": "It goes on after one second. Nobody knows whether the page would have asked.",
       "pages": [
         {
           "url": "https://app.example/",
@@ -3156,17 +4670,11 @@
       "entry_that_can_ask": 1,
       "steps": [
         {
-          "user": "follows_a_link",
+          "app": "opens",
           "url": "https://app.example/done",
           "presentation_hint": 3,
           "answers": [],
           "expected": [
-            {
-              "server_gets": {
-                "method": "GET",
-                "url": "https://app.example/done"
-              }
-            },
             {
               "page_hears": "beforeunload"
             }
@@ -3179,6 +4687,12 @@
         {
           "time_passes_ms": 1,
           "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
+              }
+            },
             {
               "client_gets": {
                 "event_kind": 2,
@@ -3203,7 +4717,7 @@
       "id": "the_user_goes_to_another_stack",
       "what_happens": "the_user_goes_to_another_stack",
       "how_it_ends": "not_asked",
-      "description": "The user can come back to the page.",
+      "description": "The page is still there, below the other one or in its stack.",
       "pages": [
         {
           "url": "https://app.example/",
@@ -3246,7 +4760,7 @@
       "id": "the_user_goes_to_another_stack_hangs",
       "what_happens": "the_user_goes_to_another_stack",
       "how_it_ends": "hangs",
-      "description": "After one second, the page is covered. Nobody knows whether it would have asked.",
+      "description": "It goes on after one second. Nobody knows whether the page would have asked.",
       "pages": [
         {
           "url": "https://app.example/",
@@ -3465,8 +4979,8 @@
       ]
     },
     {
-      "id": "no_content",
-      "what_happens": "no_content",
+      "id": "another_app",
+      "what_happens": "another_app",
       "how_it_ends": "not_asked",
       "description": "The page stays, and hears nothing.",
       "pages": [
@@ -3487,130 +5001,17 @@
       "entry_that_can_ask": 1,
       "steps": [
         {
-          "user": "follows_a_link",
-          "url": "https://app.example/done",
-          "presentation_hint": 0,
-          "answers": [
-            {
-              "status": 204,
-              "headers": {},
-              "body": ""
-            }
-          ],
+          "script": "location.assign",
+          "url": "mailto:help@app.example",
+          "answers": [],
           "expected": [
-            {
-              "server_gets": {
-                "method": "GET",
-                "url": "https://app.example/done"
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "a_file",
-      "what_happens": "a_file",
-      "how_it_ends": "not_asked",
-      "description": "The page stays, and hears nothing.",
-      "pages": [
-        {
-          "url": "https://app.example/",
-          "listener": null,
-          "answers_after_ms": 0,
-          "is_touched": true
-        },
-        {
-          "url": "https://app.example/form",
-          "listener": "cancels",
-          "answers_after_ms": 0,
-          "is_touched": true
-        }
-      ],
-      "is_script_closable": true,
-      "entry_that_can_ask": 1,
-      "steps": [
-        {
-          "user": "follows_a_link",
-          "url": "https://app.example/done",
-          "presentation_hint": 0,
-          "answers": [
-            {
-              "status": 200,
-              "headers": {
-                "Content-Type": "application/pdf"
-              },
-              "body": ""
-            }
-          ],
-          "expected": [
-            {
-              "server_gets": {
-                "method": "GET",
-                "url": "https://app.example/done"
-              }
-            },
             {
               "client_gets": {
-                "event_kind": 17,
-                "url": "https://app.example/done",
-                "name": "done",
-                "type": "application/pdf",
-                "size": null,
-                "is_attachment": false,
-                "has_user_activation": true
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "a_failure",
-      "what_happens": "a_failure",
-      "how_it_ends": "not_asked",
-      "description": "The page stays, and hears nothing.",
-      "pages": [
-        {
-          "url": "https://app.example/",
-          "listener": null,
-          "answers_after_ms": 0,
-          "is_touched": true
-        },
-        {
-          "url": "https://app.example/form",
-          "listener": "cancels",
-          "answers_after_ms": 0,
-          "is_touched": true
-        }
-      ],
-      "is_script_closable": true,
-      "entry_that_can_ask": 1,
-      "steps": [
-        {
-          "user": "follows_a_link",
-          "url": "https://app.example/done",
-          "presentation_hint": 0,
-          "answers": [
-            {
-              "status": 500,
-              "headers": {},
-              "body": ""
-            }
-          ],
-          "expected": [
-            {
-              "server_gets": {
-                "method": "GET",
-                "url": "https://app.example/done"
-              }
-            },
-            {
-              "client_gets": {
-                "event_kind": 5,
-                "url": "https://app.example/done",
-                "status_code": 500,
-                "is_offline": false
+                "event_kind": 8,
+                "url": "mailto:help@app.example",
+                "target": 0,
+                "has_user_activation": true,
+                "window_name": null
               }
             }
           ]
@@ -4245,9 +5646,12 @@
         {
           "user": "follows_a_link",
           "url": "https://app.example/done",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "answers": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -4255,15 +5659,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/done",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -4329,6 +5730,291 @@
               }
             }
           ]
+        }
+      ]
+    },
+    {
+      "id": "a_page_that_has_made_room_asks_no_more",
+      "what_happens": "the_user_closes_the_window",
+      "how_it_ends": "not_asked",
+      "description": "The user has already said yes to leave the page. \"Back\" would still bring it back as it was, but nobody asks about it a second time.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 1,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/done",
+          "presentation_hint": 0,
+          "answers": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 3,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": true,
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/done",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 15,
+                "entry_index": -1
+              }
+            }
+          ]
+        },
+        {
+          "user": "closes_the_window",
+          "client_waits": false,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 16
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "until_the_user_comes_back_to_it",
+      "what_happens": "the_user_goes_back",
+      "how_it_ends": "no",
+      "description": "Then it can ask again.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 1,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/done",
+          "presentation_hint": 0,
+          "answers": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 3,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": true,
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/done",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 15,
+                "entry_index": -1
+              }
+            }
+          ]
+        },
+        {
+          "user": "goes_back",
+          "by": 1,
+          "client_waits": false,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/form",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": true
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 15,
+                "entry_index": 1
+              }
+            }
+          ]
+        },
+        {
+          "user": "goes_back",
+          "by": 1,
+          "client_waits": true,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 3,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": false,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 3,
+                "url": "https://app.example/form",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "all_entries_of_the_page",
+      "what_happens": "a_link_to_another_page",
+      "how_it_ends": "no",
+      "description": "A script has added an entry for the same page. The next page would take the place of the whole page, so it asks.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 1,
+      "steps": [
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/form?page=2",
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/form?page=2",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ]
+        },
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/done",
+          "presentation_hint": 0,
+          "answers": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 3,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": false,
+          "expected": []
         }
       ]
     },
@@ -4549,13 +6235,13 @@
           "answers": [],
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/done"
               }
-            },
-            {
-              "page_hears": "beforeunload"
             },
             {
               "client_gets": {
@@ -4619,13 +6305,13 @@
           "answers": [],
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/done"
               }
-            },
-            {
-              "page_hears": "beforeunload"
             },
             {
               "client_gets": {
@@ -5122,13 +6808,13 @@
           },
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/done"
               }
-            },
-            {
-              "page_hears": "beforeunload"
             },
             {
               "client_gets": {
@@ -5210,13 +6896,13 @@
           "answers": [],
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "POST",
                 "url": "https://app.example/done"
               }
-            },
-            {
-              "page_hears": "beforeunload"
             },
             {
               "client_gets": {
@@ -5374,6 +7060,85 @@
       "is_script_closable": true,
       "entry_that_can_ask": 1,
       "steps": [
+        {
+          "app": "retries",
+          "answers": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "another_page_without_the_user",
+      "what_happens": "a_link_to_another_page",
+      "how_it_ends": "not_asked",
+      "description": "The same after a link that has failed. The server is not asked again.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 1,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/done",
+          "presentation_hint": 0,
+          "answers": [
+            {
+              "status": 503,
+              "headers": {},
+              "body": ""
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 3,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": true,
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 5,
+                "url": "https://app.example/done",
+                "status_code": 503,
+                "is_offline": false
+              }
+            }
+          ]
+        },
         {
           "app": "retries",
           "answers": [],
@@ -5770,13 +7535,13 @@
           "answers": [],
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/form"
               }
-            },
-            {
-              "page_hears": "beforeunload"
             },
             {
               "client_gets": {
@@ -6654,13 +8419,13 @@
           "answers": [],
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/form"
               }
-            },
-            {
-              "page_hears": "beforeunload"
             },
             {
               "client_gets": {
@@ -6889,12 +8654,12 @@
       ]
     }
   ],
-  "browser_cases_description": "What a browser does with the same page on the web. It decides before the request, so it also asks where an app does not: before a page that the user can come back to, and before a file. `the_page_hears_it` says whether the event comes before the request, without one, or not at all. `listener` is what a script does with the `event`. `differs_in` names the browsers that do something else than the standard. `what_happens` is the same in an app.",
+  "browser_cases_description": "What a browser does with the same page on the web. It decides before the request, as an app does, but it knows no push. `the_page_hears_it` says whether the event comes before the request, without one, or not at all. `listener` is what a script does with the `event`. `differs_in` names the browsers that do something else than the standard. `what_happens` is the same in an app.",
   "browser_cases": [
     {
       "id": "a_link",
       "what_happens": "a_link_to_another_page",
-      "description": "An app asks nothing here, because the user can come back.",
+      "description": "The same as in an app, unless the link is one for a push.",
       "html": "<a href=\"/next\">Next</a>",
       "listener": "event.preventDefault()",
       "is_touched": true,
@@ -6907,7 +8672,7 @@
     {
       "id": "location_assign",
       "what_happens": "a_script_opens_another_page",
-      "description": "The same.",
+      "description": "The same as in an app.",
       "html": "",
       "listener": "event.preventDefault()",
       "is_touched": true,
@@ -6920,7 +8685,7 @@
     {
       "id": "a_form",
       "what_happens": "a_form_to_another_page",
-      "description": "The same.",
+      "description": "The same as in an app.",
       "html": "<form action=\"/next\" method=\"post\"></form>",
       "listener": "event.preventDefault()",
       "is_touched": true,
@@ -6933,7 +8698,7 @@
     {
       "id": "location_replace",
       "what_happens": "a_script_replaces_the_page",
-      "description": "An app asks when the answer is there.",
+      "description": "The same as in an app.",
       "html": "",
       "listener": "event.preventDefault()",
       "is_touched": true,
@@ -6946,7 +8711,7 @@
     {
       "id": "a_link_to_the_page_itself",
       "what_happens": "a_link_to_the_page_itself",
-      "description": "The same.",
+      "description": "The same as in an app.",
       "html": "<a href=\"/page\">Again</a>",
       "listener": "event.preventDefault()",
       "is_touched": true,
@@ -7102,7 +8867,7 @@
     {
       "id": "no_content",
       "what_happens": "no_content",
-      "description": "The page stays, but a browser only learns that from the answer. In an app, the page hears nothing.",
+      "description": "The page stays, but nobody knows that before the answer is there. The same as in an app.",
       "html": "<a href=\"/next\">Next</a>",
       "listener": "event.preventDefault()",
       "is_touched": true,
@@ -7155,6 +8920,21 @@
       "the_page_hears_it": "no",
       "the_user_is_asked": false,
       "differs_in": {}
+    },
+    {
+      "id": "a_link_to_another_app",
+      "what_happens": "another_app",
+      "description": "The page stays, and an app knows that before. So it asks nothing, because the user would lose nothing. No app has the scheme of this link, so that nothing opens on the computer that runs this.",
+      "html": "<a href=\"x-fyre-nobody:hello\">Another app</a>",
+      "listener": "event.preventDefault()",
+      "is_touched": true,
+      "script": "document.links[0].click()",
+      "answer": null,
+      "the_page_hears_it": "without_a_request",
+      "the_user_is_asked": true,
+      "differs_in": {
+        "WebKit": "The page hears nothing"
+      }
     },
     {
       "id": "only_listening",

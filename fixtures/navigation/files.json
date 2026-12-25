@@ -1349,6 +1349,9 @@
           ],
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/report"
@@ -1405,6 +1408,9 @@
             }
           ],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -1508,6 +1514,9 @@
           ],
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/report"
@@ -1589,6 +1598,9 @@
           ],
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/report"
@@ -1661,6 +1673,9 @@
           ],
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/report"
@@ -1716,6 +1731,9 @@
             }
           ],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -1796,6 +1814,9 @@
           ],
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/report"
@@ -1843,13 +1864,13 @@
           ],
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/done"
               }
-            },
-            {
-              "page_hears": "beforeunload"
             },
             {
               "client_gets": {
@@ -1908,6 +1929,9 @@
             }
           ],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -1996,6 +2020,9 @@
             }
           ],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -2089,6 +2116,9 @@
           ],
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/report"
@@ -2180,6 +2210,9 @@
           ],
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/report"
@@ -2262,6 +2295,9 @@
             }
           ],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -2346,6 +2382,9 @@
           ],
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/report"
@@ -2429,6 +2468,9 @@
           ],
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/report"
@@ -2511,6 +2553,9 @@
           ],
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/report"
@@ -2592,6 +2637,9 @@
           ],
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/report"
@@ -2663,6 +2711,9 @@
           ],
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/report"
@@ -2733,6 +2784,9 @@
             }
           ],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -2837,6 +2891,9 @@
           ],
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/report"
@@ -2936,6 +2993,9 @@
             }
           ],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -3080,6 +3140,9 @@
           ],
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/report"
@@ -3167,6 +3230,9 @@
           ],
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/report"
@@ -3250,6 +3316,9 @@
             }
           ],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "POST",
@@ -3385,6 +3454,9 @@
           ],
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/report"
@@ -3461,6 +3533,9 @@
           ],
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/report"
@@ -3521,6 +3596,9 @@
           ],
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/report"
@@ -3560,6 +3638,9 @@
             }
           ],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -3612,6 +3693,9 @@
             }
           ],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -3670,6 +3754,9 @@
             }
           ],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -3732,6 +3819,9 @@
             }
           ],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "POST",

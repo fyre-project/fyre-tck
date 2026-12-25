@@ -903,6 +903,12 @@
           "control_state_schema": 4,
           "value_attributes": [
             "value"
+          ],
+          "min_attributes": [
+            "min"
+          ],
+          "max_attributes": [
+            "max"
           ]
         },
         {
@@ -1002,6 +1008,138 @@
       }
     },
     {
+      "id": "selectors_of_locked_fields_and_ranges",
+      "description": "`:read-write` matches a text or a date that the user can change, and `:read-only` everything else. `:in-range` and `:out-of-range` are for a control with a range that somebody checks. `:default` is the first submit button of a form, wherever that is on the page, and a toggle that the page has switched on. `:indeterminate` and `:autofill` are known, but nothing matches them (VSS 5.1).",
+      "elements": [
+        {
+          "tag_name": "WebForm",
+          "form_role": 1
+        },
+        {
+          "tag_name": "TextField",
+          "control_state_schema": 1,
+          "value_attributes": [
+            "value",
+            "text"
+          ],
+          "value_is_secret": false,
+          "form_role": 2
+        },
+        {
+          "tag_name": "Toggle",
+          "form_role": 2,
+          "control_state_schema": 2,
+          "value_attributes": [
+            "isOn"
+          ]
+        },
+        {
+          "tag_name": "Slider",
+          "form_role": 2,
+          "control_state_schema": 4,
+          "value_attributes": [
+            "value"
+          ],
+          "min_attributes": [
+            "min"
+          ],
+          "max_attributes": [
+            "max"
+          ]
+        },
+        {
+          "tag_name": "List",
+          "form_role": 2,
+          "form_role_attributes": [
+            "selection",
+            "selectionMode"
+          ],
+          "control_state_schema": 3,
+          "value_attributes": [
+            "selection"
+          ]
+        },
+        {
+          "tag_name": "Button",
+          "form_role": 3
+        }
+      ],
+      "vml": "<VStack>\n  <WebForm id=\"form\">\n    <TextField id=\"free\"/>\n    <TextField id=\"read_only\" readonly=\"true\"/>\n    <TextField id=\"disabled\" disabled=\"true\"/>\n    <TextField id=\"hidden\" hidden=\"true\"/>\n    <TextField id=\"right\" type=\"number\" min=\"1\" max=\"8\" value=\"5\"/>\n    <TextField id=\"low\" type=\"number\" min=\"1\" value=\"0\"/>\n    <TextField id=\"empty\" type=\"number\" min=\"1\"/>\n    <TextField id=\"no_range\" type=\"number\" value=\"5\"/>\n    <TextField id=\"locked\" type=\"number\" min=\"1\" value=\"0\" readonly=\"true\"/>\n    <Slider id=\"slider\" min=\"0\" max=\"9\" value=\"5\"/>\n    <Slider id=\"endless\" value=\"5\"/>\n    <Toggle id=\"on\" isOn=\"true\"/>\n    <Toggle id=\"off\"/>\n    <Button id=\"clear\" type=\"reset\"/>\n    <Button id=\"second\" type=\"submit\"/>\n    <Text id=\"text\" class=\"text\">A</Text>\n  </WebForm>\n  <WebForm id=\"other_form\"><Button id=\"first\" type=\"submit\" disabled=\"true\"/><Button id=\"next\" type=\"submit\"/></WebForm>\n  <Button id=\"alone\" type=\"submit\"/>\n</VStack>\n",
+      "vss": ":read-write { opacity(0.1); }\n:read-only { opacity(0.2); }\n:in-range { opacity(0.3); }\n:out-of-range { opacity(0.4); }\n:default { opacity(0.5); }\n:indeterminate, :autofill, .text { opacity(0.6); }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "form": [
+            "opacity(0.2)"
+          ],
+          "free": [
+            "opacity(0.1)"
+          ],
+          "read_only": [
+            "opacity(0.2)"
+          ],
+          "disabled": [
+            "opacity(0.2)"
+          ],
+          "hidden": [
+            "opacity(0.2)"
+          ],
+          "right": [
+            "opacity(0.1)",
+            "opacity(0.3)"
+          ],
+          "low": [
+            "opacity(0.1)",
+            "opacity(0.4)"
+          ],
+          "empty": [
+            "opacity(0.1)",
+            "opacity(0.3)"
+          ],
+          "no_range": [
+            "opacity(0.1)"
+          ],
+          "locked": [
+            "opacity(0.2)"
+          ],
+          "slider": [
+            "opacity(0.2)",
+            "opacity(0.3)"
+          ],
+          "endless": [
+            "opacity(0.2)"
+          ],
+          "on": [
+            "opacity(0.2)",
+            "opacity(0.5)"
+          ],
+          "off": [
+            "opacity(0.2)"
+          ],
+          "clear": [
+            "opacity(0.2)"
+          ],
+          "second": [
+            "opacity(0.2)",
+            "opacity(0.5)"
+          ],
+          "text": [
+            "opacity(0.2)",
+            "opacity(0.6)"
+          ],
+          "first": [
+            "opacity(0.2)",
+            "opacity(0.5)"
+          ],
+          "next": [
+            "opacity(0.2)"
+          ],
+          "alone": [
+            "opacity(0.2)"
+          ]
+        }
+      }
+    },
+    {
       "id": "controls_in_a_disabled_element",
       "description": "A control inside a disabled element is disabled, too, and so it is never checked. Everything else in there is not (VSS 5.1).",
       "elements": [
@@ -1033,6 +1171,12 @@
           "control_state_schema": 4,
           "value_attributes": [
             "value"
+          ],
+          "min_attributes": [
+            "min"
+          ],
+          "max_attributes": [
+            "max"
           ]
         },
         {

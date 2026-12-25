@@ -1059,7 +1059,24 @@ class StyleModel:
             return self.is_required(element) is (name == "required")
         if name in ("valid", "invalid"):
             return self.is_right(element) is (name == "valid")
-        assert name in ("user-valid", "user-invalid")
+        spec = self.elements.get(element.tag, {})
+        schema = spec.get("control_state_schema") if self.role(element) == "control" else None
+        if name in ("read-only", "read-write"):
+            is_hidden, _ = read_boolean({"kind": "presence", "attribute": "hidden", "value": element.get("hidden")})
+            is_locked = is_hidden or self.is_set(element, "read_only", "readonly") or self.is_disabled(element)
+            return (schema in (1, 5) and not is_locked) == (name == "read-write")
+        if name in ("in-range", "out-of-range"):
+            has_range = (element.get("type") == "number" or schema == 4) and not {"min", "max"}.isdisjoint(element.attrib)
+            if not has_range or self.is_right(element) is None:
+                return False
+            least, most = float(element.get("min", "-inf")), float(element.get("max", "inf"))
+            return (self.text(element) == "" or least <= float(self.text(element)) <= most) == (name == "in-range")
+        if name == "default":
+            form = self.form(element)
+            buttons = [other for other in self.root.iter() if self.role(other) == "button" and other.get("type") == "submit"]
+            first = next((button for button in buttons if self.form(button) is form), None)
+            return self.is_on(element) if schema == 2 else form is not None and element is first
+        assert name in ("user-valid", "user-invalid", "indeterminate", "autofill")
         return False
 
     def matches(self, element: ElementTree.Element, selector: str) -> bool:
@@ -1137,7 +1154,8 @@ class StyleModel:
         return f"{modifier}({', '.join(resolved)})"
 
     def styles(self, element: ElementTree.Element) -> list[str]:
-        statements = [s for selector, body in self.rules if self.matches(element, selector) for s in self.split(body, ";")]
+        rules = [body for selectors, body in self.rules if any(self.matches(element, one) for one in self.split(selectors, ","))]
+        statements = [s for body in rules for s in self.split(body, ";")]
         variables = {
             name.strip(): value.strip() for name, value in (s.split(":", 1) for s in statements if s.startswith("--"))
         }
@@ -3273,6 +3291,7 @@ class TestStyles(unittest.TestCase):
                 "aria_disabled_disables",
                 "states_of_any_dialect",
                 "selectors_of_forms",
+                "selectors_of_locked_fields_and_ranges",
                 "controls_in_a_disabled_element",
                 "checked_follows_the_value",
                 "media_of_a_style_element",

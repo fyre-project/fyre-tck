@@ -187,8 +187,17 @@
       "json": "host_event_open_url.json",
       "record_kind": "OpenURL",
       "event_kind": 8,
-      "byte_length": 40,
-      "sha256": "042b3e1c4ce9f48c000911755bb11f2aa47884dda21732f0ca6020cbaf03386b"
+      "byte_length": 41,
+      "sha256": "b3f602ee832c009565f3e7adbd2f48b163eb39d3b9a616fadd9bb46ce0213852"
+    },
+    {
+      "name": "host_event_open_url_in_a_window",
+      "bin": "host_event_open_url_in_a_window.bin",
+      "json": "host_event_open_url_in_a_window.json",
+      "record_kind": "OpenURL",
+      "event_kind": 8,
+      "byte_length": 58,
+      "sha256": "c4c833ada98cc9107a8241c03a40ca807713d046c230ebb829ca90463a72283f"
     },
     {
       "name": "host_event_call",
@@ -387,8 +396,8 @@
         "InvalidTag"
       ],
       "reason": "OpenURL target 2 is unknown; only 0 (browser) and 1 (new window) are valid.",
-      "byte_length": 40,
-      "sha256": "7e9ee28eca7b1c7f5a566f08a909f5f7d280d69ac936470410b03acbc68ac49c"
+      "byte_length": 41,
+      "sha256": "e0362b839a72d402a3718cc3c85dca4c7942eae0588650876b82731bc6e6446d"
     },
     {
       "name": "invalid_request_cancelled_kind",

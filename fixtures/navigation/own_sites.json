@@ -77,13 +77,14 @@
   },
   "results": {
     "navigate_tab": "The tab shows the address",
-    "open_window": "A window of the app shows the address. An app with a single window shows it in the tab",
+    "open_window": "A new window of the app shows the address. An app with a single window shows it in the tab",
+    "show_in_the_window": "The window with this name shows the address and comes to the front, because the app has opened it before and it is still there",
     "open_outside": "The system opens the address, a website in its browser",
     "show_address": "The user sees the address, because the system has no browser",
     "nothing": "Nothing opens",
     "fails": "The tab stays where it is, and the client gets CRANE_EVENT_NAVIGATION_FAILURE"
   },
-  "expected_description": "An address with a user name or a password is always refused (SPEC.md Section 5.3): by the client if it sees the address, and otherwise by the engine. engine_sends: the CRANE_EVENT_OPEN_URL for the client, or null. Its has_user_activation is true for five seconds after a tap, and false for the first address of a tab. error_screen: the client also shows the lifecycle screen `error`.",
+  "expected_description": "An address with a user name or a password is always refused (SPEC.md Section 5.3): by the client if it sees the address, and otherwise by the engine. engine_sends: the CRANE_EVENT_OPEN_URL for the client, or null. Its has_user_activation is true for five seconds after a tap, and false for the first address of a tab. window_name: the name that the page has written, such as `print`, or null for `_blank`. open_windows: the names of the windows that the app has opened and that are still there. error_screen: the client also shows the lifecycle screen `error`.",
   "cases": [
     {
       "id": "link_to_an_own_site",
@@ -96,6 +97,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "open_outside",
@@ -114,6 +117,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "open_outside",
@@ -132,6 +137,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "open_outside",
@@ -150,6 +157,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "open_outside",
@@ -168,6 +177,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": false,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "show_address",
@@ -186,6 +197,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "navigate_tab",
@@ -204,6 +217,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "navigate_tab",
@@ -222,6 +237,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "open_outside",
@@ -240,6 +257,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": false,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "show_address",
@@ -258,6 +277,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "navigate_tab",
@@ -276,6 +297,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "navigate_tab",
@@ -294,6 +317,8 @@
       "has_user_activation": false,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "navigate_tab",
@@ -312,12 +337,15 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": {
           "event_kind": 8,
           "url": "https://news.example/today",
           "target": 0,
-          "has_user_activation": true
+          "has_user_activation": true,
+          "window_name": null
         },
         "result": "open_outside",
         "diagnostic": null,
@@ -335,12 +363,15 @@
       "has_user_activation": false,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": {
           "event_kind": 8,
           "url": "https://news.example/today",
           "target": 0,
-          "has_user_activation": false
+          "has_user_activation": false,
+          "window_name": null
         },
         "result": "nothing",
         "diagnostic": "FYRE-NAV-004",
@@ -358,12 +389,15 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": false,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": {
           "event_kind": 8,
           "url": "https://news.example/today",
           "target": 0,
-          "has_user_activation": true
+          "has_user_activation": true,
+          "window_name": null
         },
         "result": "show_address",
         "diagnostic": null,
@@ -381,6 +415,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "navigate_tab",
@@ -399,6 +435,8 @@
       "has_user_activation": false,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "navigate_tab",
@@ -417,12 +455,15 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": {
           "event_kind": 8,
           "url": "https://news.example/today",
           "target": 0,
-          "has_user_activation": true
+          "has_user_activation": true,
+          "window_name": null
         },
         "result": "open_outside",
         "diagnostic": null,
@@ -440,12 +481,15 @@
       "has_user_activation": false,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": {
           "event_kind": 8,
           "url": "https://news.example/today",
           "target": 0,
-          "has_user_activation": false
+          "has_user_activation": false,
+          "window_name": null
         },
         "result": "nothing",
         "diagnostic": "FYRE-NAV-004",
@@ -463,12 +507,15 @@
       "has_user_activation": false,
       "tab_has_shown_a_document": false,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": {
           "event_kind": 8,
           "url": "https://news.example/today",
           "target": 0,
-          "has_user_activation": false
+          "has_user_activation": false,
+          "window_name": null
         },
         "result": "nothing",
         "diagnostic": "FYRE-NAV-004",
@@ -486,6 +533,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "navigate_tab",
@@ -504,6 +553,8 @@
       "has_user_activation": false,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "navigate_tab",
@@ -522,12 +573,15 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": {
           "event_kind": 8,
           "url": "https://news.example/today?q=cats",
           "target": 0,
-          "has_user_activation": true
+          "has_user_activation": true,
+          "window_name": null
         },
         "result": "open_outside",
         "diagnostic": null,
@@ -545,12 +599,15 @@
       "has_user_activation": false,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": {
           "event_kind": 8,
           "url": "https://news.example/today?q=cats",
           "target": 0,
-          "has_user_activation": false
+          "has_user_activation": false,
+          "window_name": null
         },
         "result": "nothing",
         "diagnostic": "FYRE-NAV-004",
@@ -568,12 +625,15 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": false,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": {
           "event_kind": 8,
           "url": "https://news.example/today?q=cats",
           "target": 0,
-          "has_user_activation": true
+          "has_user_activation": true,
+          "window_name": null
         },
         "result": "show_address",
         "diagnostic": null,
@@ -591,6 +651,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "navigate_tab",
@@ -609,6 +671,8 @@
       "has_user_activation": false,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "navigate_tab",
@@ -627,6 +691,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "navigate_tab",
@@ -651,6 +717,8 @@
       "has_user_activation": false,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "navigate_tab",
@@ -675,12 +743,15 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": {
           "event_kind": 8,
           "url": "https://news.example/today",
           "target": 0,
-          "has_user_activation": true
+          "has_user_activation": true,
+          "window_name": null
         },
         "result": "open_outside",
         "diagnostic": null,
@@ -704,12 +775,15 @@
       "has_user_activation": false,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": {
           "event_kind": 8,
           "url": "https://news.example/today",
           "target": 0,
-          "has_user_activation": false
+          "has_user_activation": false,
+          "window_name": null
         },
         "result": "nothing",
         "diagnostic": "FYRE-NAV-004",
@@ -733,6 +807,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "nothing",
@@ -757,6 +833,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "navigate_tab",
@@ -785,6 +863,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "nothing",
@@ -813,12 +893,15 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": {
           "event_kind": 8,
           "url": "https://app.example/help",
           "target": 1,
-          "has_user_activation": true
+          "has_user_activation": true,
+          "window_name": null
         },
         "result": "open_window",
         "diagnostic": null,
@@ -836,12 +919,15 @@
       "has_user_activation": false,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": {
           "event_kind": 8,
           "url": "https://app.example/help",
           "target": 1,
-          "has_user_activation": false
+          "has_user_activation": false,
+          "window_name": null
         },
         "result": "nothing",
         "diagnostic": "FYRE-NAV-004",
@@ -859,12 +945,15 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": {
           "event_kind": 8,
           "url": "https://news.example/today",
           "target": 0,
-          "has_user_activation": true
+          "has_user_activation": true,
+          "window_name": null
         },
         "result": "open_outside",
         "diagnostic": null,
@@ -882,15 +971,154 @@
       "has_user_activation": false,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": {
           "event_kind": 8,
           "url": "https://news.example/today",
           "target": 0,
-          "has_user_activation": false
+          "has_user_activation": false,
+          "window_name": null
         },
         "result": "nothing",
         "diagnostic": "FYRE-NAV-004",
+        "error_screen": false
+      }
+    },
+    {
+      "id": "window_open_with_a_name",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example/print",
+      "via": "window_open",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "window_name": "print",
+      "open_windows": [],
+      "expected": {
+        "engine_sends": {
+          "event_kind": 8,
+          "url": "https://app.example/print",
+          "target": 1,
+          "has_user_activation": true,
+          "window_name": "print"
+        },
+        "result": "open_window",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "window_open_with_the_name_of_an_open_window",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example/print",
+      "via": "window_open",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "window_name": "print",
+      "open_windows": [
+        "print"
+      ],
+      "expected": {
+        "engine_sends": {
+          "event_kind": 8,
+          "url": "https://app.example/print",
+          "target": 1,
+          "has_user_activation": true,
+          "window_name": "print"
+        },
+        "result": "show_in_the_window",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "window_open_with_a_name_in_capitals",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example/print",
+      "via": "window_open",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "window_name": "Print",
+      "open_windows": [
+        "print"
+      ],
+      "expected": {
+        "engine_sends": {
+          "event_kind": 8,
+          "url": "https://app.example/print",
+          "target": 1,
+          "has_user_activation": true,
+          "window_name": "Print"
+        },
+        "result": "open_window",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "window_open_without_a_name",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://app.example/print",
+      "via": "window_open",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [
+        "print"
+      ],
+      "expected": {
+        "engine_sends": {
+          "event_kind": 8,
+          "url": "https://app.example/print",
+          "target": 1,
+          "has_user_activation": true,
+          "window_name": null
+        },
+        "result": "open_window",
+        "diagnostic": null,
+        "error_screen": false
+      }
+    },
+    {
+      "id": "window_open_of_another_site_with_a_name",
+      "sites": [
+        "https://app.example",
+        "https://shop.example:8443"
+      ],
+      "address": "https://news.example/today",
+      "via": "window_open",
+      "has_user_activation": true,
+      "tab_has_shown_a_document": true,
+      "system_has_browser": true,
+      "window_name": "news",
+      "open_windows": [],
+      "expected": {
+        "engine_sends": {
+          "event_kind": 8,
+          "url": "https://news.example/today",
+          "target": 0,
+          "has_user_activation": true,
+          "window_name": null
+        },
+        "result": "open_outside",
+        "diagnostic": null,
         "error_screen": false
       }
     },
@@ -905,6 +1133,8 @@
       "has_user_activation": false,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "navigate_tab",
@@ -923,6 +1153,8 @@
       "has_user_activation": false,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "open_outside",
@@ -941,6 +1173,8 @@
       "has_user_activation": false,
       "tab_has_shown_a_document": true,
       "system_has_browser": false,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "show_address",
@@ -959,12 +1193,15 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": {
           "event_kind": 8,
           "url": "https://app.example@evil.example/",
           "target": 0,
-          "has_user_activation": true
+          "has_user_activation": true,
+          "window_name": null
         },
         "result": "nothing",
         "diagnostic": "FYRE-ATTR-001",
@@ -982,12 +1219,15 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": {
           "event_kind": 8,
           "url": "https://me@app.example/help",
           "target": 1,
-          "has_user_activation": true
+          "has_user_activation": true,
+          "window_name": null
         },
         "result": "nothing",
         "diagnostic": "FYRE-ATTR-001",
@@ -1005,6 +1245,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "nothing",
@@ -1023,6 +1265,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "fails",
@@ -1041,6 +1285,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "nothing",
@@ -1059,6 +1305,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "nothing",
@@ -1077,6 +1325,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "nothing",
@@ -1095,6 +1345,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "nothing",
@@ -1113,6 +1365,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "fails",
@@ -1137,6 +1391,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "fails",
@@ -1161,6 +1417,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "navigate_tab",
@@ -1179,6 +1437,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "navigate_tab",
@@ -1197,12 +1457,15 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": {
           "event_kind": 8,
           "url": "https://app.example:8443/",
           "target": 0,
-          "has_user_activation": true
+          "has_user_activation": true,
+          "window_name": null
         },
         "result": "open_outside",
         "diagnostic": null,
@@ -1220,12 +1483,15 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": {
           "event_kind": 8,
           "url": "http://app.example/",
           "target": 0,
-          "has_user_activation": true
+          "has_user_activation": true,
+          "window_name": null
         },
         "result": "open_outside",
         "diagnostic": null,
@@ -1243,12 +1509,15 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": {
           "event_kind": 8,
           "url": "https://www.app.example/",
           "target": 0,
-          "has_user_activation": true
+          "has_user_activation": true,
+          "window_name": null
         },
         "result": "open_outside",
         "diagnostic": null,
@@ -1265,6 +1534,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "navigate_tab",
@@ -1282,6 +1553,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "navigate_tab",
@@ -1299,6 +1572,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "navigate_tab",
@@ -1316,12 +1591,15 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": {
           "event_kind": 8,
           "url": "https://munchen.example/",
           "target": 0,
-          "has_user_activation": true
+          "has_user_activation": true,
+          "window_name": null
         },
         "result": "open_outside",
         "diagnostic": null,
@@ -1339,12 +1617,15 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": {
           "event_kind": 8,
           "url": "https://app.example.evil.example/",
           "target": 0,
-          "has_user_activation": true
+          "has_user_activation": true,
+          "window_name": null
         },
         "result": "open_outside",
         "diagnostic": null,
@@ -1361,6 +1642,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "navigate_tab",
@@ -1378,6 +1661,8 @@
       "has_user_activation": true,
       "tab_has_shown_a_document": true,
       "system_has_browser": true,
+      "window_name": null,
+      "open_windows": [],
       "expected": {
         "engine_sends": null,
         "result": "open_outside",

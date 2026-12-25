@@ -708,6 +708,92 @@
       "differs_in": {}
     },
     {
+      "name": "a_window_with_a_name",
+      "standard": "4.10.19.6",
+      "description": "Every answer with this name comes into the same window. So the client gets the name with the address.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/orders/print\" target=\"print\"><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/orders/print\" target=\"print\"><input name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": null,
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {},
+      "opens": {
+        "url": "https://app.example/orders/print?q=cats",
+        "target": 1,
+        "window_name": "print"
+      }
+    },
+    {
+      "name": "a_button_that_names_another_window",
+      "standard": "4.10.19.6",
+      "description": "`formtarget` of the button counts more than `target` of the form. Upper and lower case are different names.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/orders/print\" target=\"print\"><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\" formtarget=\"Print\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/orders/print\" target=\"print\"><input name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\" formtarget=\"Print\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": null,
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {},
+      "opens": {
+        "url": "https://app.example/orders/print?q=cats",
+        "target": 1,
+        "window_name": "Print"
+      }
+    },
+    {
       "name": "an_unknown_method",
       "standard": "4.10.19.6",
       "description": "It counts as `get`.",

@@ -350,6 +350,7 @@ class WireEncoder:
         self.write_str(request["url"])
         self.write_u8(request["target"])
         self.write_bool(request["has_user_activation"])
+        self.write_opt_str(request["window_name"])
 
     def write_call(self, call: dict[str, Any]) -> None:
         self.write_u64(call["id"])
@@ -1179,8 +1180,19 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         "target": 0,
         "target_name": "browser",
         "has_user_activation": True,
+        "window_name": None,
     }
     add_valid("host_event_open_url", "OpenURL", encode(WireEncoder.write_open_url, open_url), open_url, event_kind=8)
+    # The same window shows every address with this name
+    in_a_window = {
+        **open_url,
+        "url": "https://app.example/orders/5/print",
+        "target": 1,
+        "target_name": "new window",
+        "window_name": "print",
+    }
+    raw_window = encode(WireEncoder.write_open_url, in_a_window)
+    add_valid("host_event_open_url_in_a_window", "OpenURL", raw_window, in_a_window, event_kind=8)
 
     call = {
         "id": 12,
@@ -4554,9 +4566,12 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
         first_document: bool = False,
         system_has_browser: bool = True,
         sites: list[str] | None = None,
+        window_name: str | None = None,
+        open_windows: list[str] | None = None,
     ) -> dict[str, Any]:
         """`target` is the one in CRANE_EVENT_OPEN_URL, or None if the engine sends no such event."""
-        event = {"event_kind": 8, "url": address, "target": target, "has_user_activation": tap}
+        name = window_name if target == 1 else None
+        event = {"event_kind": 8, "url": address, "target": target, "has_user_activation": tap, "window_name": name}
         return {
             "id": case_id,
             "sites": sites or [app, shop],
@@ -4565,6 +4580,8 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
             "has_user_activation": tap,
             "tab_has_shown_a_document": not first_document,
             "system_has_browser": system_has_browser,
+            "window_name": window_name,
+            "open_windows": open_windows or [],
             "expected": {
                 "engine_sends": None if target is None else event,
                 "result": result,
@@ -4628,6 +4645,27 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
         case("window_open_of_an_own_site_without_a_tap", "window_open", f"{app}/help", "nothing", target=1, **no_tap),
         case("window_open_of_another_site", "window_open", elsewhere, "open_outside", target=0),
         case("window_open_of_another_site_without_a_tap", "window_open", elsewhere, "nothing", target=0, **no_tap),
+        case("window_open_with_a_name", "window_open", f"{app}/print", "open_window", target=1, window_name="print"),
+        case(
+            "window_open_with_the_name_of_an_open_window",
+            "window_open",
+            f"{app}/print",
+            "show_in_the_window",
+            target=1,
+            window_name="print",
+            open_windows=["print"],
+        ),
+        case(
+            "window_open_with_a_name_in_capitals",
+            "window_open",
+            f"{app}/print",
+            "open_window",
+            target=1,
+            window_name="Print",
+            open_windows=["print"],
+        ),
+        case("window_open_without_a_name", "window_open", f"{app}/print", "open_window", target=1, open_windows=["print"]),
+        case("window_open_of_another_site_with_a_name", "window_open", elsewhere, "open_outside", target=0, window_name="news"),
         # The app decides by itself, so nobody has to tap, and the engine never hears of another site
         case("app_opens_an_own_site", "app", f"{app}/orders", "navigate_tab", tap=False),
         case("app_opens_another_site", "app", elsewhere, "open_outside", tap=False),
@@ -4720,13 +4758,14 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
         },
         "results": {
             "navigate_tab": "The tab shows the address",
-            "open_window": "A window of the app shows the address. An app with a single window shows it in the tab",
+            "open_window": "A new window of the app shows the address. An app with a single window shows it in the tab",
+            "show_in_the_window": "The window with this name shows the address and comes to the front, because the app has opened it before and it is still there",
             "open_outside": "The system opens the address, a website in its browser",
             "show_address": "The user sees the address, because the system has no browser",
             "nothing": "Nothing opens",
             "fails": "The tab stays where it is, and the client gets CRANE_EVENT_NAVIGATION_FAILURE",
         },
-        "expected_description": "An address with a user name or a password is always refused (SPEC.md Section 5.3): by the client if it sees the address, and otherwise by the engine. engine_sends: the CRANE_EVENT_OPEN_URL for the client, or null. Its has_user_activation is true for five seconds after a tap, and false for the first address of a tab. error_screen: the client also shows the lifecycle screen `error`.",
+        "expected_description": "An address with a user name or a password is always refused (SPEC.md Section 5.3): by the client if it sees the address, and otherwise by the engine. engine_sends: the CRANE_EVENT_OPEN_URL for the client, or null. Its has_user_activation is true for five seconds after a tap, and false for the first address of a tab. window_name: the name that the page has written, such as `print`, or null for `_blank`. open_windows: the names of the windows that the app has opened and that are still there. error_screen: the client also shows the lifecycle screen `error`.",
         "cases": cases,
     }
     write_json(out_dir / "navigation" / "own_sites.json", doc)
@@ -4898,7 +4937,7 @@ def generate_leaving_suite(out_dir: Path) -> dict[str, Any]:
         "push_state": (script("history.pushState", f"{form}?page=2"), [navigation(f"{form}?page=2", 2, kind=1)]),
         "replace_state": (script("history.replaceState", f"{form}?page=2"), [navigation(f"{form}?page=2", 1, kind=2)]),
         "a_link_within_the_page": (link(f"{form}#top"), [navigation(f"{form}#top", 2, kind=1)]),
-        "another_website": (script("location.assign", news), [client(8, url=news, target=0, has_user_activation=True)]),
+        "another_website": (script("location.assign", news), [client(8, url=news, target=0, has_user_activation=True, window_name=None)]),
         "no_content": (with_answer(204), [server(done)]),
         "a_file": (with_answer(200, Content_Type="application/pdf"), [server(done), client(17, url=done, **report)]),
         "a_failure": (with_answer(500), [server(done), client(5, url=done, status_code=500, is_offline=False)]),
@@ -7593,10 +7632,11 @@ def form_case(
     profile: dict[str, str] | None = None,
     headers: dict[str, str] | None = None,
     event_names: list[str] | None = None,
+    opens: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """`events` is written like "click go, submit form go". `wrong` has the id of each wrong control and its mistake, and
     the user is told about the first one, unless `told` names another one or nobody. `headers` come with the page.
-    `event_names` says which events count, if they are not the usual ones."""
+    `event_names` says which events count, if they are not the usual ones. `opens` is what the client opens outside of the tab."""
     if html == SAME_PAGE:
         html = "".join(map(html_of, ElementTree.fromstring(f"<body>{vml}</body>")))
     controls = [{"id": control, "mistake": mistake} for control, mistake in (wrong or {}).items()]
@@ -7622,6 +7662,7 @@ def form_case(
         **({"profile": profile} if profile else {}),
         **({"headers": headers} if headers else {}),
         **({"event_names": event_names} if event_names else {}),
+        **({"opens": opens} if opens else {}),
     }
 
 
@@ -8610,6 +8651,11 @@ def forgotten_values() -> list[dict[str, Any]]:
     ]
 
 
+def in_window(path: str, name: str | None = None) -> dict[str, Any]:
+    """What the client gets for another window of the app (CRANE_EVENT_OPEN_URL)"""
+    return {"url": APP + path, "target": 1, "window_name": name}
+
+
 def form_request_cases() -> list[dict[str, Any]]:
     """How it is sent. Web platform tests about it: urlencoded2.window.js, multipart-formdata.window.js, text-plain.window.js,
     form-action-submission.html, submit-entity-body.html."""
@@ -8724,6 +8770,24 @@ def form_request_cases() -> list[dict[str, Any]]:
                 on("submit", "form", "setAttribute", "pay", name="formaction", value="/orders/later"),
                 on("submit", "form", "remove", "buttons"),
             ],
+        ),
+        # Another window
+        goes(
+            "a_window_with_a_name",
+            "4.10.19.6",
+            "Every answer with this name comes into the same window. So the client gets the name with the address.",
+            'action="/orders/print" target="print"',
+            None,
+            opens=in_window("/orders/print?q=cats", "print"),
+        ),
+        goes(
+            "a_button_that_names_another_window",
+            "4.10.19.6",
+            "`formtarget` of the button counts more than `target` of the form. Upper and lower case are different names.",
+            'action="/orders/print" target="print"',
+            None,
+            button=button('formtarget="Print"'),
+            opens=in_window("/orders/print?q=cats", "Print"),
         ),
         goes(
             "an_unknown_method",

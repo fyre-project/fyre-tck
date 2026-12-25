@@ -525,6 +525,7 @@ class StrictWireDecoder:
             "url": self.read_str(),
             "target": self.read_enum("OpenURLTarget", 1),
             "has_user_activation": self.read_bool(),
+            "window_name": self.read_opt_str(),
         }
 
     def read_call(self) -> dict[str, Any]:
@@ -1259,6 +1260,8 @@ const History = struct { urls: []const []const u8, index: i32 };
 const Shown = struct { url: []const u8, is_the_same_page: bool };
 const InvalidControl = struct { id: []const u8, mistake: []const u8 };
 const Dismiss = struct { id: []const u8, return_value: ?[]const u8 };
+/// What the client opens outside of the tab
+const Opened = struct { url: []const u8, target: u8, window_name: ?[]const u8 };
 const Case = struct {
     name: []const u8,
     url: []const u8,
@@ -1269,6 +1272,7 @@ const Case = struct {
     request: ?Request = null,
     invalid_controls: []const InvalidControl = &.{},
     dismiss: ?Dismiss = null,
+    opens: ?Opened = null,
     // Only in answers.json
     answers: []const Answer = &.{},
     requests: []const Request = &.{},
@@ -1318,6 +1322,7 @@ const World = struct {
     requests: std.ArrayList(Request) = .empty,
     invalid_controls: std.ArrayList(InvalidControl) = .empty,
     dismiss: ?Dismiss = null,
+    opens: ?Opened = null,
     answers: []const Answer = &.{},
     history: ?History = null,
     shows: ?Shown = null,
@@ -1353,6 +1358,10 @@ const World = struct {
             5 => {
                 const failure = try dec.readNavigationFailure(self.arena);
                 self.mistake = try std.fmt.allocPrint(self.arena, "{s} fails: {s}", .{ failure.url, failure.message });
+            },
+            8 => {
+                const open_url = try dec.readOpenURL(self.arena);
+                self.opens = .{ .url = open_url.url, .target = @intFromEnum(open_url.target), .window_name = open_url.window_name };
             },
             9 => {
                 const call = try dec.readCall(self.arena);
@@ -1595,6 +1604,7 @@ const World = struct {
         try std.testing.expectEqualDeep(self.case.events, self.events.items);
         try std.testing.expectEqualDeep(self.case.invalid_controls, self.invalid_controls.items);
         try std.testing.expectEqualDeep(self.case.dismiss, self.dismiss);
+        try std.testing.expectEqualDeep(self.case.opens, self.opens);
         if (self.case.history != null) {
             try std.testing.expectEqualDeep(self.case.history, self.history);
             try std.testing.expectEqualDeep(self.case.shows, self.shows);
@@ -1647,6 +1657,7 @@ fn runForms(comptime file: []const u8) !void {
                 .requests = world.requests.items,
                 .invalid_controls = world.invalid_controls.items,
                 .dismiss = world.dismiss,
+                .opens = world.opens,
                 .history = world.history,
                 .shows = world.shows,
             }, .{}) });
@@ -1883,7 +1894,13 @@ const App = struct {
             },
             8 => {
                 const open_url = try dec.readOpenURL(self.arena);
-                self.note(.{ .client_gets = .{ .event_kind = kind, .url = open_url.url, .target = @intFromEnum(open_url.target), .has_user_activation = open_url.has_user_activation } });
+                self.note(.{ .client_gets = .{
+                    .event_kind = kind,
+                    .url = open_url.url,
+                    .target = @intFromEnum(open_url.target),
+                    .has_user_activation = open_url.has_user_activation,
+                    .window_name = open_url.window_name,
+                } });
             },
             11 => self.note(.{ .client_gets = .{ .event_kind = kind, .kind = @intFromEnum((try dec.readRequestCancelled()).kind) } }),
             15 => {

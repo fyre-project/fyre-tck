@@ -449,6 +449,7 @@ class IndependentWireDecoder:
             "url": self.utf8_str(),
             "target": self.choice("OpenURLTarget", 1),
             "has_user_activation": self.flag(),
+            "window_name": self.opt_str(),
         }
 
     def call(self) -> dict[str, Any]:
@@ -1602,13 +1603,15 @@ def follow_address(case: dict[str, Any]) -> dict[str, Any]:
         "url": case["address"],
         "target": target,
         "has_user_activation": case["has_user_activation"],
+        "window_name": case["window_name"] if is_own else None,
     }
     result["error_screen"] = not case["tab_has_shown_a_document"]
     if not case["has_user_activation"]:
         return {**result, "result": "nothing", "diagnostic": "FYRE-NAV-004"}
     if has_user_name:
         return {**result, "result": "nothing", "diagnostic": "FYRE-ATTR-001"}
-    return {**result, "result": "open_window" if target == 1 else outside}
+    in_a_window = "show_in_the_window" if case["window_name"] in case["open_windows"] else "open_window"
+    return {**result, "result": in_a_window if target == 1 else outside}
 
 
 def computed_type(headers: dict[str, str], body: bytes) -> str:
@@ -1790,7 +1793,7 @@ class PagesThatAsk:
             self.touch()
         site = "/".join(self.url.split("/")[:3])
         if not url.startswith(site + "/"):
-            self.client_gets(8, url=url, target=0, has_user_activation=self.front["is_touched"])
+            self.client_gets(8, url=url, target=0, has_user_activation=self.front["is_touched"], window_name=None)
             return
         if "#" in url and url.split("#")[0] == self.url.split("#")[0]:
             self.change_address(url, is_new_entry=True)
@@ -2806,8 +2809,8 @@ class TestWireNegativeFixtures(unittest.TestCase):
         decode_record("RenderCommit", MAGIC_BYTES_LE + v1[4:])
 
         target = bytearray((WIRE_DIR / "invalid_open_url_target.bin").read_bytes())
-        self.assertEqual(target[-2], 2)
-        target[-2] = 1
+        self.assertEqual(target[-3], 2)
+        target[-3] = 1
         decode_record("OpenURL", bytes(target))
 
         cancelled = bytearray((WIRE_DIR / "invalid_request_cancelled_kind.bin").read_bytes())
@@ -3122,7 +3125,7 @@ class TestForms(unittest.TestCase):
                 if case in self.groups["answers"]:
                     results = ["answers", "requests", "history", "shows"]
                 self.assertEqual(
-                    [field for field in case if field not in ("profile", "headers", "event_names", "can_begin")],
+                    [field for field in case if field not in ("profile", "headers", "event_names", "can_begin", "opens")],
                     ["name", "standard", "description", "note", "url", "vml", "html", "listeners", "steps", "events"]
                     + [*results, "differs_in"],
                 )
@@ -3164,6 +3167,8 @@ class TestForms(unittest.TestCase):
                 self.assertIn(case["told"], [None, *wrong])
                 if dismiss := case["dismiss"]:
                     self.assertEqual((list(dismiss), request, wrong), (["id", "return_value"], None, []))
+                if opened := case.get("opens"):
+                    self.assertEqual((list(opened), request, wrong), (["url", "target", "window_name"], None, []))
                 if request is None:
                     continue
                 last = [event["event"] for event in case["events"] if event["event"] not in ("input", "change")][-1]

@@ -3456,7 +3456,8 @@
                 "event_kind": 8,
                 "url": "https://news.example/today",
                 "target": 0,
-                "has_user_activation": true
+                "has_user_activation": true,
+                "window_name": null
               }
             }
           ]

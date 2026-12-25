@@ -36,6 +36,7 @@ from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, NamedTuple
+from urllib.parse import unquote
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
 SUITES = ("forms", "leaving", "files")
@@ -239,6 +240,7 @@ class Site:
         def here(headers: dict[str, str]) -> dict[str, str]:
             return {name: value.replace(APP, self.origin) for name, value in headers.items()}
 
+        self.window_name: str | None = None
         self.page, self.headers = page, here(headers or {})
         self.answers = [answer._replace(headers=here(answer.headers)) for answer in answers or []]
         self.pages: dict[str, Response] = {}
@@ -256,6 +258,9 @@ class Site:
             return Response(content, {**own, **self.headers})
         if path == "/heard":
             self.has_heard.set()
+            return Response(b"", status=204)
+        if path.startswith("/window?"):
+            self.window_name = unquote(path.partition("?")[2])
             return Response(b"", status=204)
         self.requests.append({"method": method, "path": path, "content_type": content_type, "body": body})
         self.is_answering.wait(PATIENCE)
@@ -353,6 +358,7 @@ class Browser:
 
     name: str
     version = ""
+    opens_windows = True
     process: subprocess.Popen[Any] | None = None
 
     def __init__(self, folder: Path) -> None:
@@ -595,6 +601,7 @@ class WebKit(Browser):
     """The engine of Safari, in a small program of our own, because Safari itself would open a window."""
 
     name = "WebKit"
+    opens_windows = False  # A web view has only one.
     keys = {"Enter": ("\r", 36), "Backspace": ("\x7f", 51), "ArrowRight": ("\uf703", 124)}
     # The program must not play the alert sound of the Mac. And without the service for trackers, macOS saves no settings
     # for it in the library of the user.
@@ -723,11 +730,15 @@ def take_step(browser: Browser, step: dict[str, Any]) -> str | None:
     return None
 
 
+# Tells the server the name of its window.
+IN_A_WINDOW = "<!doctype html><title>The window</title><script>fetch('/window?' + encodeURIComponent(window.name))</script>"
+
+
 def run(browser: Browser, site: Site, case: dict[str, Any]) -> dict[str, Any]:
     """What a browser does with a case, in the form of the case itself."""
     browser.open("about:blank")  # Otherwise an address that only differs in its fragment would load nothing.
     wait_for("an empty page", lambda: browser.ask("location.href") == "about:blank")
-    site.expect(page_of(case), case.get("headers"))
+    site.expect(page_of(case), case.get("headers"), [Response(IN_A_WINDOW.encode())] if "opens" in case else None)
     browser.open(case["url"].replace(APP, site.origin))
     wait_for("the page", lambda: browser.ask("document.readyState == 'complete' && window.kit != undefined"))
     browser.evaluate(f"kit.listen({json.dumps(case['listeners'])})")
@@ -742,6 +753,11 @@ def run(browser: Browser, site: Site, case: dict[str, Any]) -> dict[str, Any]:
 
     found = wait_for("the end of the case", result)
     url = found.pop("url")
+    if "opens" in case:
+        wait_for("the window", lambda: site.window_name is not None)
+        request = site.requests.pop()
+        found["opens"] = {"url": APP + request["path"], "target": 1, "window_name": site.window_name or None}
+        browser.new_page()  # The one that has opened the window is behind it.
     if len(site.requests) != (1 if url else 0):
         surprises.append(f"{len(site.requests)} requests, and the browser shows {url or 'the page of the case'}")
     if browser.name in ("Chrome", "WebKit"):
@@ -934,11 +950,14 @@ class Case(NamedTuple):
     standard: str
     differs_in: dict[str, str]
     differences: Callable[[Browser, Site], list[str]]
+    opens_a_window: bool = False
 
 
 def form_case(case: dict[str, Any]) -> Case:
     play = run_with_answers if "answers" in case else run
-    return Case(case["name"], case["standard"], case["differs_in"], lambda *place: differences(case, play(*place, case)))
+    return Case(
+        case["name"], case["standard"], case["differs_in"], lambda *place: differences(case, play(*place, case)), "opens" in case
+    )
 
 
 def leaving_case(case: dict[str, Any]) -> Case:
@@ -986,6 +1005,8 @@ def compare(kind: type[Browser], cases: list[Case]) -> bool:
     """Runs all cases in one browser and prints what it does. True if it does nothing that the cases do not say."""
     folder = Path(tempfile.mkdtemp(prefix="fyre-tck-browser-"))
     site, browser = Site(), kind(folder)
+    if not kind.opens_windows:
+        cases = [case for case in cases if not case.opens_a_window]
     known: list[str] = []
     problems: list[str] = []
     try:

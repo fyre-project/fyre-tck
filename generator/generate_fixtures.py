@@ -4930,6 +4930,21 @@ def generate_leaving_suite(out_dir: Path) -> dict[str, Any]:
         step(link(form), server(form), hears, navigation(form, 2)),
         step(back(waits=False), hears, navigation(done, 1, is_restored=True)),
         step(reload, hears, server(done), navigation(done, 1)), pages=[below, page(form)], entry=-1)  # fmt: skip
+    many = [page(start), *(page(f"{done}?{number}", is_touched=False) for number in range(1, 130))]
+    add("back_over_more_than_a_hundred_pages", "the_user_goes_back", "not_asked",
+        "For example to the first page of a stack. The engine keeps at least 200 entries for the user, and builds the page again.",
+        step(back(by=129, waits=False), hears, navigation(start, 0)),
+        step(link(form), server(form), hears, navigation(form, 1)), pages=many, entry=-1)  # fmt: skip
+
+    def goes(by: int) -> dict[str, Any]:
+        return {"app": "goes_through_the_history", "by": by}
+
+    add("a_step_of_the_app_that_is_too_long", "the_user_goes_back", "not_asked",
+        "It goes as far as it can. If that is nowhere, the engine says which page stays, because the client can have gone there already.",
+        step(goes(-5), hears, first_page_again), step(goes(-1), navigation(start, 0, kind=3)),
+        step(goes(5), hears, navigation(form, 1, is_restored=True)), step(goes(1), stays), pages=[below, page(form)], entry=-1)  # fmt: skip
+    add("a_step_of_a_script_that_is_too_long", "a_script_goes_back", "not_asked", "Nothing happens, as in a browser.",
+        step(script("history.go", by=-5)), step(script("history.go", by=5)), pages=[below, page(form)], entry=-1)  # fmt: skip
 
     after_the_answer, at_once = "after_the_answer", "at_once"
     what_happens = {
@@ -4965,7 +4980,7 @@ def generate_leaving_suite(out_dir: Path) -> dict[str, Any]:
             name: {"description": text, "the_page_hears_it": when, "the_user_can_be_asked": name in asked}
             for name, (text, when) in what_happens.items()
         },
-        "scenarios_description": "Each one is about one tab. The user has opened `pages` one after the other, so the last one is in front and covers the others. `listener` says what the script of a page does with `beforeunload`: it `cancels` it, `does_nothing`, or `hangs` and never comes back. It needs `answers_after_ms` for that. Null: it does not listen. `is_touched`: the user has pressed a key on this page. `entry_that_can_ask` is what the last CRANE_EVENT_BEFOREUNLOAD said before the first step, or -1. Each page has a form with `post`, and `url` is its address in `sends_the_form`, where the user presses its button, and in `form.submit`. `answers` are those of the server to the next requests. After them, it always answers with a page. Time only passes with `time_passes_ms`. `client_waits`: the client moves nothing by itself, but asks the engine first. `app` stands for what the client does without the user: it closes the tab with `promptUnload = false`, or calls `retry(tabID, false)`. The user `goes_to_another_stack` that shows the page with this `url`. An `entry_index` of 2147483647 stands for a page outside of the history (SPEC.md Section 9.1). `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Commits are left out, and `tab_id`, and the text in the console. A message in the console without a `level` can have any.",
+        "scenarios_description": "Each one is about one tab. The user has opened `pages` one after the other, so the last one is in front and covers the others. `listener` says what the script of a page does with `beforeunload`: it `cancels` it, `does_nothing`, or `hangs` and never comes back. It needs `answers_after_ms` for that. Null: it does not listen. `is_touched`: the user has pressed a key on this page. `entry_that_can_ask` is what the last CRANE_EVENT_BEFOREUNLOAD said before the first step, or -1. Each page has a form with `post`, and `url` is its address in `sends_the_form`, where the user presses its button, and in `form.submit`. `answers` are those of the server to the next requests. After them, it always answers with a page. Time only passes with `time_passes_ms`. `client_waits`: the client moves nothing by itself, but asks the engine first. `app` stands for what the client does without the user: it closes the tab with `promptUnload = false`, or calls `retry(tabID, false)` or `goHistory(tabID, by)`. For `history.go`, `by` is its number, too. The user `goes_to_another_stack` that shows the page with this `url`. An `entry_index` of 2147483647 stands for a page outside of the history (SPEC.md Section 9.1). `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Commits are left out, and `tab_id`, and the text in the console. A message in the console without a `level` can have any.",
         "scenarios": scenarios,
         "browser_cases_description": "What a browser does with the same page on the web. It decides before the request, so it also asks where an app does not: before a page that the user can come back to, and before a file. `the_page_hears_it` says whether the event comes before the request, without one, or not at all. `listener` is what a script does with the `event`. `differs_in` names the browsers that do something else than the standard. `what_happens` is the same in an app.",
         "browser_cases": leaving_a_page_in_a_browser(),

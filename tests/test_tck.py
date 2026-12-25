@@ -1644,13 +1644,14 @@ OUTSIDE = 2**31 - 1  # The `entry_index` of a page outside of the history that c
 class PagesThatAsk:
     """A tab and its history: which page hears `beforeunload`, when the user is asked, and what the client gets (9.5)."""
 
-    PATIENCE_MS = 1000
+    PATIENCE_MS, KEPT_PAGES = 1000, 8
 
     def __init__(self, scenario: dict[str, Any]) -> None:
         pages = [{**page, "has_cancelled": page["listener"] == "cancels", "is_left": False} for page in scenario["pages"]]
         self.entries = [(page["url"], page) for page in pages]
         self.outside: list[tuple[str, dict[str, Any]]] = []  # What only another stack still shows
         self.current = len(pages) - 1
+        self.covered = pages[:-1]  # In the order in which that has happened
         self.is_script_closable = scenario["is_script_closable"]
         self.log: list[dict[str, Any]] = []
         self.departure: dict[str, Any] | None = None  # What waits for a page or for the user
@@ -1733,8 +1734,11 @@ class PagesThatAsk:
             self.leave(everything, lambda: self.client_gets(16))
         elif action in ("reloads", "location.reload", "retries"):
             self.leave([self.front], lambda: self.load_again(step), can_ask="app" not in step)
-        elif action in ("goes_back", "history.back"):
-            target = self.current - step["by"]
+        elif action in ("goes_back", "history.back", "goes_through_the_history", "history.go"):
+            wanted = self.current + (step["by"] if action in ("goes_through_the_history", "history.go") else -step["by"])
+            target = min(max(wanted, 0), len(self.entries) - 1)
+            if self.is_from_page and target != wanted:
+                return
             if self.entries[target][1] is self.front:
                 self.current = target
                 self.navigates(3)
@@ -1825,6 +1829,7 @@ class PagesThatAsk:
         return url, page
 
     def show(self, url: str, hint: int) -> None:
+        self.covered.append(self.front)
         if hint == 5:
             self.entries, self.outside, self.current = [], [], 0
         elif hint == 2:
@@ -1862,9 +1867,11 @@ class PagesThatAsk:
     def go_back(self, target: int, lost: list[dict[str, Any]]) -> None:
         for page in lost:
             page["is_left"] = True
+        kept, before = self.covered[-self.KEPT_PAGES :], self.front
         self.current = target
         self.front["is_left"] = False
-        self.navigates(0, is_restored=True)
+        self.covered = [page for page in self.covered if page is not self.front] + [before]
+        self.navigates(0, is_restored=any(page is self.front for page in kept))
 
     def change_address(self, url: str, is_new_entry: bool) -> None:
         page = self.front

@@ -119,7 +119,7 @@
       "the_user_can_be_asked": false
     }
   },
-  "scenarios_description": "Each one is about one tab. The user has opened `pages` one after the other, so the last one is in front and covers the others. `listener` says what the script of a page does with `beforeunload`: it `cancels` it, `does_nothing`, or `hangs` and never comes back. It needs `answers_after_ms` for that. Null: it does not listen. `is_touched`: the user has pressed a key on this page. `entry_that_can_ask` is what the last CRANE_EVENT_BEFOREUNLOAD said before the first step, or -1. Each page has a form with `post`, and `url` is its address in `sends_the_form`, where the user presses its button, and in `form.submit`. `answers` are those of the server to the next requests. After them, it always answers with a page. Time only passes with `time_passes_ms`. `client_waits`: the client moves nothing by itself, but asks the engine first. `app` stands for what the client does without the user: it closes the tab with `promptUnload = false`, or calls `retry(tabID, false)`. The user `goes_to_another_stack` that shows the page with this `url`. An `entry_index` of 2147483647 stands for a page outside of the history (SPEC.md Section 9.1). `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Commits are left out, and `tab_id`, and the text in the console. A message in the console without a `level` can have any.",
+  "scenarios_description": "Each one is about one tab. The user has opened `pages` one after the other, so the last one is in front and covers the others. `listener` says what the script of a page does with `beforeunload`: it `cancels` it, `does_nothing`, or `hangs` and never comes back. It needs `answers_after_ms` for that. Null: it does not listen. `is_touched`: the user has pressed a key on this page. `entry_that_can_ask` is what the last CRANE_EVENT_BEFOREUNLOAD said before the first step, or -1. Each page has a form with `post`, and `url` is its address in `sends_the_form`, where the user presses its button, and in `form.submit`. `answers` are those of the server to the next requests. After them, it always answers with a page. Time only passes with `time_passes_ms`. `client_waits`: the client moves nothing by itself, but asks the engine first. `app` stands for what the client does without the user: it closes the tab with `promptUnload = false`, or calls `retry(tabID, false)` or `goHistory(tabID, by)`. For `history.go`, `by` is its number, too. The user `goes_to_another_stack` that shows the page with this `url`. An `entry_index` of 2147483647 stands for a page outside of the history (SPEC.md Section 9.1). `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Commits are left out, and `tab_id`, and the text in the console. A message in the console without a `level` can have any.",
   "scenarios": [
     {
       "id": "a_script_replaces_the_page_yes",
@@ -5694,6 +5694,973 @@
               }
             }
           ]
+        }
+      ]
+    },
+    {
+      "id": "back_over_more_than_a_hundred_pages",
+      "what_happens": "the_user_goes_back",
+      "how_it_ends": "not_asked",
+      "description": "For example to the first page of a stack. The engine keeps at least 200 entries for the user, and builds the page again.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/done?1",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?2",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?3",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?4",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?5",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?6",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?7",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?8",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?9",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?10",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?11",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?12",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?13",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?14",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?15",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?16",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?17",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?18",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?19",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?20",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?21",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?22",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?23",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?24",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?25",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?26",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?27",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?28",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?29",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?30",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?31",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?32",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?33",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?34",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?35",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?36",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?37",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?38",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?39",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?40",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?41",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?42",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?43",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?44",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?45",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?46",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?47",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?48",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?49",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?50",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?51",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?52",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?53",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?54",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?55",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?56",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?57",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?58",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?59",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?60",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?61",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?62",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?63",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?64",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?65",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?66",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?67",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?68",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?69",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?70",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?71",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?72",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?73",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?74",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?75",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?76",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?77",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?78",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?79",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?80",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?81",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?82",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?83",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?84",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?85",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?86",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?87",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?88",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?89",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?90",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?91",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?92",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?93",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?94",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?95",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?96",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?97",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?98",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?99",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?100",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?101",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?102",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?103",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?104",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?105",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?106",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?107",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?108",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?109",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?110",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?111",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?112",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?113",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?114",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?115",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?116",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?117",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?118",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?119",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?120",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?121",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?122",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?123",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?124",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?125",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?126",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?127",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?128",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        },
+        {
+          "url": "https://app.example/done?129",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": false
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": -1,
+      "steps": [
+        {
+          "user": "goes_back",
+          "by": 129,
+          "client_waits": false,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ]
+        },
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/form",
+          "presentation_hint": 0,
+          "answers": [],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/form"
+              }
+            },
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/form",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_step_of_the_app_that_is_too_long",
+      "what_happens": "the_user_goes_back",
+      "how_it_ends": "not_asked",
+      "description": "It goes as far as it can. If that is nowhere, the engine says which page stays, because the client can have gone there already.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": -1,
+      "steps": [
+        {
+          "app": "goes_through_the_history",
+          "by": -5,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": true
+              }
+            }
+          ]
+        },
+        {
+          "app": "goes_through_the_history",
+          "by": -1,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 3,
+                "url": "https://app.example/",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ]
+        },
+        {
+          "app": "goes_through_the_history",
+          "by": 5,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/form",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": true
+              }
+            }
+          ]
+        },
+        {
+          "app": "goes_through_the_history",
+          "by": 1,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 3,
+                "url": "https://app.example/form",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_step_of_a_script_that_is_too_long",
+      "what_happens": "a_script_goes_back",
+      "how_it_ends": "not_asked",
+      "description": "Nothing happens, as in a browser.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": -1,
+      "steps": [
+        {
+          "script": "history.go",
+          "by": -5,
+          "expected": []
+        },
+        {
+          "script": "history.go",
+          "by": 5,
+          "expected": []
         }
       ]
     }

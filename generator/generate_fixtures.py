@@ -9832,6 +9832,31 @@ def form_check_cases() -> list[dict[str, Any]]:
             "a=&b=&c=ada",
         ),
         sends(
+            "read_only_inputs_are_not_checked",
+            "4.10.5.3.3",
+            "HTML says this about every `<input>` with `readonly`, also where the user can still change the value.",
+            '<Toggle name="a" required="true" readonly="true"/><Slider id="b" name="b" value="0" readonly="true"/>'
+            '<Stepper id="c" name="c" value="1" readonly="true"/><ColorPicker id="d" name="d" readonly="true"/>'
+            '<Button name="e" required="true" readonly="true" choosing="false" '
+            'style="fileImporter(isPresented: attr(choosing), allowedContentTypes: [.plainText], onCompletion: chosen)">Choose</Button>'
+            '<PhotosPicker name="f" required="true" readonly="true"/>',
+            "b=0&c=1&d=%23000000&e=&f=",
+            *(script("setCustomValidity", control, value="No.") for control in "bcd"),
+        ),
+        form_case(
+            "read_only_choices_and_buttons_are_checked",
+            "4.10.5.3.3",
+            "In HTML, these are a `<select>` and a `<button>`, which have no `readonly`.",
+            page(
+                '<Picker id="a" name="a" required="true" readonly="true"><Text tag="s">Small</Text></Picker>'
+                '<List id="b" name="b" selection="[]" required="true" readonly="true"><Text tag="x">Inbox</Text></List>',
+                '<Button id="go" type="submit" readonly="true">Go</Button>',
+            ),
+            [script("setCustomValidity", "go", value="No."), press("go")],
+            "click go, invalid a, invalid b, invalid go",
+            wrong={"a": "valueMissing", "b": "valueMissing", "go": "customError"},
+        ),
+        sends(
             "hidden_controls_are_not_checked",
             "4.10.5.1.1",
             "The user could not see what is wrong with a control that has `hidden` itself.",

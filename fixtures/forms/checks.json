@@ -930,6 +930,128 @@
       "differs_in": {}
     },
     {
+      "name": "read_only_inputs_are_not_checked",
+      "standard": "4.10.5.3.3",
+      "description": "HTML says this about every `<input>` with `readonly`, also where the user can still change the value.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><Toggle name=\"a\" required=\"true\" readonly=\"true\"/><Slider id=\"b\" name=\"b\" value=\"0\" readonly=\"true\"/><Stepper id=\"c\" name=\"c\" value=\"1\" readonly=\"true\"/><ColorPicker id=\"d\" name=\"d\" readonly=\"true\"/><Button name=\"e\" required=\"true\" readonly=\"true\" choosing=\"false\" style=\"fileImporter(isPresented: attr(choosing), allowedContentTypes: [.plainText], onCompletion: chosen)\">Choose</Button><PhotosPicker name=\"f\" required=\"true\" readonly=\"true\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input type=\"checkbox\" name=\"a\" required=\"\" readonly=\"\"/><input type=\"range\" id=\"b\" name=\"b\" readonly=\"\" value=\"0\" min=\"0\" max=\"1\" step=\"any\"/><input type=\"number\" id=\"c\" name=\"c\" readonly=\"\" value=\"1\" step=\"any\"/><input type=\"color\" id=\"d\" name=\"d\" readonly=\"\"/><input type=\"file\" name=\"e\" required=\"\" readonly=\"\" choosing=\"false\"/><input type=\"file\" name=\"f\" required=\"\" readonly=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "script": "setCustomValidity",
+          "id": "b",
+          "value": "No."
+        },
+        {
+          "script": "setCustomValidity",
+          "id": "c",
+          "value": "No."
+        },
+        {
+          "script": "setCustomValidity",
+          "id": "d",
+          "value": "No."
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?b=0&c=1&d=%23000000&e=&f=",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "read_only_choices_and_buttons_are_checked",
+      "standard": "4.10.5.3.3",
+      "description": "In HTML, these are a `<select>` and a `<button>`, which have no `readonly`.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><Picker id=\"a\" name=\"a\" required=\"true\" readonly=\"true\"><Text tag=\"s\">Small</Text></Picker><List id=\"b\" name=\"b\" selection=\"[]\" required=\"true\" readonly=\"true\"><Text tag=\"x\">Inbox</Text></List><Button id=\"go\" type=\"submit\" readonly=\"true\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><select id=\"a\" name=\"a\" required=\"\" readonly=\"\" size=\"2\"><option value=\"s\">Small</option></select><select id=\"b\" name=\"b\" required=\"\" readonly=\"\" multiple=\"\"><option value=\"x\">Inbox</option></select><button id=\"go\" type=\"submit\" readonly=\"\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "script": "setCustomValidity",
+          "id": "go",
+          "value": "No."
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "invalid",
+          "id": "a",
+          "submitter": null
+        },
+        {
+          "event": "invalid",
+          "id": "b",
+          "submitter": null
+        },
+        {
+          "event": "invalid",
+          "id": "go",
+          "submitter": null
+        }
+      ],
+      "request": null,
+      "invalid_controls": [
+        {
+          "id": "a",
+          "mistake": "valueMissing"
+        },
+        {
+          "id": "b",
+          "mistake": "valueMissing"
+        },
+        {
+          "id": "go",
+          "mistake": "customError"
+        }
+      ],
+      "told": {
+        "id": "a",
+        "mistake": "valueMissing"
+      },
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
       "name": "hidden_controls_are_not_checked",
       "standard": "4.10.5.1.1",
       "description": "The user could not see what is wrong with a control that has `hidden` itself.",

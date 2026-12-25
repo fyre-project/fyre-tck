@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Runs cases in Chrome, Firefox and WebKit, and says where one of them does something else: the ones for forms, for leaving a
-page, for steps and jumps within a page, for pages that load, for files from a server, and for images, fonts and videos of a page.
+page, for steps and jumps within a page, for pages that load, for files from a server, for images, fonts and videos of a page, and
+for the styles that a server allows.
 
 Usage:
   scripts/compare-with-browsers.py                         # all cases, in all three browsers
   scripts/compare-with-browsers.py --suite files           # only the cases for files. The others are forms, leaving, within_a_page,
-                                                           # loading and resources
+                                                           # loading, resources and policies
   scripts/compare-with-browsers.py --browser firefox       # only one browser
   scripts/compare-with-browsers.py --case TEXT             # only the cases with this text in their name
 
@@ -21,6 +22,7 @@ from __future__ import annotations
 import argparse
 import base64
 import gzip
+import hashlib
 import json
 import os
 import re
@@ -40,7 +42,7 @@ from typing import Any, NamedTuple
 from urllib.parse import unquote
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
-SUITES = ("forms", "leaving", "within_a_page", "loading", "files", "resources")
+SUITES = ("forms", "leaving", "within_a_page", "loading", "files", "resources", "policies")
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 FIREFOX = "/Applications/Firefox.app/Contents/MacOS/firefox"
 APP = "https://app.example"  # The site of every page in the cases. Here, the server below takes its place.
@@ -1231,6 +1233,37 @@ def show_a_file(browser: Browser, app: Site, scenario: dict[str, Any]) -> list[s
             sites[name].close()
 
 
+def show_styles(browser: Browser, app: Site, case: dict[str, Any]) -> list[str]:
+    """Which styles of a page count"""
+    cdn = Site()
+    try:
+        app.expect(None)
+
+        def here(text: str) -> str:
+            return text.replace(APP, app.origin).replace("https://cdn.example", cdn.origin)
+
+        def with_hash(html: str) -> list[list[str]]:
+            """The addresses in a `<style>` are others here, so its hash is another one, too."""
+            old, new = (re.search(r"<style.*?>(.*?)</style>", text)[1] for text in (html, here(html)))
+            digests = [f"'sha256-{base64.b64encode(hashlib.sha256(text.encode()).digest()).decode()}'" for text in (old, new)]
+            return [[name, here(value.replace(*digests))] for name, value in case["html_headers"]]
+
+        headers = {"Content-Type": "text/html"}
+        for name, value in with_hash(case["html"]):
+            headers[name] = ", ".join(filter(None, (headers.get(name), value)))
+        app.pages["/news"] = Response(here(case["html"]).encode(), headers)
+        for site, name in ((app, "own"), (cdn, "linked"), (cdn, "imported")):
+            site.pages[f"/{name}.css"] = Response(f"p {{ --{name}: 1; }}".encode(), {"Content-Type": "text/css"})
+        browser.new_page()
+        browser.open(f"{app.origin}/news")
+        wait_for("the page", lambda: try_to_ask(browser, "document.readyState == 'complete' && location.pathname == '/news'"))
+        names = ["own", "linked", "imported", "written", "attribute"]
+        found = browser.ask(f"{json.dumps(names)}.filter(name => getComputedStyle(document.getElementById('text')).getPropertyValue('--' + name).trim() == '1')")
+        return [] if found == case["in_a_browser"] else [f"these count: {found}, and {case['in_a_browser']} in the case"]
+    finally:
+        cdn.close()
+
+
 class Case(NamedTuple):
     name: str
     standard: str
@@ -1292,14 +1325,20 @@ def resource_case(scenario: dict[str, Any]) -> Case:
     return Case(scenario["id"], "Fetch, CSP", scenario["differs_in"], lambda *place: show_a_file(*place, scenario))
 
 
+def policy_case(case: dict[str, Any]) -> Case:
+    return Case(case["id"], "CSP", {}, lambda *place: show_styles(*place, case))
+
+
 def load_cases(suite: str) -> list[Case]:
     if suite == "forms":
         documents = [json.loads(path.read_text(encoding="utf-8")) for path in sorted((FIXTURES / "forms").glob("*.json"))]
         return [form_case(case) for document in documents for case in document["cases"] if case["html"] is not None]
-    folder = "resources" if suite == "resources" else "navigation"
+    folder = {"resources": "resources", "policies": "vss"}.get(suite, "navigation")
     document = json.loads((FIXTURES / folder / f"{suite}.json").read_text(encoding="utf-8"))
     if suite == "resources":
         return [resource_case(scenario) for scenario in document["scenarios"] if scenario["in_a_browser"]]
+    if suite == "policies":
+        return [policy_case(case) for case in document["cases"]]
     if suite == "leaving":
         return [leaving_case(case) for case in document["browser_cases"]]
     if suite == "loading":

@@ -2974,10 +2974,13 @@ const App = struct {
     image_before: u64 = 0,
     font_in_the_head: u64 = 0,
 
-    fn start(self: *App, url: []const u8) !void {
+    fn start(self: *App, url: []const u8, stylesheets: []const [2][]const u8) !void {
         const options = capi.MockHostOptions{ .struct_size = @sizeOf(capi.MockHostOptions), .mode = 0, .dialect = .fromSlice("swiftui"), .on_event = onEvent, .event_ctx = self };
         self.host = capi.crane_mock_host_create(&options);
         _ = capi.crane_mock_host_start(self.host);
+        for (stylesheets) |sheet| {
+            try std.testing.expectEqual(.ok, capi.crane_mock_host_register_stylesheet(self.host, .fromSlice(sheet[0]), .fromSlice("text/swiftui+vss"), .fromSlice(sheet[1]), false));
+        }
         try self.serve(url, onPage, false);
         try std.testing.expectEqual(.ok, capi.crane_mock_host_create_tab(self.host, .fromSlice(url), .{}, false, &self.tab_id));
     }
@@ -3107,13 +3110,16 @@ const App = struct {
 
     // --- What somebody does
 
-    fn image(self: *App) !u64 {
+    fn body(self: *App) !types.SubtreeNode {
         var found: capi.COwnedBytes = undefined;
         try std.testing.expectEqual(.ok, capi.crane_mock_host_query(self.host, 3, self.tab_id, &found));
         defer capi.crane_bytes_free(found);
         var dec = wire.Decoder.init(found.ptr.?[0..found.len]);
-        const root = try dec.readSubtreeNode(self.arena);
-        return root.children[0].children[0].id;
+        return dec.readSubtreeNode(self.arena);
+    }
+
+    fn image(self: *App) !u64 {
+        return (try self.body()).children[0].children[0].id;
     }
 
     fn idOf(self: *App, element: []const u8) !u64 {
@@ -3196,12 +3202,43 @@ test "fyre-tck the files of a page" {
     var failures: usize = 0;
     for (suite.scenarios) |scenario| {
         var app = App{ .arena = arena, .suite = &suite, .page_headers = scenario.headers };
-        try app.start(suite.url);
+        try app.start(suite.url, &.{});
         defer capi.crane_mock_host_destroy(app.host);
         app.play(scenario.steps) catch |err| {
             std.debug.print("{s}: {s}\n", .{ scenario.id, @errorName(err) });
             failures += 1;
         };
+    }
+    try std.testing.expectEqual(0, failures);
+}
+
+test "fyre-tck which styles of a page its server allows" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const Case = struct { id: []const u8, headers: []const [2][]const u8, vml: []const u8, expected: struct { styles: []const []const u8, messages: usize } };
+    const Policies = struct { url: []const u8, stylesheets: std.json.ArrayHashMap([]const u8), cases: []const Case };
+    const policies = try std.json.parseFromSliceLeaky(Policies, arena, @embedFile("policies.json"), .{ .ignore_unknown_fields = true });
+    var stylesheets: std.ArrayList([2][]const u8) = .empty;
+    for (policies.stylesheets.map.keys(), policies.stylesheets.map.values()) |url, rules| try stylesheets.append(arena, .{ url, rules });
+    var failures: usize = 0;
+    for (policies.cases) |case| {
+        const suite = Suite{ .url = policies.url, .vml = case.vml, .cached = undefined, .scenarios = &.{} };
+        var app = App{ .arena = arena, .suite = &suite, .page_headers = case.headers };
+        try app.start(policies.url, stylesheets.items);
+        defer capi.crane_mock_host_destroy(app.host);
+        // There is nothing else in the log than the messages in the console.
+        const statements = (try app.body()).children[0].resolved_style_statements orelse &.{};
+        var is_same = statements.len == case.expected.styles.len and app.log.items.len == case.expected.messages;
+        for (statements[0..@min(statements.len, case.expected.styles.len)], 0..) |statement, i| {
+            const expected = try std.fmt.allocPrint(arena, "{s}()", .{case.expected.styles[i]});
+            is_same = is_same and std.mem.eql(u8, expected, statement);
+        }
+        if (is_same) continue;
+        std.debug.print("{s}: {d} messages, and these styles count:", .{ case.id, app.log.items.len });
+        for (statements) |statement| std.debug.print(" {s}", .{statement});
+        std.debug.print("\n", .{});
+        failures += 1;
     }
     try std.testing.expectEqual(0, failures);
 }
@@ -3217,7 +3254,7 @@ test "fyre-tck from where a page loads its images and its fonts" {
     for (cases) |case| {
         const kind = std.meta.stringToEnum(types.ResourceKind, case.used_for) orelse continue;
         var app = App{ .arena = arena, .suite = &suite };
-        try app.start(case.page.?);
+        try app.start(case.page.?, &.{});
         defer capi.crane_mock_host_destroy(app.host);
         for (case.expected.resolved) |url| if (url) |known| if (!std.mem.startsWith(u8, known, "data:")) try app.serve(known, App.onRequest, false);
         const answers = try arena.alloc(Answer, case.redirects.len + 1);
@@ -3305,7 +3342,7 @@ def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str
         control_values = repo_root / "fixtures" / "vml" / "control_values.json"
         shutil.copy2(control_values, tmp_path)
         names = ("own_sites", "leaving", "stacks", "within_a_page", "links", "loading", "files")
-        others = ("vss/vss_conformance.json", "security/url_and_injection.json", "resources/resources.json")
+        others = ("vss/vss_conformance.json", "vss/policies.json", "security/url_and_injection.json", "resources/resources.json")
         for file in (*others, *(f"navigation/{name}.json" for name in names)):
             shutil.copy2(repo_root / "fixtures" / file, tmp_path)
         for forms_file in (repo_root / "fixtures" / "forms").glob("*.json"):
@@ -3381,6 +3418,7 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
         "vss/vss_conformance.json",
         "vss/media_features.json",
         "vss/prepared_modifiers.json",
+        "vss/policies.json",
         "security/url_and_injection.json",
         "capabilities/schemas.json",
         "unidirectional/banned_patterns.json",

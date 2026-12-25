@@ -12,6 +12,7 @@ Zero external dependencies (Python 3 standard library only).
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import re
@@ -3855,6 +3856,77 @@ def generate_media_features(out_dir: Path) -> dict[str, Any]:
         ],
     }
     write_json(out_dir / "vss" / "media_features.json", doc)
+    return doc
+
+
+def generate_style_policies(out_dir: Path) -> dict[str, Any]:
+    """What a server allows as the styles of its page (VSS 2.3)"""
+    app, cdn = "https://app.example", "https://cdn.example"
+    cases: list[dict[str, Any]] = []
+    # In a browser, each style sets a custom property, so that a script can see which ones count.
+    rules, attribute = {"vml": "Text { written(); }", "html": "p { --written: 1; }"}, {"vml": "attribute()", "html": "--attribute: 1"}
+
+    def add(name: str, description: str, policy: str | list[str], counts: str, messages: int, link_nonce: str | None = None, in_browsers: str | None = None) -> None:
+        """`counts` are the styles that count. `in_browsers` are those in a browser, if they are others."""
+
+        def page(form: str) -> tuple[str, list[list[str]]]:
+            suffix, kind = ("vss", {"type": "text/swiftui+vss"}) if form == "vml" else ("css", {})
+            text = f'@import "{cdn}/imported.{suffix}"; {rules[form]}'
+            links = "".join(
+                tag("link", {"rel": "stylesheet", **kind, "href": url, **({"nonce": link_nonce} if url.startswith(cdn) and link_nonce else {})})
+                for url in (f"/own.{suffix}", f"{cdn}/linked.{suffix}")
+            )
+            style = tag("style", {**kind, "nonce": "1a"}, text)
+            hashes = {"<rules>": sha256_of(text), "<attribute>": sha256_of(attribute[form])}
+            policies = [policy] if isinstance(policy, str) else policy
+            for placeholder, digest in hashes.items():
+                policies = [one.replace(placeholder, digest) for one in policies]
+            headers = [["Content-Security-Policy", one] for one in policies if one]
+            element = tag("Text" if form == "vml" else "p", {"id": "text", "style": attribute[form]}, "Hello")
+            body = f"<vml><head>{links}{style}</head><body>{element}</body></vml>" if form == "vml" else f"<!doctype html><title>A page</title>{links}{style}{element}"
+            return body, headers
+
+        vml, headers = page("vml")
+        html, html_headers = page("html")
+        differs = {} if in_browsers is None else dict.fromkeys(("Chrome", "Firefox", "WebKit"), f"Only these count: {in_browsers or 'none'}.")
+        cases.append({
+            "id": name, "description": description, "headers": headers, "vml": vml, "expected": {"styles": counts.split(), "messages": messages},
+            "html": html, "html_headers": html_headers, "in_a_browser": (counts if in_browsers is None else in_browsers).split(), "differs_in": differs,
+        })  # fmt: skip
+
+    def sha256_of(text: str) -> str:
+        return f"'sha256-{base64.b64encode(hashlib.sha256(text.encode()).digest()).decode()}'"
+
+    everything = "own linked imported written attribute"
+    add("no_policy", "Without a policy, everything counts.", "", everything, 0)
+    add("other_directives", "What counts for other things does not count here.", "img-src 'none'; font-src 'none'", everything, 0)
+    add("own_site", "Only the stylesheet of the own website, and nothing that the page writes itself", "style-src 'self'", "own", 3)
+    add("own_site_and_inline", "`'unsafe-inline'` is for what the page writes itself.", "style-src 'self' 'unsafe-inline'", "own written attribute", 2)
+    add("another_site", "Only the stylesheet of another website", f"style-src {cdn}", "linked", 3)
+    add("import", "An `@import` in a `<style>` that counts", f"style-src {cdn} 'unsafe-inline'", "linked imported written attribute", 1)
+    add("default_src", "`default-src` counts for addresses, but not for what the page writes itself. This is different on purpose: many servers send this header with all pages, and a page in VML would lose all its modifiers.",
+        "default-src 'self'", "own written attribute", 2, in_browsers="own")  # fmt: skip
+    add("default_src_none", "The same, and no stylesheet loads at all.", "default-src 'none'", "written attribute", 3, in_browsers="")
+    add("elements", "`style-src-elem` counts for a `<link>`, an `@import` and a `<style>`.", "style-src 'none'; style-src-elem 'self' 'unsafe-inline'", "own written", 3)
+    add("attributes", "`style-src-attr` counts for a `style` attribute.", "style-src 'none'; style-src-attr 'unsafe-inline'", "attribute", 3)
+    add("nonce_of_a_style", "A `<style>` with the right nonce. What it imports needs a permission of its own.", "style-src 'nonce-1a'", "written", 4)
+    add("nonce_of_a_link", "A `<link>` with the right nonce can lead to every website.", "style-src 'nonce-1a'", "linked written", 3, link_nonce="1a")
+    add("another_nonce", "If the server names a nonce, `'unsafe-inline'` is only there for old browsers.", "style-src 'self' 'nonce-2b' 'unsafe-inline'", "own", 3)
+    add("hash_of_a_style", "The server names the text of a `<style>`.", "style-src <rules>", "written", 4)
+    add("hash_of_an_attribute", "This is not enough for a `style` attribute.", "style-src <attribute>", "", 4)
+    add("unsafe_hashes", "With `'unsafe-hashes'`, it is.", "style-src 'unsafe-hashes' <attribute>", "attribute", 3)
+    add("two_policies", "Every policy counts.", ["style-src * 'unsafe-inline'", "style-src 'self'"], "own", 3)
+
+    doc = {
+        "schema_version": 1,
+        "spec_version": VSS_SPEC_VERSION,
+        "description": "What the server of a page allows as its styles, with `Content-Security-Policy` (VSS Section 2.3)",
+        "url": f"{app}/news",
+        "stylesheets": {f"{app}/own.vss": "Text { own(); }", f"{cdn}/linked.vss": "Text { linked(); }", f"{cdn}/imported.vss": "Text { imported(); }"},
+        "cases_description": "`styles` are the modifiers of the `<Text>` that count, without their brackets, and `messages` says how many lines there are in the console: one for each stylesheet and one for each other kind of style that does not count. `html` is the same page for a browser, where each style sets a custom property with this name. `in_a_browser` says which of them count there, and `differs_in` names the browsers in which these are others.",
+        "cases": cases,
+    }
+    write_json(out_dir / "vss" / "policies.json", doc)
     return doc
 
 
@@ -14011,6 +14083,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
     vss_doc = generate_vss_suite(out_dir)
     media_doc = generate_media_features(out_dir)
     prepared_doc = generate_prepared_modifiers(out_dir)
+    policies_doc = generate_style_policies(out_dir)
     security_doc = generate_security_suite(out_dir)
     capabilities_doc = generate_capabilities_suite(out_dir)
     unidirectional_doc = generate_unidirectional_suite(out_dir)
@@ -14042,6 +14115,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "vss_cases": len(vss_doc["cases"]),
         "media_feature_cases": len(media_doc["cases"]),
         "prepared_modifier_scenarios": len(prepared_doc["scenarios"]),
+        "style_policy_cases": len(policies_doc["cases"]),
         "address_cases": len(security_doc["address_cases"]),
         "capabilities": len(capabilities_doc["canonical_ids"]),
         "unidirectional_rules": len(unidirectional_doc["rules"]),

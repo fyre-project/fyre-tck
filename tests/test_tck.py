@@ -2673,6 +2673,57 @@ def allows_file(policies: list[str], kind: str, page: str, address: str, has_red
     return True
 
 
+def styles_that_count(policies: list[str], markup: str, page: str) -> tuple[list[str], int]:
+    """The styles of a page that its server allows (VSS 2.3), and how many lines there are in the console for the others"""
+    parsed = [
+        {words[0].lower(): words[1:] for words in map(str.split, reversed(policy.split(";"))) if words}
+        for policy in ",".join(policies).split(",")
+    ]
+
+    def allows(names: tuple[str, ...], fits: Any) -> bool:
+        lists = (next((policy[name] for name in names if name in policy), None) for policy in parsed)
+        return all(sources is None or fits(sources) for sources in lists)
+
+    def allows_address(address: str, nonce: str | None) -> bool:
+        def fits(sources: list[str]) -> bool:
+            return f"'nonce-{nonce}'" in sources or any(fits_source(source, page, urljoin(page, address), False) for source in sources)
+
+        return allows(("style-src-elem", "style-src", "default-src"), fits)
+
+    def allows_text(text: str, nonce: str | None = None) -> bool:
+        is_attribute = nonce is None
+        digest = base64.b64encode(hashlib.sha256(text.encode()).digest()).decode()
+
+        def fits(sources: list[str]) -> bool:
+            if f"'nonce-{nonce}'" in sources or (f"'sha256-{digest}'" in sources and (not is_attribute or "'unsafe-hashes'" in sources)):
+                return True
+            return "'unsafe-inline'" in sources and not any(source.startswith(("'nonce-", "'sha256-")) for source in sources)
+
+        return allows(("style-src-attr" if is_attribute else "style-src-elem", "style-src"), fits)
+
+    counts, messages = [], 0
+    document = ElementTree.fromstring(markup)
+    for link in document.iter("link"):
+        if allows_address(link.attrib["href"], link.get("nonce")):
+            counts.append(Path(link.attrib["href"]).stem)
+        else:
+            messages += 1
+    (style,) = document.iter("style")
+    if allows_text(style.text or "", style.attrib["nonce"]):
+        imported = re.findall(r'@import "(.*?)";', style.text or "")
+        allowed = [address for address in imported if allows_address(address, None)]
+        counts += [*(Path(address).stem for address in allowed), "written"]
+        messages += len(imported) - len(allowed)
+    else:
+        messages += 1
+    (text,) = document.iter("Text")
+    if allows_text(text.attrib["style"]):
+        counts.append("attribute")
+    else:
+        messages += 1
+    return counts, messages
+
+
 class PageFiles:
     """The images, fonts, 3D models and videos of a page (8.2): what the servers are asked for, and what the client hears."""
 
@@ -4851,6 +4902,29 @@ class TestPageFiles(unittest.TestCase):
         readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn(f"{len(self.scenarios)} scenarios", readme)
         self.assertIn(f"{len(in_browsers)} of them also run in a browser", readme)
+
+
+class TestStylePolicies(unittest.TestCase):
+    def setUp(self) -> None:
+        self.doc = load_json("vss", "policies.json")
+
+    def test_cases_follow_the_rules(self) -> None:
+        for case in self.doc["cases"]:
+            with self.subTest(case["id"]):
+                policies = [value for _, value in case["headers"]]
+                expected = case["expected"]["styles"], case["expected"]["messages"]
+                self.assertEqual(styles_that_count(policies, case["vml"], self.doc["url"]), expected)
+
+    def test_a_browser_has_the_same_page(self) -> None:
+        for case in self.doc["cases"]:
+            with self.subTest(case["id"]):
+                self.assertEqual(case["in_a_browser"] != case["expected"]["styles"], case["differs_in"] != {})
+                self.assertEqual(case["html"].count("nonce="), case["vml"].count("nonce="))
+        # The one difference is on purpose.
+        differs = [case["id"] for case in self.doc["cases"] if case["differs_in"]]
+        self.assertEqual(differs, ["default_src", "default_src_none"])
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f"{len(self.doc['cases'])} pages whose server says", readme)
 
 
 class TestPageCalls(unittest.TestCase):

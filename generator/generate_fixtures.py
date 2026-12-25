@@ -7444,9 +7444,11 @@ def form_case(
     differs_in: dict[str, str] | None = None,
     profile: dict[str, str] | None = None,
     headers: dict[str, str] | None = None,
+    event_names: list[str] | None = None,
 ) -> dict[str, Any]:
     """`events` is written like "click go, submit form go". `wrong` has the id of each wrong control and its mistake, and
-    the user is told about the first one, unless `told` names another one or nobody. `headers` come with the page."""
+    the user is told about the first one, unless `told` names another one or nobody. `headers` come with the page.
+    `event_names` says which events count, if they are not the usual ones."""
     if html == SAME_PAGE:
         html = "".join(map(html_of, ElementTree.fromstring(f"<body>{vml}</body>")))
     controls = [{"id": control, "mistake": mistake} for control, mistake in (wrong or {}).items()]
@@ -7471,6 +7473,7 @@ def form_case(
         "differs_in": differs_in or {},
         **({"profile": profile} if profile else {}),
         **({"headers": headers} if headers else {}),
+        **({"event_names": event_names} if event_names else {}),
     }
 
 
@@ -7532,6 +7535,8 @@ def post(address: str, body: str, content_type: str = URLENCODED) -> dict[str, A
 
 GO = '<Button id="go" type="submit">Go</Button>'
 SENT = "click go, submit form go, formdata form"
+SWITCHED = "click mail, input mail, change mail"
+WITH_INPUT = ["click", "input", "change", "submit", "formdata"]
 IN_A_SANDBOX = "allow-scripts allow-same-origin"  # Without these two, a browser would not run the scripts of a case.
 
 
@@ -8989,7 +8994,7 @@ def form_event_cases() -> list[dict[str, Any]]:
     """What happens. Web platform tests about it: form-submission-algorithm.html, form-double-submit*.html, reset-form.html,
     implicit-submission.optional.html, dialog-form-submission.html."""
     algorithm, implicit, resetting, buttons = "4.10.22.3", "4.10.22.2", "4.10.23", "4.10.6"
-    dialogs = algorithm
+    dialogs, toggles = algorithm, "4.10.5.1.15"
     cats = '<TextField id="q" name="q" value="cats"/>'
     answers = '<Button id="yes" type="submit" value="yes">Yes</Button><Button id="no" type="submit">No</Button>'
 
@@ -9150,6 +9155,104 @@ def form_event_cases() -> list[dict[str, Any]]:
             [script("dispatchEvent", "form", value="submit")],
             "submit form",
             differs_in={"Firefox": "It sends the form."},
+        ),
+        # A click of a script on a toggle
+        form_case(
+            "a_script_clicks_a_toggle",
+            toggles,
+            "`click()` switches it, as the user does. The page hears `click` before that, and then `input` and `change`.",
+            page('<Toggle id="mail" name="mail" value="1"/>'),
+            [script("click", "mail"), press("go")],
+            f"{SWITCHED}, {SENT}",
+            get("/send?mail=1"),
+            event_names=WITH_INPUT,
+        ),
+        form_case(
+            "a_script_clicks_a_toggle_that_is_on",
+            toggles,
+            "It is off then.",
+            page('<Toggle id="mail" name="mail" value="1" isOn="true"/>'),
+            [script("click", "mail"), press("go")],
+            f"{SWITCHED}, {SENT}",
+            get("/send?"),
+            event_names=WITH_INPUT,
+        ),
+        form_case(
+            "a_toggle_in_its_click",
+            toggles,
+            "It has its new value already. So a form that a listener sends has it, too.",
+            page('<Toggle id="mail" name="mail" value="1"/>'),
+            [script("click", "mail")],
+            "click mail, submit form, formdata form, input mail, change mail",
+            get("/send?mail=1"),
+            listeners=[on("click", "mail", "requestSubmit", "form")],
+            event_names=WITH_INPUT,
+        ),
+        form_case(
+            "a_stopped_click_on_a_toggle",
+            toggles,
+            "The toggle goes back, and nobody hears `input` or `change`.",
+            page('<Toggle id="mail" name="mail" value="1"/>'),
+            [script("click", "mail"), press("go")],
+            f"click mail, {SENT}",
+            get("/send?"),
+            listeners=[on("click", "mail", "preventDefault")],
+            event_names=WITH_INPUT,
+        ),
+        form_case(
+            "a_script_clicks_a_disabled_toggle",
+            toggles,
+            "`click()` does nothing on a disabled element. The page does not even hear `click`.",
+            page('<Toggle id="mail" name="mail" value="1" disabled="true"/>'),
+            [script("click", "mail")],
+            event_names=WITH_INPUT,
+        ),
+        form_case(
+            "a_mouse_event_on_a_toggle",
+            toggles,
+            "A `click` that a script makes itself does the same as `click()`, if it is a `MouseEvent`.",
+            page('<Toggle id="mail" name="mail" value="1"/>'),
+            [script("dispatchEvent", "mail", value="click", interface="MouseEvent"), press("go")],
+            f"{SWITCHED}, {SENT}",
+            get("/send?mail=1"),
+            event_names=WITH_INPUT,
+        ),
+        form_case(
+            "a_plain_event_on_a_toggle",
+            toggles,
+            "An `Event` with the name `click` is only an event.",
+            page('<Toggle id="mail" name="mail" value="1"/>'),
+            [script("dispatchEvent", "mail", value="click", interface="Event"), press("go")],
+            f"click mail, {SENT}",
+            get("/send?"),
+            event_names=WITH_INPUT,
+        ),
+        form_case(
+            "a_mouse_event_on_a_button",
+            "4.10.6",
+            "It presses the button.",
+            page(cats),
+            [script("dispatchEvent", "go", value="click", interface="MouseEvent")],
+            SENT,
+            get("/send?q=cats"),
+        ),
+        form_case(
+            "a_pointer_event_on_a_button",
+            "4.10.6",
+            "Every `PointerEvent` is also a `MouseEvent`.",
+            page(cats),
+            [script("dispatchEvent", "go", value="click", interface="PointerEvent")],
+            SENT,
+            get("/send?q=cats"),
+        ),
+        form_case(
+            "a_plain_event_on_a_button",
+            "4.10.6",
+            "An `Event` with the name `click` is only an event.",
+            page(cats),
+            [script("dispatchEvent", "go", value="click", interface="Event")],
+            "click go",
+            differs_in={"WebKit": "It sends the form."},
         ),
         # Changes on the way
         form_case(

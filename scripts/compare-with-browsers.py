@@ -81,7 +81,9 @@ window.kit = {
         case "removeAttribute": return {returns: element.removeAttribute(step.name)};
         case "remove": return {returns: element.remove()};
         case "location.assign": return {returns: location.assign(step.url)};
-        case "dispatchEvent": element.dispatchEvent(new Event(step.value, {bubbles: true, cancelable: true})); return {};
+        case "dispatchEvent":
+          element.dispatchEvent(new window[step.interface ?? "Event"](step.value, {bubbles: true, cancelable: true}));
+          return {};
         case "append": return {returns: event.formData.append(step.name, step.value)};
         case "set": return {returns: event.formData.set(step.name, step.value)};
         case "delete": return {returns: event.formData.delete(step.name)};
@@ -138,9 +140,10 @@ window.kit = {
   },
 };
 sessionStorage.events = "[]";
-for (const name of ["click", "submit", "invalid", "formdata", "reset"]) {
+for (const name of EVENT_NAMES) {
   addEventListener(name, event => {
-    if (name == "click" && event.target.localName != "button") return;
+    // The user also clicks a checkbox to switch it. In an app, the page does not hear of this.
+    if (name == "click" && event.isTrusted && event.target.localName != "button") return;
     kit.events.push({event: name, id: event.target.id, submitter: event.submitter ? event.submitter.id : null});
     if (name == "invalid") kit.invalid.push(event);
     sessionStorage.events = JSON.stringify(kit.events);
@@ -663,10 +666,11 @@ BROWSERS: dict[str, type[Browser]] = {"chrome": Chrome, "firefox": Firefox, "web
 
 
 def page_of(case: dict[str, Any], more: str = "") -> str:
-    recorder, start = RECORDER, "<!doctype html><html>"
+    names = case.get("event_names", ["click", "submit", "invalid", "formdata", "reset"])
+    recorder, start = RECORDER.replace("EVENT_NAMES", json.dumps(names)), "<!doctype html><html>"
     if re.search(r"<form\b(?:(?!</form>).)*<form\b", case["html"]):
         # The HTML parser leaves out a form in a form. Only the one for XHTML keeps it, like the parser for VML.
-        recorder, start = f"<![CDATA[{RECORDER}]]>", '<html xmlns="http://www.w3.org/1999/xhtml">'
+        recorder, start = f"<![CDATA[{recorder}]]>", '<html xmlns="http://www.w3.org/1999/xhtml">'
     return (
         f'{start}<head><meta charset="utf-8"/><title>{case["name"]}</title>'
         f"<script>{recorder}</script></head><body>{case['html']}{more}</body></html>"

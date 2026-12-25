@@ -3068,7 +3068,7 @@ class TestForms(unittest.TestCase):
                 if case in self.groups["answers"]:
                     results = ["answers", "requests", "history", "shows"]
                 self.assertEqual(
-                    [field for field in case if field not in ("profile", "headers")],
+                    [field for field in case if field not in ("profile", "headers", "event_names")],
                     ["name", "standard", "description", "note", "url", "vml", "html", "listeners", "steps", "events"]
                     + [*results, "differs_in"],
                 )
@@ -3094,9 +3094,10 @@ class TestForms(unittest.TestCase):
     def test_the_results_fit_together(self) -> None:
         for case in self.cases:
             with self.subTest(case["name"]):
+                names = case.get("event_names", ["click", "submit", "invalid", "formdata", "reset"])
                 for event in case["events"]:
                     self.assertEqual(list(event), ["event", "id", "submitter"])
-                    self.assertIn(event["event"], {"click", "submit", "invalid", "formdata", "reset"})
+                    self.assertIn(event["event"], names)
                     self.assertTrue(event["submitter"] is None or event["event"] == "submit")
                 if case in self.groups["answers"]:
                     continue
@@ -3110,7 +3111,8 @@ class TestForms(unittest.TestCase):
                     self.assertEqual((list(dismiss), request, wrong), (["id", "return_value"], None, []))
                 if request is None:
                     continue
-                self.assertEqual((wrong, case["events"][-1]["event"]), ([], "formdata"))
+                last = [event["event"] for event in case["events"] if event["event"] not in ("input", "change")][-1]
+                self.assertEqual((wrong, last), ([], "formdata"))
                 self.assertEqual(list(request), ["method", "url", "content_type", "body"])
                 self.assertRegex(request["url"], r"^https://app\.example/[!-~]*$")
                 if request["method"] == "GET":
@@ -3185,7 +3187,7 @@ class TestForms(unittest.TestCase):
 
     def test_everything_is_covered(self) -> None:
         events = {event["event"] for case in self.cases for event in case["events"]}
-        self.assertEqual(events, {"click", "submit", "invalid", "formdata", "reset"})
+        self.assertEqual(events, {"click", "submit", "invalid", "formdata", "reset", "input", "change"})
         self.assertEqual({step["user"] for case in self.cases for step in case["steps"] if "user" in step}, set(self.USER))
         scripts = {entry["script"] for case in self.cases for entry in (*case["steps"], *case["listeners"]) if "script" in entry}
         self.assertEqual(scripts, set(self.SCRIPTS))

@@ -835,6 +835,559 @@
       }
     },
     {
+      "name": "a_script_clicks_a_toggle",
+      "standard": "4.10.5.1.15",
+      "description": "`click()` switches it, as the user does. The page hears `click` before that, and then `input` and `change`.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><Toggle id=\"mail\" name=\"mail\" value=\"1\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input type=\"checkbox\" id=\"mail\" name=\"mail\" value=\"1\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "script": "click",
+          "id": "mail"
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "mail",
+          "submitter": null
+        },
+        {
+          "event": "input",
+          "id": "mail",
+          "submitter": null
+        },
+        {
+          "event": "change",
+          "id": "mail",
+          "submitter": null
+        },
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?mail=1",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {},
+      "event_names": [
+        "click",
+        "input",
+        "change",
+        "submit",
+        "formdata"
+      ]
+    },
+    {
+      "name": "a_script_clicks_a_toggle_that_is_on",
+      "standard": "4.10.5.1.15",
+      "description": "It is off then.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><Toggle id=\"mail\" name=\"mail\" value=\"1\" isOn=\"true\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input type=\"checkbox\" id=\"mail\" name=\"mail\" value=\"1\" checked=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "script": "click",
+          "id": "mail"
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "mail",
+          "submitter": null
+        },
+        {
+          "event": "input",
+          "id": "mail",
+          "submitter": null
+        },
+        {
+          "event": "change",
+          "id": "mail",
+          "submitter": null
+        },
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {},
+      "event_names": [
+        "click",
+        "input",
+        "change",
+        "submit",
+        "formdata"
+      ]
+    },
+    {
+      "name": "a_toggle_in_its_click",
+      "standard": "4.10.5.1.15",
+      "description": "It has its new value already. So a form that a listener sends has it, too.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><Toggle id=\"mail\" name=\"mail\" value=\"1\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input type=\"checkbox\" id=\"mail\" name=\"mail\" value=\"1\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [
+        {
+          "on": "mail",
+          "event": "click",
+          "script": "requestSubmit",
+          "id": "form"
+        }
+      ],
+      "steps": [
+        {
+          "script": "click",
+          "id": "mail"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "mail",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": null
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        },
+        {
+          "event": "input",
+          "id": "mail",
+          "submitter": null
+        },
+        {
+          "event": "change",
+          "id": "mail",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?mail=1",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {},
+      "event_names": [
+        "click",
+        "input",
+        "change",
+        "submit",
+        "formdata"
+      ]
+    },
+    {
+      "name": "a_stopped_click_on_a_toggle",
+      "standard": "4.10.5.1.15",
+      "description": "The toggle goes back, and nobody hears `input` or `change`.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><Toggle id=\"mail\" name=\"mail\" value=\"1\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input type=\"checkbox\" id=\"mail\" name=\"mail\" value=\"1\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [
+        {
+          "on": "mail",
+          "event": "click",
+          "script": "preventDefault"
+        }
+      ],
+      "steps": [
+        {
+          "script": "click",
+          "id": "mail"
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "mail",
+          "submitter": null
+        },
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {},
+      "event_names": [
+        "click",
+        "input",
+        "change",
+        "submit",
+        "formdata"
+      ]
+    },
+    {
+      "name": "a_script_clicks_a_disabled_toggle",
+      "standard": "4.10.5.1.15",
+      "description": "`click()` does nothing on a disabled element. The page does not even hear `click`.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><Toggle id=\"mail\" name=\"mail\" value=\"1\" disabled=\"true\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input type=\"checkbox\" id=\"mail\" name=\"mail\" disabled=\"\" value=\"1\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "script": "click",
+          "id": "mail"
+        }
+      ],
+      "events": [],
+      "request": null,
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {},
+      "event_names": [
+        "click",
+        "input",
+        "change",
+        "submit",
+        "formdata"
+      ]
+    },
+    {
+      "name": "a_mouse_event_on_a_toggle",
+      "standard": "4.10.5.1.15",
+      "description": "A `click` that a script makes itself does the same as `click()`, if it is a `MouseEvent`.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><Toggle id=\"mail\" name=\"mail\" value=\"1\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input type=\"checkbox\" id=\"mail\" name=\"mail\" value=\"1\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "script": "dispatchEvent",
+          "id": "mail",
+          "value": "click",
+          "interface": "MouseEvent"
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "mail",
+          "submitter": null
+        },
+        {
+          "event": "input",
+          "id": "mail",
+          "submitter": null
+        },
+        {
+          "event": "change",
+          "id": "mail",
+          "submitter": null
+        },
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?mail=1",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {},
+      "event_names": [
+        "click",
+        "input",
+        "change",
+        "submit",
+        "formdata"
+      ]
+    },
+    {
+      "name": "a_plain_event_on_a_toggle",
+      "standard": "4.10.5.1.15",
+      "description": "An `Event` with the name `click` is only an event.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><Toggle id=\"mail\" name=\"mail\" value=\"1\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input type=\"checkbox\" id=\"mail\" name=\"mail\" value=\"1\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "script": "dispatchEvent",
+          "id": "mail",
+          "value": "click",
+          "interface": "Event"
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "mail",
+          "submitter": null
+        },
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {},
+      "event_names": [
+        "click",
+        "input",
+        "change",
+        "submit",
+        "formdata"
+      ]
+    },
+    {
+      "name": "a_mouse_event_on_a_button",
+      "standard": "4.10.6",
+      "description": "It presses the button.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "script": "dispatchEvent",
+          "id": "go",
+          "value": "click",
+          "interface": "MouseEvent"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?q=cats",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_pointer_event_on_a_button",
+      "standard": "4.10.6",
+      "description": "Every `PointerEvent` is also a `MouseEvent`.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "script": "dispatchEvent",
+          "id": "go",
+          "value": "click",
+          "interface": "PointerEvent"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?q=cats",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_plain_event_on_a_button",
+      "standard": "4.10.6",
+      "description": "An `Event` with the name `click` is only an event.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "script": "dispatchEvent",
+          "id": "go",
+          "value": "click",
+          "interface": "Event"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        }
+      ],
+      "request": null,
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {
+        "WebKit": "It sends the form."
+      }
+    },
+    {
       "name": "a_value_that_changes_in_click",
       "standard": "4.10.22.3",
       "description": "The new value is sent.",

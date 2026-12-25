@@ -1242,6 +1242,8 @@ const Action = struct {
     throws: ?[]const u8 = null,
     /// For a method of the window
     url: ?[]const u8 = null,
+    /// For `dispatchEvent`
+    interface: ?[]const u8 = null,
 };
 const Event = struct { event: []const u8, id: []const u8, submitter: ?[]const u8 };
 const Request = struct { method: []const u8, url: []const u8, content_type: ?[]const u8 = null, body: ?[]const u8 = null };
@@ -1269,6 +1271,8 @@ const Case = struct {
     profile: ?std.json.ArrayHashMap([]const u8) = null,
     /// What the server sends with the page
     headers: std.json.ArrayHashMap([]const u8) = .{},
+    /// The events that count
+    event_names: []const []const u8 = &.{ "click", "submit", "invalid", "formdata", "reset" },
 };
 const Suite = struct {
     elements: []types.ElementDefinitionSpec,
@@ -1422,7 +1426,7 @@ const World = struct {
         var dec = wire.Decoder.init(event_wire.toSlice().?);
         const event = dec.readPageEvent(self.arena) catch @panic("a broken event");
         const id = self.nameOf(event.node_id);
-        for ([_][]const u8{ "click", "submit", "invalid", "formdata", "reset" }) |name| {
+        for (self.case.event_names) |name| {
             if (!std.mem.eql(u8, event.name, name)) continue;
             const submitter = if (event.submitter) |button| self.nameOf(button) else null;
             self.events.append(self.arena, .{ .event = event.name, .id = id, .submitter = submitter }) catch @panic("out of memory");
@@ -1492,7 +1496,7 @@ const World = struct {
         if (std.mem.eql(u8, script, "remove")) return self.emit(.{ .remove_node = node_id });
 
         var arguments: std.ArrayList([]const u8) = .empty;
-        for ([_]?[]const u8{ action.name, action.value, action.url }) |argument| if (argument) |text| try arguments.append(self.arena, text);
+        for ([_]?[]const u8{ action.name, action.value, action.interface, action.url }) |argument| if (argument) |text| try arguments.append(self.arena, text);
         if (action.submitter) |button| try arguments.append(self.arena, try std.fmt.allocPrint(self.arena, "{d}", .{self.nodes.get(button).?}));
         var enc = self.encode();
         try enc.writeStrList(arguments.items);

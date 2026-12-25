@@ -732,6 +732,100 @@
       ]
     },
     {
+      "id": "one_tap_for_one_website",
+      "description": "Opening the browser uses up the tap, as `window.open()` does in a browser. So a script cannot open it again and again.",
+      "url": "https://app.example/mail",
+      "vml": "<vml><body><ScrollView><Link id=\"help\" destination=\"/help\">A link</Link><NavigationLink id=\"news\" destination=\"https://news.example/today\">A link</NavigationLink><TextField id=\"search\"/></ScrollView></body></vml>",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "help",
+          "stopped": false,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "help"
+            },
+            {
+              "client_gets": {
+                "event_kind": 8,
+                "url": "https://app.example/help",
+                "target": 0,
+                "has_user_activation": true,
+                "window_name": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "click",
+          "id": "news",
+          "stopped": false,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "news"
+            },
+            {
+              "client_gets": {
+                "event_kind": 8,
+                "url": "https://news.example/today",
+                "target": 0,
+                "has_user_activation": false,
+                "window_name": null
+              }
+            }
+          ]
+        },
+        {
+          "user": "types",
+          "id": "search",
+          "text": "A",
+          "expected": []
+        },
+        {
+          "script": "click",
+          "id": "news",
+          "stopped": false,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "news"
+            },
+            {
+              "client_gets": {
+                "event_kind": 8,
+                "url": "https://news.example/today",
+                "target": 0,
+                "has_user_activation": true,
+                "window_name": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "click",
+          "id": "help",
+          "stopped": false,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "help"
+            },
+            {
+              "client_gets": {
+                "event_kind": 8,
+                "url": "https://app.example/help",
+                "target": 0,
+                "has_user_activation": false,
+                "window_name": null
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "a_stopped_click",
       "description": "The page hears the tap, and nothing else happens.",
       "url": "https://app.example/mail",

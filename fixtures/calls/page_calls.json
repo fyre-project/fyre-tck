@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "spec_version": "2.0.0",
-  "description": "Calls from a page to the app: who may call, which calls need a tap, and the error that the page gets (SPEC.md Sections 7.4 and 8.2). The client answers every call exactly once.",
+  "description": "Calls from a page to the app: who may call, which calls need a tap, and the error that the page gets (SPEC.md Sections 7.4 and 8.2). The client answers every call exactly once. A call that `uses_up_the_tap` leaves none for another call, for the browser or for a file. The engine sees to that, so the client gets `has_user_activation` false for them.",
   "app": {
     "sites": [
       "https://app.example",
@@ -27,57 +27,68 @@
     {
       "target": "fyre.clipboard",
       "method": "read",
-      "needs_tap": true
+      "needs_tap": true,
+      "uses_up_the_tap": false
     },
     {
       "target": "fyre.clipboard",
       "method": "write",
-      "needs_tap": true
+      "needs_tap": true,
+      "uses_up_the_tap": false
     },
     {
       "target": "fyre.filePicker",
       "method": "pick",
-      "needs_tap": true
+      "needs_tap": true,
+      "uses_up_the_tap": true
     },
     {
       "target": "fyre.files",
       "method": "save",
-      "needs_tap": true
+      "needs_tap": true,
+      "uses_up_the_tap": true
     },
     {
       "target": "fyre.share",
       "method": "share",
-      "needs_tap": true
+      "needs_tap": true,
+      "uses_up_the_tap": true
     },
     {
       "target": "fyre.notifications",
       "method": "requestPermission",
-      "needs_tap": true
+      "needs_tap": true,
+      "uses_up_the_tap": false
     },
     {
       "target": "fyre.haptics",
       "method": "trigger",
-      "needs_tap": false
+      "needs_tap": false,
+      "uses_up_the_tap": false
     },
     {
       "target": "fyre.geolocation",
       "method": "getCurrentPosition",
-      "needs_tap": false
+      "needs_tap": false,
+      "uses_up_the_tap": false
     },
     {
       "target": "fyre.motion",
       "method": "requestCurrentMotion",
-      "needs_tap": false
+      "needs_tap": false,
+      "uses_up_the_tap": false
     },
     {
       "target": "fyre.notifications",
       "method": "post",
-      "needs_tap": false
+      "needs_tap": false,
+      "uses_up_the_tap": false
     },
     {
       "target": "fyre.files",
       "method": "read",
-      "needs_tap": false
+      "needs_tap": false,
+      "uses_up_the_tap": false
     }
   ],
   "error_names": {

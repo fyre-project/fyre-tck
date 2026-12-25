@@ -2987,7 +2987,7 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
         ),
         case(
             "arguments_that_take_a_name",
-            "`attribute_references` is the list in the manifest. Its arguments keep attr() as it is written, even if the attribute is missing. Only a var() in it is replaced. All other arguments get the value, also those of a call inside an argument.",
+            "`attribute_references` is the list in the manifest. Its arguments keep attr() as it is written, even if the attribute is missing. Only a var() in it is replaced. All other arguments get the value, also those of a call inside an argument. A token that the element itself sets can hold such an attr(), too. The elements inside of it only inherit the value.",
             [
                 '<VStack id="plain" show="false" style="sheet(isPresented: attr(show), content: :details)"/>',
                 '<VStack id="typed" show="false" style="sheet(isPresented: attr(show type(boolean), false), content: :details)"/>',
@@ -2996,8 +2996,9 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
                 '<VStack id="index" amount="3" style="digitalCrownRotation(attr(amount)).padding(attr(amount))"/>',
                 '<VStack id="variable" show="false" style="sheet(isPresented: attr(show, var(--open)))"/>',
                 '<VStack id="nested" amount="3" style="overlay(content: digitalCrownRotation(attr(amount)))"/>',
+                '<VStack id="token" show="true" style="sheet(isPresented: var(--shown))"><Text id="inherited" style="sheet(isPresented: var(--shown))">A</Text></VStack>',
             ],
-            "VStack { --open: true; }\n",
+            "VStack { --open: true; --shown: attr(show); }\n",
             {
                 "plain": ["sheet(isPresented: attr(show), content: :details)"],
                 "typed": ["sheet(isPresented: attr(show type(boolean), false), content: :details)"],
@@ -3006,8 +3007,40 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
                 "index": ["digitalCrownRotation(attr(amount))", "padding(3)"],
                 "variable": ["sheet(isPresented: attr(show, true))"],
                 "nested": ["overlay(content: digitalCrownRotation(3))"],
+                "token": ["sheet(isPresented: attr(show))"],
+                "inherited": ["sheet(isPresented: true)"],
             },
             attribute_references=["sheet.isPresented", "searchable.text", "digitalCrownRotation.0"],
+        ),
+        case(
+            "token_made_of_another_token",
+            "As in CSS, var() in a token counts on the element that sets it, and the elements inside of it inherit the value.",
+            ['<Button id="outside">Buy</Button>', '<VStack class="promo"><Button id="inside">Buy</Button></VStack>'],
+            ":root { --brand: red; --button: var(--brand); }\n.promo { --brand: blue; }\nButton { tint(var(--button)); background(var(--brand)); }\n",
+            {"outside": ["tint(red)", "background(red)"], "inside": ["tint(red)", "background(blue)"]},
+        ),
+        case(
+            "token_made_of_one_with_its_name_further_out",
+            "This is no circle, because each of them is on another element.",
+            ['<VStack class="one"><VStack class="two"><VStack class="three"><Text id="text">A</Text></VStack></VStack></VStack>'],
+            ".one { --foo: 10; }\n.two { --bar: var(--foo); }\n.three { --foo: var(--bar); }\nText { padding(var(--foo)); }\n",
+            {"text": ["padding(10)"]},
+        ),
+        case(
+            "attr_in_a_token",
+            "It reads the attribute of the element that sets the token, and never the one of an element inside of it.",
+            ['<List id="list" data-pad="8"><Text id="row" data-pad="1">A</Text></List>'],
+            "List { --pad: attr(data-pad); --gap: attr(data-gap, attr(data-pad)); --none: attr(data-gap); }\n"
+            "List, Text { padding(var(--pad)); spacing(var(--gap)); opacity(var(--none, 1)); }\n",
+            {name: ["padding(8)", "spacing(8)", "opacity(1)"] for name in ("list", "row")},
+        ),
+        case(
+            "tokens_in_a_circle",
+            "If tokens of the same element need each other, none of them has a value, whatever their fallbacks say. One that only needs them gets its fallback.",
+            ['<VStack class="circle"><Text id="text">A</Text></VStack>'],
+            ".circle { --a: var(--b, 1); --b: var(--a, 2); --c: var(--a, 3); }\nText { padding(var(--a, 4)); spacing(var(--b)); opacity(var(--c)); }\n",
+            {"text": ["padding(4)", "opacity(3)"]},
+            expects_diagnostic=True,
         ),
         case(
             "attr_in_an_address",
@@ -5669,6 +5702,18 @@ def generate_files_suite(out_dir: Path) -> dict[str, Any]:
         name("other_letters_with_percent_signs", 'filename="%C3%9Cbersicht.csv"', "Übersicht.csv", WebKit="%C3%9Cbersicht.csv"),
         name("a_percent_sign_that_stands_for_itself", 'filename="100%.csv"', "100%.csv", Firefox="100_.csv"),
         name("other_letters_as_they_are", 'filename="Übersicht.csv"', "Übersicht.csv"),
+        # As in an old mail (RFC 2047)
+        *(
+            name(case_id, f'filename="{written}"', expected, **{"WebKit": written, **differs_in})
+            for case_id, written, expected, differs_in in (
+                ("an_encoded_word", "=?UTF-8?B?w5xiZXJzaWNodC5jc3Y=?=", "Übersicht.csv", {}),
+                ("an_encoded_word_with_letters", "=?utf-8?q?=C3=9Cbersicht_1.csv?=", "Übersicht 1.csv", {}),
+                ("an_encoded_word_in_latin_1", "=?ISO-8859-1?Q?=DCbersicht.csv?=", "Übersicht.csv", {}),
+                ("several_encoded_words", "Bericht =?UTF-8?B?w5xiZXI=?= =?UTF-8?B?c2ljaHQuY3N2?=", "Bericht Übersicht.csv", {}),
+                ("a_text_after_an_encoded_word", "=?UTF-8?Q?=C3=9Cb?= 1.csv", "Üb 1.csv", {"Chrome": "Üb1.csv"}),
+                ("a_broken_encoded_word", "=?UTF-8?Q?=C3=9Cb.csv", "=_UTF-8_Q_=C3=9Cb.csv", {"Chrome": "report"}),
+            )
+        ),
         name("only_the_address", None, "a.csv", path="/files/a.csv?as=/b.csv#c.csv"),
         name("a_header_without_a_name", "size=3", "a.csv", path="/files/a.csv"),
         name("other_letters_in_the_address", None, "Größe #1.csv", path="/Gr%C3%B6%C3%9Fe%20%231.csv"),
@@ -6657,6 +6702,11 @@ def generate_links_suite(out_dir: Path) -> dict[str, Any]:
         click("help", outside(f"{app}/help", has_tapped=False)), {"user": "types", "id": "search", "text": "A", "expected": []},
         click("help", outside(f"{app}/help")), click("orders", *opens("/orders", 1, 1, "orders")))  # fmt: skip
 
+    add("one_tap_for_one_website", "Opening the browser uses up the tap, as `window.open()` does in a browser. So a script cannot open it again and again.",
+        [browser_link("help", "/help"), link("news", news), tag("TextField", {"id": "search"})],
+        taps("help", outside(f"{app}/help")), click("news", outside(news, has_tapped=False)), {"user": "types", "id": "search", "text": "A", "expected": []},
+        click("news", outside(news)), click("help", outside(f"{app}/help", has_tapped=False)))  # fmt: skip
+
     # A script stops the `click` and does it all by itself
     add("a_stopped_click", "The page hears the tap, and nothing else happens.", [orders, browser_link("help", "/help")], taps("orders", stopped=True), taps("help", stopped=True))
     where_it_was = {"script": "history.replaceState", "url": f"{app}/mail?at=300", "expected": [shows("/mail?at=300", 0, kind=2)]}
@@ -6908,17 +6958,16 @@ def generate_page_calls_suite(out_dir: Path) -> dict[str, Any]:
     doc = {
         "schema_version": 1,
         "spec_version": CLIENT_SPEC_VERSION,
-        "description": "Calls from a page to the app: who may call, which calls need a tap, and the error that the page gets (SPEC.md Sections 7.4 and 8.2). The client answers every call exactly once.",
+        "description": "Calls from a page to the app: who may call, which calls need a tap, and the error that the page gets (SPEC.md Sections 7.4 and 8.2). The client answers every call exactly once. A call that `uses_up_the_tap` leaves none for another call, for the browser or for a file. The engine sees to that, so the client gets `has_user_activation` false for them.",
         "app": {
             "sites": [app, "https://shop.example:8443"],
             "native_functions": ["deleteDraft", "pause", "thumbnail"],
             "capability_ids": sorted({target for target, *_ in capability_calls}),
         },
         "capability_calls": [
-            {"target": target, "method": method, "needs_tap": needs_tap}
-            for target, method, needs_tap, *_ in capability_calls
-        ]
-        + [{"target": "fyre.files", "method": "read", "needs_tap": False}],
+            {"target": target, "method": method, "needs_tap": needs_tap, "uses_up_the_tap": method in ("pick", "save", "share")}
+            for target, method, needs_tap in [*(call[:3] for call in capability_calls), ("fyre.files", "read", False)]
+        ],
         "error_names": {
             "NotFoundError": "Nothing is registered under this name, the capability has no such method, or there is no such file",
             "NotAllowedError": "The page may not make this call, or the user or the system has refused",

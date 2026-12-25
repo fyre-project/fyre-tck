@@ -995,6 +995,375 @@
         "is_the_same_page": false
       },
       "differs_in": {}
+    },
+    {
+      "name": "the_same_search_again",
+      "standard": "4.10.22.3",
+      "description": "The address is the one of the page, with the same fragment. So nothing is sent, and everything on the page stays.",
+      "note": null,
+      "url": "https://app.example/search?q=cats#results",
+      "vml": "<WebForm id=\"form\" action=\"/search#results\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/search#results\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "answers": [],
+      "requests": [],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/search?q=cats#results"
+        ],
+        "index": 1
+      },
+      "shows": {
+        "url": "https://app.example/search?q=cats#results",
+        "is_the_same_page": true
+      },
+      "differs_in": {
+        "Chrome": "It adds an entry.",
+        "WebKit": "`navigation.entries()` still has the page, but `history.length` does not."
+      }
+    },
+    {
+      "name": "the_same_search_with_another_fragment",
+      "standard": "4.10.22.3",
+      "description": "Only the fragment changes, as with a link. That is a new entry.",
+      "note": null,
+      "url": "https://app.example/search?q=cats#top",
+      "vml": "<WebForm id=\"form\" action=\"/search#results\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/search#results\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "answers": [],
+      "requests": [],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/search?q=cats#top",
+          "https://app.example/search?q=cats#results"
+        ],
+        "index": 2
+      },
+      "shows": {
+        "url": "https://app.example/search?q=cats#results",
+        "is_the_same_page": true
+      },
+      "differs_in": {}
+    },
+    {
+      "name": "the_same_search_without_a_fragment",
+      "standard": "4.10.22.3",
+      "description": "Without a fragment, the page is loaded again. It takes the place of the old one.",
+      "note": null,
+      "url": "https://app.example/search?q=cats",
+      "vml": "<WebForm id=\"form\" action=\"/search\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/search\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "answers": [],
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://app.example/search?q=cats"
+        }
+      ],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/search?q=cats"
+        ],
+        "index": 1
+      },
+      "shows": {
+        "url": "https://app.example/search?q=cats",
+        "is_the_same_page": false
+      },
+      "differs_in": {
+        "Chrome": "It adds an entry.",
+        "Firefox": "`navigation.entries()` still has the page, but `history.length` does not.",
+        "WebKit": "`navigation.entries()` still has the page, but `history.length` does not."
+      }
+    },
+    {
+      "name": "the_same_search_that_drops_the_fragment",
+      "standard": "4.10.22.3",
+      "description": "The new address has no fragment, so the page is loaded again. It is another address, and gets an entry of its own.",
+      "note": null,
+      "url": "https://app.example/search?q=cats#results",
+      "vml": "<WebForm id=\"form\" action=\"/search\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/search\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "answers": [],
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://app.example/search?q=cats"
+        }
+      ],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/search?q=cats#results",
+          "https://app.example/search?q=cats"
+        ],
+        "index": 2
+      },
+      "shows": {
+        "url": "https://app.example/search?q=cats",
+        "is_the_same_page": false
+      },
+      "differs_in": {}
+    },
+    {
+      "name": "a_search_for_something_else",
+      "standard": "4.10.22.3",
+      "description": "The query is another one, so the server gets a request.",
+      "note": null,
+      "url": "https://app.example/search?q=dogs#results",
+      "vml": "<WebForm id=\"form\" action=\"/search#results\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/search#results\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "answers": [],
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://app.example/search?q=cats"
+        }
+      ],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/search?q=dogs#results",
+          "https://app.example/search?q=cats#results"
+        ],
+        "index": 2
+      },
+      "shows": {
+        "url": "https://app.example/search?q=cats#results",
+        "is_the_same_page": false
+      },
+      "differs_in": {}
+    },
+    {
+      "name": "data_to_the_page_itself",
+      "standard": "4.10.22.3",
+      "description": "With `post`, the data is always sent. The answer takes the place of the page, because it has exactly the same address.",
+      "note": null,
+      "url": "https://app.example/page#a",
+      "vml": "<WebForm id=\"form\" action=\"/page#a\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/page#a\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "answers": [],
+      "requests": [
+        {
+          "method": "POST",
+          "url": "https://app.example/page"
+        }
+      ],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/page#a"
+        ],
+        "index": 1
+      },
+      "shows": {
+        "url": "https://app.example/page#a",
+        "is_the_same_page": false
+      },
+      "differs_in": {
+        "Chrome": "It adds an entry.",
+        "Firefox": "It adds an entry.",
+        "WebKit": "It adds an entry."
+      }
+    },
+    {
+      "name": "data_to_the_page_itself_with_another_fragment",
+      "standard": "4.10.22.3",
+      "description": "Only exactly the same address takes the place of the page.",
+      "note": null,
+      "url": "https://app.example/page#a",
+      "vml": "<WebForm id=\"form\" action=\"/page#b\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/page#b\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "answers": [],
+      "requests": [
+        {
+          "method": "POST",
+          "url": "https://app.example/page"
+        }
+      ],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/page#a",
+          "https://app.example/page#b"
+        ],
+        "index": 2
+      },
+      "shows": {
+        "url": "https://app.example/page#b",
+        "is_the_same_page": false
+      },
+      "differs_in": {}
     }
   ]
 }

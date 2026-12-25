@@ -11243,6 +11243,7 @@ def form_answer_cases() -> list[dict[str, Any]]:
     algorithm = "4.10.22.3"
     subscribes = 'action="/newsletter" method="post"'
     other_button = '<Button id="other">Other</Button>'
+    entries = "`navigation.entries()` still has the page, but `history.length` does not."
 
     def page(attributes: str, buttons: str = GO) -> str:
         return f'<WebForm id="form" {attributes}><TextField id="q" name="q" value="cats"/>{buttons}</WebForm>'
@@ -11253,6 +11254,11 @@ def form_answer_cases() -> list[dict[str, Any]]:
         events = more.pop("events", "click other, formdata form")
         vml = page(subscribes, other_button)
         return answer_case(name, algorithm, description, vml, [press("other")], events, requests, history, listeners=listeners, **more)
+
+    def searches(name: str, description: str, start: str, action: str, requests: str, history: str, **more: Any) -> dict[str, Any]:
+        """The user is on the page `start` and sends the form to `action`, without a change."""
+        url, vml = APP + start, page(action)
+        return answer_case(name, algorithm, description, vml, [press("go")], SENT, requests, history, url=url, **more)
 
     thanks = open_address("location.assign", "/thanks")
     sends_form = script("submit", "form")
@@ -11372,6 +11378,68 @@ def form_answer_cases() -> list[dict[str, Any]]:
             "POST /newsletter",
             "/start /page /page#there [/newsletter]",
             listeners=[{"on": "form", "event": "submit", **open_address("location.assign", "#there")}],
+        ),
+        # A form that leads to the page itself
+        searches(
+            "the_same_search_again",
+            "The address is the one of the page, with the same fragment. So nothing is sent, and everything on the page stays.",
+            "/search?q=cats#results",
+            'action="/search#results"',
+            "",
+            "/start [/search?q=cats#results]",
+            page_stays=True,
+            differs_in={"Chrome": "It adds an entry.", "WebKit": entries},
+        ),
+        searches(
+            "the_same_search_with_another_fragment",
+            "Only the fragment changes, as with a link. That is a new entry.",
+            "/search?q=cats#top",
+            'action="/search#results"',
+            "",
+            "/start /search?q=cats#top [/search?q=cats#results]",
+            page_stays=True,
+        ),
+        searches(
+            "the_same_search_without_a_fragment",
+            "Without a fragment, the page is loaded again. It takes the place of the old one.",
+            "/search?q=cats",
+            'action="/search"',
+            "GET /search?q=cats",
+            "/start [/search?q=cats]",
+            differs_in={"Chrome": "It adds an entry.", "Firefox": entries, "WebKit": entries},
+        ),
+        searches(
+            "the_same_search_that_drops_the_fragment",
+            "The new address has no fragment, so the page is loaded again. It is another address, and gets an entry of its own.",
+            "/search?q=cats#results",
+            'action="/search"',
+            "GET /search?q=cats",
+            "/start /search?q=cats#results [/search?q=cats]",
+        ),
+        searches(
+            "a_search_for_something_else",
+            "The query is another one, so the server gets a request.",
+            "/search?q=dogs#results",
+            'action="/search#results"',
+            "GET /search?q=cats",
+            "/start /search?q=dogs#results [/search?q=cats#results]",
+        ),
+        searches(
+            "data_to_the_page_itself",
+            "With `post`, the data is always sent. The answer takes the place of the page, because it has exactly the same address.",
+            "/page#a",
+            'action="/page#a" method="post"',
+            "POST /page",
+            "/start [/page#a]",
+            differs_in=dict.fromkeys(("Chrome", "Firefox", "WebKit"), "It adds an entry."),
+        ),
+        searches(
+            "data_to_the_page_itself_with_another_fragment",
+            "Only exactly the same address takes the place of the page.",
+            "/page#a",
+            'action="/page#b" method="post"',
+            "POST /page",
+            "/start /page#a [/page#b]",
         ),
     ]
 

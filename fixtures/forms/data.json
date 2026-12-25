@@ -2673,7 +2673,7 @@
     {
       "name": "no_direction",
       "standard": "4.10.22.4",
-      "description": "An empty `dirname`, a control without a name and a switch send no direction.",
+      "description": "A control without a name and a switch send no direction. With an empty `dirname`, the direction has no name.",
       "note": null,
       "url": "https://app.example/page",
       "vml": "<WebForm id=\"form\" action=\"/send\"><TextField name=\"q\" value=\"cats\" dirname=\"\" dir=\"ltr\"/><TextField value=\"1\" dirname=\"a.dir\" dir=\"ltr\"/><Toggle name=\"news\" isOn=\"true\" dirname=\"news.dir\" dir=\"ltr\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
@@ -2704,7 +2704,7 @@
       ],
       "request": {
         "method": "GET",
-        "url": "https://app.example/send?q=cats&news=on",
+        "url": "https://app.example/send?q=cats&=ltr&news=on",
         "content_type": null,
         "body": null
       },
@@ -2712,8 +2712,7 @@
       "told": null,
       "dismiss": null,
       "differs_in": {
-        "Chrome": "For the empty `dirname`, it sends the direction without a name: `=ltr`.",
-        "WebKit": "For the empty `dirname`, it sends the direction without a name: `=ltr`."
+        "Firefox": "It sends nothing for the empty `dirname`, as the standard says."
       }
     },
     {
@@ -4826,13 +4825,13 @@
       "differs_in": {}
     },
     {
-      "name": "autocomplete_off_on_a_control",
-      "standard": "4.10.19.7.2",
-      "description": "The user goes to another page and comes back. Only a control that says `off` has the value of the page again.",
-      "note": "By the standard, a browser does the same with a page that it has kept. The comparison with browsers keeps none.",
+      "name": "back_to_a_page_that_has_waited",
+      "standard": "4.10.19.7",
+      "description": "The user goes to another page and comes back. The page has waited, so everything is as before, also with `autocomplete=\"off\"`.",
+      "note": "By the standard, a control with `autocomplete=\"off\"` starts anew. Chrome and Firefox do not do that.",
       "url": "https://app.example/page",
-      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"a\" name=\"a\" value=\"old\" autocomplete=\"off\"/><TextField id=\"b\" name=\"b\" value=\"old\" autocomplete=\" OFF \"/><TextField id=\"c\" name=\"c\" value=\"old\"/><TextField id=\"d\" name=\"d\" value=\"old\" autocomplete=\"on\"/><TextField id=\"e\" name=\"e\" value=\"old\" autocomplete=\"name\"/><TextField id=\"f\" name=\"f\" value=\"old\" autocomplete=\"false\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
-      "html": null,
+      "vml": "<WebForm id=\"form\" action=\"/send\" autocomplete=\"off\"><TextField id=\"a\" name=\"a\" value=\"old\"/><TextField id=\"b\" name=\"b\" value=\"old\" autocomplete=\"off\"/><Toggle id=\"c\" name=\"c\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" autocomplete=\"off\"><input id=\"a\" name=\"a\" value=\"old\"/><input id=\"b\" name=\"b\" autocomplete=\"off\" value=\"old\"/><input type=\"checkbox\" id=\"c\" name=\"c\"/><button id=\"go\" type=\"submit\">Go</button></form>",
       "listeners": [],
       "steps": [
         {
@@ -4855,32 +4854,8 @@
           "user": "edits",
           "id": "c",
           "control_state": {
-            "kind": "text",
-            "value": "new"
-          }
-        },
-        {
-          "user": "edits",
-          "id": "d",
-          "control_state": {
-            "kind": "text",
-            "value": "new"
-          }
-        },
-        {
-          "user": "edits",
-          "id": "e",
-          "control_state": {
-            "kind": "text",
-            "value": "new"
-          }
-        },
-        {
-          "user": "edits",
-          "id": "f",
-          "control_state": {
-            "kind": "text",
-            "value": "new"
+            "kind": "checked",
+            "value": true
           }
         },
         {
@@ -4910,218 +4885,16 @@
       ],
       "request": {
         "method": "GET",
-        "url": "https://app.example/send?a=old&b=old&c=new&d=new&e=new&f=new",
+        "url": "https://app.example/send?a=new&b=new&c=on",
         "content_type": null,
         "body": null
       },
       "invalid_controls": [],
       "told": null,
       "dismiss": null,
-      "differs_in": {}
-    },
-    {
-      "name": "autocomplete_off_on_the_form",
-      "standard": "4.10.19.7.2",
-      "description": "The form decides for every control that says nothing. A control that says something else keeps its value.",
-      "note": "By the standard, a browser does the same with a page that it has kept. The comparison with browsers keeps none.",
-      "url": "https://app.example/page",
-      "vml": "<WebForm id=\"form\" action=\"/send\" autocomplete=\"off\"><TextField id=\"a\" name=\"a\" value=\"old\"/><TextField id=\"b\" name=\"b\" value=\"old\" autocomplete=\"\"/><TextField id=\"c\" name=\"c\" value=\"old\" autocomplete=\"on\"/><TextField id=\"d\" name=\"d\" value=\"old\" autocomplete=\"Name\"/><TextField id=\"e\" name=\"e\" value=\"old\" autocomplete=\"section-gift shipping home tel webauthn\"/><TextField id=\"f\" name=\"f\" value=\"old\" autocomplete=\"webauthn\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
-      "html": null,
-      "listeners": [],
-      "steps": [
-        {
-          "user": "edits",
-          "id": "a",
-          "control_state": {
-            "kind": "text",
-            "value": "new"
-          }
-        },
-        {
-          "user": "edits",
-          "id": "b",
-          "control_state": {
-            "kind": "text",
-            "value": "new"
-          }
-        },
-        {
-          "user": "edits",
-          "id": "c",
-          "control_state": {
-            "kind": "text",
-            "value": "new"
-          }
-        },
-        {
-          "user": "edits",
-          "id": "d",
-          "control_state": {
-            "kind": "text",
-            "value": "new"
-          }
-        },
-        {
-          "user": "edits",
-          "id": "e",
-          "control_state": {
-            "kind": "text",
-            "value": "new"
-          }
-        },
-        {
-          "user": "edits",
-          "id": "f",
-          "control_state": {
-            "kind": "text",
-            "value": "new"
-          }
-        },
-        {
-          "user": "comes_back"
-        },
-        {
-          "user": "presses",
-          "id": "go"
-        }
-      ],
-      "events": [
-        {
-          "event": "click",
-          "id": "go",
-          "submitter": null
-        },
-        {
-          "event": "submit",
-          "id": "form",
-          "submitter": "go"
-        },
-        {
-          "event": "formdata",
-          "id": "form",
-          "submitter": null
-        }
-      ],
-      "request": {
-        "method": "GET",
-        "url": "https://app.example/send?a=old&b=old&c=new&d=new&e=new&f=new",
-        "content_type": null,
-        "body": null
-      },
-      "invalid_controls": [],
-      "told": null,
-      "dismiss": null,
-      "differs_in": {}
-    },
-    {
-      "name": "a_wrong_autocomplete",
-      "standard": "4.10.19.7.2",
-      "description": "Unknown words, and known ones that do not fit together or are in the wrong order, count as nothing. So the form decides.",
-      "note": "By the standard, a browser does the same with a page that it has kept. The comparison with browsers keeps none.",
-      "url": "https://app.example/page",
-      "vml": "<WebForm id=\"form\" action=\"/send\" autocomplete=\"off\"><TextField id=\"a\" name=\"a\" value=\"old\" autocomplete=\"nope\"/><TextField id=\"b\" name=\"b\" value=\"old\" autocomplete=\"home name\"/><TextField id=\"c\" name=\"c\" value=\"old\" autocomplete=\"tel home\"/><TextField id=\"d\" name=\"d\" value=\"old\" autocomplete=\"home shipping tel\"/><TextField id=\"e\" name=\"e\" value=\"old\" autocomplete=\"name section-gift\"/><TextField id=\"f\" name=\"f\" value=\"old\" autocomplete=\"on name\"/><TextField id=\"g\" name=\"g\" value=\"old\" autocomplete=\"name name\"/><TextField id=\"h\" name=\"h\" value=\"old\" autocomplete=\"name webauthn off\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
-      "html": null,
-      "listeners": [],
-      "steps": [
-        {
-          "user": "edits",
-          "id": "a",
-          "control_state": {
-            "kind": "text",
-            "value": "new"
-          }
-        },
-        {
-          "user": "edits",
-          "id": "b",
-          "control_state": {
-            "kind": "text",
-            "value": "new"
-          }
-        },
-        {
-          "user": "edits",
-          "id": "c",
-          "control_state": {
-            "kind": "text",
-            "value": "new"
-          }
-        },
-        {
-          "user": "edits",
-          "id": "d",
-          "control_state": {
-            "kind": "text",
-            "value": "new"
-          }
-        },
-        {
-          "user": "edits",
-          "id": "e",
-          "control_state": {
-            "kind": "text",
-            "value": "new"
-          }
-        },
-        {
-          "user": "edits",
-          "id": "f",
-          "control_state": {
-            "kind": "text",
-            "value": "new"
-          }
-        },
-        {
-          "user": "edits",
-          "id": "g",
-          "control_state": {
-            "kind": "text",
-            "value": "new"
-          }
-        },
-        {
-          "user": "edits",
-          "id": "h",
-          "control_state": {
-            "kind": "text",
-            "value": "new"
-          }
-        },
-        {
-          "user": "comes_back"
-        },
-        {
-          "user": "presses",
-          "id": "go"
-        }
-      ],
-      "events": [
-        {
-          "event": "click",
-          "id": "go",
-          "submitter": null
-        },
-        {
-          "event": "submit",
-          "id": "form",
-          "submitter": "go"
-        },
-        {
-          "event": "formdata",
-          "id": "form",
-          "submitter": null
-        }
-      ],
-      "request": {
-        "method": "GET",
-        "url": "https://app.example/send?a=old&b=old&c=old&d=old&e=old&f=old&g=old&h=old",
-        "content_type": null,
-        "body": null
-      },
-      "invalid_controls": [],
-      "told": null,
-      "dismiss": null,
-      "differs_in": {}
+      "differs_in": {
+        "WebKit": "The form has the values of the page again."
+      }
     },
     {
       "name": "a_listener_changes_the_data",

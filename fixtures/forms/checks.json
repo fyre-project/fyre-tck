@@ -4403,11 +4403,6 @@
           "event": "submit",
           "id": "form",
           "submitter": "cancel"
-        },
-        {
-          "event": "formdata",
-          "id": "form",
-          "submitter": null
         }
       ],
       "request": null,

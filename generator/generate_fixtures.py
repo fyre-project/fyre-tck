@@ -4974,7 +4974,9 @@ def generate_leaving_suite(out_dir: Path) -> dict[str, Any]:
         "the_app_opens_another_page": (opens(done), in_place, []),
         "a_script_replaces_the_page": (script("location.replace", done), [server(done), navigation(done, 1, hint=2), nobody], []),
         "a_link_to_the_page_itself": (link(form), [server(form), itself, nobody], []),
-        "a_form_to_the_page_itself": ({"user": "sends_the_form", "url": form, "answers": []}, [server(form, "POST"), itself, nobody], []),
+        "a_form_to_the_page_itself": (
+            {"user": "sends_the_form", "url": form, "answers": []}, [server(form, "POST"), navigation(form, 2), nobody], []
+        ),
         "the_app_replaces_the_page": (opens(done, hint=2), [server(done), navigation(done, 1, hint=2), nobody], []),
         "the_app_replaces_all_pages": (opens(done, hint=5), [server(done), navigation(done, 0, hint=5), nobody], []),
         "the_user_goes_back": (back(), [first_page_again, nobody], [stays]),
@@ -5125,7 +5127,7 @@ def generate_leaving_suite(out_dir: Path) -> dict[str, Any]:
     add("back_in_another_stack", "the_user_goes_back", "not_asked", "The page that can ask is in the stack of another tab, so the client does not wait.",
         step(goes_to_another_stack(done), hears, navigation(done, 1, is_restored=True)), step(back(waits=False), hears, first_page_again),
         pages=[below, page(done), front], entry=2)  # fmt: skip
-    add("a_page_that_sends_its_form_by_itself", "a_form_to_the_page_itself", "not_asked",
+    add("a_page_that_sends_its_form_by_itself", "a_form_to_another_page", "not_asked",
         "The page sends its form before it has loaded completely. So the answer takes its place, and the client does not keep it.",
         step({**link(done), "while_it_loads": {"script": "form.submit", "url": form}},
              hears, server(done), navigation(done, 1), hears, server(form, "POST"), navigation(form, 1, hint=2)),
@@ -5198,7 +5200,7 @@ def generate_leaving_suite(out_dir: Path) -> dict[str, Any]:
         "the_app_opens_a_sheet": "The other page comes in a sheet (`presentation_hint` 3)",
         "a_script_replaces_the_page": "location.replace",
         "a_link_to_the_page_itself": "A link to the address of the page itself",
-        "a_form_to_the_page_itself": "A form with `post` to the address of the page itself, or out of a page that still loads",
+        "a_form_to_the_page_itself": "A form with `post` to the address of the page itself. The answer is an entry of its own, as in browsers",
         "the_app_replaces_the_page": "The other page also takes the place of this one in the history (`presentation_hint` 2)",
         "the_app_replaces_all_pages": "The other page takes the place of all pages (`presentation_hint` 5)",
         "the_user_goes_back": "goHistory(-1), also after closing a sheet",
@@ -5653,7 +5655,9 @@ def generate_files_suite(out_dir: Path) -> dict[str, Any]:
         name("a_name", "filename=a.csv", "a.csv"),
         name("a_name_in_quotes", 'filename="a b;c.csv"', "a b;c.csv"),
         name("a_name_in_single_quotes", "filename='a.csv'", "'a.csv'"),
-        name("a_quote_in_the_name", r'filename="a\"b.csv"', 'a"b.csv', Chrome="a_b.csv", Firefox="a_b.csv"),
+        name("a_quote_in_the_name", r'filename="a\"b.csv"', "a_b.csv", WebKit='a"b.csv'),
+        name("signs_that_no_file_can_have", 'filename="a*b<c>d?e|f.csv"', "a_b_c_d_e_f.csv", WebKit="a*b<c>d?e|f.csv"),
+        name("a_colon", 'filename="10:30.csv"', "10_30.csv"),
         name("capitals_and_spaces", "FileName = a.csv ; size=3", "a.csv"),
         name("two_names", "filename=a.csv; filename=b.csv", "a.csv"),
         name("a_name_with_other_letters", "filename*=UTF-8''%C3%9Cbersicht%20%E2%82%AC.csv", "Übersicht €.csv"),
@@ -5661,7 +5665,9 @@ def generate_files_suite(out_dir: Path) -> dict[str, Any]:
         name("both_kinds_the_other_way_round", "filename*=utf-8'de'%E2%82%AC.csv; filename=EUR.csv", "€.csv"),
         name("a_name_in_latin_1", "filename*=iso-8859-1''%A3.csv", "£.csv"),
         name("a_broken_name_with_other_letters", "filename*=UTF-8''%A3.csv; filename=a.csv", "a.csv"),
-        name("percent_signs_in_a_name", 'filename="a%20b.csv"', "a%20b.csv", Chrome="a b.csv", Firefox="a b.csv"),
+        name("percent_signs_in_a_name", 'filename="a%20b.csv"', "a b.csv", WebKit="a%20b.csv"),
+        name("other_letters_with_percent_signs", 'filename="%C3%9Cbersicht.csv"', "Übersicht.csv", WebKit="%C3%9Cbersicht.csv"),
+        name("a_percent_sign_that_stands_for_itself", 'filename="100%.csv"', "100%.csv", Firefox="100_.csv"),
         name("other_letters_as_they_are", 'filename="Übersicht.csv"', "Übersicht.csv"),
         name("only_the_address", None, "a.csv", path="/files/a.csv?as=/b.csv#c.csv"),
         name("a_header_without_a_name", "size=3", "a.csv", path="/files/a.csv"),
@@ -5679,14 +5685,13 @@ def generate_files_suite(out_dir: Path) -> dict[str, Any]:
         name("an_empty_name", 'filename=""', "a.csv", path="/a.csv"),
         name("a_hidden_file", 'filename=".a.csv"', "a.csv"),
         name("dots_and_spaces_at_the_end", 'filename="a.csv. . "', "a.csv", Chrome="a.csv. ._", WebKit="a.csv. . "),
-        name("letters_from_the_right", "filename*=UTF-8''invoice%E2%80%AEfdp.exe", "invoicefdp.exe",
-            Chrome="invoice_fdp.exe", Firefox="invoice_fdp.exe", WebKit="invoice\u202efdp.exe"),
-        name("marks_that_nobody_sees", "filename*=UTF-8''%E2%81%A6a%D8%9Cb%E2%80%8F.csv", "ab.csv",
-            Chrome="_a_b_.csv", Firefox="_a_b_.csv", WebKit="\u2066a\u061cb\u200f.csv"),
+        name("letters_from_the_right", "filename*=UTF-8''invoice%E2%80%AEfdp.exe", "invoice_fdp.exe", WebKit="invoice\u202efdp.exe"),
+        name("marks_that_nobody_sees", "filename*=UTF-8''%E2%81%A6a%D8%9Cb%E2%80%8F.csv", "_a_b_.csv", WebKit="\u2066a\u061cb\u200f.csv"),
+        name("spaces_without_a_width", "filename*=UTF-8''a%E2%80%8Bb%C2%ADc.csv", "a_b_c.csv", WebKit="a\u200bb\u00adc.csv"),
         # Each browser has a limit of its own.
         name("a_name_that_is_too_long", f'filename="{"a" * 300}.csv"', "a" * 196 + ".csv", is_compared=False),
         name("a_letter_is_never_cut_in_two", f"filename*=UTF-8''{'%E2%82%AC' * 100}.csv", "€" * 65 + ".csv", is_compared=False),
-        name("control_characters", "filename*=UTF-8''a%00b%0A%1Bc%C2%85.csv", "abc.csv", is_compared=False),
+        name("control_characters", "filename*=UTF-8''a%01b%09%1Bc%C2%85.csv", "a_b__c_.csv", WebKit="a\x01b\t\x1bc\x85.csv"),
     ]  # fmt: skip
 
     # What a step of a scenario leads to, one after the other
@@ -8732,14 +8737,11 @@ def form_data_cases() -> list[dict[str, Any]]:
         sends(
             "no_direction",
             "4.10.22.4",
-            "An empty `dirname`, a control without a name and a switch send no direction.",
+            "A control without a name and a switch send no direction. With an empty `dirname`, the direction has no name.",
             '<TextField name="q" value="cats" dirname="" dir="ltr"/><TextField value="1" dirname="a.dir" dir="ltr"/>'
             '<Toggle name="news" isOn="true" dirname="news.dir" dir="ltr"/>',
-            "q=cats&news=on",
-            differs_in={
-                browser: "For the empty `dirname`, it sends the direction without a name: `=ltr`."
-                for browser in ("Chrome", "WebKit")
-            },
+            "q=cats&=ltr&news=on",
+            differs_in={"Firefox": "It sends nothing for the empty `dirname`, as the standard says."},
         ),
         sends(
             "the_name_of_the_encoding",
@@ -9140,7 +9142,18 @@ def form_data_cases() -> list[dict[str, Any]]:
             html=None,
             note="In a browser, the attribute no longer counts after an edit, and `dogs` is sent.",
         ),
-        *forgotten_values(),
+        form_case(
+            "back_to_a_page_that_has_waited",
+            "4.10.19.7",
+            "The user goes to another page and comes back. The page has waited, so everything is as before, also with `autocomplete=\"off\"`.",
+            '<WebForm id="form" action="/send" autocomplete="off"><TextField id="a" name="a" value="old"/>'
+            f'<TextField id="b" name="b" value="old" autocomplete="off"/><Toggle id="c" name="c"/>{GO}</WebForm>',
+            [typed("a", "new"), typed("b", "new"), edit("c", "checked", True), COMES_BACK, press("go")],
+            SENT,
+            get("/send?a=new&b=new&c=on"),
+            note="By the standard, a control with `autocomplete=\"off\"` starts anew. Chrome and Firefox do not do that.",
+            differs_in={"WebKit": "The form has the values of the page again."},
+        ),
         sends(
             "a_listener_changes_the_data",
             "4.10.22.4",
@@ -9152,53 +9165,6 @@ def form_data_cases() -> list[dict[str, Any]]:
                 on("formdata", "form", "delete", name="a"),
                 on("formdata", "form", "set", name="b", value="new"),
             ],
-        ),
-    ]
-
-
-def forgotten_values() -> list[dict[str, Any]]:
-    """With `autocomplete="off"`, a control has the value of the page again when the user comes back."""
-
-    def case(name: str, description: str, form: str, written: list[str | None], forgotten: str) -> dict[str, Any]:
-        """`written` has the `autocomplete` of each control. They have the names a, b, c and so on."""
-        names = "abcdefghijklmnopqrstuvwxyz"[: len(written)]
-        words = ["" if text is None else f' autocomplete="{text}"' for text in written]
-        controls = "".join(
-            f'<TextField id="{control}" name="{control}" value="old"{text}/>' for control, text in zip(names, words, strict=True)
-        )
-        return form_case(
-            name,
-            "4.10.19.7.2",
-            description,
-            f'<WebForm id="form" action="/send"{form}>{controls}{GO}</WebForm>',
-            [*(typed(control, "new") for control in names), COMES_BACK, press("go")],
-            SENT,
-            get("/send?" + "&".join(f"{control}={'old' if control in forgotten else 'new'}" for control in names)),
-            html=None,
-            note="By the standard, a browser does the same with a page that it has kept. The comparison with browsers keeps none.",
-        )
-
-    return [
-        case(
-            "autocomplete_off_on_a_control",
-            "The user goes to another page and comes back. Only a control that says `off` has the value of the page again.",
-            "",
-            ["off", " OFF ", None, "on", "name", "false"],
-            "ab",
-        ),
-        case(
-            "autocomplete_off_on_the_form",
-            "The form decides for every control that says nothing. A control that says something else keeps its value.",
-            ' autocomplete="off"',
-            [None, "", "on", "Name", "section-gift shipping home tel webauthn", "webauthn"],
-            "ab",
-        ),
-        case(
-            "a_wrong_autocomplete",
-            "Unknown words, and known ones that do not fit together or are in the wrong order, count as nothing. So the form decides.",
-            ' autocomplete="off"',
-            ["nope", "home name", "tel home", "home shipping tel", "name section-gift", "on name", "name name", "name webauthn off"],
-            "abcdefgh",
         ),
     ]
 
@@ -9246,6 +9212,8 @@ def form_request_cases() -> list[dict[str, Any]]:
 
     order = '<TextField name="subject" value="Order"/><TextField name="body" value="Two cups &amp; milk"/>'
     of_a_mail = "A browser gives such an address to the mail app, where no script can see it."
+    all_encode = "Chrome, Firefox and WebKit also encode the `&`. By the standard, a mail app would lose everything after the first one."
+    nothing = "the page hears no event of the form"
     end = "--BOUNDARY--\r\n"
     signs = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
     encoded_signs = "%21%22%23%24%25%26%27%28%29*%2B%2C-.%2F%3A%3B%3C%3D%3E%3F%40%5B%5C%5D%5E_%60%7B%7C%7D%7E"
@@ -9315,11 +9283,11 @@ def form_request_cases() -> list[dict[str, Any]]:
         goes(
             "post_without_a_referrer",
             algorithm,
-            "With `rel=\"noreferrer\"`, the server does not learn which page has sent the form.",
+            "With `rel=\"noreferrer\"`, the server does not learn which page has sent the form, but only its site.",
             'action="/send" method="post" rel="noreferrer"',
-            post("/send", "q=cats") | {"headers": {"Referer": None}},
+            post("/send", "q=cats") | {"headers": {"Origin": APP, "Referer": None}},
             needs="headers",
-            note="By the standard, `Origin` is `null` then. Chrome, Firefox and WebKit send the real one.",
+            note="By the standard, `Origin` is `null` then. No browser does that.",
             differs_in={"Chrome": "It sends the `Referer` anyway."},
         ),
         # Mails
@@ -9331,30 +9299,30 @@ def form_request_cases() -> list[dict[str, Any]]:
             None,
             controls=order,
             html=None,
-            note=of_a_mail,
+            note=f"{of_a_mail} It writes `+` for a space, and the mail app shows that. The standard says `%20` (VML 6.5).",
             opens=in_mail("shop@app.example?subject=Order&body=Two%20cups%20%26%20milk"),
         ),
         goes(
             "a_mail_with_the_data_in_its_text",
             algorithm,
-            "With `post`, the headers stay, and the data is the text, written as in an address.",
+            "With `post`, the headers stay, and the data is the text, written as in an address. All its signs are encoded, so that the mail has all of it.",
             'action="mailto:shop@app.example?subject=Tea" method="post"',
             None,
             controls=order,
             html=None,
-            note=of_a_mail,
-            opens=in_mail("shop@app.example?subject=Tea&body=subject=Order&body=Two+cups+%26+milk"),
+            note=f"{of_a_mail} {all_encode}",
+            opens=in_mail("shop@app.example?subject=Tea&body=subject%3DOrder%26body%3DTwo%2Bcups%2B%2526%2Bmilk"),
         ),
         goes(
             "a_mail_that_people_can_read",
             algorithm,
-            "With `text/plain`, each entry is a line. `%` and `&` are encoded, too, or a mail app would lose the rest of the text.",
+            "With `text/plain`, each entry is a line.",
             'action="mailto:shop@app.example" method="post" enctype="text/plain"',
             None,
             controls=order,
             html=None,
-            note=f"{of_a_mail} The standard leaves the `&` as it is (client-spec 4.5).",
-            opens=in_mail("shop@app.example?body=subject=Order%0D%0Abody=Two%20cups%20%26%20milk%0D%0A"),
+            note=f"{of_a_mail} {all_encode}",
+            opens=in_mail("shop@app.example?body=subject%3DOrder%0D%0Abody%3DTwo%20cups%20%26%20milk%0D%0A"),
         ),
         # The method
         goes("post", algorithm, "The data is the body of the request.", 'action="/send" method="post"', post("/send", "q=cats")),
@@ -9860,7 +9828,7 @@ def form_request_cases() -> list[dict[str, Any]]:
             '<VStack asking="true" style="sheet(isPresented: attr(asking), content: :question)"><WebForm id="form" template="question" '
             f'method="dialog">{GO}</WebForm></VStack>',
             [press("go")],
-            SENT,
+            SENT.removesuffix(", formdata form"),
             dismiss={"id": "form", "return_value": None},
             differs_in={"Firefox": "The page gets an empty text."},
             headers=policy("form-action 'none'"),
@@ -9869,24 +9837,25 @@ def form_request_cases() -> list[dict[str, Any]]:
             form_case(
                 f"a_server_that_allows_no_forms_{name}",
                 algorithm,
-                f"With `sandbox` and without `allow-forms`, {what}. Nothing is checked, and the page hears no event of the form.",
+                f"With `sandbox` and without `allow-forms`, {what}. Nothing is checked, and {hears}.",
                 f'<WebForm id="form" action="/send" {attributes}><TextField id="q" name="q" required="true"/>{GO}</WebForm>'.replace('" >', '">'),
                 steps,
                 events,
                 headers=policy(f"sandbox {IN_A_SANDBOX}"),
                 differs_in={**differs_in, "WebKit": "It checks the values first, and only then refuses to send the form."},
             )
-            for name, what, attributes, steps, events, differs_in in (
-                ("for_the_user", "nobody can send a form", "", [press("go"), press_return("q")], "click go, click go", {}),
+            for name, what, hears, attributes, steps, events, differs_in in (
+                ("for_the_user", "nobody can send a form", nothing, "", [press("go"), press_return("q")], "click go, click go", {}),
                 (
                     "for_a_script",
                     "a script cannot send a form either",
+                    "the page only hears `formdata` after `submit()`",
                     "",
                     [script("requestSubmit", "form"), script("submit", "form")],
-                    "",
-                    {"Chrome": "The page hears `formdata` after `submit()`."},
+                    "formdata form",
+                    {"Firefox": "The page hears nothing after `submit()` either, as the standard says."},
                 ),
-                ("in_a_dialog", "a form cannot even close a sheet", 'method="dialog"', [press("go")], "click go", {}),
+                ("in_a_dialog", "a form cannot even close a sheet", nothing, 'method="dialog"', [press("go")], "click go", {}),
             )
         ),
         goes(
@@ -10738,12 +10707,12 @@ def form_event_cases() -> list[dict[str, Any]]:
         form_case(
             "a_dialog",
             dialogs,
-            "Nothing is sent. The sheet around the form closes, and the page gets the `value` of the button.",
+            "Nothing is sent, so the page hears no `formdata`. The sheet around the form closes, and the page gets the `value` of the button.",
             sheet(answers),
             [press("yes")],
-            "click yes, submit form yes, formdata form",
+            "click yes, submit form yes",
             dismiss={"id": "form", "return_value": "yes"},
-            differs_in={browser: "It sends no `formdata`, because there is nothing to send." for browser in ("Chrome", "WebKit")},
+            differs_in={"Firefox": "The page hears `formdata`, as the standard says."},
         ),
         form_case(
             "a_dialog_whose_button_is_removed_in_submit",
@@ -10751,7 +10720,7 @@ def form_event_cases() -> list[dict[str, Any]]:
             "The page still gets the `value` of the button that the user has pressed.",
             sheet(f'<HStack id="buttons">{answers}</HStack>'),
             [press("yes")],
-            "click yes, submit form yes, formdata form",
+            "click yes, submit form yes",
             dismiss={"id": "form", "return_value": "yes"},
             listeners=[on("submit", "form", "remove", "buttons")],
         ),
@@ -10761,7 +10730,7 @@ def form_event_cases() -> list[dict[str, Any]]:
             "The button has no `value`, so the page gets none.",
             sheet(answers),
             [press("no")],
-            "click no, submit form no, formdata form",
+            "click no, submit form no",
             dismiss={"id": "form", "return_value": None},
             differs_in={"Firefox": "The page gets an empty text."},
         ),
@@ -10771,7 +10740,7 @@ def form_event_cases() -> list[dict[str, Any]]:
             "An empty `value` is one, too.",
             sheet('<Button id="yes" type="submit" value="">Yes</Button>'),
             [press("yes")],
-            "click yes, submit form yes, formdata form",
+            "click yes, submit form yes",
             dismiss={"id": "form", "return_value": ""},
         ),
         form_case(
@@ -10780,18 +10749,18 @@ def form_event_cases() -> list[dict[str, Any]]:
             "It presses the first submit button.",
             sheet(cats + answers),
             [press_return("q")],
-            "click yes, submit form yes, formdata form",
+            "click yes, submit form yes",
             dismiss={"id": "form", "return_value": "yes"},
         ),
         form_case(
             "a_dialog_that_a_script_closes",
             dialogs,
-            "Without a button, there is no value.",
+            "Without a button, the page gets an empty text.",
             sheet(answers),
             [script("requestSubmit", "form")],
-            "submit form, formdata form",
-            dismiss={"id": "form", "return_value": None},
-            differs_in={browser: "The page gets an empty text." for browser in ("Chrome", "Firefox", "WebKit")},
+            "submit form",
+            dismiss={"id": "form", "return_value": ""},
+            note="By the standard, it gets nothing. No browser does that.",
         ),
         form_case(
             "a_button_that_closes_a_dialog",
@@ -10799,7 +10768,7 @@ def form_event_cases() -> list[dict[str, Any]]:
             '`formmethod="dialog"` closes the sheet of a form that would be sent otherwise.',
             sheet(cats + '<Button id="close" type="submit" formmethod="dialog" value="later">Later</Button>' + GO, 'action="/send"'),
             [press("close")],
-            "click close, submit form close, formdata form",
+            "click close, submit form close",
             dismiss={"id": "form", "return_value": "later"},
         ),
         form_case(
@@ -10817,7 +10786,7 @@ def form_event_cases() -> list[dict[str, Any]]:
             "The engine cannot know what is around the form, so it reports the same. The client then does nothing.",
             f'<WebForm id="form" method="dialog">{answers}</WebForm>',
             [press("yes")],
-            "click yes, submit form yes, formdata form",
+            "click yes, submit form yes",
             dismiss={"id": "form", "return_value": "yes"},
             html=None,
             note="In a browser, nothing happens.",
@@ -11557,7 +11526,7 @@ def form_check_cases() -> list[dict[str, Any]]:
             f'<WebForm id="form" template="question" method="dialog">{needed}{GO}'
             '<Button id="cancel" type="submit" value="cancel" formnovalidate="true">Cancel</Button></WebForm></VStack>',
             [press("go"), press("cancel")],
-            "click go, invalid q, click cancel, submit form cancel, formdata form",
+            "click go, invalid q, click cancel, submit form cancel",
             dismiss={"id": "form", "return_value": "cancel"},
         ),
         form_case(
@@ -12141,12 +12110,14 @@ def answer_case(
     answers: list[dict[str, Any]] | None = None,
     page_stays: bool = False,
     can_begin: str = "",
+    while_it_loads: bool = False,
     html: str | None = SAME_PAGE,
     **more: Any,
 ) -> dict[str, Any]:
     """`requests` is written like "POST /send, GET /thanks", and `history` like "/start /page [/thanks#top]", with the entry in
     front in brackets. The user has come to the page from `/start`. `can_begin` is written like `requests`: a browser may ask for
-    it, too, before a later plan counts, or because it does not have a page any more."""
+    it, too, before a later plan counts, or because it does not have a page any more. With `while_it_loads`, the steps come before the
+    page has loaded completely."""
     case = form_case(name, standard, description, vml, steps, events, html=html, **more)
     for field in ("request", "invalid_controls", "told", "dismiss"):
         del case[field]
@@ -12163,6 +12134,7 @@ def answer_case(
         "shows": {"url": urls[index], "is_the_same_page": page_stays},
         "differs_in": differs_in,
         **({"can_begin": [{"method": method, "url": APP + path} for method, path in begun]} if begun else {}),
+        **({"while_it_loads": True} if while_it_loads else {}),
     }
 
 
@@ -12214,6 +12186,7 @@ def form_answer_cases() -> list[dict[str, Any]]:
         "By the standard, only the step happens, and the data is lost. The web platform tests that say the same are \"not yet 100% "
         f"sure on this behavior\": {tests}/overlapping-navigations-and-traversals/README.md."
     )
+    takes_its_place = "By the standard, the answer takes the place of the page, because it has exactly the same address. No browser does that."
     nothing_wins = "By the standard, a step always counts, and what else a script has planned does not happen."
     after_the_old_entry = "The answer comes after the entry that the page has just left."
     only_the_form = {"Firefox": after_the_old_entry, "WebKit": "It sends the form, but takes no step."}
@@ -12563,16 +12536,16 @@ def form_answer_cases() -> list[dict[str, Any]]:
         ),
         searches(
             "data_to_the_page_itself",
-            "With `post`, the data is always sent. The answer takes the place of the page, because it has exactly the same address.",
+            "With `post`, the data is always sent, and the answer is another entry. So \"back\" leads to the page with the form.",
             "/page#a",
             'action="/page#a" method="post"',
             "POST /page",
-            "/start [/page#a]",
-            differs_in=dict.fromkeys(("Chrome", "Firefox", "WebKit"), "It adds an entry."),
+            "/start /page#a [/page#a]",
+            note=takes_its_place,
         ),
         searches(
             "data_to_the_page_itself_with_another_fragment",
-            "Only exactly the same address takes the place of the page.",
+            "The same with another address.",
             "/page#a",
             'action="/page#b" method="post"',
             "POST /page",
@@ -12600,14 +12573,14 @@ def form_answer_cases() -> list[dict[str, Any]]:
         answer_case(
             "push_state_in_submit",
             algorithm,
-            "Without an `action`, the form goes to the address that the page has now. The answer takes the place of that entry.",
+            "Without an `action`, the form goes to the address that the page has now.",
             page('method="post"'),
             [press("go")],
             SENT,
             "POST /sent",
-            "/start /page [/sent]",
+            "/start /page /sent [/sent]",
             listeners=[{"on": "form", "event": "submit", **open_address("history.pushState", "/sent")}],
-            differs_in=dict.fromkeys(("Chrome", "Firefox", "WebKit"), "It adds an entry."),
+            note=takes_its_place,
         ),
         # A page that only passes the user on
         by_itself(
@@ -12625,6 +12598,31 @@ def form_answer_cases() -> list[dict[str, Any]]:
             "POST /newsletter",
             "/start [/newsletter]",
             script("requestSubmit", "form", submitter="go"),
+        ),
+        answer_case(
+            "a_form_that_the_user_sends_before_the_page_has_loaded",
+            algorithm,
+            "The user has already seen the page, so it stays in the history, and \"back\" leads to the form.",
+            page(subscribes),
+            [press("go")],
+            SENT,
+            "POST /newsletter",
+            "/start /page [/newsletter]",
+            while_it_loads=True,
+            note="By the standard, the answer takes the place of the page. Chrome and WebKit do that only for a script.",
+            differs_in={"Firefox": "The answer takes the place of the page, as the standard says."},
+        ),
+        answer_case(
+            "a_page_that_a_script_opens_after_a_tap_before_the_page_has_loaded",
+            algorithm,
+            "It is the same for an address.",
+            page(subscribes, other_button),
+            [press("other")],
+            "click other",
+            "GET /thanks",
+            "/start /page [/thanks]",
+            while_it_loads=True,
+            listeners=[{"on": "other", "event": "click", **thanks}],
         ),
         by_itself(
             "a_page_that_opens_another_one_by_itself",
@@ -13047,7 +13045,8 @@ def generate_forms(out_dir: Path) -> dict[str, dict[str, Any]]:
         "server to the requests that follow from the page, one after the other. After them, it always answers with a page. "
         "`requests` are all that it gets, without the fragment of the address, which no server hears of. `shows` is what the user "
         "sees at the end: the address, and whether it is still the same page, with everything that was typed. `history` has the "
-        "address of each entry, and `index` is the one in front. `events` lists the same as in the other files."
+        "address of each entry, and `index` is the one in front. `events` lists the same as in the other files. With `while_it_loads`, "
+        "the steps come before the page has loaded completely."
     )
     groups = {
         "data": ("What a form sends.", form_data_cases()),

@@ -296,7 +296,7 @@
     "tz": "Europe/Berlin"
   },
   "steps_description": "`listeners` are there from the start: when `on` hears `event`, its script does something. `steps` come one after the other. The user `presses` a button, `presses_return` in a field, `chooses_files` in the dialog of an element, or `edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing there is null. With `is_final` false, the user goes on typing. The user `comes_back` after a visit to another page. A `script` is a method of the element `id`, or of the event or its `formData`, or one of the window, such as `location.assign` with a `url` or `history.go` with a number `by`. `setValue` sets the property `value`, and `value`, `validity`, `willValidate` and `validationMessage` read one. `matches` asks about the selector in `value`, and `appendChild` moves the element `child`. If the script gets a result or an error, `returns` or `throws` says which one. For `validity`, it is a list of what is true in it, with `valid` at the end.",
-  "results_description": "The user has come from https://app.example/start, so this is the first entry of the history. `answers` are those of the server to the requests that follow from the page, one after the other. After them, it always answers with a page. `requests` are all that it gets, without the fragment of the address, which no server hears of. `shows` is what the user sees at the end: the address, and whether it is still the same page, with everything that was typed. `history` has the address of each entry, and `index` is the one in front. `events` lists the same as in the other files.",
+  "results_description": "The user has come from https://app.example/start, so this is the first entry of the history. `answers` are those of the server to the requests that follow from the page, one after the other. After them, it always answers with a page. `requests` are all that it gets, without the fragment of the address, which no server hears of. `shows` is what the user sees at the end: the address, and whether it is still the same page, with everything that was typed. `history` has the address of each entry, and `index` is the one in front. `events` lists the same as in the other files. With `while_it_loads`, the steps come before the page has loaded completely.",
   "needs_description": "`needs` is only there if not every engine can run the case. An engine leaves out what it cannot do: `scripts` (it runs the JavaScript of a page), `headers` (a test can see all headers of a request), `encodings` (it writes every encoding of the web), and `patterns` (it reads every regular expression of JavaScript).",
   "cases": [
     {
@@ -2350,8 +2350,8 @@
     {
       "name": "data_to_the_page_itself",
       "standard": "4.10.22.3",
-      "description": "With `post`, the data is always sent. The answer takes the place of the page, because it has exactly the same address.",
-      "note": null,
+      "description": "With `post`, the data is always sent, and the answer is another entry. So \"back\" leads to the page with the form.",
+      "note": "By the standard, the answer takes the place of the page, because it has exactly the same address. No browser does that.",
       "url": "https://app.example/page#a",
       "vml": "<WebForm id=\"form\" action=\"/page#a\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
       "html": "<form id=\"form\" action=\"/page#a\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
@@ -2389,24 +2389,21 @@
       "history": {
         "urls": [
           "https://app.example/start",
+          "https://app.example/page#a",
           "https://app.example/page#a"
         ],
-        "index": 1
+        "index": 2
       },
       "shows": {
         "url": "https://app.example/page#a",
         "is_the_same_page": false
       },
-      "differs_in": {
-        "Chrome": "It adds an entry.",
-        "Firefox": "It adds an entry.",
-        "WebKit": "It adds an entry."
-      }
+      "differs_in": {}
     },
     {
       "name": "data_to_the_page_itself_with_another_fragment",
       "standard": "4.10.22.3",
-      "description": "Only exactly the same address takes the place of the page.",
+      "description": "The same with another address.",
       "note": null,
       "url": "https://app.example/page#a",
       "vml": "<WebForm id=\"form\" action=\"/page#b\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
@@ -2577,8 +2574,8 @@
     {
       "name": "push_state_in_submit",
       "standard": "4.10.22.3",
-      "description": "Without an `action`, the form goes to the address that the page has now. The answer takes the place of that entry.",
-      "note": null,
+      "description": "Without an `action`, the form goes to the address that the page has now.",
+      "note": "By the standard, the answer takes the place of the page, because it has exactly the same address. No browser does that.",
       "url": "https://app.example/page",
       "vml": "<WebForm id=\"form\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
       "html": "<form id=\"form\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
@@ -2624,19 +2621,16 @@
         "urls": [
           "https://app.example/start",
           "https://app.example/page",
+          "https://app.example/sent",
           "https://app.example/sent"
         ],
-        "index": 2
+        "index": 3
       },
       "shows": {
         "url": "https://app.example/sent",
         "is_the_same_page": false
       },
-      "differs_in": {
-        "Chrome": "It adds an entry.",
-        "Firefox": "It adds an entry.",
-        "WebKit": "It adds an entry."
-      }
+      "differs_in": {}
     },
     {
       "name": "a_page_that_sends_its_form_by_itself",
@@ -2731,6 +2725,113 @@
         "is_the_same_page": false
       },
       "differs_in": {}
+    },
+    {
+      "name": "a_form_that_the_user_sends_before_the_page_has_loaded",
+      "standard": "4.10.22.3",
+      "description": "The user has already seen the page, so it stays in the history, and \"back\" leads to the form.",
+      "note": "By the standard, the answer takes the place of the page. Chrome and WebKit do that only for a script.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/newsletter\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/newsletter\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "answers": [],
+      "requests": [
+        {
+          "method": "POST",
+          "url": "https://app.example/newsletter"
+        }
+      ],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/page",
+          "https://app.example/newsletter"
+        ],
+        "index": 2
+      },
+      "shows": {
+        "url": "https://app.example/newsletter",
+        "is_the_same_page": false
+      },
+      "differs_in": {
+        "Firefox": "The answer takes the place of the page, as the standard says."
+      },
+      "while_it_loads": true
+    },
+    {
+      "name": "a_page_that_a_script_opens_after_a_tap_before_the_page_has_loaded",
+      "standard": "4.10.22.3",
+      "description": "It is the same for an address.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/newsletter\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"other\">Other</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/newsletter\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"other\" type=\"button\">Other</button></form>",
+      "listeners": [
+        {
+          "on": "other",
+          "event": "click",
+          "script": "location.assign",
+          "url": "/thanks"
+        }
+      ],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "other"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "other",
+          "submitter": null
+        }
+      ],
+      "answers": [],
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://app.example/thanks"
+        }
+      ],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/page",
+          "https://app.example/thanks"
+        ],
+        "index": 2
+      },
+      "shows": {
+        "url": "https://app.example/thanks",
+        "is_the_same_page": false
+      },
+      "differs_in": {},
+      "while_it_loads": true
     },
     {
       "name": "a_page_that_opens_another_one_by_itself",

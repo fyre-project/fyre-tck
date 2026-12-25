@@ -1,0 +1,807 @@
+{
+  "schema_version": 1,
+  "spec_version": "2.0.0",
+  "description": "What a script of the page finds. This needs an engine that runs JavaScript. A page with a <WebForm>, what the user or a script does, and what comes out. client-spec 4.5 and VML 6.5 point to the HTML standard, and `standard` is its section. `vml` and `html` are what is in the <body>. `html` is the same page for a browser: scripts/compare-with-browsers.py has run it in Chrome, Firefox and WebKit. If it is null, `note` says why the result is right. `differs_in` names the browsers that do something else.",
+  "manifest_description": "`elements` is what the manifest says about the elements in the cases (client-spec 3.4). A field that is missing there is empty. `file_modifiers` belongs to the manifest, too. `profile` is the one of the window, which has the time zone of the user. A case with a `profile` of its own is about another device. A case with `headers` has those that the server sends with the page.",
+  "elements": [
+    {
+      "tag_name": "WebForm",
+      "form_role": 1
+    },
+    {
+      "tag_name": "Button",
+      "form_role": 3
+    },
+    {
+      "tag_name": "TextField",
+      "form_role": 2,
+      "control_state_schema": 1,
+      "value_attributes": [
+        "value",
+        "text"
+      ],
+      "state_attributes": [
+        {
+          "state": 2,
+          "state_name": "multiline",
+          "name": "axis",
+          "value": "vertical"
+        }
+      ]
+    },
+    {
+      "tag_name": "SecureField",
+      "form_role": 2,
+      "control_state_schema": 1,
+      "value_attributes": [
+        "value",
+        "text"
+      ],
+      "value_is_secret": true
+    },
+    {
+      "tag_name": "TextEditor",
+      "form_role": 2,
+      "control_state_schema": 1,
+      "value_attributes": [
+        "value",
+        "text"
+      ],
+      "state_attributes": [
+        {
+          "state": 2,
+          "state_name": "multiline",
+          "name": "",
+          "value": null
+        }
+      ]
+    },
+    {
+      "tag_name": "Toggle",
+      "form_role": 2,
+      "control_state_schema": 2,
+      "value_attributes": [
+        "isOn",
+        "checked"
+      ],
+      "presence_attributes": [
+        "checked"
+      ]
+    },
+    {
+      "tag_name": "Picker",
+      "form_role": 2,
+      "control_state_schema": 3,
+      "value_attributes": [
+        "selection",
+        "value"
+      ]
+    },
+    {
+      "tag_name": "List",
+      "form_role": 2,
+      "control_state_schema": 3,
+      "value_attributes": [
+        "selection"
+      ],
+      "form_role_attributes": [
+        "selection",
+        "selectionMode",
+        "allowsMultipleSelection",
+        "multiple"
+      ],
+      "state_attributes": [
+        {
+          "state": 5,
+          "state_name": "multiple",
+          "name": "multiple",
+          "value": null
+        }
+      ]
+    },
+    {
+      "tag_name": "Table",
+      "form_role": 2,
+      "control_state_schema": 3,
+      "value_attributes": [
+        "selection"
+      ],
+      "form_role_attributes": [
+        "selection",
+        "selectionMode",
+        "allowsMultipleSelection",
+        "multiple"
+      ],
+      "state_attributes": [
+        {
+          "state": 5,
+          "state_name": "multiple",
+          "name": "multiple",
+          "value": null
+        }
+      ]
+    },
+    {
+      "tag_name": "Slider",
+      "form_role": 2,
+      "control_state_schema": 4,
+      "value_attributes": [
+        "value"
+      ],
+      "min_attributes": [
+        "min",
+        "lowerBound",
+        "in"
+      ],
+      "max_attributes": [
+        "max",
+        "upperBound",
+        "in"
+      ],
+      "step_attributes": [
+        "step"
+      ],
+      "default_min": "0",
+      "default_max": "1"
+    },
+    {
+      "tag_name": "Stepper",
+      "form_role": 2,
+      "control_state_schema": 4,
+      "value_attributes": [
+        "value"
+      ],
+      "min_attributes": [
+        "min",
+        "lowerBound",
+        "in"
+      ],
+      "max_attributes": [
+        "max",
+        "upperBound",
+        "in"
+      ],
+      "step_attributes": [
+        "step"
+      ]
+    },
+    {
+      "tag_name": "DatePicker",
+      "form_role": 2,
+      "control_state_schema": 5,
+      "value_attributes": [
+        "selection",
+        "value",
+        "date"
+      ],
+      "default_value": "now",
+      "min_attributes": [
+        "start",
+        "min"
+      ],
+      "max_attributes": [
+        "end",
+        "max"
+      ],
+      "state_attributes": [
+        {
+          "state": 8,
+          "state_name": "day_only",
+          "name": "displayedComponents",
+          "value": "date"
+        },
+        {
+          "state": 9,
+          "state_name": "time_only",
+          "name": "displayedComponents",
+          "value": "hourAndMinute"
+        }
+      ]
+    },
+    {
+      "tag_name": "MultiDatePicker",
+      "form_role": 2,
+      "control_state_schema": 6,
+      "value_attributes": [
+        "selection",
+        "values",
+        "value",
+        "dates"
+      ],
+      "min_attributes": [
+        "start",
+        "min"
+      ],
+      "max_attributes": [
+        "end",
+        "max"
+      ]
+    },
+    {
+      "tag_name": "ColorPicker",
+      "form_role": 2,
+      "control_state_schema": 7,
+      "value_attributes": [
+        "selection",
+        "value",
+        "color"
+      ],
+      "default_value": "#000000",
+      "state_attributes": [
+        {
+          "state": 10,
+          "state_name": "opaque",
+          "name": "supportsOpacity",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "tag_name": "PhotosPicker",
+      "form_role": 2,
+      "control_state_schema": 8,
+      "value_attributes": []
+    },
+    {
+      "tag_name": "DisclosureGroup",
+      "form_role": 0
+    },
+    {
+      "tag_name": "Form",
+      "form_role": 0
+    },
+    {
+      "tag_name": "HStack",
+      "form_role": 0
+    },
+    {
+      "tag_name": "Section",
+      "form_role": 0
+    },
+    {
+      "tag_name": "Tab",
+      "form_role": 0
+    },
+    {
+      "tag_name": "TableColumn",
+      "form_role": 0
+    },
+    {
+      "tag_name": "TableRow",
+      "form_role": 0
+    },
+    {
+      "tag_name": "TabView",
+      "form_role": 0
+    },
+    {
+      "tag_name": "Text",
+      "form_role": 0
+    },
+    {
+      "tag_name": "ToolbarItem",
+      "form_role": 0
+    },
+    {
+      "tag_name": "VStack",
+      "form_role": 0
+    }
+  ],
+  "file_modifiers": [
+    "fileImporter",
+    "photosPicker"
+  ],
+  "profile": {
+    "dir": "ltr",
+    "tz": "Europe/Berlin"
+  },
+  "steps_description": "`script` is the content of an `async` function. It runs once the page is there, and may use everything that a page can. Where it needs a class for an element of its own, it takes `VMLElement`, or `HTMLElement` in a browser.",
+  "results_description": "`returns` is what the function gives back, as JSON. A number that is `NaN` is null there.",
+  "needs_description": "`needs` is only there if not every engine can run the case. An engine leaves out what it cannot do: `scripts` (it runs the JavaScript of a page), `headers` (a test can see all headers of a request), `encodings` (it writes every encoding of the web), and `patterns` (it reads every regular expression of JavaScript).",
+  "cases": [
+    {
+      "name": "form_data",
+      "standard": "4.10.22.4",
+      "description": "`new FormData(form)` has what the form sends, without a button.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Toggle name=\"news\"/><Toggle name=\"mail\" value=\"1\" isOn=\"true\"/><Button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\" value=\"cats\"/><input type=\"checkbox\" name=\"news\"/><input type=\"checkbox\" name=\"mail\" value=\"1\" checked=\"\"/><button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</button></form>",
+      "needs": [
+        "scripts"
+      ],
+      "script": "const data = new FormData(document.getElementById(\"form\"));\nreturn [...data];",
+      "returns": [
+        [
+          "q",
+          "cats"
+        ],
+        [
+          "mail",
+          "1"
+        ]
+      ],
+      "differs_in": {}
+    },
+    {
+      "name": "form_data_with_a_button",
+      "standard": "4.10.22.4",
+      "description": "The second argument is the button that sends the form.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</button></form>",
+      "needs": [
+        "scripts"
+      ],
+      "script": "const data = new FormData(document.getElementById(\"form\"), document.getElementById(\"save\"));\nreturn [...data];",
+      "returns": [
+        [
+          "q",
+          "cats"
+        ],
+        [
+          "do",
+          "save"
+        ]
+      ],
+      "differs_in": {}
+    },
+    {
+      "name": "form_data_fires_formdata",
+      "standard": "4.10.22.4",
+      "description": "A listener for `formdata` can change the data here, too.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</button></form>",
+      "needs": [
+        "scripts"
+      ],
+      "script": "const form = document.getElementById(\"form\");\nform.addEventListener(\"formdata\", event => { event.formData.append(\"late\", \"1\"); });\nreturn [...new FormData(form)];",
+      "returns": [
+        [
+          "q",
+          "cats"
+        ],
+        [
+          "late",
+          "1"
+        ]
+      ],
+      "differs_in": {}
+    },
+    {
+      "name": "form_data_with_a_wrong_button",
+      "standard": "4.10.22.4",
+      "description": "It has to be a submit button of this form.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</Button><Button id=\"more\">More</Button></WebForm><WebForm id=\"other\"><Button id=\"far\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</button><button id=\"more\" type=\"button\">More</button></form><form id=\"other\"><button id=\"far\" type=\"submit\">Go</button></form>",
+      "needs": [
+        "scripts"
+      ],
+      "script": "const form = document.getElementById(\"form\");\nreturn [\"more\", \"far\"].map(id => {\n  try { return new FormData(form, document.getElementById(id)).constructor.name; } catch (error) { return error.name; }\n});",
+      "returns": [
+        "TypeError",
+        "NotFoundError"
+      ],
+      "differs_in": {}
+    },
+    {
+      "name": "form_data_in_formdata",
+      "standard": "4.10.22.4",
+      "description": "While the form collects its data, nobody can start that a second time.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</button></form>",
+      "needs": [
+        "scripts"
+      ],
+      "script": "const form = document.getElementById(\"form\"), names = [];\nform.addEventListener(\"formdata\", () => { try { new FormData(form); } catch (error) { names.push(error.name); } });\nnew FormData(form);\nreturn names;",
+      "returns": [
+        "InvalidStateError"
+      ],
+      "differs_in": {}
+    },
+    {
+      "name": "how_the_events_of_a_form_travel",
+      "standard": "4.10.22.3",
+      "description": "`submit`, `reset` and `formdata` also reach the window, and `invalid` does not. Nobody can cancel `formdata`.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" required=\"true\"/><Button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\" required=\"\"/><button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</button></form>",
+      "needs": [
+        "scripts"
+      ],
+      "script": "const form = document.getElementById(\"form\"), found = [];\nconst names = [\"submit\", \"reset\", \"formdata\", \"invalid\"];\nfor (const name of names) addEventListener(name, event => { found.push([name, event.target.id, event.cancelable]); event.preventDefault(); });\nform.requestSubmit();\ndocument.getElementById(\"q\").value = \"cats\";\nform.requestSubmit();\nform.reset();\nnew FormData(form);\nreturn found;",
+      "returns": [
+        [
+          "submit",
+          "form",
+          true
+        ],
+        [
+          "reset",
+          "form",
+          true
+        ],
+        [
+          "formdata",
+          "form",
+          false
+        ]
+      ],
+      "differs_in": {}
+    },
+    {
+      "name": "invalid_on_the_way_down",
+      "standard": "4.10.22.3",
+      "description": "It does not bubble, but a listener on the form that catches events hears it.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" required=\"true\"/><Button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\" required=\"\"/><button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</button></form>",
+      "needs": [
+        "scripts"
+      ],
+      "script": "const form = document.getElementById(\"form\"), found = [];\nform.addEventListener(\"invalid\", event => { found.push([event.target.id, event.bubbles, event.cancelable]); event.preventDefault(); }, true);\nfound.push(form.reportValidity());\nreturn found;",
+      "returns": [
+        [
+          "q",
+          false,
+          true
+        ],
+        false
+      ],
+      "differs_in": {}
+    },
+    {
+      "name": "the_classes_of_the_events",
+      "standard": "4.10.22.3",
+      "description": "`submit` says which button was pressed, and `formdata` has the data.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</button></form>",
+      "needs": [
+        "scripts"
+      ],
+      "script": "const form = document.getElementById(\"form\"), found = [];\nform.addEventListener(\"submit\", event => { found.push([event.constructor.name, event.submitter?.id ?? null]); event.preventDefault(); });\nform.addEventListener(\"formdata\", event => { found.push([event.constructor.name, event.formData.get(\"q\")]); });\nform.requestSubmit(document.getElementById(\"save\"));\nform.requestSubmit();\nnew FormData(form);\nreturn found;",
+      "returns": [
+        [
+          "SubmitEvent",
+          "save"
+        ],
+        [
+          "SubmitEvent",
+          null
+        ],
+        [
+          "FormDataEvent",
+          "cats"
+        ]
+      ],
+      "differs_in": {}
+    },
+    {
+      "name": "the_controls_of_a_form",
+      "standard": "4.10.3",
+      "description": "`elements` has all controls and buttons of the form in the order of the page, also one that is somewhere else.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<TextField id=\"before\" form=\"form\"/><WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</Button></WebForm><TextField id=\"after\"/>",
+      "html": "<input id=\"before\" form=\"form\"/><form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</button></form><input id=\"after\"/>",
+      "needs": [
+        "scripts"
+      ],
+      "script": "const form = document.getElementById(\"form\");\nconst ids = [...form.elements].map(element => element.id);\nconst owners = [\"before\", \"q\", \"save\", \"after\"].map(id => document.getElementById(id).form?.id ?? null);\nreturn [ids, form.length, form.elements.length, form[1].id, form.elements.q.id, form.q.id, owners];",
+      "returns": [
+        [
+          "before",
+          "q",
+          "save"
+        ],
+        3,
+        3,
+        "q",
+        "q",
+        "q",
+        [
+          "form",
+          "form",
+          "form",
+          null
+        ]
+      ],
+      "differs_in": {}
+    },
+    {
+      "name": "several_controls_with_one_name",
+      "standard": "4.10.3",
+      "description": "They come as a `RadioNodeList`.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"a\" name=\"tag\" value=\"1\"/><TextField id=\"b\" name=\"tag\" value=\"2\"/><Button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"a\" name=\"tag\" value=\"1\"/><input id=\"b\" name=\"tag\" value=\"2\"/><button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</button></form>",
+      "needs": [
+        "scripts"
+      ],
+      "script": "const found = document.getElementById(\"form\").elements.namedItem(\"tag\");\nreturn [found.constructor.name, found.length, [...found].map(element => element.value)];",
+      "returns": [
+        "RadioNodeList",
+        2,
+        [
+          "1",
+          "2"
+        ]
+      ],
+      "differs_in": {}
+    },
+    {
+      "name": "the_forms_of_a_page",
+      "standard": "4.10.3",
+      "description": "`document.forms` has every form, and finds one by its name.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"a\" name=\"first\"/><WebForm id=\"b\"/>",
+      "html": "<form id=\"a\" name=\"first\"></form><form id=\"b\"></form>",
+      "needs": [
+        "scripts"
+      ],
+      "script": "return [document.forms.length, [...document.forms].map(form => form.id), document.forms.first.id, document.forms.b.id, document.forms.first.name];",
+      "returns": [
+        2,
+        [
+          "a",
+          "b"
+        ],
+        "a",
+        "b",
+        "first"
+      ],
+      "differs_in": {}
+    },
+    {
+      "name": "the_properties_of_a_form",
+      "standard": "4.10.19.6",
+      "description": "An address is always a full one, and a word that is not known counts as the default.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"send?a=1\" method=\"PUT\" enctype=\"text/none\" target=\"print\" novalidate=\"true\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"send?a=1\" method=\"PUT\" enctype=\"text/none\" target=\"print\" novalidate=\"\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</button></form>",
+      "needs": [
+        "scripts"
+      ],
+      "script": "const form = document.getElementById(\"form\");\nconst found = [form.action, form.method, form.enctype, form.encoding, form.target, form.noValidate];\nform.method = \"POST\";\nform.enctype = \"text/plain\";\nform.removeAttribute(\"action\");\nreturn [...found, form.method, form.getAttribute(\"method\"), form.enctype, form.action];",
+      "returns": [
+        "https://app.example/send?a=1",
+        "get",
+        "application/x-www-form-urlencoded",
+        "application/x-www-form-urlencoded",
+        "print",
+        true,
+        "post",
+        "POST",
+        "text/plain",
+        "https://app.example/page"
+      ],
+      "differs_in": {}
+    },
+    {
+      "name": "the_properties_of_a_button",
+      "standard": "4.10.19.6",
+      "description": "They are full addresses and known words, too. Without the attribute, `formAction` is the address of the page.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"save\" type=\"submit\" formaction=\"/later\" formmethod=\"post\">Save</Button><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"save\" type=\"submit\" formaction=\"/later\" formmethod=\"post\">Save</button><button id=\"go\" type=\"submit\">Go</button></form>",
+      "needs": [
+        "scripts"
+      ],
+      "script": "const [save, go] = [\"save\", \"go\"].map(id => document.getElementById(id));\nreturn [save.formAction, save.formMethod, save.type, go.formAction, go.formMethod, save.form.id];",
+      "returns": [
+        "https://app.example/later",
+        "post",
+        "submit",
+        "https://app.example/page",
+        "",
+        "form"
+      ],
+      "differs_in": {}
+    },
+    {
+      "name": "an_own_element_sends_a_value",
+      "standard": "4.13.7.3",
+      "description": "`setFormValue()` says what it sends. Before that, it sends nothing.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><x-rating id=\"rating\" name=\"stars\"/><Button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><x-rating id=\"rating\" name=\"stars\"></x-rating><button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</button></form>",
+      "needs": [
+        "scripts"
+      ],
+      "script": "const Element = globalThis.VMLElement ?? HTMLElement;\nconst log = [];\ncustomElements.define(\"x-rating\", class extends Element {\n  static formAssociated = true;\n  inside = this.attachInternals();\n  formAssociatedCallback(form) { log.push(`belongs to ${form?.id}`); }\n  formDisabledCallback(isDisabled) { log.push(`disabled ${isDisabled}`); }\n  formResetCallback() { log.push(\"reset\"); }\n});\nconst form = document.getElementById(\"form\"), rating = document.getElementById(\"rating\");\n\nconst before = [...new FormData(form)];\nrating.inside.setFormValue(\"5\");\nreturn [before, [...new FormData(form)], [...form.elements].map(element => element.id), rating.inside.form.id];",
+      "returns": [
+        [],
+        [
+          [
+            "stars",
+            "5"
+          ]
+        ],
+        [
+          "rating",
+          "save"
+        ],
+        "form"
+      ],
+      "differs_in": {}
+    },
+    {
+      "name": "an_own_element_is_checked",
+      "standard": "4.13.7.3",
+      "description": "`setValidity()` says what is wrong with it.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><x-rating id=\"rating\" name=\"stars\"/><Button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><x-rating id=\"rating\" name=\"stars\"></x-rating><button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</button></form>",
+      "needs": [
+        "scripts"
+      ],
+      "script": "const Element = globalThis.VMLElement ?? HTMLElement;\nconst log = [];\ncustomElements.define(\"x-rating\", class extends Element {\n  static formAssociated = true;\n  inside = this.attachInternals();\n  formAssociatedCallback(form) { log.push(`belongs to ${form?.id}`); }\n  formDisabledCallback(isDisabled) { log.push(`disabled ${isDisabled}`); }\n  formResetCallback() { log.push(\"reset\"); }\n});\nconst form = document.getElementById(\"form\"), rating = document.getElementById(\"rating\");\n\nrating.inside.setValidity({valueMissing: true}, \"How many stars?\");\nconst wrong = [form.checkValidity(), rating.inside.validity.valueMissing, rating.inside.validationMessage, rating.matches(\":invalid\")];\nrating.inside.setValidity({});\nreturn [...wrong, form.checkValidity(), rating.inside.willValidate];",
+      "returns": [
+        false,
+        true,
+        "How many stars?",
+        true,
+        true,
+        true
+      ],
+      "differs_in": {}
+    },
+    {
+      "name": "an_own_element_hears_about_its_form",
+      "standard": "4.13.7.3",
+      "description": "It learns to which form it belongs, when it is disabled, and when the form is reset.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><x-rating id=\"rating\" name=\"stars\"/><Button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><x-rating id=\"rating\" name=\"stars\"></x-rating><button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</button></form>",
+      "needs": [
+        "scripts"
+      ],
+      "script": "const Element = globalThis.VMLElement ?? HTMLElement;\nconst log = [];\ncustomElements.define(\"x-rating\", class extends Element {\n  static formAssociated = true;\n  inside = this.attachInternals();\n  formAssociatedCallback(form) { log.push(`belongs to ${form?.id}`); }\n  formDisabledCallback(isDisabled) { log.push(`disabled ${isDisabled}`); }\n  formResetCallback() { log.push(\"reset\"); }\n});\nconst form = document.getElementById(\"form\"), rating = document.getElementById(\"rating\");\n\nrating.setAttribute(\"disabled\", \"true\");\nrating.removeAttribute(\"disabled\");\nform.reset();\nrating.remove();\nawait null;\nreturn log;",
+      "returns": [
+        "belongs to form",
+        "disabled true",
+        "disabled false",
+        "reset",
+        "belongs to undefined"
+      ],
+      "differs_in": {}
+    },
+    {
+      "name": "steps_of_a_number",
+      "standard": "4.10.5.4",
+      "description": "`stepUp()` and `stepDown()` go from one right value to the next, and stop at the end of the range.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" type=\"number\" min=\"1\" max=\"9\" step=\"2\" value=\"5\"/><Button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" type=\"number\" min=\"1\" max=\"9\" step=\"2\" value=\"5\"/><button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</button></form>",
+      "needs": [
+        "scripts"
+      ],
+      "script": "const field = document.getElementById(\"q\"), found = [];\nfield.stepUp(); found.push(field.value);\nfield.stepDown(2); found.push(field.value);\nfield.stepUp(9); found.push(field.value);\nfield.value = \"4\"; field.stepUp(); found.push(field.value);\nreturn found;",
+      "returns": [
+        "7",
+        "3",
+        "9",
+        "5"
+      ],
+      "differs_in": {}
+    },
+    {
+      "name": "a_value_as_a_number",
+      "standard": "4.10.5.4",
+      "description": "Without a number, it is `NaN`, which is `null` here.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" type=\"number\" value=\"1.50\"/><TextField id=\"text\" value=\"1.50\"/><Button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" type=\"number\" value=\"1.50\"/><input id=\"text\" value=\"1.50\"/><button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</button></form>",
+      "needs": [
+        "scripts"
+      ],
+      "script": "const field = document.getElementById(\"q\");\nconst found = [field.valueAsNumber, document.getElementById(\"text\").valueAsNumber];\nfield.valueAsNumber = 2.5; found.push(field.value);\nfield.value = \"\"; found.push(field.valueAsNumber);\nreturn found;",
+      "returns": [
+        1.5,
+        null,
+        "2.5",
+        null
+      ],
+      "differs_in": {}
+    },
+    {
+      "name": "a_selection_in_a_text",
+      "standard": "4.10.20",
+      "description": "The positions are those of a text in JavaScript.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" value=\"Hello\"/><Button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" value=\"Hello\"/><button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</button></form>",
+      "needs": [
+        "scripts"
+      ],
+      "script": "const field = document.getElementById(\"q\"), found = [];\nconst note = () => found.push([field.selectionStart, field.selectionEnd]);\nfield.setSelectionRange(1, 3); note();\nfield.select(); note();\nfield.setRangeText(\"ow\", 1, 5, \"end\"); note(); found.push(field.value);\nreturn found;",
+      "returns": [
+        [
+          1,
+          3
+        ],
+        [
+          0,
+          5
+        ],
+        [
+          3,
+          3
+        ],
+        "How"
+      ],
+      "differs_in": {}
+    },
+    {
+      "name": "a_copy_of_a_control",
+      "standard": "4.10.5",
+      "description": "`cloneNode()` also copies what the user or a script has put in, although no attribute has it.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" value=\"cats\"/><Toggle id=\"news\"/><Button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" value=\"cats\"/><input type=\"checkbox\" id=\"news\"/><button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</button></form>",
+      "needs": [
+        "scripts"
+      ],
+      "script": "const [field, toggle] = [\"q\", \"news\"].map(id => document.getElementById(id));\nfield.value = \"dogs\"; toggle.checked = true;\nconst copies = [field.cloneNode(), toggle.cloneNode()];\nreturn [copies[0].value, copies[0].getAttribute(\"value\"), copies[1].checked];",
+      "returns": [
+        "dogs",
+        "cats",
+        true
+      ],
+      "differs_in": {}
+    },
+    {
+      "name": "the_navigate_event_of_a_form",
+      "standard": "7.2.6.10",
+      "description": "The Navigation API also hears of a form. With `post`, the event has the data. A script can stop it here.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</button></form>",
+      "needs": [
+        "scripts"
+      ],
+      "script": "const found = [];\nnavigation.addEventListener(\"navigate\", event => {\n  found.push([event.navigationType, event.destination.url, event.formData ? [...event.formData] : null, event.cancelable]);\n  event.preventDefault();\n});\nconst form = document.getElementById(\"form\");\nform.requestSubmit(document.getElementById(\"save\"));\nawait new Promise(done => setTimeout(done, 100));\nreturn found;",
+      "returns": [
+        [
+          "push",
+          "https://app.example/send",
+          [
+            [
+              "q",
+              "cats"
+            ],
+            [
+              "do",
+              "save"
+            ]
+          ],
+          true
+        ]
+      ],
+      "differs_in": {}
+    }
+  ]
+}

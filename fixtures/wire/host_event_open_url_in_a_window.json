@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "OpenURL",
+  "event_kind": 8,
+  "tab_id": 1,
+  "url": "https://app.example/orders/5/print",
+  "target": 1,
+  "target_name": "new window",
+  "has_user_activation": true,
+  "window_name": "print",
+  "byte_length": 58,
+  "sha256": "c4c833ada98cc9107a8241c03a40ca807713d046c230ebb829ca90463a72283f"
+}

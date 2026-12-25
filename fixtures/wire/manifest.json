@@ -187,8 +187,17 @@
       "json": "host_event_open_url.json",
       "record_kind": "OpenURL",
       "event_kind": 8,
-      "byte_length": 40,
-      "sha256": "042b3e1c4ce9f48c000911755bb11f2aa47884dda21732f0ca6020cbaf03386b"
+      "byte_length": 41,
+      "sha256": "b3f602ee832c009565f3e7adbd2f48b163eb39d3b9a616fadd9bb46ce0213852"
+    },
+    {
+      "name": "host_event_open_url_in_a_window",
+      "bin": "host_event_open_url_in_a_window.bin",
+      "json": "host_event_open_url_in_a_window.json",
+      "record_kind": "OpenURL",
+      "event_kind": 8,
+      "byte_length": 58,
+      "sha256": "c4c833ada98cc9107a8241c03a40ca807713d046c230ebb829ca90463a72283f"
     },
     {
       "name": "host_event_call",
@@ -341,8 +350,8 @@
       "bin": "dialect_manifest_basic.bin",
       "json": "dialect_manifest_basic.json",
       "record_kind": "DialectManifest",
-      "byte_length": 2745,
-      "sha256": "f07c4ac0f8634feecd7c3e84d2bb7a88469b48a6a81edfbc6fb25d70fe7a5e13"
+      "byte_length": 2970,
+      "sha256": "dd70379a0f7eb4163b053c9ffe41ed2d8d6c6a7a7cc262592f5b8a448e6b1045"
     }
   ],
   "invalid": [
@@ -387,8 +396,8 @@
         "InvalidTag"
       ],
       "reason": "OpenURL target 2 is unknown; only 0 (browser) and 1 (new window) are valid.",
-      "byte_length": 40,
-      "sha256": "7e9ee28eca7b1c7f5a566f08a909f5f7d280d69ac936470410b03acbc68ac49c"
+      "byte_length": 41,
+      "sha256": "e0362b839a72d402a3718cc3c85dca4c7942eae0588650876b82731bc6e6446d"
     },
     {
       "name": "invalid_request_cancelled_kind",
@@ -420,8 +429,8 @@
         "InvalidTag"
       ],
       "reason": "The state 11 of an attribute is unknown; only 0 (disabled) to 10 (opaque) are valid.",
-      "byte_length": 630,
-      "sha256": "0d9dda59504af401db7e08f8ab7b7f4d23f321e23799358b3b802da06cf14778"
+      "byte_length": 634,
+      "sha256": "401ca62ccccb87bc7c2ac3575fc89288f68b9c7b575286ed9f991f55cb775d56"
     },
     {
       "name": "invalid_form_role",
@@ -431,8 +440,8 @@
         "InvalidTag"
       ],
       "reason": "The form_role 4 is unknown; only 0 (none), 1 (form), 2 (control) and 3 (button) are valid.",
-      "byte_length": 609,
-      "sha256": "8e226a9514070a3a1620747a073579aaa537f79ac5ebecee8a4ff27f6d065d0c"
+      "byte_length": 613,
+      "sha256": "2b5bb0c0478f63aa16feb96c0dd096b135f746c6051a494dfcfb32db5f172de5"
     },
     {
       "name": "invalid_control_state_schema",
@@ -442,8 +451,8 @@
         "InvalidTag"
       ],
       "reason": "The control_state_schema 9 is unknown; only 0 (none) to 8 (files) are valid.",
-      "byte_length": 609,
-      "sha256": "01aa5926d50fbcd4712a984dcc2c85ee4d1e1fa2e22c8f316e4993a6c38658e8"
+      "byte_length": 613,
+      "sha256": "f5521ec28a1a6b5313b52f2f5ef761a8095031b66d426dc988248ffeaae79dfd"
     },
     {
       "name": "invalid_call_response_tag_3",

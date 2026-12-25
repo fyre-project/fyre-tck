@@ -2,7 +2,7 @@
   "schema_version": 1,
   "spec_version": "2.0.0",
   "description": "What a form sends. A page with a <WebForm>, what the user or a script does, and what comes out. client-spec 4.5 and VML 6.5 point to the HTML standard, and `standard` is its section. `vml` and `html` are what is in the <body>. `html` is the same page for a browser: scripts/compare-with-browsers.py has run it in Chrome, Firefox and WebKit. If it is null, `note` says why the result is right. `differs_in` names the browsers that do something else.",
-  "manifest_description": "`elements` is what the manifest says about the elements in the cases (client-spec 3.4). A field that is missing there is empty. `file_modifiers` belongs to the manifest, too. `profile` is the one of the window, which has the time zone of the user. A case with a `profile` of its own is about another device.",
+  "manifest_description": "`elements` is what the manifest says about the elements in the cases (client-spec 3.4). A field that is missing there is empty. `file_modifiers` belongs to the manifest, too. `profile` is the one of the window, which has the time zone of the user. A case with a `profile` of its own is about another device. A case with `headers` has those that the server sends with the page.",
   "elements": [
     {
       "tag_name": "WebForm",
@@ -84,6 +84,12 @@
       "value_attributes": [
         "selection"
       ],
+      "form_role_attributes": [
+        "selection",
+        "selectionMode",
+        "allowsMultipleSelection",
+        "multiple"
+      ],
       "state_attributes": [
         {
           "state": 5,
@@ -99,6 +105,12 @@
       "control_state_schema": 3,
       "value_attributes": [
         "selection"
+      ],
+      "form_role_attributes": [
+        "selection",
+        "selectionMode",
+        "allowsMultipleSelection",
+        "multiple"
       ],
       "state_attributes": [
         {
@@ -283,8 +295,9 @@
     "dir": "ltr",
     "tz": "Europe/Berlin"
   },
-  "steps_description": "`listeners` are there from the start: when `on` hears `event`, its script does something. `steps` come one after the other. The user `presses` a button, `presses_return` in a field, `chooses_files` in the dialog of an element, or `edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing there is null. The user `comes_back` after a visit to another page. A `script` is a method of the element `id`, or of the event or its `formData`. `setValue` sets the property `value`. If the script gets a result or an error, `returns` or `throws` says which one.",
+  "steps_description": "`listeners` are there from the start: when `on` hears `event`, its script does something. `steps` come one after the other. The user `presses` a button, `presses_return` in a field, `chooses_files` in the dialog of an element, or `edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing there is null. With `is_final` false, the user goes on typing. The user `comes_back` after a visit to another page. A `script` is a method of the element `id`, or of the event or its `formData`, or one of the window, such as `location.assign` with a `url`. `setValue` sets the property `value`, and `value`, `validity`, `willValidate` and `validationMessage` read one. `matches` asks about the selector in `value`, and `appendChild` moves the element `child`. If the script gets a result or an error, `returns` or `throws` says which one. For `validity`, it is a list of what is true in it, with `valid` at the end.",
   "results_description": "`events` lists each click, submit, invalid, formdata and reset that the page hears, in this order, with the element and, for `submit`, the button. A `click` only counts from a button. `request` is what is sent, or null. For `multipart/form-data`, take what comes after `boundary=` in the content type, and write BOUNDARY in its place, there and in the body. Then compare the texts. `invalid_controls` lists the wrong controls that the engine reports in the last step (CRANE_EVENT_INVALID_CONTROLS), and `told` is the one of them that the user sees a message about. `dismiss` is what the engine reports for `method=\"dialog\"` (CRANE_EVENT_DISMISS): the form, and the value of the button.",
+  "needs_description": "`needs` is only there if not every engine can run the case. An engine leaves out what it cannot do: `scripts` (it runs the JavaScript of a page), `headers` (a test can see all headers of a request), `encodings` (it writes every encoding of the web), and `patterns` (it reads every regular expression of JavaScript).",
   "cases": [
     {
       "name": "in_the_order_of_the_page",
@@ -2790,6 +2803,151 @@
       "differs_in": {}
     },
     {
+      "name": "a_form_that_gets_the_id_of_a_control",
+      "standard": "4.10.18.3",
+      "description": "The control names a form that is not there at first. It belongs to the form as soon as this has the `id`.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<TextField name=\"q\" value=\"cats\" form=\"order\"/><WebForm id=\"form\" action=\"/send\"><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<input name=\"q\" form=\"order\" value=\"cats\"/><form id=\"form\" action=\"/send\"><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "script": "setAttribute",
+          "id": "form",
+          "name": "id",
+          "value": "order"
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "order",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "order",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?q=cats",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_control_that_moves_into_the_form",
+      "standard": "4.10.18.3",
+      "description": "It belongs to the form then, after the controls that are there already.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<TextField id=\"late\" name=\"late\" value=\"1\"/><WebForm id=\"form\" action=\"/send\"><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<input id=\"late\" name=\"late\" value=\"1\"/><form id=\"form\" action=\"/send\"><input name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "script": "appendChild",
+          "id": "form",
+          "child": "late"
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?q=cats&late=1",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_form_that_moves_out_of_a_disabled_element",
+      "standard": "4.10.19.5",
+      "description": "Nothing in it is disabled any more.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<VStack id=\"page\"><VStack disabled=\"true\"><WebForm id=\"form\" action=\"/send\"><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm></VStack></VStack>",
+      "html": "<div id=\"page\"><fieldset disabled=\"\"><form id=\"form\" action=\"/send\"><input name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form></fieldset></div>",
+      "listeners": [],
+      "steps": [
+        {
+          "script": "appendChild",
+          "id": "page",
+          "child": "form"
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?q=cats",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
       "name": "a_choice",
       "standard": "4.10.22.4",
       "description": "A picker sends the `tag` of its choice.",
@@ -3168,6 +3326,140 @@
       "request": {
         "method": "GET",
         "url": "https://app.example/send?row=a&row=c&row=x",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_disabled_row",
+      "standard": "4.10.22.4",
+      "description": "It stays selected, but it is not sent.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><List name=\"row\" selection='[\"a\", \"b\"]'><Text tag=\"a\">Inbox</Text><Text tag=\"b\" disabled=\"true\">Drafts</Text></List><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><select name=\"row\" multiple=\"\"><option value=\"a\" selected=\"\">Inbox</option><option value=\"b\" selected=\"\" disabled=\"\">Drafts</option></select><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?row=a",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_disabled_choice_without_a_tag",
+      "standard": "4.10.22.4",
+      "description": "Its value is its text, without the spaces around it and in between.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><Picker name=\"size\" selection=\"Extra large\"><Text>Small</Text><Text disabled=\"true\"> Extra\n  large </Text></Picker><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><select name=\"size\"><option>Small</option><option selected=\"\" disabled=\"\"> Extra\n  large </option></select><input name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?q=cats",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "the_value_of_a_list",
+      "standard": "4.10.7",
+      "description": "A script gets the first selected row in the order of the page, also if it is disabled.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><List id=\"row\" name=\"row\" selection='[\"c\", \"b\"]'><Text tag=\"a\">Inbox</Text><Text tag=\"b\" disabled=\"true\">Drafts</Text><Text tag=\"c\">Archive</Text></List><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><select id=\"row\" name=\"row\" multiple=\"\"><option value=\"a\">Inbox</option><option value=\"b\" selected=\"\" disabled=\"\">Drafts</option><option value=\"c\" selected=\"\">Archive</option></select><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "script": "value",
+          "id": "row",
+          "returns": "b"
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?row=c",
         "content_type": null,
         "body": null
       },

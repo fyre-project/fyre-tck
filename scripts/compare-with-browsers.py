@@ -36,6 +36,7 @@ from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, NamedTuple
+from urllib.parse import unquote
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
 SUITES = ("forms", "leaving", "files")
@@ -56,7 +57,7 @@ window.kit = {
   // The first one counts, as in the table of client-spec 4.5.
   mistakes: ["customError", "badInput", "valueMissing", "typeMismatch", "patternMismatch", "tooLong", "tooShort",
              "rangeUnderflow", "rangeOverflow", "stepMismatch"],
-  element: id => document.getElementById(id),
+  element: id => id == "window" ? window : document.getElementById(id),
   act(step, event) {
     const element = kit.element(step.id);
     try {
@@ -74,11 +75,20 @@ window.kit = {
         }
         case "reportValidity": return {returns: element.reportValidity()};
         case "setCustomValidity": return {returns: element.setCustomValidity(step.value)};
+        case "validity": return {returns: [...kit.mistakes, "valid"].filter(name => element.validity[name])};
+        case "value": case "willValidate": case "validationMessage": return {returns: element[step.script]};
         case "setValue": element.value = step.value; return {};
         case "setAttribute": return {returns: element.setAttribute(step.name, step.value)};
         case "removeAttribute": return {returns: element.removeAttribute(step.name)};
         case "remove": return {returns: element.remove()};
-        case "dispatchEvent": element.dispatchEvent(new Event(step.value, {bubbles: true, cancelable: true})); return {};
+        case "appendChild": element.appendChild(kit.element(step.child)); return {};
+        case "matches": return {returns: element.matches(step.value)};
+        case "location.assign": return {returns: location.assign(step.url)};
+        case "location.replace": return {returns: location.replace(step.url)};
+        case "history.pushState": return {returns: history.pushState(null, "", step.url)};
+        case "dispatchEvent":
+          element.dispatchEvent(new window[step.interface ?? "Event"](step.value, {bubbles: true, cancelable: true}));
+          return {};
         case "append": return {returns: event.formData.append(step.name, step.value)};
         case "set": return {returns: event.formData.set(step.name, step.value)};
         case "delete": return {returns: event.formData.delete(step.name)};
@@ -128,16 +138,17 @@ window.kit = {
   // The controls with a wrong value that the page has heard about in the last step, and the one that has the focus: a
   // browser gives it to the control that it tells the user about.
   wrong() {
-    const controls = kit.invalid.filter(event => !event.defaultPrevented).map(event => event.target);
+    const controls = kit.invalid.filter(event => !event.defaultPrevented && event.target.isConnected).map(event => event.target);
     const describe = element => ({id: element.id, mistake: kit.mistakes.find(mistake => element.validity[mistake])});
     const told = controls.find(element => element == document.activeElement);
     return {invalid_controls: controls.map(describe), told: told ? describe(told) : null};
   },
 };
 sessionStorage.events = "[]";
-for (const name of ["click", "submit", "invalid", "formdata", "reset"]) {
+for (const name of EVENT_NAMES) {
   addEventListener(name, event => {
-    if (name == "click" && event.target.localName != "button") return;
+    // The user also clicks a checkbox to switch it. In an app, the page does not hear of this.
+    if (name == "click" && event.isTrusted && event.target.localName != "button") return;
     kit.events.push({event: name, id: event.target.id, submitter: event.submitter ? event.submitter.id : null});
     if (name == "invalid") kit.invalid.push(event);
     sessionStorage.events = JSON.stringify(kit.events);
@@ -149,6 +160,8 @@ addEventListener("close", ({target}) => {
 }, true);
 for (const name of ["keyup", "mouseup"]) addEventListener(name, () => { kit.inputs += 1; }, true);
 navigation.addEventListener("navigate", () => { kit.isLeft = true; });
+// The server does not allow the address, so the page stays.
+addEventListener("securitypolicyviolation", () => { kit.isLeft = false; });
 """
 
 # Null while a page is loading, or while nobody knows yet whether the form is sent.
@@ -158,6 +171,15 @@ document.readyState != "complete" ? null
     ? {url: location.href, events: JSON.parse(sessionStorage.events), invalid_controls: [], told: null, dismiss: null}
   : kit.isSettled && !kit.isLeft ? {url: null, events: kit.events, ...kit.wrong(), dismiss: kit.dismiss}
   : null
+"""
+
+# Where the user is, and what "back" leads to. Only the page of the case has `kit`.
+PLACE = """
+document.readyState != "complete" ? null : {
+  events: JSON.parse(sessionStorage.events),
+  history: {urls: navigation.entries().map(entry => entry.url), index: navigation.currentEntry.index},
+  shows: {url: location.href, is_the_same_page: window.kit != undefined},
+}
 """
 
 
@@ -191,7 +213,7 @@ class Site:
                 if self.path == "/favicon.ico":
                     response = Response(b"", status=404)
                 else:
-                    response = site.receive(self.command, self.path, self.headers["Content-Type"], body)
+                    response = site.receive(self.command, self.path, self.headers, body)
                 headers, content = dict(response.headers), response.body
                 if headers.get("Content-Encoding") == "gzip":
                     content = gzip.compress(content)
@@ -215,26 +237,39 @@ class Site:
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.expect(None)
 
-    def expect(self, page: str | None) -> None:
-        """The first request gets this page."""
-        self.page = page
+    def expect(self, page: str | None, headers: dict[str, str] | None = None, answers: list[Response] | None = None) -> None:
+        """The first request gets this page, with these headers. The next ones get these answers."""
+
+        def here(headers: dict[str, str]) -> dict[str, str]:
+            return {name: value.replace(APP, self.origin) for name, value in headers.items()}
+
+        self.window_name: str | None = None
+        self.page, self.headers = page, here(headers or {})
+        self.answers = [answer._replace(headers=here(answer.headers)) for answer in answers or []]
         self.pages: dict[str, Response] = {}
         self.requests: list[dict[str, Any]] = []
         self.is_answering = threading.Event()
         self.is_answering.set()
         self.has_heard = threading.Event()
 
-    def receive(self, method: str, path: str, content_type: str | None, body: bytes | None) -> Response:
+    def receive(self, method: str, path: str, headers: Any, body: bytes | None) -> Response:
         if self.page is not None:
             page, self.page = self.page, None
             kind = "application/xhtml+xml" if page.startswith("<html xmlns") else "text/html"
             content = page.encode()
-            return Response(content, {"Content-Type": f"{kind}; charset=utf-8", "Content-Length": str(len(content))})
+            own = {"Content-Type": f"{kind}; charset=utf-8", "Content-Length": str(len(content))}
+            return Response(content, {**own, **self.headers})
         if path == "/heard":
             self.has_heard.set()
             return Response(b"", status=204)
-        self.requests.append({"method": method, "path": path, "content_type": content_type, "body": body})
+        if path.startswith("/window?"):
+            self.window_name = unquote(path.partition("?")[2])
+            return Response(b"", status=204)
+        request = {"method": method, "path": path, "content_type": headers["Content-Type"], "body": body}
+        self.requests.append(request | {"headers": {name: value.replace(self.origin, APP) for name, value in headers.items()}})
         self.is_answering.wait(PATIENCE)
+        if self.answers:
+            return self.answers.pop(0)
         return self.pages.get(path, Response(b"<!doctype html><title>The answer</title>"))
 
     def close(self) -> None:
@@ -327,6 +362,7 @@ class Browser:
 
     name: str
     version = ""
+    opens_windows = True
     process: subprocess.Popen[Any] | None = None
 
     def __init__(self, folder: Path) -> None:
@@ -569,6 +605,7 @@ class WebKit(Browser):
     """The engine of Safari, in a small program of our own, because Safari itself would open a window."""
 
     name = "WebKit"
+    opens_windows = False  # A web view has only one.
     keys = {"Enter": ("\r", 36), "Backspace": ("\x7f", 51), "ArrowRight": ("\uf703", 124)}
     # The program must not play the alert sound of the Mac. And without the service for trackers, macOS saves no settings
     # for it in the library of the user.
@@ -640,14 +677,15 @@ BROWSERS: dict[str, type[Browser]] = {"chrome": Chrome, "firefox": Firefox, "web
 # ---------------------------------------------------------------------------
 
 
-def page_of(case: dict[str, Any]) -> str:
-    recorder, start = RECORDER, "<!doctype html><html>"
+def page_of(case: dict[str, Any], more: str = "") -> str:
+    names = case.get("event_names", ["click", "submit", "invalid", "formdata", "reset"])
+    recorder, start = RECORDER.replace("EVENT_NAMES", json.dumps(names)), "<!doctype html><html>"
     if re.search(r"<form\b(?:(?!</form>).)*<form\b", case["html"]):
         # The HTML parser leaves out a form in a form. Only the one for XHTML keeps it, like the parser for VML.
-        recorder, start = f"<![CDATA[{RECORDER}]]>", '<html xmlns="http://www.w3.org/1999/xhtml">'
+        recorder, start = f"<![CDATA[{recorder}]]>", '<html xmlns="http://www.w3.org/1999/xhtml">'
     return (
         f'{start}<head><meta charset="utf-8"/><title>{case["name"]}</title>'
-        f"<script>{recorder}</script></head><body>{case['html']}</body></html>"
+        f"<script>{recorder}</script></head><body>{case['html']}{more}</body></html>"
     )
 
 
@@ -660,13 +698,14 @@ def edit(browser: Browser, control: str, state: dict[str, Any]) -> None:
     elif state["kind"] == "text":
         old, new = browser.ask(f"{element}.value"), state["value"]
         browser.evaluate(f"{element}.focus(), {element}.select()")
-        if new and old.startswith(new):
-            browser.press("ArrowRight")
-            while browser.ask(f"{element}.value") != new:
-                browser.press("Backspace")
-        elif not new:
+        if not new:
             browser.press("Backspace")
-        for number, line in enumerate(new.split("\n") if new and not old.startswith(new) else []):
+        elif old and (old.startswith(new) or new.startswith(old)):
+            browser.press("ArrowRight")  # What is there already stays.
+            while len(browser.ask(f"{element}.value")) > len(new):
+                browser.press("Backspace")
+            new = new[len(old) :]
+        for number, line in enumerate(new.split("\n") if new else []):
             if number:
                 browser.press("Enter")
             browser.insert(line)
@@ -696,11 +735,15 @@ def take_step(browser: Browser, step: dict[str, Any]) -> str | None:
     return None
 
 
+# Tells the server the name of its window.
+IN_A_WINDOW = "<!doctype html><title>The window</title><script>fetch('/window?' + encodeURIComponent(window.name))</script>"
+
+
 def run(browser: Browser, site: Site, case: dict[str, Any]) -> dict[str, Any]:
     """What a browser does with a case, in the form of the case itself."""
     browser.open("about:blank")  # Otherwise an address that only differs in its fragment would load nothing.
     wait_for("an empty page", lambda: browser.ask("location.href") == "about:blank")
-    site.expect(page_of(case))
+    site.expect(page_of(case), case.get("headers"), [Response(IN_A_WINDOW.encode())] if "opens" in case else None)
     browser.open(case["url"].replace(APP, site.origin))
     wait_for("the page", lambda: browser.ask("document.readyState == 'complete' && window.kit != undefined"))
     browser.evaluate(f"kit.listen({json.dumps(case['listeners'])})")
@@ -715,11 +758,18 @@ def run(browser: Browser, site: Site, case: dict[str, Any]) -> dict[str, Any]:
 
     found = wait_for("the end of the case", result)
     url = found.pop("url")
+    if "opens" in case:
+        wait_for("the window", lambda: site.window_name is not None)
+        request = site.requests.pop()
+        found["opens"] = {"url": APP + request["path"], "target": 1, "window_name": site.window_name or None}
+        browser.new_page()  # The one that has opened the window is behind it.
     if len(site.requests) != (1 if url else 0):
         surprises.append(f"{len(site.requests)} requests, and the browser shows {url or 'the page of the case'}")
     if browser.name in ("Chrome", "WebKit"):
         found["events"] = without_habits(case, found["events"], found["dismiss"])
     request = as_in_a_case(site.requests[-1], url.replace(site.origin, APP)) if url and site.requests else None
+    if request and "headers" in (case["request"] or {}):
+        request["headers"] = {name: site.requests[-1]["headers"].get(name) for name in case["request"]["headers"]}
     return {**found, "request": request, "surprises": [surprise for surprise in surprises if surprise]}
 
 
@@ -747,10 +797,54 @@ def without_habits(
     return events
 
 
+def run_with_answers(browser: Browser, site: Site, case: dict[str, Any]) -> dict[str, Any]:
+    """The same for a case that also says what the server answers."""
+    browser.new_page()
+    site.expect("<!doctype html><title>The start</title>")
+    browser.open(f"{site.origin}/start")
+    wait_for("the start", lambda: try_to_ask(browser, "document.readyState == 'complete' && location.pathname == '/start'"))
+    # The listeners are a part of the page, because it can send its form while it loads.
+    listeners = f"<script>kit.listen({json.dumps(case['listeners'])})</script>"
+    site.expect(page_of(case, listeners), case.get("headers"), [response_of(answer) for answer in case["answers"]])
+    browser.evaluate(later(f"location.href = {json.dumps(case['url'].removeprefix(APP))}"))
+    wait_for("the page", lambda: try_to_ask(browser, "document.readyState == 'complete' && sessionStorage.events != undefined"))
+    surprises = [take_step(browser, step) for step in case["steps"]]
+
+    expected = {key: case[key] for key in ("requests", "events", "history", "shows")}
+    found: dict[str, Any] = {}
+    changed = time.monotonic()
+    # Nothing says when nothing more comes. So this waits a moment after the expected result, and longer after any other.
+    while time.monotonic() < changed + (0.3 if found == expected else 10):
+        time.sleep(0.05)
+        if (place := try_to_ask(browser, PLACE)) is None:
+            continue
+        place = json.loads(json.dumps(place).replace(site.origin, APP))
+        if browser.name in ("Chrome", "WebKit"):
+            place["events"] = without_habits(case, place["events"], None)
+        requests = [{"method": request["method"], "url": APP + request["path"]} for request in site.requests]
+        place["requests"] = [request for request in requests if request not in case.get("can_begin", [])]
+        if place != found:
+            found, changed = place, time.monotonic()
+    return {**found, "surprises": [surprise for surprise in surprises if surprise]}
+
+
+def run_script(browser: Browser, site: Site, case: dict[str, Any]) -> dict[str, Any]:
+    """The same for a case that is a script of the page."""
+    browser.open("about:blank")
+    wait_for("an empty page", lambda: browser.ask("location.href") == "about:blank")
+    site.expect(f'<!doctype html><html><head><meta charset="utf-8"><title>{case["name"]}</title></head><body>{case["html"]}</body></html>')
+    browser.open(case["url"].replace(APP, site.origin))
+    wait_for("the page", lambda: browser.ask("document.readyState == 'complete' && location.href != 'about:blank'"))
+    keep = "value => { window.found = {returns: value}; }, error => { window.found = {returns: String(error)}; }"
+    browser.evaluate(f"void (async () => {{\n{case['script']}\n}})().then({keep})")
+    found = wait_for("the end of the script", lambda: browser.ask("window.found ?? null"))
+    return json.loads(json.dumps(found).replace(site.origin, APP)) | {"surprises": []}
+
+
 def differences(case: dict[str, Any], found: dict[str, Any]) -> list[str]:
     lines = list(found["surprises"])
-    for key in ("events", "request", "invalid_controls", "told", "dismiss"):
-        if found[key] != case[key]:
+    for key in case:
+        if key in found and found[key] != case[key]:
             lines.append(f"{key}: {json.dumps(found[key], ensure_ascii=False)}")
             lines.append(f"{' ' * len(key)}  {json.dumps(case[key], ensure_ascii=False)} in the case")
     return lines
@@ -876,10 +970,14 @@ class Case(NamedTuple):
     standard: str
     differs_in: dict[str, str]
     differences: Callable[[Browser, Site], list[str]]
+    opens_a_window: bool = False
 
 
 def form_case(case: dict[str, Any]) -> Case:
-    return Case(case["name"], case["standard"], case["differs_in"], lambda *place: differences(case, run(*place, case)))
+    play = run_with_answers if "answers" in case else run_script if "script" in case else run
+    return Case(
+        case["name"], case["standard"], case["differs_in"], lambda *place: differences(case, play(*place, case)), "opens" in case
+    )
 
 
 def leaving_case(case: dict[str, Any]) -> Case:
@@ -927,6 +1025,8 @@ def compare(kind: type[Browser], cases: list[Case]) -> bool:
     """Runs all cases in one browser and prints what it does. True if it does nothing that the cases do not say."""
     folder = Path(tempfile.mkdtemp(prefix="fyre-tck-browser-"))
     site, browser = Site(), kind(folder)
+    if not kind.opens_windows:
+        cases = [case for case in cases if not case.opens_a_window]
     known: list[str] = []
     problems: list[str] = []
     try:

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "spec_version": "2.0.0",
   "description": "Which values are wrong, and what happens then. A page with a <WebForm>, what the user or a script does, and what comes out. client-spec 4.5 and VML 6.5 point to the HTML standard, and `standard` is its section. `vml` and `html` are what is in the <body>. `html` is the same page for a browser: scripts/compare-with-browsers.py has run it in Chrome, Firefox and WebKit. If it is null, `note` says why the result is right. `differs_in` names the browsers that do something else.",
-  "manifest_description": "`elements` is what the manifest says about the elements in the cases (client-spec 3.4). A field that is missing there is empty. `file_modifiers` belongs to the manifest, too. `profile` is the one of the window, which has the time zone of the user. A case with a `profile` of its own is about another device.",
+  "manifest_description": "`elements` is what the manifest says about the elements in the cases (client-spec 3.4). A field that is missing there is empty. `file_modifiers` belongs to the manifest, too. `profile` is the one of the window, which has the time zone of the user. A case with a `profile` of its own is about another device. A case with `headers` has those that the server sends with the page.",
   "elements": [
     {
       "tag_name": "WebForm",
@@ -84,6 +84,12 @@
       "value_attributes": [
         "selection"
       ],
+      "form_role_attributes": [
+        "selection",
+        "selectionMode",
+        "allowsMultipleSelection",
+        "multiple"
+      ],
       "state_attributes": [
         {
           "state": 5,
@@ -99,6 +105,12 @@
       "control_state_schema": 3,
       "value_attributes": [
         "selection"
+      ],
+      "form_role_attributes": [
+        "selection",
+        "selectionMode",
+        "allowsMultipleSelection",
+        "multiple"
       ],
       "state_attributes": [
         {
@@ -283,8 +295,9 @@
     "dir": "ltr",
     "tz": "Europe/Berlin"
   },
-  "steps_description": "`listeners` are there from the start: when `on` hears `event`, its script does something. `steps` come one after the other. The user `presses` a button, `presses_return` in a field, `chooses_files` in the dialog of an element, or `edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing there is null. The user `comes_back` after a visit to another page. A `script` is a method of the element `id`, or of the event or its `formData`. `setValue` sets the property `value`. If the script gets a result or an error, `returns` or `throws` says which one.",
+  "steps_description": "`listeners` are there from the start: when `on` hears `event`, its script does something. `steps` come one after the other. The user `presses` a button, `presses_return` in a field, `chooses_files` in the dialog of an element, or `edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing there is null. With `is_final` false, the user goes on typing. The user `comes_back` after a visit to another page. A `script` is a method of the element `id`, or of the event or its `formData`, or one of the window, such as `location.assign` with a `url`. `setValue` sets the property `value`, and `value`, `validity`, `willValidate` and `validationMessage` read one. `matches` asks about the selector in `value`, and `appendChild` moves the element `child`. If the script gets a result or an error, `returns` or `throws` says which one. For `validity`, it is a list of what is true in it, with `valid` at the end.",
   "results_description": "`events` lists each click, submit, invalid, formdata and reset that the page hears, in this order, with the element and, for `submit`, the button. A `click` only counts from a button. `request` is what is sent, or null. For `multipart/form-data`, take what comes after `boundary=` in the content type, and write BOUNDARY in its place, there and in the body. Then compare the texts. `invalid_controls` lists the wrong controls that the engine reports in the last step (CRANE_EVENT_INVALID_CONTROLS), and `told` is the one of them that the user sees a message about. `dismiss` is what the engine reports for `method=\"dialog\"` (CRANE_EVENT_DISMISS): the form, and the value of the button.",
+  "needs_description": "`needs` is only there if not every engine can run the case. An engine leaves out what it cannot do: `scripts` (it runs the JavaScript of a page), `headers` (a test can see all headers of a request), `encodings` (it writes every encoding of the web), and `patterns` (it reads every regular expression of JavaScript).",
   "cases": [
     {
       "name": "a_text_that_is_missing",
@@ -597,8 +610,92 @@
       "description": "The user has to select at least one row.",
       "note": null,
       "url": "https://app.example/page",
-      "vml": "<WebForm id=\"form\" action=\"/send\"><List id=\"q\" name=\"q\" required=\"true\"><Text tag=\"a\">Inbox</Text><Text tag=\"b\">Drafts</Text></List><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><List id=\"q\" name=\"q\" selection=\"\" required=\"true\"><Text tag=\"a\">Inbox</Text><Text tag=\"b\">Drafts</Text></List><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
       "html": "<form id=\"form\" action=\"/send\"><select id=\"q\" name=\"q\" required=\"\" multiple=\"\"><option value=\"a\">Inbox</option><option value=\"b\">Drafts</option></select><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "invalid",
+          "id": "q",
+          "submitter": null
+        }
+      ],
+      "request": null,
+      "invalid_controls": [
+        {
+          "id": "q",
+          "mistake": "valueMissing"
+        }
+      ],
+      "told": {
+        "id": "q",
+        "mistake": "valueMissing"
+      },
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_list_that_only_arranges_its_rows",
+      "standard": "4.10.7",
+      "description": "Without a `selection`, nobody can select a row, so the list is no control and `required` means nothing for it.",
+      "note": "In a browser, such a list is a `<ul>`.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><List name=\"q\" required=\"true\"><TextField name=\"a\" value=\"1\"/><TextField name=\"b\" value=\"2\"/></List><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?a=1&b=2",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_row_with_an_empty_tag",
+      "standard": "4.10.7",
+      "description": "`selection=\"\"` is how a page says that no row is selected. So this row means nothing, as in a picker.",
+      "note": "In a browser, only the first option of a closed `<select>` can mean \"Please choose\", and a list is an open one.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><List id=\"q\" name=\"q\" selection=\"\" required=\"true\"><Text tag=\"\">All folders</Text><Text tag=\"a\">Inbox</Text></List><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
       "listeners": [],
       "steps": [
         {
@@ -926,6 +1023,128 @@
       },
       "invalid_controls": [],
       "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "read_only_inputs_are_not_checked",
+      "standard": "4.10.5.3.3",
+      "description": "HTML says this about every `<input>` with `readonly`, also where the user can still change the value.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><Toggle name=\"a\" required=\"true\" readonly=\"true\"/><Slider id=\"b\" name=\"b\" value=\"0\" readonly=\"true\"/><Stepper id=\"c\" name=\"c\" value=\"1\" readonly=\"true\"/><ColorPicker id=\"d\" name=\"d\" readonly=\"true\"/><Button name=\"e\" required=\"true\" readonly=\"true\" choosing=\"false\" style=\"fileImporter(isPresented: attr(choosing), allowedContentTypes: [.plainText], onCompletion: chosen)\">Choose</Button><PhotosPicker name=\"f\" required=\"true\" readonly=\"true\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input type=\"checkbox\" name=\"a\" required=\"\" readonly=\"\"/><input type=\"range\" id=\"b\" name=\"b\" readonly=\"\" value=\"0\" min=\"0\" max=\"1\" step=\"any\"/><input type=\"number\" id=\"c\" name=\"c\" readonly=\"\" value=\"1\" step=\"any\"/><input type=\"color\" id=\"d\" name=\"d\" readonly=\"\"/><input type=\"file\" name=\"e\" required=\"\" readonly=\"\" choosing=\"false\"/><input type=\"file\" name=\"f\" required=\"\" readonly=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "script": "setCustomValidity",
+          "id": "b",
+          "value": "No."
+        },
+        {
+          "script": "setCustomValidity",
+          "id": "c",
+          "value": "No."
+        },
+        {
+          "script": "setCustomValidity",
+          "id": "d",
+          "value": "No."
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?b=0&c=1&d=%23000000&e=&f=",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "read_only_choices_and_buttons_are_checked",
+      "standard": "4.10.5.3.3",
+      "description": "In HTML, these are a `<select>` and a `<button>`, which have no `readonly`.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><Picker id=\"a\" name=\"a\" required=\"true\" readonly=\"true\"><Text tag=\"s\">Small</Text></Picker><List id=\"b\" name=\"b\" selection=\"[]\" required=\"true\" readonly=\"true\"><Text tag=\"x\">Inbox</Text></List><Button id=\"go\" type=\"submit\" readonly=\"true\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><select id=\"a\" name=\"a\" required=\"\" readonly=\"\" size=\"2\"><option value=\"s\">Small</option></select><select id=\"b\" name=\"b\" required=\"\" readonly=\"\" multiple=\"\"><option value=\"x\">Inbox</option></select><button id=\"go\" type=\"submit\" readonly=\"\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "script": "setCustomValidity",
+          "id": "go",
+          "value": "No."
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "invalid",
+          "id": "a",
+          "submitter": null
+        },
+        {
+          "event": "invalid",
+          "id": "b",
+          "submitter": null
+        },
+        {
+          "event": "invalid",
+          "id": "go",
+          "submitter": null
+        }
+      ],
+      "request": null,
+      "invalid_controls": [
+        {
+          "id": "a",
+          "mistake": "valueMissing"
+        },
+        {
+          "id": "b",
+          "mistake": "valueMissing"
+        },
+        {
+          "id": "go",
+          "mistake": "customError"
+        }
+      ],
+      "told": {
+        "id": "a",
+        "mistake": "valueMissing"
+      },
       "dismiss": null,
       "differs_in": {}
     },
@@ -2754,6 +2973,234 @@
       "differs_in": {}
     },
     {
+      "name": "letters_in_a_field_that_becomes_one_for_numbers",
+      "standard": "4.10.5",
+      "description": "When `type` changes, the text has to fit to the new one. No letter does, so the field is empty then, and nothing is wrong.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" type=\"email\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\" type=\"email\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "edits",
+          "id": "q",
+          "control_state": {
+            "kind": "text",
+            "value": "ada"
+          }
+        },
+        {
+          "script": "setAttribute",
+          "id": "q",
+          "name": "type",
+          "value": "number"
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?q=",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "digits_in_a_field_that_becomes_one_for_numbers",
+      "standard": "4.10.5",
+      "description": "This text is a number, so it stays.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "edits",
+          "id": "q",
+          "control_state": {
+            "kind": "text",
+            "value": "12"
+          }
+        },
+        {
+          "script": "setAttribute",
+          "id": "q",
+          "name": "type",
+          "value": "number"
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?q=12",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "spaces_in_a_field_that_becomes_one_for_an_address",
+      "standard": "4.10.5",
+      "description": "The spaces around an address go.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "edits",
+          "id": "q",
+          "control_state": {
+            "kind": "text",
+            "value": " ada@example.com "
+          }
+        },
+        {
+          "script": "setAttribute",
+          "id": "q",
+          "name": "type",
+          "value": "email"
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?q=ada%40example.com",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "no_number_in_a_field_that_becomes_one_for_texts",
+      "standard": "4.10.5",
+      "description": "A minus sign alone was no value of the old type, so nothing is left of it.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" type=\"number\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\" type=\"number\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "edits",
+          "id": "q",
+          "control_state": {
+            "kind": "text",
+            "value": "-"
+          }
+        },
+        {
+          "script": "setAttribute",
+          "id": "q",
+          "name": "type",
+          "value": "text"
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?q=",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
       "name": "a_text_that_is_no_number",
       "standard": "4.10.5.1.12",
       "description": "The user has typed only a minus sign. The control has no value then, but it is not empty.",
@@ -4306,6 +4753,406 @@
       "differs_in": {}
     },
     {
+      "name": "the_mistakes_of_a_disabled_field",
+      "standard": "4.10.21.3",
+      "description": "`validity` says what is wrong with a value, also if nobody checks it. The field takes no part in the checks, so it stops nothing.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"mail\" name=\"mail\" type=\"email\" value=\"ada\" disabled=\"true\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"mail\" name=\"mail\" type=\"email\" disabled=\"\" value=\"ada\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "script": "validity",
+          "id": "mail",
+          "returns": [
+            "typeMismatch"
+          ]
+        },
+        {
+          "script": "setCustomValidity",
+          "id": "mail",
+          "value": "Taken"
+        },
+        {
+          "script": "validity",
+          "id": "mail",
+          "returns": [
+            "customError",
+            "typeMismatch"
+          ]
+        },
+        {
+          "script": "willValidate",
+          "id": "mail",
+          "returns": false
+        },
+        {
+          "script": "checkValidity",
+          "id": "mail",
+          "returns": true
+        },
+        {
+          "script": "validationMessage",
+          "id": "mail",
+          "returns": ""
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "what_is_missing_where_nobody_can_change_it",
+      "standard": "4.10.5.3.4",
+      "description": "A text that nobody can change is never missing. For a switch, a choice and a file, that makes no difference.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"a\" name=\"a\" required=\"true\" disabled=\"true\"/><TextField id=\"b\" name=\"b\" required=\"true\" readonly=\"true\"/><TextEditor id=\"c\" name=\"c\" required=\"true\" disabled=\"true\"/><Toggle id=\"d\" name=\"d\" required=\"true\" disabled=\"true\"/><Toggle id=\"e\" name=\"e\" required=\"true\" readonly=\"true\"/><Picker id=\"f\" name=\"f\" required=\"true\" disabled=\"true\"><Text tag=\"s\">Small</Text></Picker><PhotosPicker id=\"g\" name=\"g\" required=\"true\" disabled=\"true\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"a\" name=\"a\" required=\"\" disabled=\"\"/><input id=\"b\" name=\"b\" required=\"\" readonly=\"\"/><textarea id=\"c\" name=\"c\" required=\"\" disabled=\"\"></textarea><input type=\"checkbox\" id=\"d\" name=\"d\" required=\"\" disabled=\"\"/><input type=\"checkbox\" id=\"e\" name=\"e\" required=\"\" readonly=\"\"/><select id=\"f\" name=\"f\" required=\"\" disabled=\"\" size=\"2\"><option value=\"s\">Small</option></select><input type=\"file\" id=\"g\" name=\"g\" required=\"\" disabled=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "script": "validity",
+          "id": "a",
+          "returns": [
+            "valid"
+          ]
+        },
+        {
+          "script": "validity",
+          "id": "b",
+          "returns": [
+            "valid"
+          ]
+        },
+        {
+          "script": "validity",
+          "id": "c",
+          "returns": [
+            "valid"
+          ]
+        },
+        {
+          "script": "validity",
+          "id": "d",
+          "returns": [
+            "valueMissing"
+          ]
+        },
+        {
+          "script": "validity",
+          "id": "e",
+          "returns": [
+            "valueMissing"
+          ]
+        },
+        {
+          "script": "validity",
+          "id": "f",
+          "returns": [
+            "valueMissing"
+          ]
+        },
+        {
+          "script": "validity",
+          "id": "g",
+          "returns": [
+            "valueMissing"
+          ]
+        },
+        {
+          "script": "willValidate",
+          "id": "a",
+          "returns": false
+        },
+        {
+          "script": "willValidate",
+          "id": "b",
+          "returns": false
+        },
+        {
+          "script": "willValidate",
+          "id": "c",
+          "returns": false
+        },
+        {
+          "script": "willValidate",
+          "id": "d",
+          "returns": false
+        },
+        {
+          "script": "willValidate",
+          "id": "e",
+          "returns": false
+        },
+        {
+          "script": "willValidate",
+          "id": "f",
+          "returns": false
+        },
+        {
+          "script": "willValidate",
+          "id": "g",
+          "returns": false
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?b=",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "the_mistakes_of_a_hidden_field",
+      "standard": "4.10.5.1.1",
+      "description": "Only what the page itself says is one, as with `type=\"hidden\"` in HTML.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"step\" name=\"step\" value=\"x\" pattern=\"[0-9]\" required=\"true\" hidden=\"true\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input type=\"hidden\" id=\"step\" name=\"step\" pattern=\"[0-9]\" required=\"\" value=\"x\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "script": "validity",
+          "id": "step",
+          "returns": [
+            "valid"
+          ]
+        },
+        {
+          "script": "setCustomValidity",
+          "id": "step",
+          "value": "Too late"
+        },
+        {
+          "script": "validity",
+          "id": "step",
+          "returns": [
+            "customError"
+          ]
+        },
+        {
+          "script": "willValidate",
+          "id": "step",
+          "returns": false
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?step=x",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "the_mistakes_of_buttons",
+      "standard": "4.10.6",
+      "description": "A button only has what the page itself says. Only a submit button is checked.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><Button id=\"plain\">More</Button><Button id=\"undo\" type=\"reset\">Undo</Button><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><button id=\"plain\" type=\"button\">More</button><button id=\"undo\" type=\"reset\">Undo</button><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "script": "validity",
+          "id": "plain",
+          "returns": [
+            "valid"
+          ]
+        },
+        {
+          "script": "validity",
+          "id": "undo",
+          "returns": [
+            "valid"
+          ]
+        },
+        {
+          "script": "validity",
+          "id": "go",
+          "returns": [
+            "valid"
+          ]
+        },
+        {
+          "script": "setCustomValidity",
+          "id": "plain",
+          "value": "We are closed."
+        },
+        {
+          "script": "setCustomValidity",
+          "id": "undo",
+          "value": "We are closed."
+        },
+        {
+          "script": "setCustomValidity",
+          "id": "go",
+          "value": "We are closed."
+        },
+        {
+          "script": "validity",
+          "id": "plain",
+          "returns": [
+            "customError"
+          ]
+        },
+        {
+          "script": "validity",
+          "id": "undo",
+          "returns": [
+            "customError"
+          ]
+        },
+        {
+          "script": "validity",
+          "id": "go",
+          "returns": [
+            "customError"
+          ]
+        },
+        {
+          "script": "willValidate",
+          "id": "plain",
+          "returns": false
+        },
+        {
+          "script": "willValidate",
+          "id": "undo",
+          "returns": false
+        },
+        {
+          "script": "willValidate",
+          "id": "go",
+          "returns": true
+        },
+        {
+          "script": "validationMessage",
+          "id": "undo",
+          "returns": ""
+        },
+        {
+          "script": "validationMessage",
+          "id": "go",
+          "returns": "We are closed."
+        }
+      ],
+      "events": [],
+      "request": null,
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "line_breaks_in_a_message_of_the_page",
+      "standard": "4.10.21.3",
+      "description": "Each one is a single LF.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" /><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "script": "setCustomValidity",
+          "id": "q",
+          "value": "a\r\nb\rc\n\r\n"
+        },
+        {
+          "script": "validationMessage",
+          "id": "q",
+          "returns": "a\nb\nc\n\n"
+        }
+      ],
+      "events": [],
+      "request": null,
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
       "name": "a_mistake_that_stays_after_a_reset",
       "standard": "4.10.21.3",
       "description": "`reset()` gives a control its value back, but only the page can end its own mistake.",
@@ -4357,6 +5204,445 @@
         "id": "q",
         "mistake": "customError"
       },
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "patterns_of_javascript_that_fit",
+      "standard": "4.10.5.3.6",
+      "description": "They can refer to a group, look back, change a flag, and name a script.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"a\" name=\"a\" value=\"aa\" pattern=\"(.)\\1\"/><TextField id=\"b\" name=\"b\" value=\"a.pdf\" pattern=\".*(?&lt;=\\.pdf)\"/><TextField id=\"c\" name=\"c\" value=\"Ab\" pattern=\"(?i:a)b\"/><TextField id=\"d\" name=\"d\" value=\"αβ\" pattern=\"\\p{Script=Greek}+\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"a\" name=\"a\" pattern=\"(.)\\1\" value=\"aa\"/><input id=\"b\" name=\"b\" pattern=\".*(?&lt;=\\.pdf)\" value=\"a.pdf\"/><input id=\"c\" name=\"c\" pattern=\"(?i:a)b\" value=\"Ab\"/><input id=\"d\" name=\"d\" pattern=\"\\p{Script=Greek}+\" value=\"αβ\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?a=aa&b=a.pdf&c=Ab&d=%CE%B1%CE%B2",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {},
+      "needs": [
+        "patterns"
+      ]
+    },
+    {
+      "name": "patterns_of_javascript_that_do_not_fit",
+      "standard": "4.10.5.3.6",
+      "description": "The same patterns with other texts.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"a\" name=\"a\" value=\"ab\" pattern=\"(.)\\1\"/><TextField id=\"b\" name=\"b\" value=\"a.txt\" pattern=\".*(?&lt;=\\.pdf)\"/><TextField id=\"c\" name=\"c\" value=\"AB\" pattern=\"(?i:a)b\"/><TextField id=\"d\" name=\"d\" value=\"ab\" pattern=\"\\p{Script=Greek}+\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"a\" name=\"a\" pattern=\"(.)\\1\" value=\"ab\"/><input id=\"b\" name=\"b\" pattern=\".*(?&lt;=\\.pdf)\" value=\"a.txt\"/><input id=\"c\" name=\"c\" pattern=\"(?i:a)b\" value=\"AB\"/><input id=\"d\" name=\"d\" pattern=\"\\p{Script=Greek}+\" value=\"ab\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "invalid",
+          "id": "a",
+          "submitter": null
+        },
+        {
+          "event": "invalid",
+          "id": "b",
+          "submitter": null
+        },
+        {
+          "event": "invalid",
+          "id": "c",
+          "submitter": null
+        },
+        {
+          "event": "invalid",
+          "id": "d",
+          "submitter": null
+        }
+      ],
+      "request": null,
+      "invalid_controls": [
+        {
+          "id": "a",
+          "mistake": "patternMismatch"
+        },
+        {
+          "id": "b",
+          "mistake": "patternMismatch"
+        },
+        {
+          "id": "c",
+          "mistake": "patternMismatch"
+        },
+        {
+          "id": "d",
+          "mistake": "patternMismatch"
+        }
+      ],
+      "told": {
+        "id": "a",
+        "mistake": "patternMismatch"
+      },
+      "dismiss": null,
+      "differs_in": {},
+      "needs": [
+        "patterns"
+      ]
+    },
+    {
+      "name": "every_mistake_of_a_control",
+      "standard": "4.10.21.3",
+      "description": "`validity` has all of them at the same time, and not only the first one.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"a\" type=\"email\" required=\"true\" pattern=\"[0-9]+\" minlength=\"4\"/><TextField id=\"b\" value=\"abcdef\" maxlength=\"3\"/><TextField id=\"c\" type=\"number\" min=\"5\" step=\"2\" value=\"2\"/><TextField id=\"d\" type=\"number\" min=\"0\" max=\"5\" value=\"6.5\"/><TextField id=\"e\" type=\"number\"/><TextField id=\"f\" required=\"true\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"a\" type=\"email\" required=\"\" pattern=\"[0-9]+\" minlength=\"4\"/><input id=\"b\" maxlength=\"3\" value=\"abcdef\"/><input id=\"c\" type=\"number\" min=\"5\" step=\"2\" value=\"2\"/><input id=\"d\" type=\"number\" min=\"0\" max=\"5\" value=\"6.5\"/><input id=\"e\" type=\"number\"/><input id=\"f\" required=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "edits",
+          "id": "a",
+          "control_state": {
+            "kind": "text",
+            "value": "ada"
+          }
+        },
+        {
+          "user": "edits",
+          "id": "b",
+          "control_state": {
+            "kind": "text",
+            "value": "abcde"
+          }
+        },
+        {
+          "user": "edits",
+          "id": "e",
+          "control_state": {
+            "kind": "text",
+            "value": "-"
+          }
+        },
+        {
+          "script": "setCustomValidity",
+          "id": "f",
+          "value": "Taken"
+        },
+        {
+          "script": "validity",
+          "id": "a",
+          "returns": [
+            "typeMismatch",
+            "patternMismatch",
+            "tooShort"
+          ]
+        },
+        {
+          "script": "validity",
+          "id": "b",
+          "returns": [
+            "tooLong"
+          ]
+        },
+        {
+          "script": "validity",
+          "id": "c",
+          "returns": [
+            "rangeUnderflow",
+            "stepMismatch"
+          ]
+        },
+        {
+          "script": "validity",
+          "id": "d",
+          "returns": [
+            "rangeOverflow",
+            "stepMismatch"
+          ]
+        },
+        {
+          "script": "validity",
+          "id": "e",
+          "returns": [
+            "badInput"
+          ]
+        },
+        {
+          "script": "validity",
+          "id": "f",
+          "returns": [
+            "customError",
+            "valueMissing"
+          ]
+        },
+        {
+          "script": "validationMessage",
+          "id": "f",
+          "returns": "Taken"
+        },
+        {
+          "script": "willValidate",
+          "id": "a",
+          "returns": true
+        },
+        {
+          "script": "willValidate",
+          "id": "b",
+          "returns": true
+        },
+        {
+          "script": "willValidate",
+          "id": "c",
+          "returns": true
+        },
+        {
+          "script": "willValidate",
+          "id": "d",
+          "returns": true
+        },
+        {
+          "script": "willValidate",
+          "id": "e",
+          "returns": true
+        },
+        {
+          "script": "willValidate",
+          "id": "f",
+          "returns": true
+        },
+        {
+          "script": "setValue",
+          "id": "f",
+          "value": "Ada"
+        },
+        {
+          "script": "setCustomValidity",
+          "id": "f",
+          "value": ""
+        },
+        {
+          "script": "validity",
+          "id": "f",
+          "returns": [
+            "valid"
+          ]
+        },
+        {
+          "script": "validationMessage",
+          "id": "f",
+          "returns": ""
+        }
+      ],
+      "events": [],
+      "request": null,
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "user_invalid_after_an_edit",
+      "standard": "4.16.3",
+      "description": "`:invalid` matches at once, and `:user-invalid` only when the user has left the field.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" required=\"true\"/><TextField id=\"mail\" name=\"mail\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\" required=\"\"/><input id=\"mail\" name=\"mail\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "script": "matches",
+          "id": "q",
+          "value": ":invalid",
+          "returns": true
+        },
+        {
+          "script": "matches",
+          "id": "q",
+          "value": ":user-invalid",
+          "returns": false
+        },
+        {
+          "user": "edits",
+          "id": "q",
+          "control_state": {
+            "kind": "text",
+            "value": "a"
+          }
+        },
+        {
+          "user": "edits",
+          "id": "q",
+          "control_state": {
+            "kind": "text",
+            "value": ""
+          }
+        },
+        {
+          "user": "edits",
+          "id": "mail",
+          "control_state": {
+            "kind": "text",
+            "value": "b"
+          }
+        },
+        {
+          "script": "matches",
+          "id": "q",
+          "value": ":user-invalid",
+          "returns": true
+        },
+        {
+          "script": "matches",
+          "id": "q",
+          "value": ":user-valid",
+          "returns": false
+        }
+      ],
+      "events": [],
+      "request": null,
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "user_invalid_after_a_refused_press",
+      "standard": "4.16.3",
+      "description": "The user has tried to send the form, so this counts for all of its controls.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" required=\"true\"/><TextField id=\"mail\" name=\"mail\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\" required=\"\"/><input id=\"mail\" name=\"mail\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        },
+        {
+          "script": "matches",
+          "id": "q",
+          "value": ":user-invalid",
+          "returns": true
+        },
+        {
+          "script": "matches",
+          "id": "mail",
+          "value": ":user-valid",
+          "returns": true
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "invalid",
+          "id": "q",
+          "submitter": null
+        }
+      ],
+      "request": null,
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "user_invalid_after_a_reset",
+      "standard": "4.16.3",
+      "description": "The form starts anew, as if the user had done nothing.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" required=\"true\"/><TextField id=\"mail\" name=\"mail\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\" required=\"\"/><input id=\"mail\" name=\"mail\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        },
+        {
+          "script": "reset",
+          "id": "form"
+        },
+        {
+          "script": "matches",
+          "id": "q",
+          "value": ":user-invalid",
+          "returns": false
+        },
+        {
+          "script": "matches",
+          "id": "mail",
+          "value": ":user-valid",
+          "returns": false
+        },
+        {
+          "script": "matches",
+          "id": "q",
+          "value": ":invalid",
+          "returns": true
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "invalid",
+          "id": "q",
+          "submitter": null
+        },
+        {
+          "event": "reset",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": null,
+      "invalid_controls": [],
+      "told": null,
       "dismiss": null,
       "differs_in": {}
     },

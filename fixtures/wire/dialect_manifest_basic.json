@@ -14,6 +14,7 @@
         "alignment"
       ],
       "form_role": 0,
+      "form_role_attributes": [],
       "control_state_schema": 0,
       "value_attributes": [],
       "presence_attributes": [],
@@ -41,6 +42,7 @@
         "href"
       ],
       "form_role": 0,
+      "form_role_attributes": [],
       "control_state_schema": 0,
       "value_attributes": [],
       "presence_attributes": [],
@@ -73,6 +75,7 @@
         "aria-level"
       ],
       "form_role": 0,
+      "form_role_attributes": [],
       "control_state_schema": 0,
       "value_attributes": [],
       "presence_attributes": [],
@@ -100,6 +103,7 @@
         "disabled"
       ],
       "form_role": 2,
+      "form_role_attributes": [],
       "control_state_schema": 1,
       "value_attributes": [
         "value",
@@ -173,6 +177,7 @@
         "disabled"
       ],
       "form_role": 2,
+      "form_role_attributes": [],
       "control_state_schema": 1,
       "value_attributes": [
         "value",
@@ -207,6 +212,7 @@
         "disabled"
       ],
       "form_role": 2,
+      "form_role_attributes": [],
       "control_state_schema": 4,
       "value_attributes": [
         "value"
@@ -249,6 +255,7 @@
       "tag_name": "RatingControl",
       "observed_attributes": [],
       "form_role": 0,
+      "form_role_attributes": [],
       "control_state_schema": 4,
       "value_attributes": [
         "Value"
@@ -277,6 +284,7 @@
       "tag_name": "OrderList",
       "observed_attributes": [],
       "form_role": 0,
+      "form_role_attributes": [],
       "control_state_schema": 3,
       "value_attributes": [
         "SelectedItems"
@@ -334,6 +342,7 @@
       "tag_name": "Toggle",
       "observed_attributes": [],
       "form_role": 2,
+      "form_role_attributes": [],
       "control_state_schema": 2,
       "value_attributes": [
         "isOn",
@@ -363,6 +372,7 @@
       "tag_name": "Section",
       "observed_attributes": [],
       "form_role": 0,
+      "form_role_attributes": [],
       "control_state_schema": 2,
       "value_attributes": [
         "isExpanded"
@@ -389,6 +399,7 @@
       "tag_name": "WebForm",
       "observed_attributes": [],
       "form_role": 1,
+      "form_role_attributes": [],
       "control_state_schema": 0,
       "value_attributes": [],
       "presence_attributes": [],
@@ -413,6 +424,7 @@
       "tag_name": "Button",
       "observed_attributes": [],
       "form_role": 3,
+      "form_role_attributes": [],
       "control_state_schema": 0,
       "value_attributes": [],
       "presence_attributes": [],
@@ -437,6 +449,7 @@
       "tag_name": "TextEditor",
       "observed_attributes": [],
       "form_role": 2,
+      "form_role_attributes": [],
       "control_state_schema": 1,
       "value_attributes": [
         "value"
@@ -470,6 +483,7 @@
       "tag_name": "DatePicker",
       "observed_attributes": [],
       "form_role": 2,
+      "form_role_attributes": [],
       "control_state_schema": 5,
       "value_attributes": [
         "selection"
@@ -515,6 +529,7 @@
       "tag_name": "ColorPicker",
       "observed_attributes": [],
       "form_role": 2,
+      "form_role_attributes": [],
       "control_state_schema": 7,
       "value_attributes": [
         "selection"
@@ -545,9 +560,42 @@
       "dispatched_events": []
     },
     {
+      "tag_name": "List",
+      "observed_attributes": [],
+      "form_role": 2,
+      "form_role_attributes": [
+        "selection",
+        "selectionMode",
+        "allowsMultipleSelection",
+        "multiple"
+      ],
+      "control_state_schema": 3,
+      "value_attributes": [
+        "selection"
+      ],
+      "presence_attributes": [],
+      "default_value": null,
+      "value_is_secret": false,
+      "min_attributes": [],
+      "max_attributes": [],
+      "step_attributes": [],
+      "default_min": null,
+      "default_max": null,
+      "state_attributes": [],
+      "selection_start_attribute": "",
+      "selection_end_attribute": "",
+      "default_aria_role": "list",
+      "template_slots": [],
+      "context_specific_modifiers": false,
+      "js_properties": [],
+      "js_methods": [],
+      "dispatched_events": []
+    },
+    {
       "tag_name": "PhotosPicker",
       "observed_attributes": [],
       "form_role": 2,
+      "form_role_attributes": [],
       "control_state_schema": 8,
       "value_attributes": [],
       "presence_attributes": [],
@@ -614,6 +662,6 @@
       "value": "Use at least {minlength} characters. There are only {length}."
     }
   ],
-  "byte_length": 2745,
-  "sha256": "f07c4ac0f8634feecd7c3e84d2bb7a88469b48a6a81edfbc6fb25d70fe7a5e13"
+  "byte_length": 2970,
+  "sha256": "dd70379a0f7eb4163b053c9ffe41ed2d8d6c6a7a7cc262592f5b8a448e6b1045"
 }

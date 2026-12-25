@@ -26,7 +26,7 @@ import zoneinfo
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 from xml.etree import ElementTree
 from xml.sax.saxutils import unescape
 
@@ -449,6 +449,7 @@ class IndependentWireDecoder:
             "url": self.utf8_str(),
             "target": self.choice("OpenURLTarget", 1),
             "has_user_activation": self.flag(),
+            "window_name": self.opt_str(),
         }
 
     def call(self) -> dict[str, Any]:
@@ -567,12 +568,13 @@ class IndependentWireDecoder:
         content_type = self.utf8_str()
         vss_media_type = self.utf8_str()
         ecount = self.u32()
-        self._check_prealloc(ecount, MAX_LIST_ITEMS, 65)
+        self._check_prealloc(ecount, MAX_LIST_ITEMS, 71)
         elements = []
         for _ in range(ecount):
             tag_name = self.utf8_str()
             obs = self.str_list()
             form_role = self.choice("FormRole", 3)
+            form_role_attributes = self.str_list()
             schema = self.u8()
             if schema > 8:
                 raise IndependentWireError("InvalidTag", f"ControlStateSchema={schema}")
@@ -580,6 +582,7 @@ class IndependentWireDecoder:
                 "tag_name": tag_name,
                 "observed_attributes": obs,
                 "form_role": form_role,
+                "form_role_attributes": form_role_attributes,
                 "control_state_schema": schema,
                 "value_attributes": self.str_list(),
                 "presence_attributes": self.str_list(),
@@ -1001,7 +1004,10 @@ class StyleModel:
         return next((element.get(name) for name in names if element.get(name)), "")
 
     def role(self, element: ElementTree.Element) -> str | None:
-        return [None, "form", "control", "button"][self.elements.get(element.tag, {}).get("form_role", 0)]
+        spec = self.elements.get(element.tag, {})
+        needed = spec.get("form_role_attributes", [])
+        has_role = not needed or any(name in element.attrib for name in needed)
+        return [None, "form", "control", "button"][spec.get("form_role", 0) if has_role else 0]
 
     def around(self, element: ElementTree.Element) -> list[ElementTree.Element]:
         parent = self.parents.get(element)
@@ -1054,7 +1060,24 @@ class StyleModel:
             return self.is_required(element) is (name == "required")
         if name in ("valid", "invalid"):
             return self.is_right(element) is (name == "valid")
-        assert name in ("user-valid", "user-invalid")
+        spec = self.elements.get(element.tag, {})
+        schema = spec.get("control_state_schema") if self.role(element) == "control" else None
+        if name in ("read-only", "read-write"):
+            is_hidden, _ = read_boolean({"kind": "presence", "attribute": "hidden", "value": element.get("hidden")})
+            is_locked = is_hidden or self.is_set(element, "read_only", "readonly") or self.is_disabled(element)
+            return (schema in (1, 5) and not is_locked) == (name == "read-write")
+        if name in ("in-range", "out-of-range"):
+            has_range = (element.get("type") == "number" or schema == 4) and not {"min", "max"}.isdisjoint(element.attrib)
+            if not has_range or self.is_right(element) is None:
+                return False
+            least, most = float(element.get("min", "-inf")), float(element.get("max", "inf"))
+            return (self.text(element) == "" or least <= float(self.text(element)) <= most) == (name == "in-range")
+        if name == "default":
+            form = self.form(element)
+            buttons = [other for other in self.root.iter() if self.role(other) == "button" and other.get("type") == "submit"]
+            first = next((button for button in buttons if self.form(button) is form), None)
+            return self.is_on(element) if schema == 2 else form is not None and element is first
+        assert name in ("user-valid", "user-invalid", "indeterminate", "autofill")
         return False
 
     def matches(self, element: ElementTree.Element, selector: str) -> bool:
@@ -1132,7 +1155,8 @@ class StyleModel:
         return f"{modifier}({', '.join(resolved)})"
 
     def styles(self, element: ElementTree.Element) -> list[str]:
-        statements = [s for selector, body in self.rules if self.matches(element, selector) for s in self.split(body, ";")]
+        rules = [body for selectors, body in self.rules if any(self.matches(element, one) for one in self.split(selectors, ","))]
+        statements = [s for body in rules for s in self.split(body, ";")]
         variables = {
             name.strip(): value.strip() for name, value in (s.split(":", 1) for s in statements if s.startswith("--"))
         }
@@ -1555,12 +1579,21 @@ def follow_address(case: dict[str, Any]) -> dict[str, Any]:
     result = {"engine_sends": None, "result": outside, "diagnostic": None, "error_screen": False}
     if via == "link" or (via in ("navigation_link", "app") and not is_own):
         return result
+    # The client does not see these addresses, so the engine makes the check of 5.3.
+    has_user_name = "@" in urlsplit(case["address"]).netloc
+    if has_user_name and via in ("form_get", "form_post"):
+        return {**result, "result": "nothing"}
+    if has_user_name and is_own and via in ("script", "redirect"):
+        return {**result, "result": "fails" if via == "redirect" else "nothing"}
     if via == "form_post" and not is_own:
         # The engine sends the data itself. A page of the other site is not shown, only a redirect leads on (4.5).
         *passed_on, last = case["answers"]
         assert all(answer["status"] in (307, 308) for answer in passed_on)
         if last["location"] is None:
             return {**result, "result": "nothing"}
+        if last["status"] in (307, 308):  # The data goes on with it.
+            assert "@" in urlsplit(last["location"]).netloc
+            return {**result, "result": "fails"}
         return follow_address({**case, "via": "redirect", "address": last["location"]})
     if (is_own and via != "window_open") or case["address"] == "about:blank":
         return {**result, "result": "navigate_tab"}
@@ -1570,13 +1603,15 @@ def follow_address(case: dict[str, Any]) -> dict[str, Any]:
         "url": case["address"],
         "target": target,
         "has_user_activation": case["has_user_activation"],
+        "window_name": case["window_name"] if is_own else None,
     }
     result["error_screen"] = not case["tab_has_shown_a_document"]
     if not case["has_user_activation"]:
         return {**result, "result": "nothing", "diagnostic": "FYRE-NAV-004"}
-    if "@" in urlsplit(case["address"]).netloc:
+    if has_user_name:
         return {**result, "result": "nothing", "diagnostic": "FYRE-ATTR-001"}
-    return {**result, "result": "open_window" if target == 1 else outside}
+    in_a_window = "show_in_the_window" if case["window_name"] in case["open_windows"] else "open_window"
+    return {**result, "result": in_a_window if target == 1 else outside}
 
 
 def computed_type(headers: dict[str, str], body: bytes) -> str:
@@ -1755,6 +1790,8 @@ class PagesThatAsk:
             self.change_address(step["url"], is_new_entry=action == "history.pushState")
         else:
             self.open(action, step)
+            if script := step.get("while_it_loads"):
+                self.leave([self.front], lambda: (self.server_gets(script["url"], "POST"), self.show(script["url"], 2)))
 
     def open(self, action: str, step: dict[str, Any]) -> None:
         url, is_form = step["url"], action in ("sends_the_form", "form.submit")
@@ -1762,7 +1799,7 @@ class PagesThatAsk:
             self.touch()
         site = "/".join(self.url.split("/")[:3])
         if not url.startswith(site + "/"):
-            self.client_gets(8, url=url, target=0, has_user_activation=self.front["is_touched"])
+            self.client_gets(8, url=url, target=0, has_user_activation=self.front["is_touched"], window_name=None)
             return
         if "#" in url and url.split("#")[0] == self.url.split("#")[0]:
             self.change_address(url, is_new_entry=True)
@@ -2672,8 +2709,10 @@ class TestWireGoldenFixtures(unittest.TestCase):
         for spec in manifest["elements"]:
             roles.setdefault(spec["form_role"], []).append(spec["tag_name"])
         self.assertEqual(roles[1], ["WebForm"])
-        controls = ["TextField", "SecureField", "Slider", "Toggle", "TextEditor", "DatePicker", "ColorPicker", "PhotosPicker"]
+        controls = ["TextField", "SecureField", "Slider", "Toggle", "TextEditor", "DatePicker", "ColorPicker", "List", "PhotosPicker"]
         self.assertEqual(roles[2], controls)
+        needed = {spec["tag_name"]: spec["form_role_attributes"] for spec in manifest["elements"] if spec["form_role_attributes"]}
+        self.assertEqual(needed, {"List": ["selection", "selectionMode", "allowsMultipleSelection", "multiple"]})
         self.assertEqual(roles[3], ["Button"])
         self.assertEqual(manifest["file_modifiers"], ["fileImporter", "photosPicker"])
         self.assertEqual([text["key"] for text in manifest["validation_messages"]], ["valueMissing", "tooShort"])
@@ -2779,8 +2818,8 @@ class TestWireNegativeFixtures(unittest.TestCase):
         decode_record("RenderCommit", MAGIC_BYTES_LE + v1[4:])
 
         target = bytearray((WIRE_DIR / "invalid_open_url_target.bin").read_bytes())
-        self.assertEqual(target[-2], 2)
-        target[-2] = 1
+        self.assertEqual(target[-3], 2)
+        target[-3] = 1
         decode_record("OpenURL", bytes(target))
 
         cancelled = bytearray((WIRE_DIR / "invalid_request_cancelled_kind.bin").read_bytes())
@@ -3055,7 +3094,7 @@ class TestMarkup(unittest.TestCase):
 class TestForms(unittest.TestCase):
     """Real browsers say whether the results are right (scripts/compare-with-browsers.py). This checks the cases."""
 
-    GROUPS = ("data", "requests", "events", "checks", "files")
+    GROUPS = ("data", "requests", "events", "checks", "files", "answers", "scripts")
     MISTAKES = {
         "customError", "badInput", "valueMissing", "typeMismatch", "patternMismatch", "tooLong", "tooShort",
         "rangeUnderflow", "rangeOverflow", "stepMismatch",
@@ -3065,37 +3104,44 @@ class TestForms(unittest.TestCase):
     SCRIPTS = {
         "submit": set(), "requestSubmit": {"submitter"}, "reset": set(), "click": set(), "remove": set(),
         "checkValidity": {"returns"}, "reportValidity": {"returns"}, "setCustomValidity": {"value"}, "setValue": {"value"},
-        "setAttribute": {"name", "value"}, "removeAttribute": {"name"}, "dispatchEvent": {"value"},
+        "value": {"returns"}, "validity": {"returns"}, "willValidate": {"returns"}, "validationMessage": {"returns"},
+        "setAttribute": {"name", "value"}, "removeAttribute": {"name"}, "dispatchEvent": {"value", "interface"},
         "preventDefault": set(), "append": {"name", "value"}, "set": {"name", "value"}, "delete": {"name"},
+        "matches": {"value", "returns"}, "appendChild": {"child"},
+        "location.assign": {"url"}, "location.replace": {"url"}, "history.pushState": {"url"},
     }  # fmt: skip
 
     def setUp(self) -> None:
         self.documents = {group: load_json("forms", f"{group}.json") for group in self.GROUPS}
         self.groups = {group: document["cases"] for group, document in self.documents.items()}
-        self.cases = [case for cases in self.groups.values() for case in cases]
+        self.all_cases = [case for cases in self.groups.values() for case in cases]
+        self.cases = [case for case in self.all_cases if case not in self.groups["scripts"]]
 
     def check_script(self, script: dict[str, Any], *more: str) -> None:
         name = script["script"]
         fields = set(script) - {"script", "throws", *more}
-        optional = {"submitter"} if name == "requestSubmit" else set()
+        optional = {"requestSubmit": {"submitter"}, "dispatchEvent": {"interface"}}.get(name, set())
         self.assertLessEqual(self.SCRIPTS[name] - optional, fields)
         event_only = {"preventDefault", "append", "set", "delete"}
-        self.assertEqual(fields - self.SCRIPTS[name], set() if name in event_only else {"id"})
+        self.assertEqual(fields - self.SCRIPTS[name], set() if name in event_only or "." in name else {"id"})
         self.assertTrue("event" in script or name not in event_only, "only a listener has an event")
 
     def test_every_case_is_complete(self) -> None:
-        names = [case["name"] for case in self.cases]
+        names = [case["name"] for case in self.all_cases]
         self.assertEqual(len(names), len(set(names)))
         self.assertEqual([case["profile"] for case in self.cases if "profile" in case], [{"input": "focus"}] * 2)
         for case in self.cases:
             with self.subTest(case["name"]):
+                results = ["request", "invalid_controls", "told", "dismiss"]
+                if case in self.groups["answers"]:
+                    results = ["answers", "requests", "history", "shows"]
                 self.assertEqual(
-                    [field for field in case if field != "profile"],
+                    [field for field in case if field not in ("profile", "headers", "event_names", "can_begin", "opens", "needs")],
                     ["name", "standard", "description", "note", "url", "vml", "html", "listeners", "steps", "events"]
-                    + ["request", "invalid_controls", "told", "dismiss", "differs_in"],
+                    + [*results, "differs_in"],
                 )
                 self.assertRegex(case["name"], r"^[a-z0-9_]+$")
-                self.assertRegex(case["standard"], r"^4\.10\.\d+(\.\d+)*$")
+                self.assertRegex(case["standard"], r"^4\.(10\.\d+(\.\d+)*|16\.3)$")
                 for text in (case["description"], case["note"], *case["differs_in"].values()):
                     self.assertTrue(text is None or re.search(r"[.?!`]$", text), text)
                 self.assertTrue(case["description"])
@@ -3104,22 +3150,39 @@ class TestForms(unittest.TestCase):
                 self.assertTrue(case["html"] or case["note"])
                 self.assertLessEqual(set(case["differs_in"]), {"Chrome", "Firefox", "WebKit"} if case["html"] else set())
 
-                self.assertTrue(case["steps"])
+                # A page can do something by itself when it hears `load`.
+                self.assertTrue(case["steps"] or [listener["event"] for listener in case["listeners"]] == ["load"])
                 for step in case["steps"]:
                     if "user" in step:
-                        self.assertEqual(set(step), {"user"} | self.USER[step["user"]])
+                        self.assertEqual(set(step) - {"is_final"}, {"user"} | self.USER[step["user"]])
                     else:
                         self.check_script(step)
                 for listener in case["listeners"]:
                     self.check_script(listener, "on", "event")
 
+    def test_every_script_is_complete(self) -> None:
+        for case in self.groups["scripts"]:
+            with self.subTest(case["name"]):
+                fields = ["name", "standard", "description", "note", "url", "vml", "html", "needs", "script", "returns", "differs_in"]
+                self.assertEqual((list(case), case["needs"]), (fields, ["scripts"]))
+                self.assertRegex(case["standard"], r"^\d+(\.\d+)+$")
+                self.assertRegex(case["description"], r"[.!]$")
+                self.assertRegex(case["script"], r"(?m)^return ")
+                # The page is VML, so no script may count on an element of HTML.
+                self.assertNotRegex(case["script"], r"HTMLFormElement|HTMLInputElement|innerHTML|tagName")
+                ids = {element.get("id") for element in ElementTree.fromstring(f"<body>{case['vml']}</body>").iter()}
+                self.assertLessEqual(set(re.findall(r'getElementById\("(\w+)"\)', case["script"])), ids)
+
     def test_the_results_fit_together(self) -> None:
         for case in self.cases:
             with self.subTest(case["name"]):
+                names = case.get("event_names", ["click", "submit", "invalid", "formdata", "reset"])
                 for event in case["events"]:
                     self.assertEqual(list(event), ["event", "id", "submitter"])
-                    self.assertIn(event["event"], {"click", "submit", "invalid", "formdata", "reset"})
+                    self.assertIn(event["event"], names)
                     self.assertTrue(event["submitter"] is None or event["event"] == "submit")
+                if case in self.groups["answers"]:
+                    continue
                 wrong, request = case["invalid_controls"], case["request"]
                 for control in wrong:
                     self.assertEqual(list(control), ["id", "mistake"])
@@ -3128,10 +3191,13 @@ class TestForms(unittest.TestCase):
                 self.assertIn(case["told"], [None, *wrong])
                 if dismiss := case["dismiss"]:
                     self.assertEqual((list(dismiss), request, wrong), (["id", "return_value"], None, []))
+                if opened := case.get("opens"):
+                    self.assertEqual((list(opened), request, wrong), (["url", "target", "window_name"], None, []))
                 if request is None:
                     continue
-                self.assertEqual((wrong, case["events"][-1]["event"]), ([], "formdata"))
-                self.assertEqual(list(request), ["method", "url", "content_type", "body"])
+                last = [event["event"] for event in case["events"] if event["event"] not in ("input", "change")][-1]
+                self.assertEqual((wrong, last), ([], "formdata"))
+                self.assertEqual(list(request), ["method", "url", "content_type", "body"] + ["headers"] * (case.get("needs") == ["headers"]))
                 self.assertRegex(request["url"], r"^https://app\.example/[!-~]*$")
                 if request["method"] == "GET":
                     self.assertEqual((request["content_type"], request["body"]), (None, None))
@@ -3148,17 +3214,45 @@ class TestForms(unittest.TestCase):
                     case other:
                         self.fail(f"unknown content type {other}")
 
+    def test_the_answers_lead_to_the_page_in_front(self) -> None:
+        for case in self.groups["answers"]:
+            with self.subTest(case["name"]):
+                history, shows, requests = case["history"], case["shows"], case["requests"]
+                self.assertEqual(history["urls"][0], "https://app.example/start")
+                self.assertEqual(history["urls"][history["index"]], shows["url"])
+                self.assertFalse([request for request in requests + case.get("can_begin", []) if "#" in request["url"]])
+                if shows["is_the_same_page"]:
+                    self.assertEqual(requests, [])
+                else:
+                    self.assertEqual(requests[-1]["url"], shows["url"].partition("#")[0])
+                redirects = [answer["headers"]["Location"] for answer in case["answers"] if "Location" in answer["headers"]]
+                if not redirects:
+                    continue
+                # Each redirect leads to the next request. The last fragment counts, and the first one comes from the page.
+                first, *_ = requests
+                written = re.search("#[a-z]+", case["vml"] + json.dumps(case["steps"]))
+                address, fragment = first["url"], written[0] if written else ""
+                asked = [first]
+                for location in redirects:
+                    address, sign, own = urljoin(address, location).partition("#")
+                    fragment = sign + own or fragment
+                    asked.append({"method": "GET", "url": address})
+                address += fragment
+                self.assertEqual((asked, address, False), (requests, shows["url"], shows["is_the_same_page"]))
+
     def test_every_name_is_in_the_page(self) -> None:
         for case in self.cases:
-            used = [entry[key] for key in ("id", "submitter", "on") for entry in (*case["steps"], *case["listeners"]) if key in entry]
+            scripts = [*case["steps"], *case["listeners"]]
+            used = [entry[key] for key in ("id", "submitter", "on", "child") for entry in scripts if key in entry]
+            new_ids = {entry["value"] for entry in scripts if entry.get("script") == "setAttribute" and entry["name"] == "id"}
             used += [event[key] for event in case["events"] for key in ("id", "submitter")]
-            used += [control["id"] for control in case["invalid_controls"]]
-            used += [case["dismiss"]["id"]] if case["dismiss"] else []
+            used += [control["id"] for control in case.get("invalid_controls", [])]
+            used += [case["dismiss"]["id"]] if case.get("dismiss") else []
             pages = [ElementTree.fromstring(f"<body>{case[key]}</body>") for key in ("vml", "html") if case[key]]
             for page in pages:
                 with self.subTest(case["name"]):
                     ids = [element.get("id") for element in page.iter() if element.get("id")]
-                    self.assertLessEqual({name for name in used if name}, set(ids))
+                    self.assertLessEqual({name for name in used if name}, {*ids, *new_ids, "window"})
             if len(pages) == 2:
                 with self.subTest(case["name"]):
                     vml, html = ([element.get("name") for element in page.iter() if element.get("name")] for page in pages)
@@ -3180,19 +3274,21 @@ class TestForms(unittest.TestCase):
 
     def test_everything_is_covered(self) -> None:
         events = {event["event"] for case in self.cases for event in case["events"]}
-        self.assertEqual(events, {"click", "submit", "invalid", "formdata", "reset"})
+        self.assertEqual(events, {"click", "submit", "invalid", "formdata", "reset", "input", "change"})
         self.assertEqual({step["user"] for case in self.cases for step in case["steps"] if "user" in step}, set(self.USER))
         scripts = {entry["script"] for case in self.cases for entry in (*case["steps"], *case["listeners"]) if "script" in entry}
         self.assertEqual(scripts, set(self.SCRIPTS))
-        self.assertEqual({control["mistake"] for case in self.cases for control in case["invalid_controls"]}, self.MISTAKES)
-        requests = [case["request"] for case in self.cases if case["request"]]
+        self.assertEqual({control["mistake"] for case in self.cases for control in case.get("invalid_controls", [])}, self.MISTAKES)
+        requests = [case["request"] for case in self.cases if case.get("request")]
         types = {request["content_type"] for request in requests}
         self.assertEqual(len(types), 4)
+        needs = {word for case in self.all_cases for word in case.get("needs", [])}
+        self.assertEqual(needs, {"scripts", "headers", "encodings", "patterns"})
 
     def test_the_readme_has_the_right_numbers(self) -> None:
         readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
-        with_html = sum(case["html"] is not None for case in self.cases)
-        numbers = [f"{len(self.cases)} cases for `<WebForm>`", f"{with_html} of them have the same page for a browser"]
+        with_html = sum(case["html"] is not None for case in self.all_cases)
+        numbers = [f"{len(self.all_cases)} cases for `<WebForm>`", f"{with_html} of them have the same page for a browser"]
         numbers += [f"(`{group}.json`) ({len(cases)})" for group, cases in self.groups.items()]
         for number in numbers:
             self.assertTrue(number in readme, f"the README does not say: {number}")
@@ -3259,6 +3355,7 @@ class TestStyles(unittest.TestCase):
                 "aria_disabled_disables",
                 "states_of_any_dialect",
                 "selectors_of_forms",
+                "selectors_of_locked_fields_and_ranges",
                 "controls_in_a_disabled_element",
                 "checked_follows_the_value",
                 "media_of_a_style_element",
@@ -3387,12 +3484,10 @@ class TestOwnSites(unittest.TestCase):
                 self.assertIn((via, is_own, True), covered)
                 self.assertIn((via, is_own, False), covered)
             self.assertIn(("app", is_own, False), covered)
-        with_user_name = {
-            case["expected"]["engine_sends"]["target"]
-            for case in self.doc["cases"]
-            if "@" in urlsplit(case["address"]).netloc
-        }
-        self.assertEqual(with_user_name, {0, 1})
+        with_user_name = [case for case in self.doc["cases"] if "@" in urlsplit(case["address"]).netloc]
+        self.assertEqual({(case["expected"]["engine_sends"] or {}).get("target") for case in with_user_name}, {None, 0, 1})
+        by_the_engine = {case["via"] for case in with_user_name if case["expected"]["engine_sends"] is None}
+        self.assertEqual(by_the_engine, {"script", "redirect", "form_get", "form_post"})
         two_forms = {
             (case["sites"][0].isascii(), urlsplit(case["address"]).netloc.isascii())
             for case in self.doc["cases"]

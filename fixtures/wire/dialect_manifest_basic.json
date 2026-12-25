@@ -543,6 +543,33 @@
       "js_properties": [],
       "js_methods": [],
       "dispatched_events": []
+    },
+    {
+      "tag_name": "PhotosPicker",
+      "observed_attributes": [],
+      "form_role": 2,
+      "control_state_schema": 8,
+      "value_attributes": [],
+      "presence_attributes": [],
+      "default_value": null,
+      "value_is_secret": false,
+      "min_attributes": [],
+      "max_attributes": [],
+      "step_attributes": [],
+      "default_min": null,
+      "default_max": null,
+      "state_attributes": [],
+      "selection_start_attribute": "",
+      "selection_end_attribute": "",
+      "default_aria_role": "button",
+      "template_slots": [],
+      "context_specific_modifiers": false,
+      "js_properties": [],
+      "js_methods": [],
+      "dispatched_events": [
+        "input",
+        "change"
+      ]
     }
   ],
   "modifiers": [
@@ -587,6 +614,6 @@
       "value": "Use at least {minlength} characters. There are only {length}."
     }
   ],
-  "byte_length": 2641,
-  "sha256": "d5778d40f287d70b907e1c25692c9103a5b959638950666e9cd940801adc4955"
+  "byte_length": 2745,
+  "sha256": "f07c4ac0f8634feecd7c3e84d2bb7a88469b48a6a81edfbc6fb25d70fe7a5e13"
 }

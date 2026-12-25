@@ -225,6 +225,12 @@
       ]
     },
     {
+      "tag_name": "PhotosPicker",
+      "form_role": 2,
+      "control_state_schema": 8,
+      "value_attributes": []
+    },
+    {
       "tag_name": "DisclosureGroup",
       "form_role": 0
     },
@@ -916,6 +922,277 @@
         "url": "https://app.example/send",
         "content_type": "multipart/form-data; boundary=BOUNDARY",
         "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"cat.png\"\r\nContent-Type: image/png\r\n\r\nMeow\r\n--BOUNDARY--\r\n"
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_control_for_files",
+      "standard": "4.10.5.1.17",
+      "description": "`<PhotosPicker>` chooses a photo without a modifier. The manifest says that it is a control for files.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><PhotosPicker id=\"file\" name=\"file\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><input type=\"file\" id=\"file\" name=\"file\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "chooses_files",
+          "id": "file",
+          "files": [
+            {
+              "name": "cat.png",
+              "type": "image/png",
+              "content": "Meow"
+            }
+          ]
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://app.example/send",
+        "content_type": "multipart/form-data; boundary=BOUNDARY",
+        "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"cat.png\"\r\nContent-Type: image/png\r\n\r\nMeow\r\n--BOUNDARY--\r\n"
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_control_for_files_without_a_file",
+      "standard": "4.10.22.4",
+      "description": "An empty file without a name is sent.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><PhotosPicker id=\"file\" name=\"file\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><input type=\"file\" id=\"file\" name=\"file\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://app.example/send",
+        "content_type": "multipart/form-data; boundary=BOUNDARY",
+        "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"\"\r\nContent-Type: application/octet-stream\r\n\r\n\r\n--BOUNDARY--\r\n"
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_control_for_files_that_has_to_have_one",
+      "standard": "4.10.5.1.17",
+      "description": "With `required`, the user has to choose a photo.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><PhotosPicker id=\"file\" name=\"file\" required=\"true\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><input type=\"file\" id=\"file\" name=\"file\" required=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        },
+        {
+          "user": "chooses_files",
+          "id": "file",
+          "files": [
+            {
+              "name": "cat.png",
+              "type": "image/png",
+              "content": "Meow"
+            }
+          ]
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "invalid",
+          "id": "file",
+          "submitter": null
+        },
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://app.example/send",
+        "content_type": "multipart/form-data; boundary=BOUNDARY",
+        "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"cat.png\"\r\nContent-Type: image/png\r\n\r\nMeow\r\n--BOUNDARY--\r\n"
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_control_for_files_in_a_disabled_container",
+      "standard": "4.10.15",
+      "description": "It sends nothing.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><Section disabled=\"true\"><PhotosPicker id=\"file\" name=\"file\"/></Section><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><fieldset disabled=\"\"><input type=\"file\" id=\"file\" name=\"file\"/></fieldset><input name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://app.example/send",
+        "content_type": "multipart/form-data; boundary=BOUNDARY",
+        "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"q\"\r\n\r\ncats\r\n--BOUNDARY--\r\n"
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_reset_of_a_control_for_files",
+      "standard": "4.10.5.1.17",
+      "description": "No photo is chosen after that.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><PhotosPicker id=\"file\" name=\"file\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><input type=\"file\" id=\"file\" name=\"file\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "chooses_files",
+          "id": "file",
+          "files": [
+            {
+              "name": "cat.png",
+              "type": "image/png",
+              "content": "Meow"
+            }
+          ]
+        },
+        {
+          "script": "reset",
+          "id": "form"
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "reset",
+          "id": "form",
+          "submitter": null
+        },
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://app.example/send",
+        "content_type": "multipart/form-data; boundary=BOUNDARY",
+        "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"\"\r\nContent-Type: application/octet-stream\r\n\r\n\r\n--BOUNDARY--\r\n"
       },
       "invalid_controls": [],
       "told": null,

@@ -634,7 +634,7 @@ class StrictWireDecoder:
         observed = self.read_str_list()
         form_role = self.read_enum("FormRole", 3)
         schema = self.read_u8()
-        if schema > 7:
+        if schema > 8:
             raise WireDecodeError("InvalidTag", f"Invalid ControlStateSchema {schema}")
         value_attributes = self.read_str_list()
         presence_attributes = self.read_str_list()
@@ -980,6 +980,9 @@ test "fyre-tck fields arrive where crane-mock expects them" {
         try expectEqualStrings("checked", toggle.presence_attributes[0]);
         try expectEqual(null, toggle.default_value);
         try expectEqualStrings("true", manifest.elements[9].default_value.?);
+        const photos = manifest.elements[manifest.elements.len - 1];
+        try expectEqualStrings("PhotosPicker", photos.tag_name);
+        try expectEqual(.files, photos.control_state_schema);
         try expectEqualStrings("sheet.isPresented", manifest.attribute_references[0]);
         try expectEqualStrings("scaleEffect", manifest.prepared_modifiers[0]);
         try expectEqualStrings("fileImporter", manifest.file_modifiers[0]);

@@ -1511,6 +1511,14 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 default_value="#000000",
                 state_attributes=[state_attribute("opaque", "supportsOpacity", "false")],
             ),
+            # The user chooses files with it, and it needs no modifier for that. Its files are in no ControlState
+            definition(
+                "PhotosPicker",
+                form_role=2,
+                control_state_schema=8,
+                default_aria_role="button",
+                dispatched_events=["input", "change"],
+            ),
         ],
         "modifiers": [
             "padding",
@@ -1642,6 +1650,17 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         ),
         ["InvalidTag"],
         "The form_role 4 is unknown; only 0 (none), 1 (form), 2 (control) and 3 (button) are valid.",
+    )
+
+    add_invalid(
+        "invalid_control_state_schema",
+        "DialectManifest",
+        encode(
+            WireEncoder.write_dialect_manifest,
+            {**manifest_record, "elements": [definition("TextBox", form_role=2, control_state_schema=9)]},
+        ),
+        ["InvalidTag"],
+        "The control_state_schema 9 is unknown; only 0 (none) to 8 (files) are valid.",
     )
 
     enc = WireEncoder()
@@ -7347,6 +7366,8 @@ def html_of(element: ElementTree.Element) -> str:
     match element.tag:
         case "WebForm":
             return tag("form", given, children)
+        case "PhotosPicker":
+            return tag("input", {"type": "file"} | given)
         case "Button" if given.get("type") != "submit" and re.search(r"\b(fileImporter|photosPicker)\(", style):
             several = {"multiple": ""} if re.search(r"allowsMultipleSelection: true|maxSelectionCount: [2-9]", style) else {}
             return tag("input", {"type": "file"} | given | several)
@@ -10416,6 +10437,8 @@ def form_file_cases() -> list[dict[str, Any]]:
         return form_case(name, standard, description, page(control), steps, SENT, request, **more)
 
     nothing = part("", "application/octet-stream", "")
+    cats = '--BOUNDARY\r\nContent-Disposition: form-data; name="q"\r\n\r\ncats\r\n'
+    photos, photo = '<PhotosPicker id="file" name="file"/>', ("cat.png", "image/png", "Meow")
     text = '--BOUNDARY\r\nContent-Disposition: form-data; name="file"\r\n\r\n'
     return [
         uploads_as("a_file", multipart, "Its part has the name, the type and what is in it.", picker(), part(*cat), cat),
@@ -10488,12 +10511,47 @@ def form_file_cases() -> list[dict[str, Any]]:
             part("cat.png", "image/png", "Meow"),
             ("cat.png", "image/png", "Meow"),
         ),
+        # An element that is a file field by itself
+        uploads_as(
+            "a_control_for_files",
+            uploads,
+            "`<PhotosPicker>` chooses a photo without a modifier. The manifest says that it is a control for files.",
+            photos,
+            part(*photo),
+            photo,
+        ),
+        uploads_as("a_control_for_files_without_a_file", entry_list, "An empty file without a name is sent.", photos, nothing),
+        form_case(
+            "a_control_for_files_that_has_to_have_one",
+            uploads,
+            "With `required`, the user has to choose a photo.",
+            page(photos.replace("/>", ' required="true"/>')),
+            [press("go"), choose_files("file", photo), press("go")],
+            f"click go, invalid file, {SENT}",
+            post("/send", f"{part(*photo)}--BOUNDARY--\r\n", MULTIPART),
+        ),
+        uploads_as(
+            "a_control_for_files_in_a_disabled_container",
+            "4.10.15",
+            "It sends nothing.",
+            f'<Section disabled="true">{photos}</Section><TextField name="q" value="cats"/>',
+            cats,
+        ),
+        form_case(
+            "a_reset_of_a_control_for_files",
+            uploads,
+            "No photo is chosen after that.",
+            page(photos),
+            [choose_files("file", photo), script("reset", "form"), press("go")],
+            f"reset form, {SENT}",
+            post("/send", f"{nothing}--BOUNDARY--\r\n", MULTIPART),
+        ),
         uploads_as(
             "a_disabled_element_with_a_file",
             "4.10.19.5",
             "It sends nothing.",
             picker(' disabled="true"') + '<TextField name="q" value="cats"/>',
-            '--BOUNDARY\r\nContent-Disposition: form-data; name="q"\r\n\r\ncats\r\n',
+            cats,
         ),
         uploads_as(
             "a_control_that_also_takes_files",
@@ -10585,6 +10643,7 @@ def form_elements() -> list[dict[str, Any]]:
             default_value="#000000",
             state_attributes=[state("opaque", "supportsOpacity", "false")],
         ),
+        control("PhotosPicker", 8),
         *({"tag_name": name, "form_role": 0} for name in others),
     ]
 

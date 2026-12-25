@@ -4906,6 +4906,10 @@ def generate_leaving_suite(out_dir: Path) -> dict[str, Any]:
     add("the_window_is_already_gone", "the_user_closes_the_window", "not_asked",
         "No page hears anything. The console says that the covered page has cancelled the event before.",
         step({"app": "closes_the_window"}, warning, closed), pages=[with_draft, front])  # fmt: skip
+    add("the_window_is_gone_over_an_untouched_page", "the_user_closes_the_window", "not_asked",
+        "The covered page has cancelled the event, but the user has done nothing on it. The console still says that nobody was asked.",
+        step({"app": "closes_the_window"}, warning, closed),
+        pages=[page(start, "cancels", is_touched=False), page(form)], entry=-1)  # fmt: skip
     add("a_window_that_no_script_can_close", "a_script_closes_the_window", "not_asked", "Nothing happens, and the console says why.",
         step(script("window.close"), client(4)), is_script_closable=False)  # fmt: skip
     add("without_the_user", "the_user_reloads", "not_asked", "The client tries it again by itself, with `retry(tabID, false)`. Nobody can answer, so the page stays.",
@@ -4920,6 +4924,27 @@ def generate_leaving_suite(out_dir: Path) -> dict[str, Any]:
     add("the_other_page_does_not_load", "the_user_reloads", "yes", "The user has said yes, but the page is still there. So it can ask again.",
         step(failing, hears, question), answers(True, server(form), client(5, url=form, status_code=503, is_offline=False)),
         step(back(), hears, question), answers(False, stays))  # fmt: skip
+    redirect = {"status": 302, "headers": {"Location": done}, "body": ""}
+    add("a_reload_that_is_redirected", "the_user_reloads", "not_asked", "The page has the address to which the server has led, also after \"back\" and after the next reload.",
+        step({**reload, "answers": [redirect]}, hears, server(form), server(done), navigation(done, 1)),
+        step(link(form), server(form), hears, navigation(form, 2)),
+        step(back(waits=False), hears, navigation(done, 1, is_restored=True)),
+        step(reload, hears, server(done), navigation(done, 1)), pages=[below, page(form)], entry=-1)  # fmt: skip
+    many = [page(start), *(page(f"{done}?{number}", is_touched=False) for number in range(1, 130))]
+    add("back_over_more_than_a_hundred_pages", "the_user_goes_back", "not_asked",
+        "For example to the first page of a stack. The engine keeps at least 200 entries for the user, and builds the page again.",
+        step(back(by=129, waits=False), hears, navigation(start, 0)),
+        step(link(form), server(form), hears, navigation(form, 1)), pages=many, entry=-1)  # fmt: skip
+
+    def goes(by: int) -> dict[str, Any]:
+        return {"app": "goes_through_the_history", "by": by}
+
+    add("a_step_of_the_app_that_is_too_long", "the_user_goes_back", "not_asked",
+        "It goes as far as it can. If that is nowhere, the engine says which page stays, because the client can have gone there already.",
+        step(goes(-5), hears, first_page_again), step(goes(-1), navigation(start, 0, kind=3)),
+        step(goes(5), hears, navigation(form, 1, is_restored=True)), step(goes(1), stays), pages=[below, page(form)], entry=-1)  # fmt: skip
+    add("a_step_of_a_script_that_is_too_long", "a_script_goes_back", "not_asked", "Nothing happens, as in a browser.",
+        step(script("history.go", by=-5)), step(script("history.go", by=5)), pages=[below, page(form)], entry=-1)  # fmt: skip
 
     after_the_answer, at_once = "after_the_answer", "at_once"
     what_happens = {
@@ -4955,7 +4980,7 @@ def generate_leaving_suite(out_dir: Path) -> dict[str, Any]:
             name: {"description": text, "the_page_hears_it": when, "the_user_can_be_asked": name in asked}
             for name, (text, when) in what_happens.items()
         },
-        "scenarios_description": "Each one is about one tab. The user has opened `pages` one after the other, so the last one is in front and covers the others. `listener` says what the script of a page does with `beforeunload`: it `cancels` it, `does_nothing`, or `hangs` and never comes back. It needs `answers_after_ms` for that. Null: it does not listen. `is_touched`: the user has pressed a key on this page. `entry_that_can_ask` is what the last CRANE_EVENT_BEFOREUNLOAD said before the first step, or -1. Each page has a form with `post`, and `url` is its address in `sends_the_form`, where the user presses its button, and in `form.submit`. `answers` are those of the server to the next requests. After them, it always answers with a page. Time only passes with `time_passes_ms`. `client_waits`: the client moves nothing by itself, but asks the engine first. `app` stands for what the client does without the user: it closes the tab with `promptUnload = false`, or calls `retry(tabID, false)`. The user `goes_to_another_stack` that shows the page with this `url`. An `entry_index` of 2147483647 stands for a page outside of the history (SPEC.md Section 9.1). `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Commits are left out, and `tab_id`, and the text in the console. A message in the console without a `level` can have any.",
+        "scenarios_description": "Each one is about one tab. The user has opened `pages` one after the other, so the last one is in front and covers the others. `listener` says what the script of a page does with `beforeunload`: it `cancels` it, `does_nothing`, or `hangs` and never comes back. It needs `answers_after_ms` for that. Null: it does not listen. `is_touched`: the user has pressed a key on this page. `entry_that_can_ask` is what the last CRANE_EVENT_BEFOREUNLOAD said before the first step, or -1. Each page has a form with `post`, and `url` is its address in `sends_the_form`, where the user presses its button, and in `form.submit`. `answers` are those of the server to the next requests. After them, it always answers with a page. Time only passes with `time_passes_ms`. `client_waits`: the client moves nothing by itself, but asks the engine first. `app` stands for what the client does without the user: it closes the tab with `promptUnload = false`, or calls `retry(tabID, false)` or `goHistory(tabID, by)`. For `history.go`, `by` is its number, too. The user `goes_to_another_stack` that shows the page with this `url`. An `entry_index` of 2147483647 stands for a page outside of the history (SPEC.md Section 9.1). `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Commits are left out, and `tab_id`, and the text in the console. A message in the console without a `level` can have any.",
         "scenarios": scenarios,
         "browser_cases_description": "What a browser does with the same page on the web. It decides before the request, so it also asks where an app does not: before a page that the user can come back to, and before a file. `the_page_hears_it` says whether the event comes before the request, without one, or not at all. `listener` is what a script does with the `event`. `differs_in` names the browsers that do something else than the standard. `what_happens` is the same in an app.",
         "browser_cases": leaving_a_page_in_a_browser(),
@@ -5817,6 +5842,14 @@ def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
             "node": element(node_id, "HStack"),
         }
 
+    def moves(entry: int, url: str, keep: list[int] | None = None, commands: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        """Another entry of the same page. A script has made it, or the user comes back to it. Then the engine scrolls."""
+        step = shows(entry, [reset(url, orders(1, 4))], {}, keep or [], carries_out=commands)
+        navigation = {**step["receives"][-1], "kind": 1 if commands is None else 3}
+        if keep is None:
+            del step["expected"]["must_keep_their_view"]
+        return {**step, "receives": [navigation, *([{"event_kind": 1, "ops": commands}] if commands else [])]}
+
     form_page = shows(0, [reset("/form", form(1))], {3: ""}, [])
     help_page = shows(1, [reset("/help", body(11, [element(12, "Text")]))], {}, [])
     typed = [form_page, types(3, "te", 1), types(3, "tea", 2)]
@@ -5831,6 +5864,17 @@ def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
     orders_again = [reset("/orders", orders(1, 4), is_from_cache=True), *same_place]
     orders_rebuilt = [reset("/orders", orders(21, 4), is_from_cache=True), *new_place]
     orders_reloaded = [reset("/orders", orders(21, 4)), *new_place]
+    # A script has made another entry with `pushState`, and the user has scrolled there, too.
+    def within_the_page(keep: list[int]) -> list[dict[str, Any]]:
+        return [
+            *scrolled[:-1],
+            moves(1, "/orders?page=2"),
+            user_scrolls(2, 800.0),
+            user_scrolls(3, 450.0, 5),
+            moves(0, "/orders", keep, same_place),
+            moves(1, "/orders?page=2", keep, [row_to_top(5), scroll_to(2, 800.0)]),
+        ]
+
     # The <FontFace> is in the <head>, so it is not in the tree of the client.
     def styled(first_id: int, is_from_cache: bool = True) -> list[dict[str, Any]]:
         return [reset("/styled", body(first_id, [element(first_id + 1, "Text")]), is_from_cache=is_from_cache)]
@@ -5933,6 +5977,18 @@ def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
             "steps": [*scrolled[:-1], shows(0, orders_reloaded, {}, [], carries_out=new_place)],
         },
         {
+            "id": "positions_within_one_page",
+            "description": "The user has scrolled at both entries. The client carries out the commands, although it still has the views, because they can also show the other entry.",
+            "client_drops_covered_views": False,
+            "steps": within_the_page([2, 3, 4, 5, 6, 7]),
+        },
+        {
+            "id": "positions_within_one_page_without_its_views",
+            "description": "The same for a client that shows each entry as a page with new views.",
+            "client_drops_covered_views": True,
+            "steps": within_the_page([]),
+        },
+        {
             "id": "a_list_that_grows_later",
             "description": "The new page only has two rows. The row that was at the top comes later, and the command for it comes in the same commit.",
             "client_drops_covered_views": True,
@@ -5981,7 +6037,7 @@ def generate_back_and_forward_suite(out_dir: Path) -> dict[str, Any]:
         "schema_version": 1,
         "spec_version": CLIENT_SPEC_VERSION,
         "description": "What a client shows when the user goes back or forward in the history, or reloads a page (SPEC.md Sections 4.4, 9.1 and 10.4).",
-        "scenarios_description": "Each one is about one tab. `receives` lists the events of the engine that belong together: a commit, the fonts of the page and the navigation event. `texts` is what the text fields of the page show after them. `must_keep_their_view` lists the elements in the <body> that have a view already and keep it, by their node ID in the new page. `client_drops_covered_views` says that the client drops the views of a page as soon as another one covers or replaces it. A client that never does that skips these scenarios, and one that always does it skips the others. `sent_edit_revision` is the number of the `edit_control` that the client sends. `carries_out` lists the commands for scrolling that the client carries out, and none of them is animated. `user_scrolls` moves a view with a finger, a wheel or a key until it comes to rest, a list with the row `comes_to_rest_at_row` at the top. `reports` are the calls that the client then makes, `update_scroll` also for the steps before: `crane_geometry_update_scroll`, `crane_geometry_update_first_row` and `crane_mock_host_notify_layout_updated`. `sends` lists the `custom_event`s for fonts. The file of a font is there at once.",
+        "scenarios_description": "Each one is about one tab. `receives` lists the events of the engine that belong together: a commit, the fonts of the page and the navigation event. For another entry of the same page, the navigation event comes first, and then the commands for scrolling. `texts` is what the text fields of the page show after them. `must_keep_their_view` lists the elements in the <body> that have a view already and keep it, by their node ID in the new page. It is not there for a new entry of the same page, because a client can show that with new views. `client_drops_covered_views` says that the client drops the views of a page as soon as another one covers or replaces it. A client that never does that skips these scenarios, and one that always does it skips the others. `sent_edit_revision` is the number of the `edit_control` that the client sends. `carries_out` lists the commands for scrolling that the client carries out, and none of them is animated. `user_scrolls` moves a view with a finger, a wheel or a key until it comes to rest, a list with the row `comes_to_rest_at_row` at the top. `reports` are the calls that the client then makes, `update_scroll` also for the steps before: `crane_geometry_update_scroll`, `crane_geometry_update_first_row` and `crane_mock_host_notify_layout_updated`. `sends` lists the `custom_event`s for fonts. The file of a font is there at once.",
         "scenarios": scenarios,
     }
     write_json(out_dir / "navigation" / "back_and_forward.json", doc)

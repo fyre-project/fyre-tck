@@ -290,6 +290,24 @@
       "sha256": "8ad9c1fa291900ffb40fc2c4dc92453ef5384dc6071c9714ef4d9067554ffbc7"
     },
     {
+      "name": "host_event_navigation_started",
+      "bin": "host_event_navigation_started.bin",
+      "json": "host_event_navigation_started.json",
+      "record_kind": "NavigationStartedBundle",
+      "event_kind": 19,
+      "byte_length": 107,
+      "sha256": "54ae6deb764cdf8165c6c2bd3e859ccb2a8027beca5452c726e5c973532c1efb"
+    },
+    {
+      "name": "host_event_navigation_aborted",
+      "bin": "host_event_navigation_aborted.bin",
+      "json": "host_event_navigation_aborted.json",
+      "record_kind": "NavigationAbortedBundle",
+      "event_kind": 20,
+      "byte_length": 82,
+      "sha256": "1c69afc895dc2fbdc98a0cfaa05a778c6597887c9ad84f02184728f5ccfba4c6"
+    },
+    {
       "name": "client_profile",
       "bin": "client_profile.bin",
       "json": "client_profile.json",
@@ -420,6 +438,17 @@
       "reason": "The state 4 of a file is unknown; only 0 (loading) to 3 (cannot be written) are valid.",
       "byte_length": 25,
       "sha256": "e5f00b10c071c6b09b4da56536b626f97a3501b67f9d16e130529e595fc5f374"
+    },
+    {
+      "name": "invalid_abort_reason",
+      "bin": "invalid_abort_reason.bin",
+      "record_kind": "NavigationAborted",
+      "expected_errors": [
+        "InvalidTag"
+      ],
+      "reason": "The reason 6 is unknown; only 0 (superseded) to 5 (other website) are valid.",
+      "byte_length": 9,
+      "sha256": "ee73ad231cd3f80675483544efce76f052fe4eeb6136071b53938cc5290b9607"
     },
     {
       "name": "invalid_element_state",

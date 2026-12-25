@@ -2,6 +2,7 @@
 //
 // It reads one command from each line of the standard input, as JSON, and answers it with one line:
 //   {"open": "http://…"}      {"result": null}, when the page has loaded
+//   {"begin_to_open": "…"}    {"result": null}, at once
 //   {"evaluate": "1 + 1"}     {"result": 2}
 //   {"click": [20, 30]}       {"result": null}. The point is measured from the top left of the page
 //   {"key": "a", "code": 0}   {"result": null}
@@ -54,6 +55,9 @@ final class Driver: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         if let address = command["open"] as? String, let url = URL(string: address) {
             isOpening = true
             webView.load(URLRequest(url: url))
+        } else if let address = command["begin_to_open"] as? String, let url = URL(string: address) {
+            webView.load(URLRequest(url: url))
+            answer(NSNull())
         } else if let script = command["evaluate"] as? String {
             evaluate(script)
         } else if let point = command["click"] as? [Double] {

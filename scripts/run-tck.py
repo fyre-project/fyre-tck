@@ -1312,6 +1312,8 @@ const World = struct {
     files: std.ArrayList(File) = .empty,
     last_edit: u64 = 0,
     has_page: bool = false,
+    /// The first element of the page, as soon as it is there
+    first: ?u64 = null,
     events: std.ArrayList(Event) = .empty,
     requests: std.ArrayList(Request) = .empty,
     invalid_controls: std.ArrayList(InvalidControl) = .empty,
@@ -1331,7 +1333,7 @@ const World = struct {
     }
 
     fn nameOf(self: *World, node_id: u64) []const u8 {
-        return self.names.get(node_id) orelse "?";
+        return if (node_id == 0) "window" else self.names.get(node_id) orelse "?";
     }
 
     fn encode(self: *World) wire.Encoder {
@@ -1432,6 +1434,11 @@ const World = struct {
         const self = of(ctx);
         var dec = wire.Decoder.init(event_wire.toSlice().?);
         const event = dec.readPageEvent(self.arena) catch @panic("a broken event");
+        // Every page hears `load`, also the one before and the answer.
+        if (std.mem.eql(u8, event.name, "load")) {
+            if (!self.has_page or self.first != null) return false;
+            self.findElements() catch |err| std.debug.panic("{t}", .{err});
+        }
         const id = self.nameOf(event.node_id);
         for (self.case.event_names) |name| {
             if (!std.mem.eql(u8, event.name, name)) continue;
@@ -1540,9 +1547,18 @@ const World = struct {
         if (case.history != null) capi.crane_mock_host_navigate(self.host, self.tab_id, .fromSlice("https://app.example/start"));
         capi.crane_mock_host_navigate(self.host, self.tab_id, .fromSlice(case.url));
         try std.testing.expect(self.has_page);
+        if (self.first == null) try self.findElements();
+        for (case.steps) |step| {
+            self.invalid_controls.clearRetainingCapacity();
+            try self.act(step);
+        }
+        if (case.history != null) try self.look();
+    }
 
+    fn findElements(self: *World) !void {
         var tree = try self.query(3);
         const root = try tree.readSubtreeNode(self.arena);
+        self.first = root.children[0].id;
         var stack: std.ArrayList(types.SubtreeNode) = .empty;
         try stack.append(self.arena, root);
         while (stack.pop()) |node| {
@@ -1553,11 +1569,6 @@ const World = struct {
             try self.names.put(self.arena, node.id, id);
             if (!self.nodes.contains(id)) try self.nodes.put(self.arena, id, node.id);
         }
-        for (case.steps) |step| {
-            self.invalid_controls.clearRetainingCapacity();
-            try self.act(step);
-        }
-        if (case.history != null) try self.look(root.children[0].id);
     }
 
     fn query(self: *World, kind: u32) !wire.Decoder {
@@ -1567,8 +1578,8 @@ const World = struct {
         return .init(self.copy(found.ptr.?[0..found.len]));
     }
 
-    /// Where the user is at the end. `first` was the first element of the page.
-    fn look(self: *World, first: u64) !void {
+    /// Where the user is at the end
+    fn look(self: *World) !void {
         var entries = try self.query(4);
         const index = try entries.readI32();
         try std.testing.expectEqual(0, try entries.readI32());
@@ -1576,7 +1587,7 @@ const World = struct {
         for (urls) |*url| url.* = try entries.readStrOwned(self.arena);
         self.history = .{ .urls = urls, .index = index };
         var tree = try self.query(3);
-        self.shows = .{ .url = urls[@intCast(index)], .is_the_same_page = (try tree.readSubtreeNode(self.arena)).children[0].id == first };
+        self.shows = .{ .url = urls[@intCast(index)], .is_the_same_page = (try tree.readSubtreeNode(self.arena)).children[0].id == self.first.? };
     }
 
     fn check(self: *World) !void {
@@ -1712,6 +1723,7 @@ const Step = struct {
     client_calls: []const struct { call: enum { returnToEntry, forgetEntry }, url: []const u8, left: []const []const u8 = &.{} } = &.{},
     history: struct { urls: []const []const u8 = &.{}, index: i32 = 0 } = .{},
     stacks: std.json.ArrayHashMap([]const []const u8) = .{},
+    while_it_loads: ?struct { url: []const u8 } = null,
 };
 const Page = struct { url: []const u8, listener: ?[]const u8 = null, answers_after_ms: u64 = 0, is_touched: bool = false };
 
@@ -1732,6 +1744,8 @@ const App = struct {
     tab: []const u8 = "inbox",
     edits: u64 = 0,
     hears_popstate: bool = false,
+    /// Where the next page sends its form while it loads
+    form_of_new_page: ?[]const u8 = null,
     entry_that_can_ask: i32 = -1,
     question: u64 = 0,
     /// The last file, where the client wants it, and the request to which the server still sends something
@@ -1822,6 +1836,11 @@ const App = struct {
         const self: *App = @ptrCast(@alignCast(ctx.?));
         var dec = wire.Decoder.init(event_wire.toSlice().?);
         const event = dec.readPageEvent(self.arena) catch @panic("a broken event");
+        if (std.mem.eql(u8, event.name, "load")) if (self.form_of_new_page) |url| {
+            self.form_of_new_page = null;
+            const form_node = self.formTo(url) catch @panic("no form");
+            self.run(form_node.id, "submit", &.{}) catch @panic("the form is not sent");
+        };
         const is_popstate = self.hears_popstate and std.mem.eql(u8, event.name, "popstate");
         if (is_popstate or std.mem.eql(u8, event.name, "beforeunload")) self.note(.{ .page_hears = event.name });
         return false;
@@ -1967,6 +1986,7 @@ const App = struct {
 
     fn act(self: *App, step: *const Step) !void {
         if (step.answers.len > 0) self.answers = step.answers;
+        if (step.while_it_loads) |script| self.form_of_new_page = script.url;
         const host, const tab_id = .{ self.host, self.tab_id };
         if (step.time_passes_ms) |time| return capi.crane_mock_host_advance_clock(host, time);
         if (step.disk_has_room_for) |bytes| return capi.crane_mock_host_set_disk_space(host, bytes);

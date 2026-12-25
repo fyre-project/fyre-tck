@@ -1781,6 +1781,8 @@ class PagesThatAsk:
             self.change_address(step["url"], is_new_entry=action == "history.pushState")
         else:
             self.open(action, step)
+            if script := step.get("while_it_loads"):
+                self.leave([self.front], lambda: (self.server_gets(script["url"], "POST"), self.show(script["url"], 2)))
 
     def open(self, action: str, step: dict[str, Any]) -> None:
         url, is_form = step["url"], action in ("sends_the_form", "form.submit")
@@ -3134,7 +3136,8 @@ class TestForms(unittest.TestCase):
                 self.assertTrue(case["html"] or case["note"])
                 self.assertLessEqual(set(case["differs_in"]), {"Chrome", "Firefox", "WebKit"} if case["html"] else set())
 
-                self.assertTrue(case["steps"])
+                # A page can do something by itself when it hears `load`.
+                self.assertTrue(case["steps"] or [listener["event"] for listener in case["listeners"]] == ["load"])
                 for step in case["steps"]:
                     if "user" in step:
                         self.assertEqual(set(step), {"user"} | self.USER[step["user"]])

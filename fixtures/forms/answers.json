@@ -1364,6 +1364,140 @@
         "is_the_same_page": false
       },
       "differs_in": {}
+    },
+    {
+      "name": "a_page_that_sends_its_form_by_itself",
+      "standard": "4.10.22.3",
+      "description": "The page has not loaded completely, so the answer takes its place. \"Back\" leads to the page before it.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/newsletter\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/newsletter\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [
+        {
+          "on": "window",
+          "event": "load",
+          "script": "submit",
+          "id": "form"
+        }
+      ],
+      "steps": [],
+      "events": [
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "answers": [],
+      "requests": [
+        {
+          "method": "POST",
+          "url": "https://app.example/newsletter"
+        }
+      ],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/newsletter"
+        ],
+        "index": 1
+      },
+      "shows": {
+        "url": "https://app.example/newsletter",
+        "is_the_same_page": false
+      },
+      "differs_in": {}
+    },
+    {
+      "name": "a_page_that_presses_its_button_by_itself",
+      "standard": "4.10.22.3",
+      "description": "The same after `requestSubmit()`.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/newsletter\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/newsletter\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [
+        {
+          "on": "window",
+          "event": "load",
+          "script": "requestSubmit",
+          "id": "form",
+          "submitter": "go"
+        }
+      ],
+      "steps": [],
+      "events": [
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "answers": [],
+      "requests": [
+        {
+          "method": "POST",
+          "url": "https://app.example/newsletter"
+        }
+      ],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/newsletter"
+        ],
+        "index": 1
+      },
+      "shows": {
+        "url": "https://app.example/newsletter",
+        "is_the_same_page": false
+      },
+      "differs_in": {}
+    },
+    {
+      "name": "a_page_that_opens_another_one_by_itself",
+      "standard": "4.10.22.3",
+      "description": "It is the same for `location.assign()`, as long as the user has not tapped on the page.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/newsletter\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/newsletter\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [
+        {
+          "on": "window",
+          "event": "load",
+          "script": "location.assign",
+          "url": "/thanks"
+        }
+      ],
+      "steps": [],
+      "events": [],
+      "answers": [],
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://app.example/thanks"
+        }
+      ],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/thanks"
+        ],
+        "index": 1
+      },
+      "shows": {
+        "url": "https://app.example/thanks",
+        "is_the_same_page": false
+      },
+      "differs_in": {
+        "WebKit": "`navigation.entries()` still has the page, but `history.length` does not."
+      }
     }
   ]
 }

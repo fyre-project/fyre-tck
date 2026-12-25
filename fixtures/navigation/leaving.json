@@ -34,7 +34,7 @@
       "the_user_can_be_asked": true
     },
     "a_form_to_the_page_itself": {
-      "description": "A form with `post` to the address of the page itself. The data only goes out after a yes",
+      "description": "A form with `post` to the address of the page itself, or out of a page that still loads. The data only goes out after a yes",
       "the_page_hears_it": "at_once",
       "the_user_can_be_asked": true
     },
@@ -119,7 +119,7 @@
       "the_user_can_be_asked": false
     }
   },
-  "scenarios_description": "Each one is about one tab. The user has opened `pages` one after the other, so the last one is in front and covers the others. `listener` says what the script of a page does with `beforeunload`: it `cancels` it, `does_nothing`, or `hangs` and never comes back. It needs `answers_after_ms` for that. Null: it does not listen. `is_touched`: the user has pressed a key on this page. `entry_that_can_ask` is what the last CRANE_EVENT_BEFOREUNLOAD said before the first step, or -1. Each page has a form with `post`, and `url` is its address in `sends_the_form`, where the user presses its button, and in `form.submit`. `answers` are those of the server to the next requests. After them, it always answers with a page. Time only passes with `time_passes_ms`. `client_waits`: the client moves nothing by itself, but asks the engine first. `app` stands for what the client does without the user: it closes the tab with `promptUnload = false`, or calls `retry(tabID, false)` or `goHistory(tabID, by)`. For `history.go`, `by` is its number, too. The user `goes_to_another_stack` that shows the page with this `url`. An `entry_index` of 2147483647 stands for a page outside of the history (SPEC.md Section 9.1). `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Commits are left out, and `tab_id`, and the text in the console. A message in the console without a `level` can have any.",
+  "scenarios_description": "Each one is about one tab. The user has opened `pages` one after the other, so the last one is in front and covers the others. `listener` says what the script of a page does with `beforeunload`: it `cancels` it, `does_nothing`, or `hangs` and never comes back. It needs `answers_after_ms` for that. Null: it does not listen. `is_touched`: the user has pressed a key on this page. `entry_that_can_ask` is what the last CRANE_EVENT_BEFOREUNLOAD said before the first step, or -1. Each page has a form with `post`, and `url` is its address in `sends_the_form`, where the user presses its button, and in `form.submit`. `answers` are those of the server to the next requests. After them, it always answers with a page. Time only passes with `time_passes_ms`. `client_waits`: the client moves nothing by itself, but asks the engine first. `app` stands for what the client does without the user: it closes the tab with `promptUnload = false`, or calls `retry(tabID, false)` or `goHistory(tabID, by)`. For `history.go`, `by` is its number, too. The user `goes_to_another_stack` that shows the page with this `url`. `while_it_loads`: what a script of the new page does before that has loaded completely. An `entry_index` of 2147483647 stands for a page outside of the history (SPEC.md Section 9.1). `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Commits are left out, and `tab_id`, and the text in the console. A message in the console without a `level` can have any.",
   "scenarios": [
     {
       "id": "a_script_replaces_the_page_yes",
@@ -5088,6 +5088,74 @@
                 "entry_index": 0,
                 "presentation_hint": 0,
                 "is_restored": true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_page_that_sends_its_form_by_itself",
+      "what_happens": "a_form_to_the_page_itself",
+      "how_it_ends": "not_asked",
+      "description": "The page sends its form before it has loaded completely. So the answer takes its place, and the client does not keep it.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": -1,
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/done",
+          "presentation_hint": 0,
+          "answers": [],
+          "while_it_loads": {
+            "script": "form.submit",
+            "url": "https://app.example/form"
+          },
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/done"
+              }
+            },
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/done",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            },
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "server_gets": {
+                "method": "POST",
+                "url": "https://app.example/form"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/form",
+                "entry_index": 1,
+                "presentation_hint": 2,
+                "is_restored": false
               }
             }
           ]

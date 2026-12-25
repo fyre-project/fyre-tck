@@ -5016,6 +5016,11 @@ def generate_leaving_suite(out_dir: Path) -> dict[str, Any]:
     add("back_in_another_stack", "the_user_goes_back", "not_asked", "The page that can ask is in the stack of another tab, so the client does not wait.",
         step(goes_to_another_stack(done), hears, navigation(done, 1, is_restored=True)), step(back(waits=False), hears, first_page_again),
         pages=[below, page(done), front], entry=2)  # fmt: skip
+    add("a_page_that_sends_its_form_by_itself", "a_form_to_the_page_itself", "not_asked",
+        "The page sends its form before it has loaded completely. So the answer takes its place, and the client does not keep it.",
+        step({**link(done), "while_it_loads": {"script": "form.submit", "url": form}},
+             server(done), hears, navigation(done, 1), hears, server(form, "POST"), navigation(form, 1, hint=2)),
+        pages=[below], entry=-1)  # fmt: skip
     add("a_form_in_another_stack", "a_form_to_another_page", "not_asked", "The same after a form.",
         step(other_stack, hears, first_page_again),
         step({"user": "sends_the_form", "url": done, "answers": []}, server(done, "POST"), hears, navigation(done, 1), can_ask(OUTSIDE)))  # fmt: skip
@@ -5070,7 +5075,7 @@ def generate_leaving_suite(out_dir: Path) -> dict[str, Any]:
         "a_link_that_opens_a_sheet": ("The other page comes in a sheet (`presentation_hint` 3)", after_the_answer),
         "a_script_replaces_the_page": ("location.replace", after_the_answer),
         "a_link_to_the_page_itself": ("A link to the address of the page itself", after_the_answer),
-        "a_form_to_the_page_itself": ("A form with `post` to the address of the page itself. The data only goes out after a yes", at_once),
+        "a_form_to_the_page_itself": ("A form with `post` to the address of the page itself, or out of a page that still loads. The data only goes out after a yes", at_once),
         "a_link_with_the_hint_replace": ("The other page takes the place of this one (`presentation_hint` 2)", after_the_answer),
         "a_link_with_the_hint_pop_to_root": ("The other page takes the place of all pages (`presentation_hint` 5)", after_the_answer),
         "the_user_goes_back": ("goHistory(-1), also after closing a sheet", at_once),
@@ -5096,7 +5101,7 @@ def generate_leaving_suite(out_dir: Path) -> dict[str, Any]:
             name: {"description": text, "the_page_hears_it": when, "the_user_can_be_asked": name in asked}
             for name, (text, when) in what_happens.items()
         },
-        "scenarios_description": "Each one is about one tab. The user has opened `pages` one after the other, so the last one is in front and covers the others. `listener` says what the script of a page does with `beforeunload`: it `cancels` it, `does_nothing`, or `hangs` and never comes back. It needs `answers_after_ms` for that. Null: it does not listen. `is_touched`: the user has pressed a key on this page. `entry_that_can_ask` is what the last CRANE_EVENT_BEFOREUNLOAD said before the first step, or -1. Each page has a form with `post`, and `url` is its address in `sends_the_form`, where the user presses its button, and in `form.submit`. `answers` are those of the server to the next requests. After them, it always answers with a page. Time only passes with `time_passes_ms`. `client_waits`: the client moves nothing by itself, but asks the engine first. `app` stands for what the client does without the user: it closes the tab with `promptUnload = false`, or calls `retry(tabID, false)` or `goHistory(tabID, by)`. For `history.go`, `by` is its number, too. The user `goes_to_another_stack` that shows the page with this `url`. An `entry_index` of 2147483647 stands for a page outside of the history (SPEC.md Section 9.1). `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Commits are left out, and `tab_id`, and the text in the console. A message in the console without a `level` can have any.",
+        "scenarios_description": "Each one is about one tab. The user has opened `pages` one after the other, so the last one is in front and covers the others. `listener` says what the script of a page does with `beforeunload`: it `cancels` it, `does_nothing`, or `hangs` and never comes back. It needs `answers_after_ms` for that. Null: it does not listen. `is_touched`: the user has pressed a key on this page. `entry_that_can_ask` is what the last CRANE_EVENT_BEFOREUNLOAD said before the first step, or -1. Each page has a form with `post`, and `url` is its address in `sends_the_form`, where the user presses its button, and in `form.submit`. `answers` are those of the server to the next requests. After them, it always answers with a page. Time only passes with `time_passes_ms`. `client_waits`: the client moves nothing by itself, but asks the engine first. `app` stands for what the client does without the user: it closes the tab with `promptUnload = false`, or calls `retry(tabID, false)` or `goHistory(tabID, by)`. For `history.go`, `by` is its number, too. The user `goes_to_another_stack` that shows the page with this `url`. `while_it_loads`: what a script of the new page does before that has loaded completely. An `entry_index` of 2147483647 stands for a page outside of the history (SPEC.md Section 9.1). `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Commits are left out, and `tab_id`, and the text in the console. A message in the console without a `level` can have any.",
         "scenarios": scenarios,
         "browser_cases_description": "What a browser does with the same page on the web. It decides before the request, so it also asks where an app does not: before a page that the user can come back to, and before a file. `the_page_hears_it` says whether the event comes before the request, without one, or not at all. `listener` is what a script does with the `event`. `differs_in` names the browsers that do something else than the standard. `what_happens` is the same in an app.",
         "browser_cases": leaving_a_page_in_a_browser(),
@@ -11260,6 +11265,11 @@ def form_answer_cases() -> list[dict[str, Any]]:
         url, vml = APP + start, page(action)
         return answer_case(name, algorithm, description, vml, [press("go")], SENT, requests, history, url=url, **more)
 
+    def by_itself(name: str, description: str, events: str, requests: str, history: str, script: dict[str, Any], **more: Any) -> dict[str, Any]:
+        """The page does something when it hears `load`."""
+        listeners = [{"on": "window", "event": "load", **script}]
+        return answer_case(name, algorithm, description, page(subscribes), [], events, requests, history, listeners=listeners, **more)
+
     thanks = open_address("location.assign", "/thanks")
     sends_form = script("submit", "form")
     return [
@@ -11440,6 +11450,32 @@ def form_answer_cases() -> list[dict[str, Any]]:
             'action="/page#b" method="post"',
             "POST /page",
             "/start /page#a [/page#b]",
+        ),
+        # A page that only passes the user on
+        by_itself(
+            "a_page_that_sends_its_form_by_itself",
+            "The page has not loaded completely, so the answer takes its place. \"Back\" leads to the page before it.",
+            "formdata form",
+            "POST /newsletter",
+            "/start [/newsletter]",
+            sends_form,
+        ),
+        by_itself(
+            "a_page_that_presses_its_button_by_itself",
+            "The same after `requestSubmit()`.",
+            SENT.removeprefix("click go, "),
+            "POST /newsletter",
+            "/start [/newsletter]",
+            script("requestSubmit", "form", submitter="go"),
+        ),
+        by_itself(
+            "a_page_that_opens_another_one_by_itself",
+            "It is the same for `location.assign()`, as long as the user has not tapped on the page.",
+            "",
+            "GET /thanks",
+            "/start [/thanks]",
+            thanks,
+            differs_in={"WebKit": entries},
         ),
     ]
 

@@ -1796,10 +1796,13 @@ const Step = struct {
     stacks: std.json.ArrayHashMap([]const []const u8) = .{},
     while_it_loads: ?struct { url: []const u8 } = null,
     // Only with a scroll view
+    value: ?[]const u8 = null,
     scrolled_to: f64 = 0,
+    focus: ?[]const u8 = null,
+    target: ?[]const u8 = null,
 };
-/// What the engine wants from a scroll view
-const Command = struct { op: []const u8, id: []const u8, y: i64 };
+/// What the engine wants from the client
+const Command = struct { op: []const u8, id: []const u8, y: ?i64 = null, anchor: ?u8 = null };
 const Page = struct { url: []const u8, listener: ?[]const u8 = null, answers_after_ms: u64 = 0, is_touched: bool = false };
 
 const site = "https://app.example";
@@ -1873,7 +1876,11 @@ const App = struct {
     // --- What everybody gets
 
     fn note(self: *App, value: anytype) void {
-        const text = std.json.Stringify.valueAlloc(self.arena, value, .{}) catch @panic("out of memory");
+        self.noteWith(.{}, value);
+    }
+
+    fn noteWith(self: *App, options: std.json.Stringify.Options, value: anytype) void {
+        const text = std.json.Stringify.valueAlloc(self.arena, value, options) catch @panic("out of memory");
         self.log.append(self.arena, text) catch @panic("out of memory");
     }
 
@@ -1887,7 +1894,11 @@ const App = struct {
         const request = try dec.readRouteRequest(self.arena);
         if (request.header("Range")) |range| {
             self.note(.{ .server_gets = .{ .method = request.method, .url = request.url, .range = range, .if_range = request.header("If-Range") } });
-        } else self.note(.{ .server_gets = .{ .method = request.method, .url = request.url } });
+        } else {
+            // No browser sends the fragment.
+            const url = request.url[0 .. std.mem.indexOfScalar(u8, request.url, '#') orelse request.url.len];
+            self.note(.{ .server_gets = .{ .method = request.method, .url = url } });
+        }
 
         var enc = wire.Encoder.init(self.arena);
         if (self.answers.len > 0) {
@@ -1941,9 +1952,14 @@ const App = struct {
                         self.position = place.y;
                         try commands.append(self.arena, .{ .op = "scroll_to", .id = try self.nameOf(place.node_id), .y = @intFromFloat(place.y) });
                     },
+                    .scroll_into_view => |target| {
+                        self.position = try self.placeOf(target.node_id);
+                        try commands.append(self.arena, .{ .op = "scroll_into_view", .id = try self.nameOf(target.node_id), .anchor = @intFromEnum(target.anchor) });
+                    },
+                    .set_focus => |node_id| try commands.append(self.arena, .{ .op = "set_focus", .id = try self.nameOf(node_id.?) }),
                     else => {},
                 };
-                if (commands.items.len > 0) self.note(.{ .client_gets = .{ .event_kind = kind, .commands = commands.items } });
+                if (commands.items.len > 0) self.noteWith(.{ .emit_null_optional_fields = false }, .{ .client_gets = .{ .event_kind = kind, .commands = commands.items } });
             },
             2 => {
                 const event = try dec.readNavigationEvent(self.arena);
@@ -2065,6 +2081,29 @@ const App = struct {
         return error.NoSuchElement;
     }
 
+    /// How far down an element is. Everything in the stack is 2,000 points high.
+    fn placeOf(self: *App, node_id: u64) !f64 {
+        for (try self.everything()) |node| if (std.mem.eql(u8, node.tag_name, "VStack")) for (node.children, 0..) |child, i| {
+            if (child.id == node_id) return @floatFromInt(i * 2000);
+        };
+        return error.NotInTheStack;
+    }
+
+    /// Compares what is on the screen with what the step says.
+    fn look(self: *App, step: *const Step) !void {
+        try std.testing.expectEqual(step.scrolled_to, self.position);
+        var focus: ?[]const u8 = null;
+        var target: ?[]const u8 = null;
+        for (try self.everything()) |node| {
+            if (node.interaction_states & types.InteractionStates.focus != 0) focus = node.getAttribute("id");
+            for (node.resolved_style_statements orelse &.{}) |style| if (std.mem.eql(u8, style, "bold()")) {
+                target = node.getAttribute("id");
+            };
+        }
+        try std.testing.expectEqualDeep(step.focus, focus);
+        try std.testing.expectEqualDeep(step.target, target);
+    }
+
     /// The scroll view is at `position`.
     fn reportPosition(self: *App, is_from_user: bool) !void {
         for (try self.everything()) |node| if (std.mem.eql(u8, node.getAttribute("id") orelse continue, "main")) {
@@ -2115,6 +2154,7 @@ const App = struct {
             if (std.mem.eql(u8, name, "removeEventListener")) return self.run(0, name, &.{"beforeunload"});
             if (std.mem.eql(u8, name, "form.submit")) return self.run((try self.formTo(step.url)).id, "submit", &.{});
             if (std.mem.eql(u8, name, "history.go")) return self.run(0, name, &.{try std.fmt.allocPrint(self.arena, "{d}", .{step.by})});
+            if (step.value) |value| return self.run(0, name, &.{value});
             return self.run(0, name, if (step.url.len > 0) &.{step.url} else &.{});
         }
         if (step.server != null) {
@@ -2253,7 +2293,7 @@ test "fyre-tck several stacks share one history" {
     try std.testing.expectEqual(0, failures);
 }
 
-test "fyre-tck a page with several entries" {
+test "fyre-tck steps and jumps within a page" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -2265,9 +2305,11 @@ test "fyre-tck a page with several entries" {
         defer capi.crane_geometry_destroy(app.geometry);
         try app.start(&.{site});
         defer capi.crane_mock_host_destroy(app.host);
-        for ([_][]const u8{ site ++ "/article", site ++ "/other" }) |url| try app.serve(url);
-        try app.openPages(&.{.{ .url = scenario.url }}, false);
+        // Without the site, a route also answers to an address with a place.
+        for ([_][]const u8{ "/article", "/other" }) |path| try app.serve(path);
+        try app.openPages(&.{}, false);
         try std.testing.expectEqual(.ok, capi.crane_mock_host_set_geometry(app.host, app.tab_id, app.geometry));
+        capi.crane_mock_host_navigate(app.host, app.tab_id, .fromSlice(scenario.url));
         for (scenario.steps, 1..) |*step, number| {
             errdefer std.debug.print("in step {d} of {s}\n", .{ number, scenario.id });
             try app.reportPosition(false);
@@ -2276,7 +2318,7 @@ test "fyre-tck a page with several entries" {
                 std.debug.print("in step {d} of {s}\n", .{ number, scenario.id });
                 break;
             };
-            try std.testing.expectEqual(step.scrolled_to, app.position);
+            try app.look(step);
         }
     }
     try std.testing.expectEqual(0, failures);

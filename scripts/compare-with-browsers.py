@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Runs cases in Chrome, Firefox and WebKit, and says where one of them does something else: the ones for forms, for leaving a
-page, for steps within a page, and for files from a server.
+page, for steps and jumps within a page, and for files from a server.
 
 Usage:
   scripts/compare-with-browsers.py                         # all cases, in all three browsers
@@ -936,16 +936,18 @@ def leave(browser: Browser, site: Site, case: dict[str, Any]) -> dict[str, Any]:
 # Notes what the page hears of a step. The page after this one can still read it.
 STEP_RECORDER = """
 sessionStorage.heard ??= "[]";
+const kit_link = document.createElement("a");
 for (const name of ["popstate", "hashchange"]) {
   addEventListener(name, () => { sessionStorage.heard = JSON.stringify([...JSON.parse(sessionStorage.heard), name]); });
 }
 """
 STEP_RESULT = """document.readyState != "complete" ? null
-  : {url: location.href, scrolled_to: Math.round(scrollY), heard: JSON.parse(sessionStorage.heard)}"""
+  : {url: location.href, heard: JSON.parse(sessionStorage.heard), scrolled_to: Math.round(scrollY),
+     focus: document.activeElement.id || null, target: document.querySelector(":target")?.id ?? null}"""
 
 
 def take_steps(browser: Browser, site: Site, scenario: dict[str, Any]) -> list[str]:
-    """Where the page is after each step, and what it hears."""
+    """What the page hears of each step, and what is on the screen then."""
     browser.new_page()
     site.expect(None)
     content = f"<!doctype html><title>A page</title><style>body {{ margin: 0 }}</style><script>{STEP_RECORDER}</script>{scenario['html']}"
@@ -956,19 +958,26 @@ def take_steps(browser: Browser, site: Site, scenario: dict[str, Any]) -> list[s
     lines, url = [], scenario["url"]
     for number, step in enumerate(scenario["steps"], 1):
         browser.evaluate("void (sessionStorage.heard = '[]')")
-        address = json.dumps(step.get("url", "").replace(APP, site.origin))
-        browser.evaluate(later({
-            "scrolls": f"scrollTo(0, {step.get('to')})",
-            "follows_a_link": f"location.href = {address}",
-            "goes_back": f"history.go({-step.get('by', 0)})",
-            "goes_through_the_history": f"history.go({step.get('by')})",
-            "history.pushState": f"history.pushState(null, '', {address})",
-            "location.replace": f"location.replace({address})",
-        }[step.get("user") or step.get("app") or step["script"]]))  # fmt: skip
+        action = step.get("user") or step.get("app") or step["script"]
+        address, value = json.dumps(step.get("url", "").replace(APP, site.origin)), json.dumps(step.get("value"))
+        if action == "reloads":
+            time.sleep(1)  # WebKit notes the position of the page only after a moment.
+            browser.do(action)
+        else:
+            browser.evaluate(later({
+                "scrolls": f"scrollTo(0, {step.get('to')})",
+                "follows_a_link": f"document.body.append(kit_link); kit_link.href = {address}; kit_link.click(); kit_link.remove()",
+                "goes_back": f"history.go({-step.get('by', 0)})",
+                "goes_through_the_history": f"history.go({step.get('by')})",
+                "history.pushState": f"history.pushState(null, '', {address})",
+                "history.scrollRestoration": f"history.scrollRestoration = {value}",
+                "location.hash": f"location.hash = {value}",
+                "location.replace": f"location.replace({address})",
+            }[action]))  # fmt: skip
         for entry in step["expected"]:
             url = entry.get("client_gets", {}).get("url", url)
         heard = [entry["page_hears"] for entry in step["expected"] if entry.get("page_hears") in ("popstate", "hashchange")]
-        expected = {"url": url.replace(APP, site.origin), "scrolled_to": step["scrolled_to"], "heard": heard}
+        expected = {"url": url.replace(APP, site.origin), "heard": heard, **{key: step[key] for key in ("scrolled_to", "focus", "target")}}
         found = settled(browser, expected)
         if found != expected:
             lines.append(f"step {number}: {json.dumps(found)}")
@@ -1048,7 +1057,7 @@ def leaving_case(case: dict[str, Any]) -> Case:
 
 
 def step_case(scenario: dict[str, Any]) -> Case:
-    return Case(scenario["id"], "7.4.6.2", scenario["differs_in"], lambda *place: take_steps(*place, scenario))
+    return Case(scenario["id"], "7.4.6", scenario["differs_in"], lambda *place: take_steps(*place, scenario))
 
 
 def answer_case(case: dict[str, Any]) -> Case:

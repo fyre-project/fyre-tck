@@ -2,7 +2,7 @@
   "schema_version": 1,
   "spec_version": "2.0.0",
   "description": "What a client shows when the user goes back or forward in the history, or reloads a page (SPEC.md Sections 4.4, 9.1 and 10.4).",
-  "scenarios_description": "Each one is about one tab. `receives` lists the events of the engine that belong together: a commit, the fonts of the page and the navigation event. For another entry of the same page, the commands for scrolling come after the navigation event, in a commit of their own. `texts` is what the text fields of the page show after them. `must_keep_their_view` lists the elements in the <body> that have a view already and keep it, by their node ID in the new page. It is not there for a new entry of the same page, because a client can show that with new views. `client_drops_covered_views` says that the client drops the views of a page as soon as another one covers or replaces it. A client that never does that skips these scenarios, and one that always does it skips the others. `sent_edit_revision` is the number of the `edit_control` that the client sends. `carries_out` lists the commands for scrolling that the client carries out, and none of them is animated. `user_scrolls` moves a view with a finger, a wheel or a key until it comes to rest, a list with the row `comes_to_rest_at_row` at the top. `reports` are the calls that the client then makes, `update_scroll` also for the steps before: `crane_geometry_update_scroll`, `crane_geometry_update_first_row` and `crane_mock_host_notify_layout_updated`. `sends` lists the `custom_event`s for fonts. The file of a font is there at once.",
+  "scenarios_description": "Each one is about one tab. `receives` lists the events of the engine that belong together: a commit, the fonts of the page and the navigation event. For another entry of the same page, and for a place on a page, the commands come after the navigation event, in a commit of their own. `texts` is what the text fields of the page show after them. `must_keep_their_view` lists the elements in the <body> that have a view already and keep it, by their node ID in the new page. It is not there for a new entry of the same page, because a client can show that with new views. `client_drops_covered_views` says that the client drops the views of a page as soon as another one covers or replaces it. A client that never does that skips these scenarios, and one that always does it skips the others. `sent_edit_revision` is the number of the `edit_control` that the client sends. `carries_out` lists the commands for scrolling that the client carries out, and none of them is animated. `user_scrolls` moves a view with a finger, a wheel or a key until it comes to rest, a list with the row `comes_to_rest_at_row` at the top. `reports` are the calls that the client then makes, `update_scroll` also for the steps before: `crane_geometry_update_scroll`, `crane_geometry_update_first_row` and `crane_mock_host_notify_layout_updated`. `sends` lists the `custom_event`s for fonts. The file of a font is there at once.",
   "scenarios": [
     {
       "id": "back_to_a_page_that_has_waited",
@@ -5724,6 +5724,545 @@
                 "node_id": 2,
                 "x": 0.0,
                 "y": 300.0,
+                "animated": false
+              }
+            ],
+            "sends": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "a_link_to_a_place_on_the_page",
+      "description": "The third row has the ID that the link names. The client goes there, also if it still has the views.",
+      "client_drops_covered_views": false,
+      "steps": [
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/orders",
+                  "title": null,
+                  "is_from_cache": false,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 1,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 2,
+                        "kind": 1,
+                        "tag_name": "ScrollView",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      },
+                      {
+                        "id": 3,
+                        "kind": 1,
+                        "tag_name": "List",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": [
+                          {
+                            "id": 4,
+                            "kind": 1,
+                            "tag_name": "HStack",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "none"
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          },
+                          {
+                            "id": 5,
+                            "kind": 1,
+                            "tag_name": "HStack",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "none"
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          },
+                          {
+                            "id": 6,
+                            "kind": 1,
+                            "tag_name": "HStack",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "none"
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          },
+                          {
+                            "id": 7,
+                            "kind": 1,
+                            "tag_name": "HStack",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "none"
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 2,
+              "kind": 0,
+              "url": "https://app.example/orders",
+              "title": null,
+              "entry_index": 0,
+              "entry_key": "entry-0",
+              "presentation_hint": 0,
+              "is_restored": false
+            }
+          ],
+          "expected": {
+            "texts": {},
+            "must_keep_their_view": [],
+            "carries_out": [],
+            "sends": []
+          }
+        },
+        {
+          "user_scrolls": {
+            "node_id": 2,
+            "offset_y": 300.0,
+            "comes_to_rest_at_row": null
+          },
+          "expected": {
+            "reports": [
+              {
+                "update_scroll": {
+                  "node_id": 2,
+                  "offset_y": 300.0,
+                  "is_from_user": true
+                }
+              },
+              "notify_layout_updated"
+            ]
+          }
+        },
+        {
+          "receives": [
+            {
+              "event_kind": 2,
+              "kind": 1,
+              "url": "https://app.example/orders#row-3",
+              "title": null,
+              "entry_index": 1,
+              "entry_key": "entry-1",
+              "presentation_hint": 0,
+              "is_restored": false
+            },
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "scroll_into_view",
+                  "node_id": 6,
+                  "anchor": 0,
+                  "animated": false
+                },
+                {
+                  "op": "set_focus",
+                  "node_id": 6
+                }
+              ]
+            }
+          ],
+          "expected": {
+            "texts": {},
+            "carries_out": [
+              {
+                "op": "scroll_into_view",
+                "node_id": 6,
+                "anchor": 0,
+                "animated": false
+              }
+            ],
+            "sends": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "a_new_page_at_a_place",
+      "description": "The commands for the place come after the navigation event, in a commit of their own.",
+      "client_drops_covered_views": false,
+      "steps": [
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/orders",
+                  "title": null,
+                  "is_from_cache": false,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 1,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 2,
+                        "kind": 1,
+                        "tag_name": "ScrollView",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      },
+                      {
+                        "id": 3,
+                        "kind": 1,
+                        "tag_name": "List",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": [
+                          {
+                            "id": 4,
+                            "kind": 1,
+                            "tag_name": "HStack",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "none"
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          },
+                          {
+                            "id": 5,
+                            "kind": 1,
+                            "tag_name": "HStack",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "none"
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          },
+                          {
+                            "id": 6,
+                            "kind": 1,
+                            "tag_name": "HStack",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "none"
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          },
+                          {
+                            "id": 7,
+                            "kind": 1,
+                            "tag_name": "HStack",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "none"
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 2,
+              "kind": 0,
+              "url": "https://app.example/orders",
+              "title": null,
+              "entry_index": 0,
+              "entry_key": "entry-0",
+              "presentation_hint": 0,
+              "is_restored": false
+            }
+          ],
+          "expected": {
+            "texts": {},
+            "must_keep_their_view": [],
+            "carries_out": [],
+            "sends": []
+          }
+        },
+        {
+          "user_scrolls": {
+            "node_id": 2,
+            "offset_y": 300.0,
+            "comes_to_rest_at_row": null
+          },
+          "expected": {
+            "reports": [
+              {
+                "update_scroll": {
+                  "node_id": 2,
+                  "offset_y": 300.0,
+                  "is_from_user": true
+                }
+              },
+              "notify_layout_updated"
+            ]
+          }
+        },
+        {
+          "user_scrolls": {
+            "node_id": 3,
+            "offset_y": 900.0,
+            "comes_to_rest_at_row": 6
+          },
+          "expected": {
+            "reports": [
+              {
+                "update_scroll": {
+                  "node_id": 3,
+                  "offset_y": 900.0,
+                  "is_from_user": true
+                }
+              },
+              {
+                "update_first_row": {
+                  "scroll_view": 3,
+                  "row": 6
+                }
+              },
+              "notify_layout_updated"
+            ]
+          }
+        },
+        {
+          "receives": [
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "reset_document",
+                  "url": "https://app.example/orders?page=2#row-3",
+                  "title": null,
+                  "is_from_cache": false,
+                  "clears_saved_templates": false,
+                  "templates": [],
+                  "root": {
+                    "id": 21,
+                    "kind": 1,
+                    "tag_name": "body",
+                    "text_value": "",
+                    "attributes": [],
+                    "control_state": {
+                      "kind": "none"
+                    },
+                    "interaction_states": 0,
+                    "resolved_style_statements": null,
+                    "prepared_modifiers": 0,
+                    "children": [
+                      {
+                        "id": 22,
+                        "kind": 1,
+                        "tag_name": "ScrollView",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": []
+                      },
+                      {
+                        "id": 23,
+                        "kind": 1,
+                        "tag_name": "List",
+                        "text_value": "",
+                        "attributes": [],
+                        "control_state": {
+                          "kind": "none"
+                        },
+                        "interaction_states": 0,
+                        "resolved_style_statements": null,
+                        "prepared_modifiers": 0,
+                        "children": [
+                          {
+                            "id": 24,
+                            "kind": 1,
+                            "tag_name": "HStack",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "none"
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          },
+                          {
+                            "id": 25,
+                            "kind": 1,
+                            "tag_name": "HStack",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "none"
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          },
+                          {
+                            "id": 26,
+                            "kind": 1,
+                            "tag_name": "HStack",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "none"
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          },
+                          {
+                            "id": 27,
+                            "kind": 1,
+                            "tag_name": "HStack",
+                            "text_value": "",
+                            "attributes": [],
+                            "control_state": {
+                              "kind": "none"
+                            },
+                            "interaction_states": 0,
+                            "resolved_style_statements": null,
+                            "prepared_modifiers": 0,
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "event_kind": 2,
+              "kind": 0,
+              "url": "https://app.example/orders?page=2#row-3",
+              "title": null,
+              "entry_index": 1,
+              "entry_key": "entry-1",
+              "presentation_hint": 0,
+              "is_restored": false
+            },
+            {
+              "event_kind": 1,
+              "ops": [
+                {
+                  "op": "scroll_into_view",
+                  "node_id": 26,
+                  "anchor": 0,
+                  "animated": false
+                },
+                {
+                  "op": "set_focus",
+                  "node_id": 26
+                }
+              ]
+            }
+          ],
+          "expected": {
+            "texts": {},
+            "must_keep_their_view": [],
+            "carries_out": [
+              {
+                "op": "scroll_into_view",
+                "node_id": 26,
+                "anchor": 0,
                 "animated": false
               }
             ],

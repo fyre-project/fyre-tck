@@ -3063,7 +3063,7 @@ class TestForms(unittest.TestCase):
         for case in self.cases:
             with self.subTest(case["name"]):
                 self.assertEqual(
-                    [field for field in case if field != "profile"],
+                    [field for field in case if field not in ("profile", "headers")],
                     ["name", "standard", "description", "note", "url", "vml", "html", "listeners", "steps", "events"]
                     + ["request", "invalid_controls", "told", "dismiss", "differs_in"],
                 )

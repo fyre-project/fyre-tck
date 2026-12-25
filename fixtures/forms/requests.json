@@ -2,7 +2,7 @@
   "schema_version": 1,
   "spec_version": "2.0.0",
   "description": "How a form is sent. A page with a <WebForm>, what the user or a script does, and what comes out. client-spec 4.5 and VML 6.5 point to the HTML standard, and `standard` is its section. `vml` and `html` are what is in the <body>. `html` is the same page for a browser: scripts/compare-with-browsers.py has run it in Chrome, Firefox and WebKit. If it is null, `note` says why the result is right. `differs_in` names the browsers that do something else.",
-  "manifest_description": "`elements` is what the manifest says about the elements in the cases (client-spec 3.4). A field that is missing there is empty. `file_modifiers` belongs to the manifest, too. `profile` is the one of the window, which has the time zone of the user. A case with a `profile` of its own is about another device.",
+  "manifest_description": "`elements` is what the manifest says about the elements in the cases (client-spec 3.4). A field that is missing there is empty. `file_modifiers` belongs to the manifest, too. `profile` is the one of the window, which has the time zone of the user. A case with a `profile` of its own is about another device. A case with `headers` has those that the server sends with the page.",
   "elements": [
     {
       "tag_name": "WebForm",
@@ -2307,6 +2307,453 @@
       "told": null,
       "dismiss": null,
       "differs_in": {}
+    },
+    {
+      "name": "a_server_that_only_allows_its_own_site",
+      "standard": "4.10.22.3",
+      "description": "`form-action` says where the forms of a page can go. So a button from somebody else cannot send the data to another website.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\"><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\" formaction=\"https://evil.example/\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"post\"><input name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\" formaction=\"https://evil.example/\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": null,
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {},
+      "headers": {
+        "Content-Security-Policy": "form-action 'self'"
+      }
+    },
+    {
+      "name": "a_form_to_the_own_site_that_the_server_allows",
+      "standard": "4.10.22.3",
+      "description": "`'self'` is the site of the page.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\"><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"post\"><input name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://app.example/send",
+        "content_type": "application/x-www-form-urlencoded",
+        "body": "q=cats"
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {},
+      "headers": {
+        "Content-Security-Policy": "form-action 'self'"
+      }
+    },
+    {
+      "name": "a_server_that_allows_no_address",
+      "standard": "4.10.22.3",
+      "description": "Nothing is sent, also not by a script.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField name=\"q\" value=\"cats\"/></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input name=\"q\" value=\"cats\"/></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "script": "submit",
+          "id": "form"
+        }
+      ],
+      "events": [
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": null,
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {
+        "Firefox": "`submit()` throws an error."
+      },
+      "headers": {
+        "Content-Security-Policy": "form-action 'none'"
+      }
+    },
+    {
+      "name": "a_server_that_allows_one_address",
+      "standard": "4.10.22.3",
+      "description": "Without a slash at its end, a path is exactly this address.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send/now\"><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send/now\"><input name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": null,
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {},
+      "headers": {
+        "Content-Security-Policy": "form-action https://app.example/send"
+      }
+    },
+    {
+      "name": "a_server_with_several_policies",
+      "standard": "4.10.22.3",
+      "description": "Each of them has to allow the address.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": null,
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {},
+      "headers": {
+        "Content-Security-Policy": "form-action *, form-action 'none'"
+      }
+    },
+    {
+      "name": "a_server_that_says_nothing_about_forms",
+      "standard": "4.10.22.3",
+      "description": "`default-src` does not count for forms.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?q=cats",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {},
+      "headers": {
+        "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'"
+      }
+    },
+    {
+      "name": "a_dialog_on_a_page_that_allows_no_address",
+      "standard": "4.10.22.3",
+      "description": "It goes to no address, so the sheet closes.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<VStack asking=\"true\" style=\"sheet(isPresented: attr(asking), content: :question)\"><WebForm id=\"form\" template=\"question\" method=\"dialog\"><Button id=\"go\" type=\"submit\">Go</Button></WebForm></VStack>",
+      "html": "<div><dialog open=\"\"><form id=\"form\" method=\"dialog\"><button id=\"go\" type=\"submit\">Go</button></form></dialog></div>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": null,
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": {
+        "id": "form",
+        "return_value": null
+      },
+      "differs_in": {
+        "Firefox": "The page gets an empty text."
+      },
+      "headers": {
+        "Content-Security-Policy": "form-action 'none'"
+      }
+    },
+    {
+      "name": "a_server_that_allows_no_forms_for_the_user",
+      "standard": "4.10.22.3",
+      "description": "With `sandbox` and without `allow-forms`, nobody can send a form. Nothing is checked, and the page hears no event of the form.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" required=\"true\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\" required=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        },
+        {
+          "user": "presses_return",
+          "id": "q"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        }
+      ],
+      "request": null,
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {
+        "WebKit": "It checks the values first, and only then refuses to send the form."
+      },
+      "headers": {
+        "Content-Security-Policy": "sandbox allow-scripts allow-same-origin"
+      }
+    },
+    {
+      "name": "a_server_that_allows_no_forms_for_a_script",
+      "standard": "4.10.22.3",
+      "description": "With `sandbox` and without `allow-forms`, a script cannot send a form either. Nothing is checked, and the page hears no event of the form.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" required=\"true\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\" required=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "script": "requestSubmit",
+          "id": "form"
+        },
+        {
+          "script": "submit",
+          "id": "form"
+        }
+      ],
+      "events": [],
+      "request": null,
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {
+        "Chrome": "The page hears `formdata` after `submit()`.",
+        "WebKit": "It checks the values first, and only then refuses to send the form."
+      },
+      "headers": {
+        "Content-Security-Policy": "sandbox allow-scripts allow-same-origin"
+      }
+    },
+    {
+      "name": "a_server_that_allows_no_forms_in_a_dialog",
+      "standard": "4.10.22.3",
+      "description": "With `sandbox` and without `allow-forms`, a form cannot even close a sheet. Nothing is checked, and the page hears no event of the form.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"dialog\"><TextField id=\"q\" name=\"q\" required=\"true\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"dialog\"><input id=\"q\" name=\"q\" required=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        }
+      ],
+      "request": null,
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {
+        "WebKit": "It checks the values first, and only then refuses to send the form."
+      },
+      "headers": {
+        "Content-Security-Policy": "sandbox allow-scripts allow-same-origin"
+      }
+    },
+    {
+      "name": "a_server_that_allows_forms_in_a_sandbox",
+      "standard": "4.10.22.3",
+      "description": "Upper and lower case mean the same.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?q=cats",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {},
+      "headers": {
+        "Content-Security-Policy": "Sandbox allow-scripts allow-same-origin Allow-Forms; form-action 'SELF'"
+      }
     }
   ]
 }

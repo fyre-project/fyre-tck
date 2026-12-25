@@ -1257,6 +1257,8 @@ const Case = struct {
     dismiss: ?Dismiss,
     /// Null if it is the one of all others
     profile: ?std.json.ArrayHashMap([]const u8) = null,
+    /// What the server sends with the page
+    headers: std.json.ArrayHashMap([]const u8) = .{},
 };
 const Suite = struct {
     elements: []types.ElementDefinitionSpec,
@@ -1288,6 +1290,7 @@ const World = struct {
     nodes: std.StringHashMapUnmanaged(u64) = .empty,
     files: std.ArrayList(File) = .empty,
     last_edit: u64 = 0,
+    has_page: bool = false,
     events: std.ArrayList(Event) = .empty,
     requests: std.ArrayList(Request) = .empty,
     invalid_controls: std.ArrayList(InvalidControl) = .empty,
@@ -1358,8 +1361,16 @@ const World = struct {
 
     // --- What the server gets
 
+    /// The first request gets the page of the case.
     fn onRequest(ctx: ?*anyopaque, request_wire: capi.CBytes) callconv(.c) capi.COwnedBytes {
         const self = of(ctx);
+        if (!self.has_page) {
+            self.has_page = true;
+            var headers: std.ArrayList(types.KeyValue) = .empty;
+            const all = &self.case.headers.map;
+            for (all.keys(), all.values()) |key, value| headers.append(self.arena, .{ .key = key, .value = value }) catch @panic("out of memory");
+            return self.respond(&.{ .headers = headers.items, .body = self.case.vml });
+        }
         var dec = wire.Decoder.init(request_wire.toSlice().?);
         const asked = dec.readRouteRequest(self.arena) catch @panic("a broken request");
         var content_type = asked.content_type;
@@ -1373,11 +1384,15 @@ const World = struct {
         self.requests.append(self.arena, .{ .method = asked.method, .url = asked.url, .content_type = content_type, .body = body }) catch @panic("out of memory");
 
         // The page stays, so that more can happen on it.
+        return self.respond(&.{ .status = 204 });
+    }
+
+    fn respond(self: *World, response: *const types.RouteResponse) capi.COwnedBytes {
         var enc = self.encode();
-        enc.writeRouteResponse(&.{ .status = 204 }) catch @panic("out of memory");
-        const answer = capi.crane_alloc_bytes(enc.buf.items.len);
-        @memcpy(answer.ptr.?[0..answer.len], enc.buf.items);
-        return answer;
+        enc.writeRouteResponse(response) catch @panic("out of memory");
+        const owned = capi.crane_alloc_bytes(enc.buf.items.len);
+        @memcpy(owned.ptr.?[0..owned.len], enc.buf.items);
+        return owned;
     }
 
     // --- What the page hears
@@ -1482,7 +1497,8 @@ const World = struct {
         self.case = case;
         try std.testing.expectEqual(.ok, capi.crane_mock_host_create_tab(self.host, .fromSlice(""), .fromSlice(profile_wire), false, &self.tab_id));
         defer capi.crane_mock_host_close_tab(self.host, self.tab_id, false);
-        try std.testing.expectEqual(.ok, capi.crane_mock_host_load_vml(self.host, self.tab_id, .fromSlice(case.url), .fromSlice(case.vml), null));
+        capi.crane_mock_host_navigate(self.host, self.tab_id, .fromSlice(case.url));
+        try std.testing.expect(self.has_page);
 
         var tree: capi.COwnedBytes = undefined;
         try std.testing.expectEqual(.ok, capi.crane_mock_host_query(self.host, 3, self.tab_id, &tree));
@@ -1540,7 +1556,7 @@ fn runForms(comptime file: []const u8) !void {
         try std.testing.expectEqual(.ok, capi.crane_mock_host_register_dialect_manifest(world.host, .fromSlice(manifest.buf.items)));
         capi.crane_mock_host_set_event_hook(world.host, World.onPageEvent, &world, null);
         // Every other address fails.
-        for ([_][]const u8{ "https://app.example/send", if (case.request) |request| request.url else "/send" }) |url| {
+        for ([_][]const u8{ case.url, "https://app.example/send", if (case.request) |request| request.url else "/send" }) |url| {
             _ = capi.crane_mock_host_register_dynamic_route(world.host, .fromSlice(url), World.onRequest, &world, null, false);
         }
         _ = capi.crane_mock_host_register_route(world.host, .fromSlice("/another"), .fromSlice("<Text/>"), false);

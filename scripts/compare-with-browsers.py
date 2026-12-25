@@ -149,6 +149,8 @@ addEventListener("close", ({target}) => {
 }, true);
 for (const name of ["keyup", "mouseup"]) addEventListener(name, () => { kit.inputs += 1; }, true);
 navigation.addEventListener("navigate", () => { kit.isLeft = true; });
+// The server does not allow the address, so the page stays.
+addEventListener("securitypolicyviolation", () => { kit.isLeft = false; });
 """
 
 # Null while a page is loading, or while nobody knows yet whether the form is sent.
@@ -215,9 +217,10 @@ class Site:
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.expect(None)
 
-    def expect(self, page: str | None) -> None:
-        """The first request gets this page."""
+    def expect(self, page: str | None, headers: dict[str, str] | None = None) -> None:
+        """The first request gets this page, with these headers."""
         self.page = page
+        self.headers = {name: value.replace(APP, self.origin) for name, value in (headers or {}).items()}
         self.pages: dict[str, Response] = {}
         self.requests: list[dict[str, Any]] = []
         self.is_answering = threading.Event()
@@ -229,7 +232,8 @@ class Site:
             page, self.page = self.page, None
             kind = "application/xhtml+xml" if page.startswith("<html xmlns") else "text/html"
             content = page.encode()
-            return Response(content, {"Content-Type": f"{kind}; charset=utf-8", "Content-Length": str(len(content))})
+            own = {"Content-Type": f"{kind}; charset=utf-8", "Content-Length": str(len(content))}
+            return Response(content, {**own, **self.headers})
         if path == "/heard":
             self.has_heard.set()
             return Response(b"", status=204)
@@ -700,7 +704,7 @@ def run(browser: Browser, site: Site, case: dict[str, Any]) -> dict[str, Any]:
     """What a browser does with a case, in the form of the case itself."""
     browser.open("about:blank")  # Otherwise an address that only differs in its fragment would load nothing.
     wait_for("an empty page", lambda: browser.ask("location.href") == "about:blank")
-    site.expect(page_of(case))
+    site.expect(page_of(case), case.get("headers"))
     browser.open(case["url"].replace(APP, site.origin))
     wait_for("the page", lambda: browser.ask("document.readyState == 'complete' && window.kit != undefined"))
     browser.evaluate(f"kit.listen({json.dumps(case['listeners'])})")

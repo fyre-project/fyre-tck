@@ -7441,9 +7441,10 @@ def form_case(
     note: str | None = None,
     differs_in: dict[str, str] | None = None,
     profile: dict[str, str] | None = None,
+    headers: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """`events` is written like "click go, submit form go". `wrong` has the id of each wrong control and its mistake, and
-    the user is told about the first one, unless `told` names another one or nobody."""
+    the user is told about the first one, unless `told` names another one or nobody. `headers` come with the page."""
     if html == SAME_PAGE:
         html = "".join(map(html_of, ElementTree.fromstring(f"<body>{vml}</body>")))
     controls = [{"id": control, "mistake": mistake} for control, mistake in (wrong or {}).items()]
@@ -7467,6 +7468,7 @@ def form_case(
         "dismiss": dismiss,
         "differs_in": differs_in or {},
         **({"profile": profile} if profile else {}),
+        **({"headers": headers} if headers else {}),
     }
 
 
@@ -7523,6 +7525,7 @@ def post(address: str, body: str, content_type: str = URLENCODED) -> dict[str, A
 
 GO = '<Button id="go" type="submit">Go</Button>'
 SENT = "click go, submit form go, formdata form"
+IN_A_SANDBOX = "allow-scripts allow-same-origin"  # Without these two, a browser would not run the scripts of a case.
 
 
 def sends(name: str, standard: str, description: str, controls: str, query: str, *before: Any, **more: Any) -> dict[str, Any]:
@@ -8447,6 +8450,10 @@ def form_request_cases() -> list[dict[str, Any]]:
     def button(attributes: str) -> str:
         return f'<Button id="go" type="submit" {attributes}>Go</Button>'
 
+    def policy(text: str) -> dict[str, str]:
+        """What a server allows with this page."""
+        return {"Content-Security-Policy": text}
+
     def part(name: str, value: str) -> str:
         return f'--BOUNDARY\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'
 
@@ -8847,6 +8854,102 @@ def form_request_cases() -> list[dict[str, Any]]:
                 note="A browser sends the form. In a Fyre app, no address can have a user name or a password (client-spec 5.3).",
             )
             for method, address in (("get", "https://me@app.example/send"), ("post", "https://bank.example:443@evil.example/send"))
+        ),
+        # What the server of the page allows
+        goes(
+            "a_server_that_only_allows_its_own_site",
+            algorithm,
+            "`form-action` says where the forms of a page can go. So a button from somebody else cannot send the data to another website.",
+            'action="/send" method="post"',
+            None,
+            button=button('formaction="https://evil.example/"'),
+            headers=policy("form-action 'self'"),
+        ),
+        goes(
+            "a_form_to_the_own_site_that_the_server_allows",
+            algorithm,
+            "`'self'` is the site of the page.",
+            'action="/send" method="post"',
+            post("/send", "q=cats"),
+            headers=policy("form-action 'self'"),
+        ),
+        form_case(
+            "a_server_that_allows_no_address",
+            algorithm,
+            "Nothing is sent, also not by a script.",
+            f'<WebForm id="form" action="/send">{cats}</WebForm>',
+            [script("submit", "form")],
+            "formdata form",
+            headers=policy("form-action 'none'"),
+            differs_in={"Firefox": "`submit()` throws an error."},
+        ),
+        goes(
+            "a_server_that_allows_one_address",
+            algorithm,
+            "Without a slash at its end, a path is exactly this address.",
+            'action="/send/now"',
+            None,
+            headers=policy("form-action https://app.example/send"),
+        ),
+        goes(
+            "a_server_with_several_policies",
+            algorithm,
+            "Each of them has to allow the address.",
+            'action="/send"',
+            None,
+            headers=policy("form-action *, form-action 'none'"),
+        ),
+        goes(
+            "a_server_that_says_nothing_about_forms",
+            algorithm,
+            "`default-src` does not count for forms.",
+            'action="/send"',
+            get("/send?q=cats"),
+            headers=policy("default-src 'none'; script-src 'unsafe-inline'"),
+        ),
+        form_case(
+            "a_dialog_on_a_page_that_allows_no_address",
+            algorithm,
+            "It goes to no address, so the sheet closes.",
+            '<VStack asking="true" style="sheet(isPresented: attr(asking), content: :question)"><WebForm id="form" template="question" '
+            f'method="dialog">{GO}</WebForm></VStack>',
+            [press("go")],
+            SENT,
+            dismiss={"id": "form", "return_value": None},
+            differs_in={"Firefox": "The page gets an empty text."},
+            headers=policy("form-action 'none'"),
+        ),
+        *(
+            form_case(
+                f"a_server_that_allows_no_forms_{name}",
+                algorithm,
+                f"With `sandbox` and without `allow-forms`, {what}. Nothing is checked, and the page hears no event of the form.",
+                f'<WebForm id="form" action="/send" {attributes}><TextField id="q" name="q" required="true"/>{GO}</WebForm>'.replace('" >', '">'),
+                steps,
+                events,
+                headers=policy(f"sandbox {IN_A_SANDBOX}"),
+                differs_in={**differs_in, "WebKit": "It checks the values first, and only then refuses to send the form."},
+            )
+            for name, what, attributes, steps, events, differs_in in (
+                ("for_the_user", "nobody can send a form", "", [press("go"), press_return("q")], "click go, click go", {}),
+                (
+                    "for_a_script",
+                    "a script cannot send a form either",
+                    "",
+                    [script("requestSubmit", "form"), script("submit", "form")],
+                    "",
+                    {"Chrome": "The page hears `formdata` after `submit()`."},
+                ),
+                ("in_a_dialog", "a form cannot even close a sheet", 'method="dialog"', [press("go")], "click go", {}),
+            )
+        ),
+        goes(
+            "a_server_that_allows_forms_in_a_sandbox",
+            algorithm,
+            "Upper and lower case mean the same.",
+            'action="/send"',
+            get("/send?q=cats"),
+            headers=policy(f"Sandbox {IN_A_SANDBOX} Allow-Forms; form-action 'SELF'"),
         ),
     ]
 
@@ -10680,7 +10783,8 @@ def generate_forms(out_dir: Path) -> dict[str, dict[str, Any]]:
     manifest = (
         "`elements` is what the manifest says about the elements in the cases (client-spec 3.4). A field that is missing there "
         "is empty. `file_modifiers` belongs to the manifest, too. `profile` is the one of the window, which has the time zone "
-        "of the user. A case with a `profile` of its own is about another device."
+        "of the user. A case with a `profile` of its own is about another device. A case with `headers` has those that the server "
+        "sends with the page."
     )
     steps = (
         "`listeners` are there from the start: when `on` hears `event`, its script does something. `steps` come one after the "

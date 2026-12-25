@@ -6669,6 +6669,11 @@ def generate_links_suite(out_dir: Path) -> dict[str, Any]:
         click("help", outside(f"{app}/help", has_tapped=False)), {"user": "types", "id": "search", "text": "A", "expected": []},
         click("help", outside(f"{app}/help")), click("orders", *opens("/orders", 1, 1, "orders")))  # fmt: skip
 
+    add("one_tap_for_one_website", "Opening the browser uses up the tap, as `window.open()` does in a browser. So a script cannot open it again and again.",
+        [browser_link("help", "/help"), link("news", news), tag("TextField", {"id": "search"})],
+        taps("help", outside(f"{app}/help")), click("news", outside(news, has_tapped=False)), {"user": "types", "id": "search", "text": "A", "expected": []},
+        click("news", outside(news)), click("help", outside(f"{app}/help", has_tapped=False)))  # fmt: skip
+
     # A script stops the `click` and does it all by itself
     add("a_stopped_click", "The page hears the tap, and nothing else happens.", [orders, browser_link("help", "/help")], taps("orders", stopped=True), taps("help", stopped=True))
     where_it_was = {"script": "history.replaceState", "url": f"{app}/mail?at=300", "expected": [shows("/mail?at=300", 0, kind=2)]}
@@ -6920,17 +6925,16 @@ def generate_page_calls_suite(out_dir: Path) -> dict[str, Any]:
     doc = {
         "schema_version": 1,
         "spec_version": CLIENT_SPEC_VERSION,
-        "description": "Calls from a page to the app: who may call, which calls need a tap, and the error that the page gets (SPEC.md Sections 7.4 and 8.2). The client answers every call exactly once.",
+        "description": "Calls from a page to the app: who may call, which calls need a tap, and the error that the page gets (SPEC.md Sections 7.4 and 8.2). The client answers every call exactly once. A call that `uses_up_the_tap` leaves none for another call, for the browser or for a file. The engine sees to that, so the client gets `has_user_activation` false for them.",
         "app": {
             "sites": [app, "https://shop.example:8443"],
             "native_functions": ["deleteDraft", "pause", "thumbnail"],
             "capability_ids": sorted({target for target, *_ in capability_calls}),
         },
         "capability_calls": [
-            {"target": target, "method": method, "needs_tap": needs_tap}
-            for target, method, needs_tap, *_ in capability_calls
-        ]
-        + [{"target": "fyre.files", "method": "read", "needs_tap": False}],
+            {"target": target, "method": method, "needs_tap": needs_tap, "uses_up_the_tap": method in ("pick", "save", "share")}
+            for target, method, needs_tap in [*(call[:3] for call in capability_calls), ("fyre.files", "read", False)]
+        ],
         "error_names": {
             "NotFoundError": "Nothing is registered under this name, the capability has no such method, or there is no such file",
             "NotAllowedError": "The page may not make this call, or the user or the system has refused",

@@ -2504,6 +2504,7 @@ class Links:
         self.waits = None
         if way == 2 or f"{parts.scheme}://{parts.netloc}" != self.SITE:
             event = {"event_kind": 8, "url": url, "target": 0, "has_user_activation": self.has_tapped, "window_name": None}
+            self.has_tapped = False  # The browser uses it up.
             return [hears, {"client_gets": event}]
         return [hears, *self.opens(url, way, name)]
 

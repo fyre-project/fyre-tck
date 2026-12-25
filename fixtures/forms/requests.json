@@ -600,6 +600,114 @@
       "differs_in": {}
     },
     {
+      "name": "a_button_that_is_removed_in_submit",
+      "standard": "4.10.22.3",
+      "description": "Its `formaction` and `formmethod` still count, because the form is sent with this button. But it is no part of the form any more, so its own value is missing.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/orders\"><TextField name=\"q\" value=\"cats\"/><HStack id=\"buttons\"><Button id=\"pay\" type=\"submit\" name=\"do\" value=\"pay\" formaction=\"/orders/pay\" formmethod=\"post\">Pay</Button></HStack></WebForm>",
+      "html": "<form id=\"form\" action=\"/orders\"><input name=\"q\" value=\"cats\"/><div id=\"buttons\"><button id=\"pay\" type=\"submit\" name=\"do\" formaction=\"/orders/pay\" formmethod=\"post\" value=\"pay\">Pay</button></div></form>",
+      "listeners": [
+        {
+          "on": "form",
+          "event": "submit",
+          "script": "remove",
+          "id": "buttons"
+        }
+      ],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "pay"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "pay",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "pay"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://app.example/orders/pay",
+        "content_type": "application/x-www-form-urlencoded",
+        "body": "q=cats"
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_button_that_changes_before_it_is_removed",
+      "standard": "4.10.22.3",
+      "description": "What a script changes on it in `submit` counts, too.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/orders\"><TextField name=\"q\" value=\"cats\"/><HStack id=\"buttons\"><Button id=\"pay\" type=\"submit\" formaction=\"/orders/pay\" formmethod=\"post\">Pay</Button></HStack></WebForm>",
+      "html": "<form id=\"form\" action=\"/orders\"><input name=\"q\" value=\"cats\"/><div id=\"buttons\"><button id=\"pay\" type=\"submit\" formaction=\"/orders/pay\" formmethod=\"post\">Pay</button></div></form>",
+      "listeners": [
+        {
+          "on": "form",
+          "event": "submit",
+          "script": "setAttribute",
+          "id": "pay",
+          "name": "formaction",
+          "value": "/orders/later"
+        },
+        {
+          "on": "form",
+          "event": "submit",
+          "script": "remove",
+          "id": "buttons"
+        }
+      ],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "pay"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "pay",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "pay"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://app.example/orders/later",
+        "content_type": "application/x-www-form-urlencoded",
+        "body": "q=cats"
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
       "name": "an_unknown_method",
       "standard": "4.10.19.6",
       "description": "It counts as `get`.",

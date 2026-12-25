@@ -8694,6 +8694,32 @@ def form_request_cases() -> list[dict[str, Any]]:
             'action="/send" method="POST" enctype="TEXT/PLAIN"',
             post("/send", "q=cats\r\n", "text/plain"),
         ),
+        form_case(
+            "a_button_that_is_removed_in_submit",
+            algorithm,
+            "Its `formaction` and `formmethod` still count, because the form is sent with this button. But it is no part of the form "
+            "any more, so its own value is missing.",
+            f'<WebForm id="form" action="/orders">{cats}<HStack id="buttons"><Button id="pay" type="submit" name="do" value="pay" '
+            'formaction="/orders/pay" formmethod="post">Pay</Button></HStack></WebForm>',
+            [press("pay")],
+            "click pay, submit form pay, formdata form",
+            post("/orders/pay", "q=cats"),
+            listeners=[on("submit", "form", "remove", "buttons")],
+        ),
+        form_case(
+            "a_button_that_changes_before_it_is_removed",
+            algorithm,
+            "What a script changes on it in `submit` counts, too.",
+            f'<WebForm id="form" action="/orders">{cats}<HStack id="buttons"><Button id="pay" type="submit" formaction="/orders/pay" '
+            'formmethod="post">Pay</Button></HStack></WebForm>',
+            [press("pay")],
+            "click pay, submit form pay, formdata form",
+            post("/orders/later", "q=cats"),
+            listeners=[
+                on("submit", "form", "setAttribute", "pay", name="formaction", value="/orders/later"),
+                on("submit", "form", "remove", "buttons"),
+            ],
+        ),
         goes(
             "an_unknown_method",
             attributes,
@@ -9895,6 +9921,16 @@ def form_event_cases() -> list[dict[str, Any]]:
             "click yes, submit form yes, formdata form",
             dismiss={"id": "form", "return_value": "yes"},
             differs_in={browser: "It sends no `formdata`, because there is nothing to send." for browser in ("Chrome", "WebKit")},
+        ),
+        form_case(
+            "a_dialog_whose_button_is_removed_in_submit",
+            dialogs,
+            "The page still gets the `value` of the button that the user has pressed.",
+            sheet(f'<HStack id="buttons">{answers}</HStack>'),
+            [press("yes")],
+            "click yes, submit form yes, formdata form",
+            dismiss={"id": "form", "return_value": "yes"},
+            listeners=[on("submit", "form", "remove", "buttons")],
         ),
         form_case(
             "a_dialog_that_closes_without_a_value",

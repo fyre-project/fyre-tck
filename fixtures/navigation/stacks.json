@@ -3,7 +3,7 @@
   "spec_version": "2.0.0",
   "description": "What happens when a client shows the one history in several back stacks, and a new page in one of them drops entries that another one still shows (SPEC.md Sections 9.1 and 9.5).",
   "pages_description": "Every page has the same three tabs, `inbox`, `settings` and `help`, and each tab has a stack with a text field in it. Around it is a form with `post`. Only `/login` has no tabs. The tab starts with a page at `/`, where the inbox is chosen. No script listens at the start. Every entry has another address, so the scenarios name an entry by its address, and a client uses its key.",
-  "scenarios_description": "The user `opens` a link in the chosen tab, `chooses_a_tab`, `goes_back` in its stack by one page or by several, `types` into its text field, `sends_the_form` around it, `answers` a question, or `closes_the_window`. A script calls a method, or listens for `beforeunload` and cancels it. `by` is the number for `history.go`. `client_waits`: the client moves nothing by itself, but asks the engine first, because a page can ask. The last CRANE_EVENT_BEFOREUNLOAD has its entry, or 2147483647 for a page outside of the history. Then the client waits if the user leaves any entry that is not in the history. `client_calls` lists what the client then calls. `left` has the entries that no stack shows any more after that, the upper one first. Every other call is the same as with one stack, so it is not there. A client can also call `forgetEntry` for an entry that the user has left. The engine ignores that. `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Commits are left out, and `tab_id`, and the text in the console. After the step, `history` is what a script sees, and `history.length` is the number of its `urls`. `stacks` has what each stack shows, from the bottom to the top. An empty one shows what the page in front has there. While the engine asks, everything stays as it was. `text` is what the text field in the chosen tab shows.",
+  "scenarios_description": "The user `opens` a link in the chosen tab, with `presentation_hint` 1 for a push or 0 for a page in place, `chooses_a_tab`, `goes_back` in its stack by one page or by several, `types` into its text field, `sends_the_form` around it, `answers` a question, or `closes_the_window`. `by_a_router`: the router of the page stops the `click` of the link and calls `pushState`. A script calls a method, or listens for `beforeunload` and cancels it. `app`: the app `opens` an address by itself, or `says_that_memory_is_critical`. `by` is the number for `history.go`. `client_waits`: the client moves nothing by itself, but asks the engine first, because a page can ask. The last CRANE_EVENT_BEFOREUNLOAD has its entry, or 2147483647 for a page outside of the history. Then the client waits if the user leaves any entry that is not in the history. `client_calls` lists what the client then calls. `left` has the entries that no stack shows any more after that, the upper one first. A native page can stand for several entries, and then all of them are in `left`, the last one first. Every other call is the same as with one stack, so it is not there. A client can also call `forgetEntry` for an entry that the user has left. The engine ignores that. `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Commits are left out, and `tab_id`, and the text in the console. After the step, `history` is what a script sees, and `history.length` is the number of its `urls`. `stacks` has what each stack shows, from the bottom to the top. A native page that stands for several entries shows the last one. An empty one shows what the page in front has there. While the engine asks, everything stays as it was. `text` is what the text field in the chosen tab shows.",
   "scenarios": [
     {
       "id": "a_new_page_in_the_inbox",
@@ -12,9 +12,12 @@
         {
           "user": "opens",
           "url": "https://app.example/mail",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -22,15 +25,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/mail",
                 "entry_index": 1,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -77,9 +77,12 @@
         {
           "user": "opens",
           "url": "https://app.example/profile",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -87,15 +90,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/profile",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -239,9 +239,12 @@
         {
           "user": "opens",
           "url": "https://app.example/other",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -249,15 +252,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/other",
                 "entry_index": 1,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -378,11 +378,13 @@
     },
     {
       "id": "the_same_in_one_document",
-      "description": "Scripts have made all entries with `pushState`. The page stays in front, and hears `popstate` for an entry that comes back.",
+      "description": "A router has made all entries with `pushState`. Each one is a push, because the user has tapped a link for that. The page stays in front, and hears `popstate` for an entry that comes back.",
       "steps": [
         {
-          "script": "history.pushState",
+          "user": "opens",
           "url": "https://app.example/mail",
+          "presentation_hint": 1,
+          "by_a_router": true,
           "client_calls": [],
           "expected": [
             {
@@ -391,7 +393,7 @@
                 "kind": 1,
                 "url": "https://app.example/mail",
                 "entry_index": 1,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -436,8 +438,10 @@
           "text": ""
         },
         {
-          "script": "history.pushState",
+          "user": "opens",
           "url": "https://app.example/profile",
+          "presentation_hint": 1,
+          "by_a_router": true,
           "client_calls": [],
           "expected": [
             {
@@ -446,7 +450,7 @@
                 "kind": 1,
                 "url": "https://app.example/profile",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -588,8 +592,10 @@
           "text": ""
         },
         {
-          "script": "history.pushState",
+          "user": "opens",
           "url": "https://app.example/other",
+          "presentation_hint": 1,
+          "by_a_router": true,
           "client_calls": [],
           "expected": [
             {
@@ -598,7 +604,7 @@
                 "kind": 1,
                 "url": "https://app.example/other",
                 "entry_index": 1,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -678,9 +684,12 @@
         {
           "user": "opens",
           "url": "https://app.example/mail",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -688,15 +697,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/mail",
                 "entry_index": 1,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -743,9 +749,12 @@
         {
           "user": "opens",
           "url": "https://app.example/profile",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -753,15 +762,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/profile",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -815,9 +821,12 @@
         {
           "user": "opens",
           "url": "https://app.example/password",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -825,15 +834,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/password",
                 "entry_index": 3,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -912,9 +918,12 @@
         {
           "user": "opens",
           "url": "https://app.example/reply",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -922,15 +931,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/reply",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -1109,9 +1115,12 @@
         {
           "user": "opens",
           "url": "https://app.example/about",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -1119,15 +1128,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/about",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -1211,9 +1217,12 @@
         {
           "user": "opens",
           "url": "https://app.example/mail",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -1221,15 +1230,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/mail",
                 "entry_index": 1,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -1276,9 +1282,12 @@
         {
           "user": "opens",
           "url": "https://app.example/profile",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -1286,15 +1295,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/profile",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -1348,9 +1354,12 @@
         {
           "user": "opens",
           "url": "https://app.example/password",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -1358,15 +1367,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/password",
                 "entry_index": 3,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -1445,9 +1451,12 @@
         {
           "user": "opens",
           "url": "https://app.example/reply",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -1455,15 +1464,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/reply",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -1592,9 +1598,12 @@
         {
           "user": "opens",
           "url": "https://app.example/about",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -1602,15 +1611,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/about",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -1744,9 +1750,12 @@
         {
           "user": "opens",
           "url": "https://app.example/mail",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -1754,15 +1763,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/mail",
                 "entry_index": 1,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -1809,9 +1815,12 @@
         {
           "user": "opens",
           "url": "https://app.example/profile",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -1819,15 +1828,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/profile",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -1907,9 +1913,12 @@
         {
           "user": "opens",
           "url": "https://app.example/question",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -1917,15 +1926,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/question",
                 "entry_index": 3,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -2008,9 +2014,12 @@
         {
           "user": "opens",
           "url": "https://app.example/reply",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -2018,15 +2027,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/reply",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -2110,9 +2116,12 @@
         {
           "user": "opens",
           "url": "https://app.example/password",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -2120,15 +2129,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/password",
                 "entry_index": 4,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -2329,9 +2335,12 @@
         {
           "user": "opens",
           "url": "https://app.example/mail",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -2339,15 +2348,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/mail",
                 "entry_index": 1,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -2394,9 +2400,12 @@
         {
           "user": "opens",
           "url": "https://app.example/profile",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -2404,15 +2413,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/profile",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -2512,9 +2518,12 @@
         {
           "user": "opens",
           "url": "https://app.example/reply",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -2522,15 +2531,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/reply",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -2656,9 +2662,12 @@
         {
           "user": "opens",
           "url": "https://app.example/answer",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -2666,15 +2675,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/answer",
                 "entry_index": 3,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -2762,9 +2768,12 @@
         {
           "user": "opens",
           "url": "https://app.example/mail",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -2772,15 +2781,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/mail",
                 "entry_index": 1,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -2827,9 +2833,12 @@
         {
           "user": "opens",
           "url": "https://app.example/profile",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -2837,15 +2846,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/profile",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -2981,9 +2987,12 @@
         {
           "user": "opens",
           "url": "https://app.example/other",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -2991,15 +3000,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/other",
                 "entry_index": 1,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -3079,9 +3085,12 @@
         {
           "user": "opens",
           "url": "https://app.example/mail",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -3089,15 +3098,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/mail",
                 "entry_index": 1,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -3144,9 +3150,12 @@
         {
           "user": "opens",
           "url": "https://app.example/profile",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -3154,15 +3163,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/profile",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -3242,9 +3248,12 @@
         {
           "user": "opens",
           "url": "https://app.example/question",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -3252,15 +3261,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/question",
                 "entry_index": 3,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -3343,9 +3349,12 @@
         {
           "user": "opens",
           "url": "https://app.example/password",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -3353,15 +3362,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/password",
                 "entry_index": 3,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -3595,9 +3601,12 @@
         {
           "user": "opens",
           "url": "https://app.example/mail",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -3605,15 +3614,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/mail",
                 "entry_index": 1,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -3660,9 +3666,12 @@
         {
           "user": "opens",
           "url": "https://app.example/profile",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -3670,15 +3679,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/profile",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -3732,9 +3738,12 @@
         {
           "user": "opens",
           "url": "https://app.example/password",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -3742,15 +3751,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/password",
                 "entry_index": 3,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -3925,9 +3931,12 @@
         {
           "user": "opens",
           "url": "https://app.example/mail",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -3935,15 +3944,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/mail",
                 "entry_index": 1,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -3990,9 +3996,12 @@
         {
           "user": "opens",
           "url": "https://app.example/profile",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -4000,15 +4009,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/profile",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -4062,9 +4068,12 @@
         {
           "user": "opens",
           "url": "https://app.example/password",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -4072,15 +4081,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/password",
                 "entry_index": 3,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -4159,9 +4165,12 @@
         {
           "user": "opens",
           "url": "https://app.example/reply",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -4169,15 +4178,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/reply",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -4304,9 +4310,12 @@
         {
           "user": "opens",
           "url": "https://app.example/mail",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -4314,15 +4323,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/mail",
                 "entry_index": 1,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -4369,9 +4375,12 @@
         {
           "user": "opens",
           "url": "https://app.example/profile",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -4379,15 +4388,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/profile",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -4519,9 +4525,12 @@
         {
           "user": "opens",
           "url": "https://app.example/reply",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -4529,15 +4538,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/reply",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             },
@@ -4881,9 +4887,12 @@
         {
           "user": "opens",
           "url": "https://app.example/mail",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -4891,15 +4900,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/mail",
                 "entry_index": 1,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -4946,9 +4952,12 @@
         {
           "user": "opens",
           "url": "https://app.example/profile",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -4956,15 +4965,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/profile",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -5050,9 +5056,12 @@
         {
           "user": "opens",
           "url": "https://app.example/password",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -5060,15 +5069,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/password",
                 "entry_index": 3,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -5214,9 +5220,12 @@
         {
           "user": "opens",
           "url": "https://app.example/reply",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -5224,15 +5233,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/reply",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             },
@@ -5516,9 +5522,12 @@
         {
           "user": "opens",
           "url": "https://app.example/mail",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -5526,15 +5535,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/mail",
                 "entry_index": 1,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -5581,9 +5587,12 @@
         {
           "user": "opens",
           "url": "https://app.example/profile",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -5591,15 +5600,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/profile",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -5685,9 +5691,12 @@
         {
           "user": "opens",
           "url": "https://app.example/password",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -5695,15 +5704,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/password",
                 "entry_index": 3,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -5734,9 +5740,12 @@
         {
           "user": "opens",
           "url": "https://app.example/about",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -5744,15 +5753,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/about",
                 "entry_index": 4,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -5835,9 +5841,12 @@
         {
           "user": "opens",
           "url": "https://app.example/reply",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -5845,15 +5854,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/reply",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             },
@@ -6093,9 +6099,12 @@
         {
           "user": "opens",
           "url": "https://app.example/mail",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -6103,15 +6112,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/mail",
                 "entry_index": 1,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -6158,9 +6164,12 @@
         {
           "user": "opens",
           "url": "https://app.example/profile",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -6168,15 +6177,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/profile",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -6355,13 +6361,13 @@
           "client_calls": [],
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/login"
               }
-            },
-            {
-              "page_hears": "beforeunload"
             },
             {
               "client_gets": {
@@ -6392,7 +6398,7 @@
         {
           "user": "opens",
           "url": "https://app.example/start",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [
             {
               "call": "forgetEntry",
@@ -6405,13 +6411,13 @@
           ],
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "GET",
                 "url": "https://app.example/start"
               }
-            },
-            {
-              "page_hears": "beforeunload"
             },
             {
               "client_gets": {
@@ -6419,7 +6425,7 @@
                 "kind": 0,
                 "url": "https://app.example/start",
                 "entry_index": 1,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             },
@@ -6465,9 +6471,12 @@
         {
           "user": "opens",
           "url": "https://app.example/mail",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -6475,15 +6484,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/mail",
                 "entry_index": 1,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -6530,9 +6536,12 @@
         {
           "user": "opens",
           "url": "https://app.example/profile",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -6540,15 +6549,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/profile",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -6680,9 +6686,12 @@
         {
           "user": "opens",
           "url": "https://app.example/reply",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -6690,15 +6699,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/reply",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             },
@@ -6732,17 +6738,11 @@
           "text": ""
         },
         {
-          "user": "opens",
+          "app": "opens",
           "url": "https://app.example/start",
           "presentation_hint": 5,
           "client_calls": [],
           "expected": [
-            {
-              "server_gets": {
-                "method": "GET",
-                "url": "https://app.example/start"
-              }
-            },
             {
               "page_hears": "beforeunload"
             },
@@ -6783,6 +6783,12 @@
           "accepted": true,
           "client_calls": [],
           "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/start"
+              }
+            },
             {
               "client_gets": {
                 "event_kind": 2,
@@ -6840,9 +6846,12 @@
         {
           "user": "opens",
           "url": "https://app.example/mail",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -6850,15 +6859,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/mail",
                 "entry_index": 1,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -6905,9 +6911,12 @@
         {
           "user": "opens",
           "url": "https://app.example/profile",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -6915,15 +6924,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/profile",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -6977,9 +6983,12 @@
         {
           "user": "opens",
           "url": "https://app.example/password",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -6987,15 +6996,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/password",
                 "entry_index": 3,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -7074,9 +7080,12 @@
         {
           "user": "opens",
           "url": "https://app.example/reply",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -7084,15 +7093,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/reply",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -7256,9 +7262,12 @@
         {
           "user": "opens",
           "url": "https://app.example/mail",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -7266,15 +7275,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/mail",
                 "entry_index": 1,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -7321,9 +7327,12 @@
         {
           "user": "opens",
           "url": "https://app.example/profile",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -7331,15 +7340,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/profile",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -7393,9 +7399,12 @@
         {
           "user": "opens",
           "url": "https://app.example/password",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -7403,15 +7412,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/password",
                 "entry_index": 3,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -7490,9 +7496,12 @@
         {
           "user": "opens",
           "url": "https://app.example/reply",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -7500,15 +7509,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/reply",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -7616,14 +7622,17 @@
     },
     {
       "id": "the_answer_to_a_form",
-      "description": "It comes back like every other page. If the engine does not have it any more, it asks before it sends the form again.",
+      "description": "It is in the place of the page with the form, so the native page of that one stands for both. It comes back like every other page. If the engine does not have it any more, it asks before it sends the form again. When the user goes back, the client names both entries.",
       "steps": [
         {
           "user": "opens",
           "url": "https://app.example/mail",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -7631,15 +7640,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/mail",
                 "entry_index": 1,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -7686,9 +7692,12 @@
         {
           "user": "opens",
           "url": "https://app.example/profile",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -7696,15 +7705,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/profile",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -7736,13 +7742,13 @@
           "client_calls": [],
           "expected": [
             {
+              "page_hears": "beforeunload"
+            },
+            {
               "server_gets": {
                 "method": "POST",
                 "url": "https://app.example/order"
               }
-            },
-            {
-              "page_hears": "beforeunload"
             },
             {
               "client_gets": {
@@ -7771,7 +7777,6 @@
             ],
             "settings": [
               "https://app.example/mail",
-              "https://app.example/profile",
               "https://app.example/order"
             ],
             "help": []
@@ -7819,7 +7824,6 @@
             ],
             "settings": [
               "https://app.example/mail",
-              "https://app.example/profile",
               "https://app.example/order"
             ],
             "help": []
@@ -7829,9 +7833,12 @@
         {
           "user": "opens",
           "url": "https://app.example/reply",
-          "presentation_hint": 0,
+          "presentation_hint": 1,
           "client_calls": [],
           "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
             {
               "server_gets": {
                 "method": "GET",
@@ -7839,15 +7846,12 @@
               }
             },
             {
-              "page_hears": "beforeunload"
-            },
-            {
               "client_gets": {
                 "event_kind": 2,
                 "kind": 0,
                 "url": "https://app.example/reply",
                 "entry_index": 2,
-                "presentation_hint": 0,
+                "presentation_hint": 1,
                 "is_restored": false
               }
             }
@@ -7868,7 +7872,6 @@
             ],
             "settings": [
               "https://app.example/mail",
-              "https://app.example/profile",
               "https://app.example/order"
             ],
             "help": []
@@ -7917,7 +7920,6 @@
             ],
             "settings": [
               "https://app.example/mail",
-              "https://app.example/profile",
               "https://app.example/order"
             ],
             "help": []
@@ -7966,7 +7968,6 @@
             ],
             "settings": [
               "https://app.example/mail",
-              "https://app.example/profile",
               "https://app.example/order"
             ],
             "help": []
@@ -7994,7 +7995,6 @@
             ],
             "settings": [
               "https://app.example/mail",
-              "https://app.example/profile",
               "https://app.example/order"
             ],
             "help": []
@@ -8042,7 +8042,6 @@
             ],
             "settings": [
               "https://app.example/mail",
-              "https://app.example/profile",
               "https://app.example/order"
             ],
             "help": []
@@ -8088,9 +8087,666 @@
             ],
             "settings": [
               "https://app.example/mail",
-              "https://app.example/profile",
               "https://app.example/order"
             ],
+            "help": []
+          },
+          "text": ""
+        },
+        {
+          "user": "goes_back",
+          "by": 1,
+          "client_waits": false,
+          "client_calls": [
+            {
+              "call": "returnToEntry",
+              "url": "https://app.example/mail",
+              "left": [
+                "https://app.example/order",
+                "https://app.example/profile"
+              ]
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/mail",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/mail",
+              "https://app.example/reply",
+              "https://app.example/order"
+            ],
+            "index": 1
+          },
+          "stacks": {
+            "inbox": [
+              "https://app.example/",
+              "https://app.example/mail",
+              "https://app.example/reply"
+            ],
+            "settings": [],
+            "help": []
+          },
+          "text": ""
+        }
+      ]
+    },
+    {
+      "id": "a_place_on_a_page",
+      "description": "It is an entry of its own, but the native page stays. When the user goes back, the client names all entries for which this native page stands, the last one first. Otherwise, the page would still have one, and nobody would ask about the draft.",
+      "steps": [
+        {
+          "user": "opens",
+          "url": "https://app.example/mail",
+          "presentation_hint": 1,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/mail"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/mail",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/mail"
+            ],
+            "index": 1
+          },
+          "stacks": {
+            "inbox": [
+              "https://app.example/",
+              "https://app.example/mail"
+            ],
+            "settings": [],
+            "help": []
+          },
+          "text": ""
+        },
+        {
+          "script": "addEventListener",
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/mail"
+            ],
+            "index": 1
+          },
+          "stacks": {
+            "inbox": [
+              "https://app.example/",
+              "https://app.example/mail"
+            ],
+            "settings": [],
+            "help": []
+          },
+          "text": ""
+        },
+        {
+          "user": "types",
+          "text": "Ada",
+          "client_calls": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 15,
+                "entry_index": 1
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/mail"
+            ],
+            "index": 1
+          },
+          "stacks": {
+            "inbox": [
+              "https://app.example/",
+              "https://app.example/mail"
+            ],
+            "settings": [],
+            "help": []
+          }
+        },
+        {
+          "user": "opens",
+          "url": "https://app.example/mail#top",
+          "presentation_hint": 0,
+          "client_calls": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/mail#top",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            },
+            {
+              "page_hears": "popstate"
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/mail",
+              "https://app.example/mail#top"
+            ],
+            "index": 2
+          },
+          "stacks": {
+            "inbox": [
+              "https://app.example/",
+              "https://app.example/mail#top"
+            ],
+            "settings": [],
+            "help": []
+          },
+          "text": "Ada"
+        },
+        {
+          "user": "goes_back",
+          "by": 1,
+          "client_waits": true,
+          "client_calls": [
+            {
+              "call": "returnToEntry",
+              "url": "https://app.example/",
+              "left": [
+                "https://app.example/mail#top",
+                "https://app.example/mail"
+              ]
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 3,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/mail",
+              "https://app.example/mail#top"
+            ],
+            "index": 2
+          },
+          "stacks": {
+            "inbox": [
+              "https://app.example/",
+              "https://app.example/mail#top"
+            ],
+            "settings": [],
+            "help": []
+          },
+          "text": "Ada"
+        },
+        {
+          "user": "answers",
+          "accepted": false,
+          "client_calls": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 3,
+                "url": "https://app.example/mail#top",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/mail",
+              "https://app.example/mail#top"
+            ],
+            "index": 2
+          },
+          "stacks": {
+            "inbox": [
+              "https://app.example/",
+              "https://app.example/mail#top"
+            ],
+            "settings": [],
+            "help": []
+          },
+          "text": "Ada"
+        },
+        {
+          "user": "goes_back",
+          "by": 1,
+          "client_waits": true,
+          "client_calls": [
+            {
+              "call": "returnToEntry",
+              "url": "https://app.example/",
+              "left": [
+                "https://app.example/mail#top",
+                "https://app.example/mail"
+              ]
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 3,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/mail",
+              "https://app.example/mail#top"
+            ],
+            "index": 2
+          },
+          "stacks": {
+            "inbox": [
+              "https://app.example/",
+              "https://app.example/mail#top"
+            ],
+            "settings": [],
+            "help": []
+          },
+          "text": "Ada"
+        },
+        {
+          "user": "answers",
+          "accepted": true,
+          "client_calls": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": true
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 15,
+                "entry_index": -1
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/mail",
+              "https://app.example/mail#top"
+            ],
+            "index": 0
+          },
+          "stacks": {
+            "inbox": [],
+            "settings": [],
+            "help": []
+          },
+          "text": ""
+        },
+        {
+          "user": "opens",
+          "url": "https://app.example/other",
+          "presentation_hint": 1,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/other"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/other",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/other"
+            ],
+            "index": 1
+          },
+          "stacks": {
+            "inbox": [
+              "https://app.example/",
+              "https://app.example/other"
+            ],
+            "settings": [],
+            "help": []
+          },
+          "text": ""
+        }
+      ]
+    },
+    {
+      "id": "a_page_in_place",
+      "description": "The user has left the mail for the reply, and the native page stands for both. So \"back\" leaves both, and nobody asks a second time about the mail.",
+      "steps": [
+        {
+          "user": "opens",
+          "url": "https://app.example/mail",
+          "presentation_hint": 1,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/mail"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/mail",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/mail"
+            ],
+            "index": 1
+          },
+          "stacks": {
+            "inbox": [
+              "https://app.example/",
+              "https://app.example/mail"
+            ],
+            "settings": [],
+            "help": []
+          },
+          "text": ""
+        },
+        {
+          "script": "addEventListener",
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/mail"
+            ],
+            "index": 1
+          },
+          "stacks": {
+            "inbox": [
+              "https://app.example/",
+              "https://app.example/mail"
+            ],
+            "settings": [],
+            "help": []
+          },
+          "text": ""
+        },
+        {
+          "user": "types",
+          "text": "Ada",
+          "client_calls": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 15,
+                "entry_index": 1
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/mail"
+            ],
+            "index": 1
+          },
+          "stacks": {
+            "inbox": [
+              "https://app.example/",
+              "https://app.example/mail"
+            ],
+            "settings": [],
+            "help": []
+          }
+        },
+        {
+          "user": "opens",
+          "url": "https://app.example/reply",
+          "presentation_hint": 0,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 3,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/mail"
+            ],
+            "index": 1
+          },
+          "stacks": {
+            "inbox": [
+              "https://app.example/",
+              "https://app.example/mail"
+            ],
+            "settings": [],
+            "help": []
+          },
+          "text": "Ada"
+        },
+        {
+          "user": "answers",
+          "accepted": true,
+          "client_calls": [],
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/reply"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/reply",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 15,
+                "entry_index": -1
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/mail",
+              "https://app.example/reply"
+            ],
+            "index": 2
+          },
+          "stacks": {
+            "inbox": [
+              "https://app.example/",
+              "https://app.example/reply"
+            ],
+            "settings": [],
+            "help": []
+          },
+          "text": ""
+        },
+        {
+          "user": "goes_back",
+          "by": 1,
+          "client_waits": false,
+          "client_calls": [
+            {
+              "call": "returnToEntry",
+              "url": "https://app.example/",
+              "left": [
+                "https://app.example/reply",
+                "https://app.example/mail"
+              ]
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": true
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/mail",
+              "https://app.example/reply"
+            ],
+            "index": 0
+          },
+          "stacks": {
+            "inbox": [],
+            "settings": [],
+            "help": []
+          },
+          "text": ""
+        },
+        {
+          "user": "opens",
+          "url": "https://app.example/other",
+          "presentation_hint": 1,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/other"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/other",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/other"
+            ],
+            "index": 1
+          },
+          "stacks": {
+            "inbox": [
+              "https://app.example/",
+              "https://app.example/other"
+            ],
+            "settings": [],
             "help": []
           },
           "text": ""

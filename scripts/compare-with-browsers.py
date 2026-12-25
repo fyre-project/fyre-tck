@@ -939,7 +939,7 @@ def leave(browser: Browser, site: Site, case: dict[str, Any]) -> dict[str, Any]:
     elif is_asked and has_request:
         when = "after_the_request"
     else:
-        when = "without_a_request" if case.get("user") == "closes_the_window" else "before_the_request"
+        when = "without_a_request" if case["what_happens"] in ("the_user_closes_the_window", "another_app") else "before_the_request"
     return {"the_page_hears_it": when, "the_user_is_asked": is_asked}
 
 

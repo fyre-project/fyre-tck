@@ -1793,6 +1793,7 @@ const Step = struct {
     by: i64 = 1,
     to: f64 = 0,
     presentation_hint: u8 = 0,
+    by_a_router: bool = false,
     /// The element that is clicked, or into which the user types. A script can stop the `click`.
     id: ?[]const u8 = null,
     stopped: bool = false,
@@ -1822,8 +1823,9 @@ const Command = struct { op: []const u8, id: []const u8, y: ?i64 = null, anchor:
 const Page = struct { url: []const u8, listener: ?[]const u8 = null, answers_after_ms: u64 = 0, is_touched: bool = false };
 
 const site = "https://app.example";
-/// With a text field for each tab that a page can have
-const some_page = "<WebForm method=\"post\"><Button type=\"submit\"/><TextField id=\"inbox\"/><TextField id=\"settings\"/><TextField id=\"help\"/></WebForm>";
+/// With a text field for each tab that a page can have, and with a link for a push and one in place
+const some_page = "<WebForm method=\"post\"><Button type=\"submit\"/><TextField id=\"inbox\"/><TextField id=\"settings\"/><TextField id=\"help\"/>" ++
+    "<NavigationLink id=\"push\"/><HyperlinkButton id=\"in place\"/></WebForm>";
 
 /// The client, the scripts of the page and the server of an app with one tab. `log` has what they get, as it stands in the cases.
 const App = struct {
@@ -1849,6 +1851,7 @@ const App = struct {
         .{ .tag_name = "TextField", .form_role = .control, .control_state_schema = .text, .value_attributes = &.{"value"} },
         .{ .tag_name = "NavigationLink", .link_attributes = &.{"destination"}, .link_opens = .push },
         .{ .tag_name = "Link", .link_attributes = &.{ "destination", "href" }, .link_opens = .in_browser },
+        .{ .tag_name = "HyperlinkButton", .link_attributes = &.{"NavigateUri"} },
     },
     stops_clicks: bool = false,
     /// The IDs of the elements that were clicked. If there are any, a navigation event also has the one that has led there.
@@ -1888,7 +1891,7 @@ const App = struct {
     fn openPages(self: *App, pages: []const Page, is_script_closable: bool) !void {
         try self.openTab("", is_script_closable);
         for (pages) |page| {
-            capi.crane_mock_host_navigate(self.host, self.tab_id, .fromSlice(page.url), 0);
+            capi.crane_mock_host_navigate(self.host, self.tab_id, .fromSlice(page.url), 1);
             if (page.listener != null) try self.listen(page.listener, page.answers_after_ms);
             if (page.is_touched) try self.dispatch(.{ .key = .{ .node_id = null, .key = "a", .code = "KeyA", .is_down = true, .modifiers = 0 } });
         }
@@ -2171,14 +2174,26 @@ const App = struct {
         capi.crane_mock_host_return_to_entry(self.host, self.tab_id, .fromSlice(self.keys.get(url).?), .fromSlice(url), .fromSlice(try self.list(keys)));
     }
 
+    fn setAttribute(self: *App, node_id: u64, name: []const u8, value: []const u8) !void {
+        var ops = wire.Encoder.init(self.arena);
+        try ops.writeU32(1);
+        try ops.writeRenderOp(&.{ .set_attribute = .{ .node_id = node_id, .name = name, .value = value } });
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_emit_ops(self.host, self.tab_id, .fromSlice(ops.buf.items), .fromSlice(""), false, 0, null));
+    }
+
     /// Changes the address of the form, and returns it.
     fn formTo(self: *App, url: []const u8) !types.SubtreeNode {
         const form_node = try self.form();
-        var ops = wire.Encoder.init(self.arena);
-        try ops.writeU32(1);
-        try ops.writeRenderOp(&.{ .set_attribute = .{ .node_id = form_node.id, .name = "action", .value = url } });
-        try std.testing.expectEqual(.ok, capi.crane_mock_host_emit_ops(self.host, self.tab_id, .fromSlice(ops.buf.items), .fromSlice(""), false, 0, null));
+        try self.setAttribute(form_node.id, "action", url);
         return form_node;
+    }
+
+    /// The user taps a link with this address. A page without one stands for the same.
+    fn follow(self: *App, url: []const u8, hint: u8) !void {
+        const name, const attribute = if (hint == 1) .{ "push", "destination" } else .{ "in place", "NavigateUri" };
+        const link = self.withId(name) catch return capi.crane_mock_host_navigate(self.host, self.tab_id, .fromSlice(url), hint);
+        try self.setAttribute(link, attribute, url);
+        try self.dispatch(.{ .activate = link });
     }
 
     fn act(self: *App, step: *const Step) !void {
@@ -2216,7 +2231,12 @@ const App = struct {
             },
             .chooses_a_tab => self.tab = step.tab,
             .says_that_memory_is_critical => capi.crane_mock_host_notify_memory_pressure(host, 1),
-            .opens, .follows_a_link => capi.crane_mock_host_navigate(host, tab_id, .fromSlice(step.url), step.presentation_hint),
+            .opens => if (step.by_a_router) {
+                // Without an address, only the script knows where the link leads.
+                try self.dispatch(.{ .activate = try self.withId("push") });
+                try self.run(0, "history.pushState", &.{step.url});
+            } else capi.crane_mock_host_navigate(host, tab_id, .fromSlice(step.url), step.presentation_hint),
+            .follows_a_link => try self.follow(step.url, step.presentation_hint),
             .taps => {
                 self.stops_clicks = step.stopped;
                 try self.dispatch(.{ .activate = try self.withId(step.id.?) });
@@ -2414,10 +2434,7 @@ test "fyre-tck which addresses a link can have" {
         try std.testing.expectEqual(.ok, capi.crane_mock_host_load_vml(app.host, app.tab_id, .fromSlice(case.page.?), .fromSlice(page), null));
         const node_id = try app.withId("a");
         // As a script writes it. The parser would change some of the letters.
-        var ops = wire.Encoder.init(arena);
-        try ops.writeU32(1);
-        try ops.writeRenderOp(&.{ .set_attribute = .{ .node_id = node_id, .name = "destination", .value = case.address } });
-        try std.testing.expectEqual(.ok, capi.crane_mock_host_emit_ops(app.host, app.tab_id, .fromSlice(ops.buf.items), .fromSlice(""), false, 0, null));
+        try app.setAttribute(node_id, "destination", case.address);
         app.log.clearRetainingCapacity();
         try app.dispatch(.{ .activate = node_id });
         const expected = if (!case.expected.allowed)
@@ -2426,8 +2443,10 @@ test "fyre-tck which addresses a link can have" {
             try std.fmt.allocPrint(arena, "{{\"client_gets\":{{\"event_kind\":8,\"url\":\"{s}\",\"target\":0,\"has_user_activation\":true,\"window_name\":null}}}}", .{case.expected.resolved[0].?})
         else
             try std.fmt.allocPrint(arena, "{{\"server_gets\":{{\"method\":\"GET\",\"url\":\"{s}\"}}}}", .{case.expected.resolved[0].?});
-        try std.testing.expectEqualStrings(expected, app.log.items[0]);
-        if (!case.expected.allowed) try std.testing.expectEqual(1, app.log.items.len);
+        // A page of the app hears `beforeunload` first.
+        const leads_to_page = case.expected.allowed and !std.mem.eql(u8, case.used_for, "link");
+        try std.testing.expectEqualStrings(expected, app.log.items[@intFromBool(leads_to_page)]);
+        if (!leads_to_page) try std.testing.expectEqual(1, app.log.items.len);
     }
 }
 

@@ -1712,6 +1712,7 @@ class PagesThatAsk:
         self.covered = pages[:-1]  # In the order in which that has happened
         self.is_script_closable = scenario["is_script_closable"]
         self.log: list[dict[str, Any]] = []
+        self.failed: Any = None  # Repeats the last navigation that has failed
         self.departure: dict[str, Any] | None = None  # What waits for a page or for the user
         self.told = self.entry_that_can_ask()
 
@@ -1792,6 +1793,8 @@ class PagesThatAsk:
             self.client_gets(4)
         elif action in ("closes_the_window", "window.close"):
             self.leave(everything, lambda: self.client_gets(16))
+        elif action == "retries" and self.failed:
+            self.failed(can_ask=False)
         elif action in ("reloads", "location.reload", "retries"):
             self.leave([self.front], lambda: self.load_again(step), can_ask="app" not in step)
         elif action in ("goes_back", "history.back", "goes_through_the_history", "history.go"):
@@ -1818,7 +1821,7 @@ class PagesThatAsk:
 
     def open(self, action: str, step: dict[str, Any]) -> None:
         url, is_form = step["url"], action in ("sends_the_form", "form.submit")
-        if action == "sends_the_form":
+        if action in ("sends_the_form", "follows_a_link"):  # Whoever taps on something has touched the page.
             self.touch()
         site = "/".join(self.url.split("/")[:3])
         if not url.startswith(site + "/"):
@@ -1827,14 +1830,20 @@ class PagesThatAsk:
         if "#" in url and url.split("#")[0] == self.url.split("#")[0]:
             self.change_address(url, is_new_entry=True)
             return
-        if is_form and url == self.url:
-            self.leave([self.front], lambda: (self.server_gets(url, "POST"), self.show(url, 2)))
-            return
-        self.server_gets(url, "POST" if is_form else "GET")
-        answer = step["answers"][0] if step["answers"] else None
+        hint = 2 if action == "location.replace" or url == self.url else step.get("presentation_hint", 0)
+
+        def ask_and_load(answers: list[dict[str, Any]], can_ask: bool = True) -> None:
+            self.leave(self.lost_with(hint), lambda: self.load(url, "POST" if is_form else "GET", hint, answers), can_ask=can_ask)
+
+        self.failed = lambda can_ask: ask_and_load([], can_ask)
+        ask_and_load(step["answers"])
+
+    def load(self, url: str, method: str, hint: int, answers: list[dict[str, Any]]) -> None:
+        self.server_gets(url, method)
+        answer = answers[0] if answers else None
         if answer is None:
-            hint = 2 if action == "location.replace" or url == self.url else step.get("presentation_hint", 0)
-            self.leave(self.lost_with(hint), lambda: self.show(url, hint), stays=lambda: self.show(url, 0) if is_form else None)
+            self.failed = None
+            self.show(url, hint)
         elif "Content-Type" in answer["headers"]:
             file = {"name": url.split("/")[-1], "type": answer["headers"]["Content-Type"], "size": None, "is_attachment": False}
             self.client_gets(17, url=url, **file, has_user_activation=True)
@@ -1842,11 +1851,12 @@ class PagesThatAsk:
             self.client_gets(5, url=url, status_code=answer["status"], is_offline=False)
 
     def lost_with(self, hint: int) -> list[dict[str, Any]]:
-        """The pages that have no entry any more when the new one is there. What a new page drops stays outside of the history."""
+        """The pages that make room for the new one. What it drops from the history stays outside of it."""
         if hint == 5:
             return [page for _, page in self.entries + self.outside]
         others = [page for index, (_, page) in enumerate(self.entries) if index != self.current]
-        return [self.front] if hint == 2 and not any(page is self.front for page in others) else []
+        has_another_entry = hint == 2 and any(page is self.front for page in others)
+        return [self.front] if hint in (0, 2) and not has_another_entry else []
 
     # --- Who has to agree
 
@@ -1899,6 +1909,8 @@ class PagesThatAsk:
 
     def show(self, url: str, hint: int) -> None:
         self.covered.append(self.front)
+        if hint == 0:  # The user has left the page before it.
+            self.front["has_cancelled"] = False
         if hint == 5:
             self.entries, self.outside, self.current = [], [], 0
         elif hint == 2:
@@ -1964,6 +1976,7 @@ class SeveralStacks:
         first = "https://app.example/"
         self.documents = {first: self.new_document()}  # By the entries. One document can have several.
         self.homes: dict[str, tuple[str, list[str]]] = {}  # In which stack each entry was, and what was below it
+        self.before: dict[str, list[str]] = {}  # The entries before this one that have the same native page, the last one first
         self.history, self.index = [first], 0
         self.left: set[str] = set()  # The user has gone back from these.
         self.outside: list[str] = []
@@ -1983,7 +1996,8 @@ class SeveralStacks:
         return self.documents[self.front]
 
     def shows(self, entry: str) -> bool:
-        return any(entry in stack for stack in self.stacks.values())
+        """Whether a native page in one of the stacks stands for this entry"""
+        return any(entry in (top, *self.before.get(top, [])) for stack in self.stacks.values() for top in stack)
 
     def can_ask(self, document: dict[str, Any]) -> bool:
         return document["asks"] and document["is_touched"] and document["is_kept"]
@@ -2082,21 +2096,34 @@ class SeveralStacks:
         self.ask(self.lost_with(self.history + self.outside), lambda: self.client_gets(16))
 
     def on_opens(self, step: dict[str, Any]) -> None:
-        self.server_gets(step["url"])
+        url, hint = step["url"], step["presentation_hint"]
+        if step.get("by_a_router"):
+            self.add_entry(url, self.document, kind=1, hint=hint)
+            return
+        if url.partition("#")[0] == self.front:  # A place on the page
+            self.add_entry(url, self.document, kind=1, hint=0)
+            self.hears("popstate")
+            return
         self.hears("beforeunload")
-        if step["presentation_hint"] == 5:
-            self.ask(self.lost_with(self.history + self.outside), lambda: self.start_anew(step["url"]))
-        else:
-            self.add_entry(step["url"], self.new_document(), kind=0)
+
+        def goes_on() -> None:
+            self.server_gets(url)
+            if hint == 5:
+                self.start_anew(url)
+            else:
+                self.add_entry(url, self.new_document(), kind=0, hint=hint)
+
+        self.ask(self.lost_with(self.history + self.outside) if hint == 5 else [self.document] if hint == 0 else [], goes_on)
 
     def on_sends_the_form(self, step: dict[str, Any]) -> None:
-        self.server_gets(step["url"], "POST")
         self.hears("beforeunload")
         self.document["is_touched"] = True
-        self.add_entry(step["url"], self.new_document("POST"), kind=0)
 
-    def on_history_pushState(self, step: dict[str, Any]) -> None:
-        self.add_entry(step["url"], self.document, kind=1)
+        def goes_on() -> None:
+            self.server_gets(step["url"], "POST")
+            self.add_entry(step["url"], self.new_document("POST"), kind=0, hint=0)
+
+        self.ask([self.document], goes_on)
 
     def on_chooses_a_tab(self, step: dict[str, Any]) -> None:
         self.tab = step["tab"]
@@ -2110,12 +2137,14 @@ class SeveralStacks:
         popped = [stack.pop() for _ in range(step["by"])]
         target = stack[-1]
         self.forget_short_stacks()
-        self.go_to(target, [entry for entry in popped if not self.shows(entry)], before)
+        # A native page can stand for several entries, and the user leaves all of them.
+        left = [other for entry in popped if not self.shows(entry) for other in (entry, *self.before.get(entry, []))]
+        self.go_to(target, left, before)
 
     def on_location_replace(self, step: dict[str, Any]) -> None:
         """The new page has no tabs, so all stacks are gone."""
-        self.server_gets(step["url"])
         self.hears("beforeunload")
+        self.server_gets(step["url"])
         self.documents[step["url"]] = self.new_document(has_tabs=False)
         self.history[self.index] = step["url"]
         self.stacks = {tab: [] for tab in self.stacks}
@@ -2150,16 +2179,21 @@ class SeveralStacks:
         self.history = [*self.history[:place], entry]
         self.index = place
 
-    def add_entry(self, url: str, document: dict[str, Any], kind: int) -> None:
+    def add_entry(self, url: str, document: dict[str, Any], kind: int, hint: int) -> None:
         if self.document["has_tabs"]:  # Otherwise, the page covers everything.
             stack = self.stacks[self.tab] or [self.front]
+            if hint == 0:  # The native page on top of the stack also stands for the new entry.
+                self.before[url] = [self.front, *self.before.get(self.front, [])]
+                stack = stack[:-1]
             self.homes[url] = (self.tab, list(stack))
             self.stacks[self.tab] = [*stack, url]
         if document is not self.document:
             self.cover()
+            if hint == 0:  # The user has left the page before it.
+                self.document["asks"] = False
         self.documents[url] = document
         self.put(url, self.index + 1)
-        self.navigates(kind)
+        self.navigates(kind, hint)
 
     def start_anew(self, url: str) -> None:
         self.stacks = {tab: [] for tab in self.stacks}
@@ -2228,9 +2262,11 @@ class WithinAPage:
 
     def __init__(self, url: str, vml: str) -> None:
         self.stack = [(view.get("id"), view.tag) for view in ElementTree.fromstring(vml).find(".//VStack")]
-        self.entries: list[dict[str, Any]] = [{"url": url, "page": 0, "y": 0, "scrolls_by_itself": False}]
+        # `native` is the native page of the client that stands for the entry.
+        self.entries: list[dict[str, Any]] = [{"url": url, "page": 0, "native": 0, "y": 0, "scrolls_by_itself": False}]
         self.index = 0
-        self.last_page = 0
+        self.last_page = self.last_native = 0
+        self.shown = {0: self.entry}  # The entry at which each native page was last
         # The focus and the target of each page that is still there, and at which entry it was when another one has covered it
         self.pages: dict[int, dict[str, Any]] = {0: {"focus": None, "target": None}}
         self.goes_to_place()
@@ -2289,25 +2325,33 @@ class WithinAPage:
         is_other_place = old_url.partition("#")[1:] != new_url.partition("#")[1:]
         return [{"page_hears": "popstate"}, *commands, *([{"page_hears": "hashchange"}] if is_other_place else [])]
 
-    def add_entry(self, url: str, page: int, replaces: bool = False) -> None:
+    def add_entry(self, url: str, page: int, hint: int = 0) -> None:
         old = self.entry if page == self.entry["page"] else {"y": 0, "scrolls_by_itself": False}
-        self.entries[self.index + (not replaces) :] = [{**old, "url": url, "page": page}]
+        self.last_native += 1
+        native = self.last_native if hint == 1 else self.entry["native"]
+        self.entries[self.index + (hint != 2) :] = [{**old, "url": url, "page": page, "native": native}]
         self.index = len(self.entries) - 1
 
-    def visit(self, url: str, replaces: bool = False) -> list[dict[str, Any]]:
+    def native_stack(self) -> list[str]:
+        """The address that each native page shows, from the bottom to the top"""
+        self.shown[self.entry["native"]] = self.entry
+        natives = dict.fromkeys(entry["native"] for entry in self.entries[: self.index + 1])
+        return [self.shown[native]["url"] for native in natives]
+
+    def visit(self, url: str, hint: int) -> list[dict[str, Any]]:
         self.page["was_at"] = self.entry
         self.last_page += 1
         self.pages[self.last_page] = {"focus": None, "target": None}
-        self.add_entry(url, self.last_page, replaces)
-        asks = [{"server_gets": {"method": "GET", "url": url.partition("#")[0]}}, {"page_hears": "beforeunload"}]
-        return [*asks, self.says(0, hint=2 if replaces else 0), *self.goes_to_place()]
+        self.add_entry(url, self.last_page, hint)
+        asks = [{"page_hears": "beforeunload"}, {"server_gets": {"method": "GET", "url": url.partition("#")[0]}}]
+        return [*asks, self.says(0, hint), *self.goes_to_place()]
 
-    def follow(self, url: str, replaces: bool = False) -> list[dict[str, Any]]:
+    def follow(self, url: str, replaces: bool = False, hint: int = 0) -> list[dict[str, Any]]:
         old = self.entry["url"]
         if "#" not in url or url.partition("#")[0] != old.partition("#")[0]:
-            return self.visit(url, replaces)
+            return self.visit(url, 2 if replaces else hint)
         is_new = url != old and not replaces
-        self.add_entry(url, self.entry["page"], not is_new)
+        self.add_entry(url, self.entry["page"], 0 if is_new else 2)
         return [self.says(1 if is_new else 2), *self.hears(old, url, self.goes_to_place())]
 
     def reload(self) -> list[dict[str, Any]]:
@@ -2350,7 +2394,7 @@ class WithinAPage:
                 next_place = step["value"].removeprefix("#")
                 return self.follow(f"{old}#{next_place}") if next_place != place else []
             case "follows_a_link" | "location.replace" as way:
-                return self.follow(step["url"], replaces=way == "location.replace")
+                return self.follow(step["url"], replaces=way == "location.replace", hint=step.get("presentation_hint", 0))
             case "reloads":
                 return self.reload()
         return []
@@ -2415,7 +2459,7 @@ class Links:
         self.waits = None
         self.last_page += 1
         self.adds(url, self.last_page, replaces=hint == 2)
-        asks = [{"server_gets": {"method": method, "url": url.partition("#")[0]}}, {"page_hears": "beforeunload"}]
+        asks = [{"page_hears": "beforeunload"}, {"server_gets": {"method": method, "url": url.partition("#")[0]}}]
         return [*asks, self.says(0, hint, source)]
 
     def clicks(self, name: str, is_stopped: bool) -> list[dict[str, Any]]:
@@ -3843,6 +3887,7 @@ class TestLeaving(unittest.TestCase):
         self.assertEqual(set(ends), set(self.doc["what_happens"]))
         for name, row in self.doc["what_happens"].items():
             with self.subTest(name):
+                self.assertIsInstance(row["the_page_hears_it"], bool)
                 everything = {"asked": {"yes", "no", "hangs", "untouched"}, "heard": {"not_asked", "hangs"}, "silent": {"not_asked"}}
                 kind = "asked" if row["the_user_can_be_asked"] else "heard" if row["the_page_hears_it"] else "silent"
                 self.assertLessEqual(everything[kind], ends[name])
@@ -3952,6 +3997,13 @@ class TestFiles(unittest.TestCase):
                 self.assertLessEqual(len(case["name"].encode()), 200)
                 self.assertNotRegex(case["name"], "^[. ]|[. ]$|[/\\\\\x00-\x1f\u202e]")
 
+    def test_the_page_hears_it_before_the_request(self) -> None:
+        for scenario in self.doc["scenarios"]:
+            for step in scenario["steps"]:
+                kinds = [next(iter(entry)) for entry in step["expected"]]
+                opens = (step.get("user") or step.get("script")) in ("follows_a_link", "sends_the_form", "location.assign")
+                self.assertEqual(kinds[:2] == ["page_hears", "server_gets"], opens, scenario["id"])
+
     def test_loading_follows_the_rules(self) -> None:
         for scenario in self.doc["scenarios"]:
             with self.subTest(scenario["id"]):
@@ -4052,7 +4104,8 @@ class TestWithinAPage(unittest.TestCase):
                 model = WithinAPage(scenario["url"], scenario["vml"])
                 for number, step in enumerate(scenario["steps"], 1):
                     self.assertEqual(model.run(step), step["expected"], f"step {number}")
-                    found = {"scrolled_to": model.entry["y"], "focus": model.page["focus"], "target": model.page["target"]}
+                    page = {"focus": model.page["focus"], "target": model.page["target"]}
+                    found = {"scrolled_to": model.entry["y"], **page, "stack": model.native_stack()}
                     self.assertEqual(found, {name: step[name] for name in found}, f"step {number}")
 
     def test_the_readme_has_the_right_number(self) -> None:

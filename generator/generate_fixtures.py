@@ -17,7 +17,7 @@ import json
 import re
 import struct
 from pathlib import Path
-from typing import Any, Callable, Iterator
+from typing import Any, Callable, Iterator, NamedTuple
 from xml.etree import ElementTree
 from xml.sax.saxutils import escape
 
@@ -338,6 +338,17 @@ class WireEncoder:
         self.write_str(failure["message"])
         self.write_opt_i32(failure["status_code"])
         self.write_bool(failure["is_offline"])
+
+    def write_navigation_started(self, started: dict[str, Any]) -> None:
+        self.write_u64(started["tab_id"])
+        self.write_str(started["url"])
+        self.write_opt_str(started["entry_key"])
+        self.write_u8(started["presentation_hint"])
+        self.write_opt_u64(started["source_node_id"])
+
+    def write_navigation_aborted(self, aborted: dict[str, Any]) -> None:
+        self.write_u64(aborted["tab_id"])
+        self.write_u8(aborted["reason"])
 
     def write_connection_state(self, state: dict[str, Any]) -> None:
         self.write_u8(state["tag"])
@@ -1296,6 +1307,21 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         event_kind=18,
     )
 
+    # A link for a push, and then a step back to a page that the engine does not have any more
+    started = [
+        {"tab_id": 1, "url": "https://app.example/report", "entry_key": None, "presentation_hint": 1, "source_node_id": 21},
+        {"tab_id": 1, "url": "https://app.example/", "entry_key": "entry-1", "presentation_hint": 0, "source_node_id": None},
+    ]
+    add_bundle("host_event_navigation_started", "NavigationStarted", WireEncoder.write_navigation_started, started, event_kind=19)
+    reasons = ("superseded", "stopped", "no page", "file", "failure", "other website")
+    add_bundle(
+        "host_event_navigation_aborted",
+        "NavigationAborted",
+        WireEncoder.write_navigation_aborted,
+        [{"tab_id": 1, "reason": reason, "reason_name": name} for reason, name in enumerate(reasons)],
+        event_kind=20,
+    )
+
     # -----------------------------------------------------------------------
     # Everything else that a client sends
     # -----------------------------------------------------------------------
@@ -1660,6 +1686,14 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         encode(WireEncoder.write_file_progress, {"id": 14, "tab_id": 1, "received": 0, "state": 4}),
         ["InvalidTag"],
         "The state 4 of a file is unknown; only 0 (loading) to 3 (cannot be written) are valid.",
+    )
+
+    add_invalid(
+        "invalid_abort_reason",
+        "NavigationAborted",
+        encode(WireEncoder.write_navigation_aborted, {"tab_id": 1, "reason": 6}),
+        ["InvalidTag"],
+        "The reason 6 is unknown; only 0 (superseded) to 5 (other website) are valid.",
     )
 
     unknown_state = {**state_attribute("placeholder", "PlaceholderText"), "state": 11}
@@ -6754,6 +6788,309 @@ def generate_links_suite(out_dir: Path) -> dict[str, Any]:
         "scenarios": scenarios,
     }
     write_json(out_dir / "navigation" / "links.json", doc)
+    return doc
+
+
+class Way(NamedTuple):
+    """How a page begins to load: from which page of the app, with what, and as which entry of the history"""
+
+    id: str
+    text: str
+    action: dict[str, Any]
+    begun_by: str  # "user", "script" or "client"
+    path: str
+    hint: int = 0
+    source: str | None = None
+    method: str = "GET"
+    entry: int | None = None  # Only for a step and a reload
+    comes_at: int = 3
+
+
+def generate_loading_suite(out_dir: Path) -> dict[str, Any]:
+    app = "https://app.example"
+    scenarios: list[dict[str, Any]] = []
+
+    def link(name: str, address: str) -> str:
+        return tag("HyperlinkButton", {"id": name, "NavigateUri": address}, "A link")
+
+    def form(action: str, button: str, **more: str) -> str:
+        field = tag("TextField", {"id": f"{button} what", "name": "what", "value": "tea"})
+        return tag("WebForm", {"id": f"{button} form", "action": action, **more}, field + tag("Button", {"id": button, "type": "submit"}, "Go"))
+
+    views = [
+        tag("NavigationLink", {"id": "report", "destination": "/report"}, "A link"),
+        link("prices", "/prices"), link("this page", "/news"), link("place", "#there"),
+        link("news site", "https://news.example/today"), link("mail", "mailto:help@app.example"),
+        form("/search", "search"), form("/orders", "order", method="post"), form("/print", "print", target="_blank"),
+        tag("Button", {"id": "button"}, "A button"), tag("Text", {"id": "there"}, "A heading"),
+    ]  # fmt: skip
+    vml = f"<vml><body>{tag('VStack', {}, ''.join(views))}</body></vml>"
+
+    # What happens, one after the other
+    def client(event_kind: int, **fields: Any) -> dict[str, Any]:
+        return {"client_gets": {"event_kind": event_kind, **fields}}
+
+    def loads(path: str, hint: int = 0, source: str | None = None, entry: int | None = None) -> dict[str, Any]:
+        return client(19, url=app + path, entry_index=entry, presentation_hint=hint, source=source)
+
+    def ends(reason: int) -> dict[str, Any]:
+        return client(20, reason=reason)
+
+    def shows(path: str, entry: int, hint: int = 0, source: str | None = None, kind: int = 0, is_restored: bool = False) -> dict[str, Any]:
+        place = {"kind": kind, "url": app + path, "entry_index": entry}
+        return client(2, **place, presentation_hint=hint, is_restored=is_restored, source=source)
+
+    def server_gets(path: str, method: str = "GET") -> dict[str, Any]:
+        return {"server_gets": {"method": method, "url": app + path}}
+
+    def outside(url: str, target: int = 0, has_tapped: bool = True) -> dict[str, Any]:
+        return client(8, url=url, target=target, has_user_activation=has_tapped, window_name=None)
+
+    leaves = {"page_hears": "beforeunload"}
+    stays = shows("/news", 2, kind=3)
+
+    # What somebody does
+    def step(action: dict[str, Any], *expected: dict[str, Any]) -> dict[str, Any]:
+        return {**action, "expected": list(expected)}
+
+    def answers(path: str, *expected: dict[str, Any], status: int | None = None, body: str = "", **headers: str) -> dict[str, Any]:
+        """Without a status, the server sends the page."""
+        names = {name.replace("_", "-"): value for name, value in headers.items()}
+        answer = {} if status is None else {"answer": {"status": status, "headers": names, "body": body}}
+        return step({"server": "answers", "url": app + path, **answer}, *expected)
+
+    def add(name: str, description: str, *steps: dict[str, Any], starts_empty: bool = False) -> None:
+        scenarios.append({"id": name, "description": description, "starts_empty": starts_empty, "steps": list(steps)})
+
+    taps, script = (lambda name: {"user": "taps", "id": name}), (lambda name, **more: {"script": name, **more})
+
+    # Every scenario begins like this. "Back" leads to an entry that a script has made. The engine does not have its page any more, so
+    # it has to ask the server.
+    tab = "/start?tab=2"
+    first_steps = [
+        step({"app": "opens", "url": f"{app}/start", "presentation_hint": 0}, loads("/start"), server_gets("/start")),
+        answers("/start", shows("/start", 0)),
+        step(script("history.pushState", url=app + tab), shows(tab, 1, kind=1)),
+        step({"app": "opens", "url": f"{app}/news", "presentation_hint": 0}, leaves, loads("/news"), server_gets("/news")),
+        answers("/news", shows("/news", 2)),
+        step({"client": "says_that_memory_is_critical"}),
+    ]
+
+    a_link = Way("a_link", "The user taps a link.", taps("prices"), "user", "/prices", source="prices")
+    ways = [
+        a_link,
+        Way("a_link_for_a_push", "The user taps a link for a push.", taps("report"), "user", "/report", 1, "report"),
+        Way("a_link_to_this_page", "The user taps a link to the page itself.", taps("this page"), "user", "/news", 2, "this page", comes_at=2),
+        Way("a_form", "The user sends a form.", taps("search"), "user", "/search?what=tea", source="search"),
+        Way("a_form_with_post", "The user sends a form with `post`.", taps("order"), "user", "/orders", source="order", method="POST"),
+        Way("a_script_opens_an_address", "A script opens an address.", script("location.assign", url=f"{app}/login"), "script", "/login"),
+        Way("a_script_replaces_the_page", "A script opens an address in place of the page.",
+            script("location.replace", url=f"{app}/login"), "script", "/login", 2, comes_at=2),
+        Way("a_script_reloads", "A script loads the page again.", script("location.reload"), "script", "/news", entry=2, comes_at=2),
+        Way("a_script_goes_back", "A script goes back.", script("history.go", by=-1), "script", tab, entry=1, comes_at=1),
+        Way("a_script_clicks_a_link", "A script clicks a link for a push.", script("click", id="report"), "script", "/report", 1, "report"),
+        Way("a_script_sends_a_form", "A script sends a form.", script("submit", id="order form"), "script", "/orders", method="POST"),
+        Way("the_app_opens_an_address", "The app opens an address.", {"app": "opens", "url": f"{app}/help", "presentation_hint": 0}, "client", "/help"),
+        Way("the_app_opens_a_push", "The app opens an address as a push, for example after a tap on a notification.",
+            {"app": "opens", "url": f"{app}/help", "presentation_hint": 1}, "client", "/help", 1),
+        Way("the_app_opens_a_sheet", "The app opens an address in a sheet.", {"app": "opens", "url": f"{app}/help", "presentation_hint": 3}, "client", "/help", 3),
+        Way("the_user_reloads", "The user loads the page again.", {"user": "reloads"}, "client", "/news", entry=2, comes_at=2),
+        Way("the_user_goes_back", "The user goes back.", {"user": "goes_back", "by": 1}, "client", tab, entry=1, comes_at=1),
+    ]  # fmt: skip
+    by_id = {way.id: way for way in ways}
+
+    def is_step(way: Way) -> bool:
+        return way.entry == 1
+
+    def begins(way: Way) -> list[dict[str, Any]]:
+        return [loads(way.path, way.hint, way.source, way.entry), server_gets(way.path, way.method)]
+
+    def comes(way: Way) -> dict[str, Any]:
+        return shows(way.path, way.comes_at, way.hint, way.source)
+
+    def ends_by(way: Way, reason: int, newer: Way | None = None) -> list[dict[str, Any]]:
+        """The client can have gone back already. So it hears which page stays, unless another step or a failure tells it."""
+        stays_too = is_step(way) and reason != 4 and not (newer and is_step(newer))
+        return [*([stays] if stays_too else []), ends(reason)]
+
+    # The page comes, or it does not
+    for way in ways:
+        add(way.id, f"{way.text} The client hears of it before the server does.", step(way.action, leaves, *begins(way)), answers(way.path, comes(way)))
+        add(f"{way.id}_for_nothing", f"{way.text} The server answers with `204`, so the page stays.",
+            step(way.action, leaves, *begins(way)), answers(way.path, *ends_by(way, 2), status=204))  # fmt: skip
+        failure = client(5, url=app + way.path, status_code=500, is_offline=False)
+        add(f"{way.id}_with_a_failure", f"{way.text} The server has an error. The client first hears which one.",
+            step(way.action, leaves, *begins(way)), answers(way.path, failure, *ends_by(way, 4), status=500, Content_Type="text/html"))  # fmt: skip
+        add(f"{way.id}_and_the_user_stops_it", f"{way.text} That takes too long, and the client calls `stop`. The answer of the server changes nothing any more.",
+            step(way.action, leaves, *begins(way)), step({"client": "stops"}, *ends_by(way, 1)), answers(way.path))  # fmt: skip
+        can_stop = way.begun_by != "client"
+        why = "That ends it, too." if can_stop else "But that is the wish of the user, and a script does not end it by itself."
+        add(f"{way.id}_and_a_script_stops_it", f"{way.text} Then a script calls `window.stop()`. {why}",
+            step(way.action, leaves, *begins(way)), step(script("window.stop"), *(ends_by(way, 1) if can_stop else [])),
+            answers(way.path, *([] if can_stop else [comes(way)])))  # fmt: skip
+    for way in (a_link, by_id["the_user_goes_back"]):
+        file = {"url": app + way.path, "name": "report.pdf", "type": "application/pdf", "size": None, "is_attachment": False}
+        add(f"{way.id}_to_a_file", f"{way.text} The server sends a file. The client first hears of the file.", step(way.action, leaves, *begins(way)),
+            answers(way.path, client(17, **file, has_user_activation=True), *ends_by(way, 3), status=200, body="%PDF-1.7",
+                    Content_Type="application/pdf", Content_Disposition="inline; filename=report.pdf"))  # fmt: skip
+        news = "https://news.example/today"
+        add(f"{way.id}_out_of_the_app", f"{way.text} The server leads to another website, and that one opens in the browser.",
+            step(way.action, leaves, *begins(way)), answers(way.path, outside(news, has_tapped=way is a_link), *ends_by(way, 5), status=302, Location=news))  # fmt: skip
+        add(f"{way.id}_to_the_login", f"{way.text} The server leads to another page. That is still the same loading, but the page comes with another address.",
+            step(way.action, leaves, *begins(way)), answers(way.path, server_gets("/login"), status=302, Location=f"{app}/login"),
+            answers("/login", shows("/login", way.comes_at, way.hint, way.source)))  # fmt: skip
+
+    # Something newer takes its place
+    typical = [by_id[name] for name in ("a_link_for_a_push", "a_script_opens_an_address", "the_app_opens_an_address", "the_user_goes_back")]
+    pairs = [(a_link, newer) for newer in ways if newer is not a_link] + [(older, newer) for older in ways if older is not a_link for newer in typical if newer is not older]
+    for older, newer in pairs:
+        if older.path == newer.path or (is_step(older) and is_step(newer)):
+            continue
+        name = f"{older.id}__{newer.id}"
+        if older.begun_by == "client" and newer.begun_by == "script":
+            add(name, f"{older.text} Then a timer of the page fires. {newer.text} But a script does not end by itself what the client has begun.",
+                step(older.action, leaves, *begins(older)), step(newer.action, client(4)), answers(older.path, comes(older)))  # fmt: skip
+        else:
+            add(name, f"{older.text} Before the page is there, something newer takes its place. {newer.text}",
+                step(older.action, leaves, *begins(older)), step(newer.action, leaves, *ends_by(older, 0, newer), *begins(newer)),
+                answers(newer.path, comes(newer)), answers(older.path))  # fmt: skip
+
+    link_begins = step(a_link.action, leaves, *begins(a_link))
+
+    def link_comes(entry: int) -> dict[str, Any]:
+        return answers("/prices", shows("/prices", entry, 0, "prices"))
+
+    # What does not lead to another page
+    for name, text, action, event, entry in (
+        ("a_script_changes_the_history", "A script calls `pushState`", script("history.pushState", url=f"{app}/news?page=2"), shows("/news?page=2", 3, kind=1), 4),
+        ("a_script_changes_the_address", "A script calls `replaceState`", script("history.replaceState", url=f"{app}/news?page=2"), shows("/news?page=2", 2, kind=2), 3),
+        ("a_place_on_the_page", "The user taps a link to a place on the page", taps("place"), shows("/news#there", 3, 0, "place", kind=1), 4),
+        ("a_script_goes_to_a_place", "A script sets `location.hash`", script("location.hash", value="there"), shows("/news#there", 3, kind=1), 4),
+        ("a_new_window", "The user sends a form that opens another window", taps("print"), outside(f"{app}/print?what=tea", target=1), 3),
+    ):
+        add(f"a_link__{name}", f"The user taps a link. {text}. Nothing of that ends what the tab loads.", link_begins, step(action, event), link_comes(entry))
+    push = step(script("history.pushState", url=f"{app}/news?page=2"), shows("/news?page=2", 3, kind=1))
+    again = shows("/news", 2, kind=3)
+    add("a_script_steps_within_the_page", "A step of a script between two entries of the page does not end it.",
+        push, link_begins, step(script("history.go", by=-1), again), link_comes(3))  # fmt: skip
+    add("the_user_steps_within_the_page", "But a step of the user does.",
+        push, link_begins, step({"user": "goes_back", "by": 1}, ends(0), again), answers("/prices"))  # fmt: skip
+    for name, address in (("news site", "https://news.example/today"), ("mail", "mailto:help@app.example")):
+        add(f"a_link__the_{name.replace(' ', '_')}", "A link that leads out of the app takes its place, too, as in most browsers.",
+            link_begins, step(taps(name), ends(0), outside(address)), answers("/prices"))  # fmt: skip
+    add("back_to_a_page_that_is_still_there", "The engine has kept the page, so nothing has to load, and there is only the end of what has loaded before.",
+        link_begins, link_comes(3), step(taps("report"), leaves, *begins(by_id["a_link_for_a_push"])),
+        step({"user": "goes_back", "by": 1}, leaves, ends(0), shows("/news", 2, is_restored=True)), answers("/report"))  # fmt: skip
+
+    # Scripts, and what the user does in between
+    add("a_script_stops_a_reload_after_a_tap", "The user loads the page again, and then types something. From now on, a script can end that.",
+        step({"user": "reloads"}, leaves, *begins(by_id["the_user_reloads"])), step({"user": "types"}), step(script("window.stop"), ends(1)), answers("/news"))  # fmt: skip
+    planned = [script("location.assign", url=f"{app}/login"), script("submit", id="order form"), script("window.stop")]
+    add("a_script_plans_something_and_stops_it", "A script opens an address, sends a form and then calls `window.stop()`. So nothing of that happens.",
+        step({**taps("button"), "calls": planned}))  # fmt: skip
+    add("a_script_plans_a_step_and_stops_it", "A step through the history has begun already.",
+        step({**taps("button"), "calls": [script("history.go", by=-1), script("window.stop")]}, leaves, *begins(by_id["a_script_goes_back"])),
+        answers(tab, shows(tab, 1)))  # fmt: skip
+    add("a_reload_and_a_new_entry", "While the page loads again, a script gives it another entry. The page comes there.",
+        step({"user": "reloads"}, leaves, *begins(by_id["the_user_reloads"])), push, answers("/news", shows("/news", 3)))  # fmt: skip
+    add("stop_without_a_reason", "The tab loads nothing, so there is nothing to stop.", step({"client": "stops"}), step(script("window.stop")))
+
+    # The user is asked first whether to leave the page
+    can_ask = [step({"user": "types"}), step(script("addEventListener", listener="cancels"), client(15, entry_index=2))]
+    asks = [leaves, client(3, kind=3, origin=app, message="", default_text="")]
+    nobody_asks = client(15, entry_index=-1)
+
+    def says(is_yes: bool, *expected: dict[str, Any]) -> dict[str, Any]:
+        return step({"user": "answers", "accepted": is_yes}, *expected)
+
+    add("a_question", "The page first has to agree. So nothing loads until the user has said yes.",
+        *can_ask, step(a_link.action, *asks), says(True, *begins(a_link)), answers("/prices", shows("/prices", 3, 0, "prices"), nobody_asks))  # fmt: skip
+    add("a_question_and_a_no", "Nothing has begun to load, so nothing ends either.", *can_ask, step(a_link.action, *asks), says(False))
+    for older in (a_link, by_id["a_form_with_post"], by_id["the_user_goes_back"]):
+        text = f"{older.text} While the page loads, the user types something and taps another link. Now the user is asked."
+        first = [step(older.action, leaves, *begins(older)), *can_ask, step(taps("this page"), *asks)]
+        newer = by_id["a_link_to_this_page"]
+        add(f"{older.id}__a_question_and_a_yes", f"{text} Only after the yes, the newer page takes the place of the older one.",
+            *first, says(True, *ends_by(older, 0, newer), *begins(newer)), answers("/news", comes(newer), nobody_asks), answers(older.path))  # fmt: skip
+        add(f"{older.id}__a_question_and_a_no", f"{text} After the no, the older page comes, because this one had agreed to be left for it.",
+            *first, says(False), answers(older.path, comes(older), nobody_asks))  # fmt: skip
+        add(f"{older.id}__a_question_that_takes_long", f"{text} The server answers before the user does. The page waits, and comes after the no.",
+            *first, answers(older.path), says(False, comes(older), nobody_asks))  # fmt: skip
+        add(f"{older.id}__a_yes_that_takes_long", f"{text} The server answers before the user does. The page waits, and is dropped after the yes.",
+            *first, answers(older.path), says(True, *ends_by(older, 0, newer), *begins(newer)), answers("/news", comes(newer), nobody_asks))  # fmt: skip
+
+    # A tab without a page
+    opens = {"app": "opens", "url": f"{app}/start", "presentation_hint": 0}
+    first = [loads("/start"), server_gets("/start")]
+    broken = client(5, url=f"{app}/start", status_code=500, is_offline=False)
+    add("the_first_page_and_stop", "The user stops the first page of the tab. A retry asks for it again.",
+        step(opens, *first), step({"client": "stops"}, ends(1)), answers("/start"), step({"user": "retries"}, *first), answers("/start", shows("/start", 0)),
+        starts_empty=True)  # fmt: skip
+    add("the_first_page_and_a_failure", "The same after a failure.",
+        step(opens, *first), answers("/start", broken, ends(4), status=500, Content_Type="text/html"), step({"user": "retries"}, *first),
+        answers("/start", shows("/start", 0)), starts_empty=True)  # fmt: skip
+
+    # What a browser shows in the end. `first` begins to load, and `then` comes before the server has answered.
+    browser_cases: list[dict[str, Any]] = []
+
+    def in_a_browser(name: str, first: dict[str, Any], then: dict[str, Any], shows: str, before: dict[str, Any] | None = None, **differs_in: str) -> None:
+        browser_cases.append({"id": name, "before": before, "first": first, "then": then, "shows": shows, "differs_in": differs_in})
+
+    slow, fast = "/slow", "/fast"
+    clicks, runs, does = (lambda name: {"user": "taps", "id": name}), (lambda code: {"script": code}), (lambda what: {"browser": what})
+    a_tap = clicks("slow")
+    it_ends = "This one ends what loads."
+    push_state = runs("history.pushState(null, '', '/pushed')")
+    for name, then, end, differs_in in (
+        ("another_link", clicks("fast"), fast, {}),
+        ("a_link_without_an_answer", clicks("nothing"), "/start", {}),
+        ("a_link_to_a_file", clicks("file"), "/start", {}),
+        ("a_script", runs("location.assign('/fast')"), fast, {}),
+        ("a_script_that_reloads", runs("location.reload()"), "/start", {}),
+        ("window_stop", runs("window.stop()"), "/start", {}),
+        ("a_place", clicks("place"), slow, {"WebKit": it_ends}),
+        ("location_hash", runs("location.hash = 'there'"), slow, {"WebKit": it_ends}),
+        ("push_state", push_state, slow, {}),
+        ("replace_state", runs("history.replaceState(null, '', '/replaced')"), slow, {}),
+        ("a_new_window", clicks("window"), slow, {}),
+        ("another_app", clicks("other app"), "/start", {"Firefox": "This one goes on."}),
+    ):
+        in_a_browser(f"a_link__{name}", a_tap, then, end, **differs_in)
+    in_a_browser("a_link__a_step_of_a_script_within_the_page", a_tap, runs("history.back()"), slow, before=push_state, Chrome=it_ends)
+    in_a_browser("a_link__a_step_of_the_user_within_the_page", a_tap, does("goes_back"), "/start", before=push_state, WebKit="This one goes on.")
+    in_a_browser("a_form__another_link", clicks("send"), clicks("fast"), fast)
+    in_a_browser("two_addresses_of_scripts", runs("location.assign('/slow')"), runs("location.assign('/fast')"), fast)
+    loads_it = "This one loads the page all the same."
+    in_a_browser("a_script_stops_what_it_has_planned", runs("location.assign('/slow'); window.stop()"), runs("0"), "/start", WebKit=loads_it)
+    in_a_browser("a_script_stops_a_form_that_it_has_sent", runs("document.getElementById('form').submit(); window.stop()"), runs("0"), "/start", WebKit=loads_it)
+    script_wins = "The script wins."
+    for name, then in (("a_script", runs("location.assign('/fast')")), ("window_stop", runs("window.stop()")), ("a_script_that_reloads", runs("location.reload()"))):
+        in_a_browser(f"an_address_of_the_user__{name}", does("opens"), then, slow, Firefox=script_wins, WebKit=script_wins)
+    in_a_browser("an_address_of_the_user__a_link", does("opens"), clicks("fast"), fast)
+    in_a_browser("an_address_of_the_user__push_state", does("opens"), push_state, slow)
+
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "What a client hears while a tab loads a page: `CRANE_EVENT_NAVIGATION_STARTED`, and then a page or `CRANE_EVENT_NAVIGATION_ABORTED` (SPEC.md Sections 3.1 and 4.2).",
+        "elements_description": "What the client has told the engine about its elements. `HyperlinkButton` is a link in place, and `NavigationLink` one for a push.",
+        "elements": [
+            {"tag_name": "NavigationLink", "link_attributes": ["destination"], "link_opens": 1},
+            {"tag_name": "HyperlinkButton", "link_attributes": ["NavigateUri"], "link_opens": 0},
+            {"tag_name": "WebForm", "form_role": 1},
+            {"tag_name": "Button", "form_role": 3},
+            {"tag_name": "TextField", "form_role": 2, "control_state_schema": 1, "value_attributes": ["value"]},
+        ],
+        "vml_description": "The page that the server sends for every address",
+        "vml": vml,
+        "first_steps_description": "What happens before the steps of each scenario, unless `starts_empty` is true. After that, the user is on the last of three entries. The one before it is of another page. The engine does not have that page any more, so it has to ask the server.",
+        "first_steps": first_steps,
+        "scenarios_description": "The server only answers when a step says so, with `answer` or with the page. Until then, everybody can do something else. `expected` lists what happens after each step, one after the other. `stops` is `crane_mock_host_stop`. `calls` is what a script of the page does during the `click`. In CRANE_EVENT_NAVIGATION_STARTED, `entry_index` stands for the entry with this `entry_key`, or is null for a new page, and `source` is the `id` of the element that `source_node_id` names, or null.",
+        "scenarios": scenarios,
+        "browser_cases_description": "What a browser shows in the end. `before` comes first, if it is there. Then `first` begins to load a page, and `then` comes before the server has answered. `browser` is something that the user does in the window of the browser: `opens` the address `/slow`, or `goes_back`. `differs_in` names the browsers that do something else. crane-mock does the same as most of them. Only what the client has begun is safe from a script, as in Chrome and in the real Crane.",
+        "browser_cases": browser_cases,
+    }
+    write_json(out_dir / "navigation" / "loading.json", doc)
     return doc
 
 
@@ -13254,6 +13591,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
     back_and_forward_doc = generate_back_and_forward_suite(out_dir)
     within_a_page_doc = generate_within_a_page_suite(out_dir)
     links_doc = generate_links_suite(out_dir)
+    loading_doc = generate_loading_suite(out_dir)
     page_calls_doc = generate_page_calls_suite(out_dir)
     cancelled_requests_doc = generate_cancelled_requests_suite(out_dir)
     style_event_names_doc = generate_style_event_names_suite(out_dir)
@@ -13286,6 +13624,8 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "back_and_forward_scenarios": len(back_and_forward_doc["scenarios"]),
         "within_a_page_scenarios": len(within_a_page_doc["scenarios"]),
         "link_scenarios": len(links_doc["scenarios"]),
+        "loading_scenarios": len(loading_doc["scenarios"]),
+        "loading_browser_cases": len(loading_doc["browser_cases"]),
         "page_call_cases": len(page_calls_doc["cases"]),
         "cancelled_request_scenarios": len(cancelled_requests_doc["scenarios"]),
         "style_event_name_cases": len(style_event_names_doc["cases"]),

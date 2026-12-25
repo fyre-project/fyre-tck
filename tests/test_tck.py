@@ -419,6 +419,18 @@ class IndependentWireDecoder:
             "is_offline": self.flag(),
         }
 
+    def navigation_started(self) -> dict[str, Any]:
+        return {
+            "tab_id": self.u64(),
+            "url": self.utf8_str(),
+            "entry_key": self.opt_str(),
+            "presentation_hint": self.choice("PresentationHint", 5),
+            "source_node_id": self.opt_u64(),
+        }
+
+    def navigation_aborted(self) -> dict[str, Any]:
+        return {"tab_id": self.u64(), "reason": self.choice("AbortReason", 5)}
+
     def connection_state(self) -> dict[str, Any]:
         tag = self.choice("ConnectionState", 4)
         state: dict[str, Any] = {
@@ -638,6 +650,8 @@ RECORD_READERS = {
     "DialogRequest": IndependentWireDecoder.dialog_request,
     "ConsoleMessage": IndependentWireDecoder.console_message,
     "NavigationFailure": IndependentWireDecoder.navigation_failure,
+    "NavigationStarted": IndependentWireDecoder.navigation_started,
+    "NavigationAborted": IndependentWireDecoder.navigation_aborted,
     "ConnectionState": IndependentWireDecoder.connection_state,
     "FontFacePayload": IndependentWireDecoder.font_face,
     "OpenURL": IndependentWireDecoder.open_url,
@@ -2572,6 +2586,241 @@ class Links:
         return []
 
 
+class Loading:
+    """A tab that loads one page at a time (3.1 and 4.2): what the client hears of it, and what the server is asked for."""
+
+    SITE = "https://app.example"
+
+    def __init__(self, vml: str, elements: list[dict[str, Any]]) -> None:
+        self.elements = {spec["tag_name"]: spec for spec in elements}
+        self.views = {view.get("id"): view for view in ElementTree.fromstring(vml).iter() if view.get("id")}
+        # The address of each entry, and the number of its page
+        self.entries: list[tuple[str, int]] = []
+        self.index, self.last_page, self.taps = -1, 0, 0
+        self.kept: set[int] = set()
+        # The page that comes next, and the requests to which the server has not answered yet
+        self.loads: dict[str, Any] | None = None
+        self.requests: list[dict[str, Any]] = []
+        self.failed: dict[str, Any] | None = None
+        self.can_ask, self.wish = False, None
+        self.held: dict[str, Any] | None = None
+
+    # What everybody gets
+
+    def client(self, event_kind: int, **fields: Any) -> dict[str, Any]:
+        return {"client_gets": {"event_kind": event_kind, **fields}}
+
+    def says(self, kind: int, hint: int = 0, source: str | None = None, is_restored: bool = False) -> dict[str, Any]:
+        place = {"url": self.entries[self.index][0], "entry_index": self.index}
+        return self.client(2, kind=kind, **place, presentation_hint=hint, is_restored=is_restored, source=source)
+
+    # What begins and ends
+
+    def goal(self, url: str, by: str, hint: int = 0, **more: Any) -> dict[str, Any]:
+        """`by` says who wants the page: the user on the page, a script or the client. `entry` is there for a step and a reload."""
+        goal = {"url": url, "by": by, "hint": hint, "source": None, "method": "GET", "entry": None, **more}
+        return {**goal, "is_step": goal["entry"] not in (None, self.index)}
+
+    def is_step(self, goal: dict[str, Any] | None) -> bool:
+        return goal is not None and goal["is_step"]
+
+    def ends(self, reason: int, newer: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        old, self.loads = self.loads, None
+        if old is None:
+            return []
+        if not self.entries:
+            self.failed = old
+        # The client can have gone back already. Another step or a failure tells it where it is.
+        stays = [self.says(3)] if self.is_step(old) and reason != 4 and not self.is_step(newer) else []
+        return [*stays, self.client(20, reason=reason)]
+
+    def can_end(self, by: str) -> bool:
+        """A script does not end by itself what the client has begun."""
+        return by != "script" or self.loads is None or self.loads["by"] != "client" or self.loads["taps"] != self.taps
+
+    def wants(self, goal: dict[str, Any]) -> list[dict[str, Any]]:
+        if not self.can_end(goal["by"]):
+            return [] if goal["entry"] is not None else [self.client(4)]
+        if goal["entry"] is not None and not self.is_step(goal) and self.is_step(self.loads):
+            return []  # A reload waits for the step.
+        events = [{"page_hears": "beforeunload"}] if self.entries else []
+        if self.can_ask and goal["hint"] in (0, 2):
+            # What the tab loads goes on until the user has agreed.
+            self.wish = goal
+            return [*events, self.client(3, kind=3, origin=self.SITE, message="", default_text="")]
+        return events + self.begins(goal)
+
+    def begins(self, goal: dict[str, Any]) -> list[dict[str, Any]]:
+        events = self.ends(0, goal)
+        self.held = self.failed = None
+        if goal["entry"] is not None and self.entries[goal["entry"]][1] in self.kept:
+            return events + self.comes(goal, is_restored=True)
+        self.loads = {**goal, "taps": self.taps}
+        told = {key: goal[key] for key in ("url", "source")} | {"entry_index": goal["entry"], "presentation_hint": goal["hint"]}
+        return [*events, self.client(19, **told), *self.asks(goal["url"], goal["method"])]
+
+    def asks(self, url: str, method: str) -> list[dict[str, Any]]:
+        self.requests.append({"url": url, "for": self.loads})
+        return [{"server_gets": {"method": method, "url": url}}]
+
+    def comes(self, goal: dict[str, Any], is_restored: bool = False) -> list[dict[str, Any]]:
+        front = self.entries[self.index][1] if self.entries else None
+        if goal["entry"] is None:
+            self.last_page += 1
+            if goal["hint"] != 2:
+                self.kept.add(front)
+                self.index += 1
+            self.entries[self.index :] = [(goal["url"], self.last_page)]
+        elif self.is_step(goal):
+            self.kept.add(front)
+            self.index = goal["entry"]
+            self.entries[self.index] = (goal["url"], self.entries[self.index][1])
+            self.kept.discard(self.entries[self.index][1])
+        else:  # A script can have given the page another entry since.
+            self.entries[self.index] = (goal["url"], front)
+        could_ask, self.can_ask = self.can_ask, False
+        nobody_asks = [self.client(15, entry_index=-1)] if could_ask else []
+        return [self.says(0, goal["hint"], goal["source"], is_restored), *nobody_asks]
+
+    def answers(self, url: str, answer: dict[str, Any] | None) -> list[dict[str, Any]]:
+        request = next(request for request in self.requests if request["url"] == url)
+        self.requests.remove(request)
+        goal = request["for"]
+        if goal is not self.loads:
+            return []
+        if answer is None:
+            if self.wish:
+                self.held = goal
+                return []
+            self.loads = None
+            return self.comes(goal)
+        if answer["status"] == 204:
+            return self.ends(2)
+        if answer["status"] == 302:
+            address = answer["headers"]["Location"]
+            if not address.startswith(self.SITE):
+                return [self.client(8, url=address, target=0, has_user_activation=self.taps > 0, window_name=None), *self.ends(5)]
+            self.loads = {**goal, "url": address, "method": "GET"}
+            return self.asks(address, "GET")
+        if answer["status"] == 200:
+            file = {"url": url, "name": "report.pdf", "type": "application/pdf", "size": None, "is_attachment": False}
+            return [self.client(17, **file, has_user_activation=goal["by"] != "script" or self.taps > 0), *self.ends(3)]
+        self.failed = goal
+        return [self.client(5, url=url, status_code=answer["status"], is_offline=False), *self.ends(4)]
+
+    # What somebody does
+
+    def opens(self, url: str, by: str, hint: int = 0, source: str | None = None, method: str = "GET") -> list[dict[str, Any]]:
+        here = self.entries[self.index][0] if self.entries else ""
+        if "#" in url and url.partition("#")[0] == here.partition("#")[0]:
+            self.adds(url)
+            return [self.says(1, source=source)]
+        if not url.startswith(self.SITE):
+            events = self.ends(0) if self.can_end(by) else []
+            return [*events, self.client(8, url=url, target=0, has_user_activation=self.taps > 0, window_name=None)]
+        return self.wants(self.goal(url, by, 2 if url == here and method == "GET" else hint, source=source, method=method))
+
+    def adds(self, url: str) -> None:
+        self.entries[self.index + 1 :] = [(url, self.entries[self.index][1])]
+        self.index += 1
+
+    def goes(self, by: int, who: str) -> list[dict[str, Any]]:
+        start = self.loads["entry"] if self.is_step(self.loads) else self.index
+        to = start + by
+        if self.entries[to][1] != self.entries[self.index][1]:
+            return self.wants(self.goal(self.entries[to][0], who, entry=to))
+        events = self.ends(0, self.goal("", who, entry=to)) if who == "client" else []
+        self.index = to
+        return [*events, self.says(3)]
+
+    def clicks(self, name: str, by: str) -> list[dict[str, Any]]:
+        view = self.views[name]
+        spec = self.elements[view.tag]
+        for attribute in spec.get("link_attributes", []):
+            if view.get(attribute):
+                return self.opens(urljoin(self.entries[self.index][0], view.get(attribute)), by, spec["link_opens"], name)
+        form = next((form for form in self.views.values() if form.tag == "WebForm" and view in list(form)), None)
+        return [] if form is None else self.sends(form, by, name)
+
+    def sends(self, form: ElementTree.Element, by: str, source: str | None) -> list[dict[str, Any]]:
+        url, method = urljoin(self.SITE, form.get("action")), form.get("method", "get").upper()
+        fields = [f"{field.get('name')}={field.get('value')}" for field in form if field.get("name")]
+        if method == "GET":
+            url += "?" + "&".join(fields)
+        if form.get("target"):
+            return [self.client(8, url=url, target=1, has_user_activation=self.taps > 0, window_name=None)]
+        return self.opens(url, by, 0, source, method)
+
+    def run_script(self, step: dict[str, Any]) -> list[dict[str, Any]]:
+        match step["script"]:
+            case "click":
+                return self.clicks(step["id"], "script")
+            case "submit":
+                return self.sends(self.views[step["id"]], "script", None)
+            case "location.assign":
+                return self.opens(step["url"], "script")
+            case "location.replace":
+                return self.opens(step["url"], "script", 2)
+            case "location.reload":
+                return self.wants(self.goal(self.entries[self.index][0], "script", entry=self.index))
+            case "location.hash":
+                return self.opens(self.entries[self.index][0].partition("#")[0] + "#" + step["value"], "script")
+            case "history.go":
+                return self.goes(step["by"], "script")
+            case "history.pushState":
+                self.adds(step["url"])
+                return [self.says(1)]
+            case "history.replaceState":
+                self.entries[self.index] = (step["url"], self.entries[self.index][1])
+                return [self.says(2)]
+            case "addEventListener":
+                self.can_ask = self.taps > 0
+                return [self.client(15, entry_index=self.index)] if self.can_ask else []
+            case "window.stop":
+                return self.ends(1) if self.can_end("script") else []
+        raise AssertionError(step)
+
+    def run(self, step: dict[str, Any]) -> list[dict[str, Any]]:
+        if "server" in step:
+            return self.answers(step["url"], step.get("answer"))
+        if "script" in step:
+            return self.run_script(step)
+        match step.get("user") or step.get("app") or step["client"]:
+            case "taps":
+                self.taps += 1
+                calls = step.get("calls", [])
+                if calls:  # Of what one script plans, `window.stop()` leaves only the steps.
+                    planned = [call for call in calls if call["script"] == "history.go" or calls[-1]["script"] != "window.stop"]
+                    return [event for call in planned for event in self.run_script(call)]
+                return self.clicks(step["id"], "user")
+            case "types":
+                self.taps += 1
+                return []
+            case "opens":
+                return self.opens(step["url"], "client", step["presentation_hint"])
+            case "reloads":
+                return self.wants(self.goal(self.entries[self.index][0], "client", entry=self.index))
+            case "goes_back":
+                return self.goes(-step["by"], "client")
+            case "retries":
+                return self.wants({**self.failed, "by": "client"})
+            case "stops":
+                return self.ends(1)
+            case "answers":
+                wish, self.wish, held, self.held = self.wish, None, self.held, None
+                if step["accepted"]:
+                    return self.begins(wish)
+                stays = [self.says(3)] if self.is_step(wish) else []
+                if held is None:
+                    return stays
+                self.loads = None
+                return [*stays, *self.comes(held)]
+            case "says_that_memory_is_critical":
+                self.kept.clear()
+                return []
+        raise AssertionError(step)
+
+
 class SavedScreens:
     """The lifecycle screens that a client keeps (9.3, Tiers 1 and 2)."""
 
@@ -2966,7 +3215,7 @@ class TestWireGoldenFixtures(unittest.TestCase):
         kinds = {entry["record_kind"].removesuffix("Bundle") for entry in valid}
         self.assertEqual(kinds, set(RECORD_READERS))
         event_kinds = {entry["event_kind"] for entry in valid if "event_kind" in entry}
-        self.assertEqual(event_kinds, set(range(1, 19)))
+        self.assertEqual(event_kinds, set(range(1, 21)))
 
     def test_the_root_of_every_page_is_its_body(self) -> None:
         def roots(value: Any) -> list[str]:
@@ -3183,6 +3432,7 @@ class TestWireNegativeFixtures(unittest.TestCase):
         "invalid_open_url_target": "InvalidTag",
         "invalid_request_cancelled_kind": "InvalidTag",
         "invalid_file_state": "InvalidTag",
+        "invalid_abort_reason": "InvalidTag",
         "invalid_element_state": "InvalidTag",
         "invalid_form_role": "InvalidTag",
         "invalid_control_state_schema": "InvalidTag",
@@ -3229,6 +3479,11 @@ class TestWireNegativeFixtures(unittest.TestCase):
         self.assertEqual(progress[-1], 4)
         progress[-1] = 3
         decode_record("FileProgress", bytes(progress))
+
+        aborted = bytearray((WIRE_DIR / "invalid_abort_reason.bin").read_bytes())
+        self.assertEqual(aborted[-1], 6)
+        aborted[-1] = 5
+        decode_record("NavigationAborted", bytes(aborted))
 
         whole = (WIRE_DIR / "host_event_call.bin").read_bytes()
         cut = (WIRE_DIR / "truncated_call.bin").read_bytes()
@@ -4185,6 +4440,57 @@ class TestLinks(unittest.TestCase):
     def test_the_readme_has_the_right_number(self) -> None:
         readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn(f"{len(self.doc['scenarios'])} scenarios for links", readme)
+
+
+class TestLoading(unittest.TestCase):
+    def setUp(self) -> None:
+        self.doc = load_json("navigation", "loading.json")
+
+    def test_scenarios_follow_the_rules(self) -> None:
+        for scenario in self.doc["scenarios"]:
+            with self.subTest(scenario["id"]):
+                model = Loading(self.doc["vml"], self.doc["elements"])
+                steps = [*([] if scenario["starts_empty"] else self.doc["first_steps"]), *scenario["steps"]]
+                for number, step in enumerate(steps, 1):
+                    self.assertEqual(model.run(step), step["expected"], f"step {number}")
+                self.assertEqual(model.requests, [], "the server has answered to everybody")
+
+    def test_every_beginning_has_one_end(self) -> None:
+        for scenario in self.doc["scenarios"]:
+            with self.subTest(scenario["id"]):
+                steps = [*([] if scenario["starts_empty"] else self.doc["first_steps"]), *scenario["steps"]]
+                is_loading = False
+                for entry in (entry for step in steps for entry in step["expected"]):
+                    event = entry.get("client_gets", {})
+                    if event.get("event_kind") in (19, 20):
+                        self.assertEqual(is_loading, event["event_kind"] == 20)
+                        is_loading = not is_loading
+                    elif event.get("event_kind") == 2 and event["kind"] == 0:
+                        self.assertEqual(is_loading, not event["is_restored"])
+                        is_loading = False
+                self.assertFalse(is_loading)
+
+    def test_every_way_is_covered(self) -> None:
+        events = [
+            entry["client_gets"]
+            for scenario in self.doc["scenarios"]
+            for step in scenario["steps"]
+            for entry in step["expected"]
+            if "client_gets" in entry
+        ]
+        self.assertEqual({event["reason"] for event in events if event["event_kind"] == 20}, set(range(6)))
+        begun = {(event["presentation_hint"], event["source"] is None, event["entry_index"] is None) for event in events if event["event_kind"] == 19}
+        self.assertLessEqual({(0, True, True), (0, False, True), (1, True, True), (1, False, True), (2, True, True), (3, True, True), (0, True, False)}, begun)
+
+    def test_browser_cases(self) -> None:
+        cases = self.doc["browser_cases"]
+        self.assertEqual(len({case["id"] for case in cases}), len(cases))
+        for case in cases:
+            self.assertLessEqual(set(case["differs_in"]), {"Chrome", "Firefox", "WebKit"})
+
+    def test_the_readme_has_the_right_number(self) -> None:
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f"{len(self.doc['scenarios'])} scenarios for pages that load, and {len(self.doc['browser_cases'])} cases for a browser", readme)
 
 
 class TestPageCalls(unittest.TestCase):

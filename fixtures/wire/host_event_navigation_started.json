@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "NavigationStartedBundle",
+  "event_kind": 19,
+  "framing": "u32_count_plus_u32_len_prefixed_frames",
+  "count": 2,
+  "records": [
+    {
+      "tab_id": 1,
+      "url": "https://app.example/report",
+      "entry_key": null,
+      "presentation_hint": 1,
+      "source_node_id": 21,
+      "byte_length": 49,
+      "hex": "01000000000000001a00000068747470733a2f2f6170702e6578616d706c652f7265706f72740001011500000000000000"
+    },
+    {
+      "tab_id": 1,
+      "url": "https://app.example/",
+      "entry_key": "entry-1",
+      "presentation_hint": 0,
+      "source_node_id": null,
+      "byte_length": 46,
+      "hex": "01000000000000001400000068747470733a2f2f6170702e6578616d706c652f0107000000656e7472792d310000"
+    }
+  ],
+  "byte_length": 107,
+  "sha256": "54ae6deb764cdf8165c6c2bd3e859ccb2a8027beca5452c726e5c973532c1efb"
+}

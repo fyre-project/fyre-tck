@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Runs cases in Chrome, Firefox and WebKit, and says where one of them does something else: the ones for forms, for leaving a
-page, for steps and jumps within a page, and for files from a server.
+page, for steps and jumps within a page, for pages that load, and for files from a server.
 
 Usage:
   scripts/compare-with-browsers.py                         # all cases, in all three browsers
-  scripts/compare-with-browsers.py --suite files           # only the cases for files. The others are forms, leaving and within_a_page
+  scripts/compare-with-browsers.py --suite files           # only the cases for files. The others are forms, leaving, within_a_page and loading
   scripts/compare-with-browsers.py --browser firefox       # only one browser
   scripts/compare-with-browsers.py --case TEXT             # only the cases with this text in their name
 
@@ -39,7 +39,7 @@ from typing import Any, NamedTuple
 from urllib.parse import unquote
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
-SUITES = ("forms", "leaving", "within_a_page", "files")
+SUITES = ("forms", "leaving", "within_a_page", "loading", "files")
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 FIREFOX = "/Applications/Firefox.app/Contents/MacOS/firefox"
 APP = "https://app.example"  # The site of every page in the cases. Here, the server below takes its place.
@@ -258,6 +258,8 @@ class Site:
         self.requests: list[dict[str, Any]] = []
         self.is_answering = threading.Event()
         self.is_answering.set()
+        self.slow_path: str | None = None  # Only this one waits for `is_answering`, or all if there is none.
+        self.goes_on, self.has_run = threading.Event(), threading.Event()
         self.has_heard = threading.Event()
         self.is_picture_there = threading.Event()  # A page with a picture has only loaded completely after that.
 
@@ -274,12 +276,18 @@ class Site:
         if path == "/heard":
             self.has_heard.set()
             return Response(b"", status=204)
+        if path == "/goes_on":
+            return Response(b"", status=200 if self.goes_on.is_set() else 204)
+        if path == "/has_run":
+            self.has_run.set()
+            return Response(b"", status=204)
         if path.startswith("/window?"):
             self.window_name = unquote(path.partition("?")[2])
             return Response(b"", status=204)
         request = {"method": method, "path": path, "content_type": headers["Content-Type"], "body": body}
         self.requests.append(request | {"headers": {name: value.replace(self.origin, APP) for name, value in headers.items()}})
-        self.is_answering.wait(PATIENCE)
+        if self.slow_path in (None, path):
+            self.is_answering.wait(PATIENCE)
         if self.answers:
             return self.answers.pop(0)
         return self.pages.get(path, self.any_other)
@@ -405,6 +413,10 @@ class Browser:
     def open(self, url: str) -> None:
         raise NotImplementedError
 
+    def begin_to_open(self, url: str) -> None:
+        """As if the user had typed an address into the browser. This does not wait for the page."""
+        raise NotImplementedError
+
     def evaluate(self, expression: str) -> str:
         """The value has to be a text, or nothing."""
         raise NotImplementedError
@@ -488,6 +500,9 @@ class Chrome(Browser):
 
     def open(self, url: str) -> None:
         self.call("Page.navigate", url=url)
+
+    def begin_to_open(self, url: str) -> None:
+        self.send("Page.navigate", url=url)
 
     def do(self, action: str) -> None:
         if action == "goes_back":
@@ -592,6 +607,9 @@ class Firefox(Browser):
     def open(self, url: str) -> None:
         self.call("browsingContext.navigate", context=self.context, url=url, wait="complete")
 
+    def begin_to_open(self, url: str) -> None:
+        self.socket.send("browsingContext.navigate", {"context": self.context, "url": url, "wait": "none"})
+
     def evaluate(self, expression: str) -> str:
         target = {"context": self.context}
         answer = self.call("script.evaluate", expression=expression, target=target, awaitPromise=False)
@@ -645,6 +663,9 @@ class WebKit(Browser):
 
     def open(self, url: str) -> None:
         self.call({"open": url})
+
+    def begin_to_open(self, url: str) -> None:
+        self.call({"begin_to_open": url})
 
     def evaluate(self, expression: str) -> str:
         return self.call({"evaluate": expression}) or "null"
@@ -1026,6 +1047,78 @@ def settled(browser: Browser, expected: dict[str, Any]) -> Any:
     return last
 
 
+# What the user can tap on in a case about loading. Everything has its place, because Chrome answers to no question while it loads.
+LOADING_PAGE = "".join(
+    f'<div style="position: absolute; left: 10px; top: {10 + 40 * row}px">{element}</div>'
+    for row, element in enumerate((
+        '<a href="/slow">slow</a>', '<a href="/fast">fast</a>', '<a href="/nothing">nothing</a>', '<a href="/file">file</a>',
+        '<a href="#there" id="there">place</a>', '<a href="/fast" target="_blank">window</a>', '<a href="x-fyre-nobody:hello">other app</a>',
+        '<form id="form" action="/slow" method="post"><button>send</button></form>',
+    ))
+)  # fmt: skip
+ROWS = ("slow", "fast", "nothing", "file", "place", "window", "other app", "send")
+ASKS_THE_SERVER = """void setInterval(() => fetch("/goes_on").then(answer => {
+  if (answer.status == 204 || window.has_run) return;
+  window.has_run = true;
+  %s;
+  navigator.sendBeacon("/has_run");
+}, () => {}), 50)"""
+
+
+def show_the_last(browser: Browser, site: Site, case: dict[str, Any]) -> str:
+    """The address that a browser shows if something else comes while `/slow` loads."""
+    browser.new_page()
+    site.expect(None)
+    site.any_other = Response(f"{LISTENING_PAGE}{LOADING_PAGE}".encode())
+    site.pages["/nothing"] = Response(b"", status=204)
+    site.pages["/file"] = Response(b"%PDF-1.7", {"Content-Type": "application/pdf", "Content-Disposition": "attachment"})
+    browser.open(f"{site.origin}/start")
+    wait_for_page(browser, "/start")
+    if case["before"]:
+        browser.evaluate(f"void ({case['before']['script']})")
+    site.slow_path = "/slow"
+    site.requests.clear()
+    site.is_answering.clear()
+    if "script" in case["then"]:
+        # Nobody can ask Chrome to run a script while it loads. So the page asks the server when it can go on. It asks again and again,
+        # because Firefox drops what still loads as soon as a link is clicked.
+        browser.evaluate(ASKS_THE_SERVER % case["then"]["script"])
+
+    def take(action: dict[str, Any]) -> None:
+        if "user" in action:
+            browser.click(20, 20 + 40 * ROWS.index(action["id"]), True)
+        elif action.get("browser") == "opens":
+            browser.begin_to_open(f"{site.origin}/slow")
+        elif "browser" in action:
+            browser.do(action["browser"])
+        else:
+            browser.evaluate(later(action["script"]))
+
+    take(case["first"])
+    plans_nothing = "window.stop()" in case["first"].get("script", "")
+    if plans_nothing:
+        time.sleep(1)
+    else:
+        wait_for("the first request", lambda: any(request["path"] == "/slow" for request in site.requests))
+    if "script" in case["then"]:
+        site.goes_on.set()
+        site.has_run.wait(PATIENCE - 1)
+    else:
+        take(case["then"])
+    time.sleep(0.5)
+    site.is_answering.set()
+    where = "document.readyState == 'complete' ? location.pathname : null"
+    last, since, end = None, time.monotonic(), time.monotonic() + SOON
+    while time.monotonic() < end:
+        found = try_to_ask(browser, where)
+        if found != last:
+            last, since = found, time.monotonic()
+        elif found == case["shows"] != "/start" and time.monotonic() - since > 0.3:
+            break
+        time.sleep(0.02)
+    return last or "nothing"
+
+
 def response_of(answer: dict[str, Any]) -> Response:
     body = bytes.fromhex(answer["body_hex"]) if "body_hex" in answer else answer["body"].encode()
     return Response(body, answer["headers"], answer["status"])
@@ -1087,6 +1180,14 @@ def step_case(scenario: dict[str, Any]) -> Case:
     return Case(scenario["id"], "7.4.6", scenario["differs_in"], lambda *place: take_steps(*place, scenario))
 
 
+def loading_case(case: dict[str, Any]) -> Case:
+    def compare_with(browser: Browser, site: Site) -> list[str]:
+        found = show_the_last(browser, site, case)
+        return [] if found == case["shows"] else [f"shows {found}, and {case['shows']} in the case"]
+
+    return Case(case["id"], "7.4.2.2", case["differs_in"], compare_with)
+
+
 def answer_case(case: dict[str, Any]) -> Case:
     def compare_with(browser: Browser, site: Site) -> list[str]:
         expects_nothing = case["in_a_browser"] == "changes_nothing" or browser.name in case["differs_in"]
@@ -1116,6 +1217,8 @@ def load_cases(suite: str) -> list[Case]:
     document = json.loads((FIXTURES / "navigation" / f"{suite}.json").read_text(encoding="utf-8"))
     if suite == "leaving":
         return [leaving_case(case) for case in document["browser_cases"]]
+    if suite == "loading":
+        return [loading_case(case) for case in document["browser_cases"]]
     if suite == "within_a_page":
         return [step_case(scenario) for scenario in document["scenarios"] if not any("client" in step for step in scenario["steps"])]
     answers = [answer_case(case) for case in document["answer_cases"] if case["in_a_browser"] is not None]

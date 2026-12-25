@@ -1153,6 +1153,312 @@
       "differs_in": {}
     },
     {
+      "name": "a_short_text_that_the_page_repeats",
+      "standard": "4.10.19.4",
+      "description": "A live page writes what the user has typed into `value`, after each letter. It is still the text of the user.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" minlength=\"3\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\" minlength=\"3\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "edits",
+          "id": "q",
+          "control_state": {
+            "kind": "text",
+            "value": "ab"
+          }
+        },
+        {
+          "script": "setAttribute",
+          "id": "q",
+          "name": "value",
+          "value": "ab"
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "invalid",
+          "id": "q",
+          "submitter": null
+        }
+      ],
+      "request": null,
+      "invalid_controls": [
+        {
+          "id": "q",
+          "mistake": "tooShort"
+        }
+      ],
+      "told": {
+        "id": "q",
+        "mistake": "tooShort"
+      },
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "short_texts_that_a_server_writes_in_its_own_way",
+      "standard": "4.10.19.4",
+      "description": "A server gets an address without the spaces around it, and CR and LF for a line break. When that comes back, it is still the text of the user.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"mail\" name=\"mail\" type=\"email\" minlength=\"9\"/><TextEditor id=\"bio\" name=\"bio\" minlength=\"4\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"mail\" name=\"mail\" type=\"email\" minlength=\"9\"/><textarea id=\"bio\" name=\"bio\" minlength=\"4\"></textarea><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "edits",
+          "id": "mail",
+          "control_state": {
+            "kind": "text",
+            "value": " ada@b.c"
+          }
+        },
+        {
+          "script": "setAttribute",
+          "id": "mail",
+          "name": "value",
+          "value": "ada@b.c"
+        },
+        {
+          "user": "edits",
+          "id": "bio",
+          "control_state": {
+            "kind": "text",
+            "value": "a\nb"
+          }
+        },
+        {
+          "script": "setAttribute",
+          "id": "bio",
+          "name": "value",
+          "value": "a\r\nb"
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "invalid",
+          "id": "mail",
+          "submitter": null
+        },
+        {
+          "event": "invalid",
+          "id": "bio",
+          "submitter": null
+        }
+      ],
+      "request": null,
+      "invalid_controls": [
+        {
+          "id": "mail",
+          "mistake": "tooShort"
+        },
+        {
+          "id": "bio",
+          "mistake": "tooShort"
+        }
+      ],
+      "told": {
+        "id": "mail",
+        "mistake": "tooShort"
+      },
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_short_text_that_a_script_repeats",
+      "standard": "4.10.19.4",
+      "description": "What a script writes into the property `value` is its own text, also if it is the same one.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" minlength=\"3\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\" minlength=\"3\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "edits",
+          "id": "q",
+          "control_state": {
+            "kind": "text",
+            "value": "ab"
+          }
+        },
+        {
+          "script": "setValue",
+          "id": "q",
+          "value": "ab"
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?q=ab",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_short_text_that_the_page_has_changed",
+      "standard": "4.10.19.4",
+      "description": "Now it is a text of the page, so its length does not count.",
+      "note": "In a browser, a new attribute `value` changes nothing once the user has typed something (VML 6.5).",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" minlength=\"3\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "edits",
+          "id": "q",
+          "control_state": {
+            "kind": "text",
+            "value": "ab"
+          }
+        },
+        {
+          "script": "setAttribute",
+          "id": "q",
+          "name": "value",
+          "value": "AB"
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?q=AB",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_short_text_after_a_reset",
+      "standard": "4.10.19.4",
+      "description": "`reset()` gives the field the text of the page again, and nobody has typed that one.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" value=\"ab\" minlength=\"3\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\" minlength=\"3\" value=\"ab\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "edits",
+          "id": "q",
+          "control_state": {
+            "kind": "text",
+            "value": "a"
+          }
+        },
+        {
+          "script": "reset",
+          "id": "form"
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "reset",
+          "id": "form",
+          "submitter": null
+        },
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?q=ab",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
       "name": "an_empty_text_is_not_too_short",
       "standard": "4.10.19.4",
       "description": "Only `required` forbids an empty text.",

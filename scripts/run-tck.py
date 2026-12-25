@@ -1851,7 +1851,7 @@ const Step = struct {
     while_it_loads: ?struct { url: []const u8 } = null,
     // Only with a scroll view
     value: ?[]const u8 = null,
-    scrolled_to: f64 = 0,
+    scrolled_to: ?f64 = null,
     focus: ?[]const u8 = null,
     target: ?[]const u8 = null,
 };
@@ -2184,17 +2184,17 @@ const App = struct {
         return error.NoSuchElement;
     }
 
-    /// How far down an element is. Everything in the stack is 2,000 points high.
+    /// How far down an element is. Everything in the stack is 2,000 points high. A text field is alone in a box.
     fn placeOf(self: *App, node_id: u64) !f64 {
         for (try self.everything()) |node| if (std.mem.eql(u8, node.tag_name, "VStack")) for (node.children, 0..) |child, i| {
-            if (child.id == node_id) return @floatFromInt(i * 2000);
+            if (child.id == node_id or (child.children.len > 0 and child.children[0].id == node_id)) return @floatFromInt(i * 2000);
         };
         return error.NotInTheStack;
     }
 
     /// Compares what is on the screen with what the step says.
     fn look(self: *App, step: *const Step) !void {
-        try std.testing.expectEqual(step.scrolled_to, self.position);
+        if (step.scrolled_to) |position| try std.testing.expectEqual(position, self.position);
         var focus: ?[]const u8 = null;
         var target: ?[]const u8 = null;
         for (try self.everything()) |node| {

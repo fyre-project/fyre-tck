@@ -994,6 +994,7 @@ for (const name of ["popstate", "hashchange"]) {
 STEP_RESULT = """document.readyState != "complete" ? null
   : {url: location.href, heard: JSON.parse(sessionStorage.heard), scrolled_to: Math.round(scrollY),
      focus: document.activeElement.id || null, target: document.querySelector(":target")?.id ?? null}"""
+SHOWS_FOCUS = "(box => box.top >= 0 && box.bottom <= innerHeight)(document.activeElement.getBoundingClientRect())"
 
 
 def take_steps(browser: Browser, site: Site, scenario: dict[str, Any]) -> list[str]:
@@ -1041,6 +1042,8 @@ def settled(browser: Browser, expected: dict[str, Any]) -> Any:
     last, since, end = None, time.monotonic(), time.monotonic() + SOON
     while time.monotonic() < end:
         found = try_to_ask(browser, STEP_RESULT)
+        if found and expected["scrolled_to"] is None and try_to_ask(browser, SHOWS_FOCUS):
+            found["scrolled_to"] = None
         if found != last:
             last, since = found, time.monotonic()
         elif found == expected and time.monotonic() - since > 0.2:

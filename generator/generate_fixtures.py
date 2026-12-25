@@ -6470,15 +6470,18 @@ def generate_within_a_page_suite(out_dir: Path) -> dict[str, Any]:
     scenarios: list[dict[str, Any]] = []
 
     def page(*names: str) -> dict[str, str]:
-        """A heading for each name, which is its ID, or a text field after `field:`. Each one is 2,000 points high, so that everybody
-        knows where the next one is."""
+        """A heading for each name, which is its ID, or a box with a text field after `field:`, which can also have attributes, as in
+        `field autofocus:`. Each one is 2,000 points high, so that everybody knows where the next one is."""
         views, html = "", ""
         for name in names:
-            name, is_field = name.removeprefix("field:"), name.startswith("field:")
-            attributes = {"id": name, "style": "frame(height: 2000, alignment: .top)"}
-            views += tag("TextField", attributes) if is_field else tag("Text", attributes, "A heading")
-            field = tag("div", {"style": "height: 2000px"}, tag("input", {"id": name, "style": "display: block; margin: 0"}))
-            html += field if is_field else tag("h2", {"id": name, "style": "height: 2000px; margin: 0"}, "A heading")
+            kind, _, name = name.rpartition(":")
+            switches, style = dict.fromkeys(kind.split()[1:], "true"), "frame(height: 2000, alignment: .top)"
+            if kind:
+                views += tag("VStack", {"style": style}, tag("TextField", {"id": name, **switches}))
+                html += tag("div", {"style": "height: 2000px"}, tag("input", {"id": name, **switches, "style": "display: block; margin: 0"}))
+            else:
+                views += tag("Text", {"id": name, "style": style}, "A heading")
+                html += tag("h2", {"id": name, "style": "height: 2000px; margin: 0"}, "A heading")
         head = "<head><style>:target { bold(); }</style></head>"
         views = tag("ScrollView", {"id": "main"}, tag("VStack", {"spacing": "0"}, views))
         return {"vml": f"<vml>{head}<body>{views}</body></vml>", "html": html}
@@ -6503,7 +6506,7 @@ def generate_within_a_page_suite(out_dir: Path) -> dict[str, Any]:
 
     # What somebody does, what it leads to, and what is on the screen then: how far the page has scrolled, which field has the
     # focus, and what `:target` finds
-    def step(action: dict[str, Any], y: int, *expected: dict[str, Any], focus: str | None = None, target: str | None = None) -> dict[str, Any]:
+    def step(action: dict[str, Any], y: int | None, *expected: dict[str, Any], focus: str | None = None, target: str | None = None) -> dict[str, Any]:
         return {**action, "expected": list(expected), "scrolled_to": y, "focus": focus, "target": target}
 
     def scrolls(y: int, **state: str) -> dict[str, Any]:
@@ -6512,7 +6515,7 @@ def generate_within_a_page_suite(out_dir: Path) -> dict[str, Any]:
     def push(url: str, entry: int, y: int) -> dict[str, Any]:
         return step({"script": "history.pushState", "url": url}, y, shows(url, entry, kind=1))
 
-    def link(url: str, entry: int, *place: dict[str, Any], y: int = 0, hint: int = 1, **state: str) -> dict[str, Any]:
+    def link(url: str, entry: int, *place: dict[str, Any], y: int | None = 0, hint: int = 1, **state: str) -> dict[str, Any]:
         """`hint` says whether the link is one for a push."""
         follows = {"user": "follows_a_link", "url": url, "presentation_hint": hint}
         return step(follows, y, leaves, server(url.split("#")[0]), shows(url, entry, hint=hint), *place, **state)
@@ -6639,11 +6642,29 @@ def generate_within_a_page_suite(out_dir: Path) -> dict[str, Any]:
         step(reload, 0, leaves, server(article), shows(at_the_place, 0), **at_prices), url=at_the_place,
         WebKit="`:target` still finds the element from before after \"back\", and a reload leads to the place in the address")  # fmt: skip
 
+    # `autofocus` (HTML 6.6.7)
+    search = page("field autofocus:search", "prices", "field autofocus:email")
+    focused = client(1, commands=[{"op": "scroll_into_view", "id": "search", "anchor": 5}, {"op": "set_focus", "id": "search"}])
+    in_search = {"focus": "search"}
+    add("autofocus", "As soon as a page is there, the first field with `autofocus` has the focus. A page that has waited is as the user has left it.", search,
+        jump("prices", 1, 2000, goes_to("prices"), **at_prices), link(other, 2, focused, **in_search),
+        goes(-1, 2000, leaves, scroll_to(2000), shows(at_the_place, 1, is_restored=True), **at_prices))  # fmt: skip
+    add("autofocus_and_a_place", "If the address names a place that is on the page, nothing gets the focus by itself. The top of the page is no such place.", search,
+        link(f"{other}#prices", 1, goes_to("prices"), y=2000, **at_prices), link(f"{article}?page=2#nothing", 2, focused, **in_search),
+        link(f"{other}?page=3#top", 3, top, focused, **in_search))  # fmt: skip
+    add("autofocus_further_down", "The page scrolls until the field is in sight.", page("start", "field autofocus:search"),
+        link(other, 1, focused, y=None, **in_search))  # fmt: skip
+    add("autofocus_after_a_reload", "The page starts anew, so it counts again, and more than the place where the user was.", search,
+        scrolls(2500, **in_search), step(reload, 0, leaves, server(article), scroll_to(2500), shows(article, 0), focused, **in_search))  # fmt: skip
+    add("autofocus_on_a_page_that_is_built_again", "That is a new page, too, as in Chrome and Firefox.", search,
+        scrolls(2500, **in_search), link(other, 1, focused, **in_search), step({"client": "says_that_memory_is_critical"}, 0, **in_search),
+        back(1, 0, leaves, scroll_to(2500), shows(article, 0), focused, **in_search))  # fmt: skip
+
     doc = {
         "schema_version": 1,
         "spec_version": CLIENT_SPEC_VERSION,
-        "description": "What happens when a page has several entries in the history, and when a link leads to a place on a page (SPEC.md Sections 9.1 and 10.4): what the scripts hear, where the page scrolls to, what gets the focus, and which native pages a client shows.",
-        "scenarios_description": "Each one is about one tab, which opens `url`. The server answers every request with `vml`. Its scroll view `main` fills the window, and each heading and each text field in it is 2,000 points high. The client reports where the scroll view is as soon as a page is there, and after each step. When the user `follows_a_link`, `presentation_hint` says whether it is one for a push (1) or one in place (0). The user `goes_back` with the back button of the native stack, and the app `goes_through_the_history` by a number of entries. `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Of the commits, only those are here that have `commands` for scrolling or for the focus. None of them is animated, and `id` names the element, or is `body` for the root. A command that comes before the navigation event is in the commit with `reset_document`. After the step, the page on the screen has `scrolled_to` this many points, this field has the `focus`, and `:target` finds the element `target`, which is bold then. Null: none. `stack` has the address that each native page shows, from the bottom to the top. `html` is the same page for a browser, which cannot run the scenarios with a step of the `client`. `differs_in` names the browsers that do something else than the standard.",
+        "description": "What happens when a page has several entries in the history, and when a link leads to a place on a page (SPEC.md Sections 9.1 and 10.4): what the scripts hear, where the page scrolls to, what gets the focus, also with `autofocus`, and which native pages a client shows.",
+        "scenarios_description": "Each one is about one tab, which opens `url`. The server answers every request with `vml`. Its scroll view `main` fills the window, and each heading and each text field in it is 2,000 points high. The client reports where the scroll view is as soon as a page is there, and after each step. When the user `follows_a_link`, `presentation_hint` says whether it is one for a push (1) or one in place (0). The user `goes_back` with the back button of the native stack, and the app `goes_through_the_history` by a number of entries. `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Of the commits, only those are here that have `commands` for scrolling or for the focus. None of them is animated, and `id` names the element, or is `body` for the root. A command that comes before the navigation event is in the commit with `reset_document`. After the step, the page on the screen has `scrolled_to` this many points, or it is null if that depends on the height of the window, which is less than 2,000 points. Then the field with the focus is in sight. This field has the `focus`, and `:target` finds the element `target`, which is bold then. Null: none. `stack` has the address that each native page shows, from the bottom to the top. `html` is the same page for a browser, which cannot run the scenarios with a step of the `client`. `differs_in` names the browsers that do something else than the standard.",
         "scenarios": scenarios,
     }
     write_json(out_dir / "navigation" / "within_a_page.json", doc)

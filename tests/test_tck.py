@@ -2316,7 +2316,10 @@ class WithinAPage:
     HEIGHT = 2000
 
     def __init__(self, url: str, vml: str) -> None:
-        self.stack = [(view.get("id"), view.tag) for view in ElementTree.fromstring(vml).find(".//VStack")]
+        page = ElementTree.fromstring(vml)
+        # A text field is alone in a box.
+        self.stack = [(view.get("id"), view.tag) for box in page.find(".//VStack") for view in box.iter() if view.get("id")]
+        self.first_field = next((view.get("id") for view in page.iter("TextField") if view.get("autofocus")), None)
         # `native` is the native page of the client that stands for the entry.
         self.entries: list[dict[str, Any]] = [{"url": url, "page": 0, "native": 0, "y": 0, "scrolls_by_itself": False}]
         self.index = 0
@@ -2325,6 +2328,7 @@ class WithinAPage:
         # The focus and the target of each page that is still there, and at which entry it was when another one has covered it
         self.pages: dict[int, dict[str, Any]] = {0: {"focus": None, "target": None}}
         self.goes_to_place()
+        self.autofocuses()
 
     @property
     def entry(self) -> dict[str, Any]:
@@ -2367,6 +2371,16 @@ class WithinAPage:
         self.page["focus"] = name if kind == "TextField" else None
         return self.commands({"op": "scroll_into_view", "id": name, "anchor": 0}, {"op": "set_focus", "id": name})
 
+    def autofocuses(self) -> list[dict[str, Any]]:
+        """On a new page. A place in the address counts more."""
+        if self.first_field is None or self.page["target"]:
+            return []
+        self.page["focus"] = self.first_field
+        top = self.HEIGHT * [name for name, _ in self.stack].index(self.first_field)
+        if top != self.entry["y"]:
+            self.entry["y"] = top if top < self.entry["y"] else None
+        return self.commands({"op": "scroll_into_view", "id": self.first_field, "anchor": 5}, {"op": "set_focus", "id": self.first_field})
+
     def goes_back_to(self, y: int) -> list[dict[str, Any]]:
         self.finds_target()
         if self.entry["scrolls_by_itself"]:
@@ -2399,7 +2413,7 @@ class WithinAPage:
         self.pages[self.last_page] = {"focus": None, "target": None}
         self.add_entry(url, self.last_page, hint)
         asks = [{"page_hears": "beforeunload"}, {"server_gets": {"method": "GET", "url": url.partition("#")[0]}}]
-        return [*asks, self.says(0, hint), *self.goes_to_place()]
+        return [*asks, self.says(0, hint), *self.goes_to_place(), *self.autofocuses()]
 
     def follow(self, url: str, replaces: bool = False, hint: int = 0) -> list[dict[str, Any]]:
         old = self.entry["url"]
@@ -2414,7 +2428,7 @@ class WithinAPage:
         self.entry["y"] = 0
         self.pages[self.entry["page"]] = {"focus": None, "target": None}
         asks = [{"page_hears": "beforeunload"}, {"server_gets": {"method": "GET", "url": self.entry["url"].partition("#")[0]}}]
-        return [*asks, *self.goes_back_to(y), self.says(0)]
+        return [*asks, *self.goes_back_to(y), self.says(0), *self.autofocuses()]
 
     def go(self, by: int) -> list[dict[str, Any]]:
         old = self.entry
@@ -2429,7 +2443,7 @@ class WithinAPage:
         shown = self.says(0, is_restored=was_at is not None)
         commands = self.goes_back_to(y)
         follows = [*commands, shown] if was_at in (None, new) else [shown, *self.hears(was_at["url"], new["url"], commands)]
-        return [{"page_hears": "beforeunload"}, *follows]
+        return [{"page_hears": "beforeunload"}, *follows, *([] if was_at else self.autofocuses())]
 
     def run(self, step: dict[str, Any]) -> list[dict[str, Any]]:
         if "by" in step:

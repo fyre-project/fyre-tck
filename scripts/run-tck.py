@@ -1240,9 +1240,14 @@ const Action = struct {
     files: []const File = &.{},
     returns: ?std.json.Value = null,
     throws: ?[]const u8 = null,
+    /// For a method of the window
+    url: ?[]const u8 = null,
 };
 const Event = struct { event: []const u8, id: []const u8, submitter: ?[]const u8 };
-const Request = struct { method: []const u8, url: []const u8, content_type: ?[]const u8, body: ?[]const u8 };
+const Request = struct { method: []const u8, url: []const u8, content_type: ?[]const u8 = null, body: ?[]const u8 = null };
+const Answer = struct { status: u16 = 200, headers: std.json.ArrayHashMap([]const u8) = .{}, body: []const u8 };
+const History = struct { urls: []const []const u8, index: i32 };
+const Shown = struct { url: []const u8, is_the_same_page: bool };
 const InvalidControl = struct { id: []const u8, mistake: []const u8 };
 const Dismiss = struct { id: []const u8, return_value: ?[]const u8 };
 const Case = struct {
@@ -1252,9 +1257,14 @@ const Case = struct {
     listeners: []const Action,
     steps: []const Action,
     events: []const Event,
-    request: ?Request,
-    invalid_controls: []const InvalidControl,
-    dismiss: ?Dismiss,
+    request: ?Request = null,
+    invalid_controls: []const InvalidControl = &.{},
+    dismiss: ?Dismiss = null,
+    // Only in answers.json
+    answers: []const Answer = &.{},
+    requests: []const Request = &.{},
+    history: ?History = null,
+    shows: ?Shown = null,
     /// Null if it is the one of all others
     profile: ?std.json.ArrayHashMap([]const u8) = null,
     /// What the server sends with the page
@@ -1295,6 +1305,9 @@ const World = struct {
     requests: std.ArrayList(Request) = .empty,
     invalid_controls: std.ArrayList(InvalidControl) = .empty,
     dismiss: ?Dismiss = null,
+    answers: []const Answer = &.{},
+    history: ?History = null,
+    shows: ?Shown = null,
     /// What else has gone wrong
     mistake: ?[]const u8 = null,
 
@@ -1361,15 +1374,16 @@ const World = struct {
 
     // --- What the server gets
 
+    fn serve(self: *World, url: []const u8) !void {
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_register_dynamic_route(self.host, .fromSlice(url), onRequest, self, null, false));
+    }
+
     /// The first request gets the page of the case.
     fn onRequest(ctx: ?*anyopaque, request_wire: capi.CBytes) callconv(.c) capi.COwnedBytes {
         const self = of(ctx);
         if (!self.has_page) {
             self.has_page = true;
-            var headers: std.ArrayList(types.KeyValue) = .empty;
-            const all = &self.case.headers.map;
-            for (all.keys(), all.values()) |key, value| headers.append(self.arena, .{ .key = key, .value = value }) catch @panic("out of memory");
-            return self.respond(&.{ .headers = headers.items, .body = self.case.vml });
+            return self.respond(&.{ .headers = self.case.headers, .body = self.case.vml });
         }
         var dec = wire.Decoder.init(request_wire.toSlice().?);
         const asked = dec.readRouteRequest(self.arena) catch @panic("a broken request");
@@ -1383,13 +1397,19 @@ const World = struct {
         };
         self.requests.append(self.arena, .{ .method = asked.method, .url = asked.url, .content_type = content_type, .body = body }) catch @panic("out of memory");
 
-        // The page stays, so that more can happen on it.
-        return self.respond(&.{ .status = 204 });
+        // Without other answers, the page stays, so that more can happen on it.
+        if (self.case.history == null) return self.respond(&.{ .status = 204, .body = "" });
+        if (self.answers.len == 0) return self.respond(&.{ .body = "<Text/>" });
+        defer self.answers = self.answers[1..];
+        return self.respond(&self.answers[0]);
     }
 
-    fn respond(self: *World, response: *const types.RouteResponse) capi.COwnedBytes {
+    fn respond(self: *World, answer: *const Answer) capi.COwnedBytes {
+        var headers: std.ArrayList(types.KeyValue) = .empty;
+        const all = &answer.headers.map;
+        for (all.keys(), all.values()) |key, value| headers.append(self.arena, .{ .key = key, .value = value }) catch @panic("out of memory");
         var enc = self.encode();
-        enc.writeRouteResponse(response) catch @panic("out of memory");
+        enc.writeRouteResponse(&.{ .status = answer.status, .location = all.get("Location"), .headers = headers.items, .body = answer.body }) catch @panic("out of memory");
         const owned = capi.crane_alloc_bytes(enc.buf.items.len);
         @memcpy(owned.ptr.?[0..owned.len], enc.buf.items);
         return owned;
@@ -1465,14 +1485,14 @@ const World = struct {
     /// `target` is the element that hears the event right now. The methods of the event belong to it.
     fn runScript(self: *World, action: Action, target: u64) !void {
         const script = action.script.?;
-        const node_id = if (action.id.len > 0) self.nodes.get(action.id).? else target;
+        const is_for_window = std.mem.indexOfScalar(u8, script, '.') != null;
+        const node_id = if (is_for_window) 0 else if (action.id.len > 0) self.nodes.get(action.id).? else target;
         if (std.mem.eql(u8, script, "setAttribute")) return self.emit(.{ .set_attribute = .{ .node_id = node_id, .name = action.name.?, .value = action.value.? } });
         if (std.mem.eql(u8, script, "removeAttribute")) return self.emit(.{ .remove_attribute = .{ .node_id = node_id, .name = action.name.? } });
         if (std.mem.eql(u8, script, "remove")) return self.emit(.{ .remove_node = node_id });
 
         var arguments: std.ArrayList([]const u8) = .empty;
-        if (action.name) |name| try arguments.append(self.arena, name);
-        if (action.value) |value| try arguments.append(self.arena, value);
+        for ([_]?[]const u8{ action.name, action.value, action.url }) |argument| if (argument) |text| try arguments.append(self.arena, text);
         if (action.submitter) |button| try arguments.append(self.arena, try std.fmt.allocPrint(self.arena, "{d}", .{self.nodes.get(button).?}));
         var enc = self.encode();
         try enc.writeStrList(arguments.items);
@@ -1505,15 +1525,15 @@ const World = struct {
         self.case = case;
         try std.testing.expectEqual(.ok, capi.crane_mock_host_create_tab(self.host, .fromSlice(""), .fromSlice(profile_wire), false, &self.tab_id));
         defer capi.crane_mock_host_close_tab(self.host, self.tab_id, false);
+        self.answers = case.answers;
+        if (case.history != null) capi.crane_mock_host_navigate(self.host, self.tab_id, .fromSlice("https://app.example/start"));
         capi.crane_mock_host_navigate(self.host, self.tab_id, .fromSlice(case.url));
         try std.testing.expect(self.has_page);
 
-        var tree: capi.COwnedBytes = undefined;
-        try std.testing.expectEqual(.ok, capi.crane_mock_host_query(self.host, 3, self.tab_id, &tree));
-        defer capi.crane_bytes_free(tree);
-        var dec = wire.Decoder.init(tree.ptr.?[0..tree.len]);
+        var tree = try self.query(3);
+        const root = try tree.readSubtreeNode(self.arena);
         var stack: std.ArrayList(types.SubtreeNode) = .empty;
-        try stack.append(self.arena, try dec.readSubtreeNode(self.arena));
+        try stack.append(self.arena, root);
         while (stack.pop()) |node| {
             // The first element with an `id` counts.
             var i = node.children.len;
@@ -1526,6 +1546,26 @@ const World = struct {
             self.invalid_controls.clearRetainingCapacity();
             try self.act(step);
         }
+        if (case.history != null) try self.look(root.children[0].id);
+    }
+
+    fn query(self: *World, kind: u32) !wire.Decoder {
+        var found: capi.COwnedBytes = undefined;
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_query(self.host, kind, self.tab_id, &found));
+        defer capi.crane_bytes_free(found);
+        return .init(self.copy(found.ptr.?[0..found.len]));
+    }
+
+    /// Where the user is at the end. `first` was the first element of the page.
+    fn look(self: *World, first: u64) !void {
+        var entries = try self.query(4);
+        const index = try entries.readI32();
+        try std.testing.expectEqual(0, try entries.readI32());
+        const urls = try self.arena.alloc([]const u8, try entries.readU32());
+        for (urls) |*url| url.* = try entries.readStrOwned(self.arena);
+        self.history = .{ .urls = urls, .index = index };
+        var tree = try self.query(3);
+        self.shows = .{ .url = urls[@intCast(index)], .is_the_same_page = (try tree.readSubtreeNode(self.arena)).children[0].id == first };
     }
 
     fn check(self: *World) !void {
@@ -1533,6 +1573,15 @@ const World = struct {
         try std.testing.expectEqualDeep(self.case.events, self.events.items);
         try std.testing.expectEqualDeep(self.case.invalid_controls, self.invalid_controls.items);
         try std.testing.expectEqualDeep(self.case.dismiss, self.dismiss);
+        if (self.case.history != null) {
+            try std.testing.expectEqualDeep(self.case.history, self.history);
+            try std.testing.expectEqualDeep(self.case.shows, self.shows);
+            for (self.requests.items) |*request| {
+                const end = std.mem.indexOfScalar(u8, request.url, '#') orelse request.url.len;
+                request.* = .{ .method = request.method, .url = request.url[0..end] };
+            }
+            return std.testing.expectEqualDeep(self.case.requests, self.requests.items);
+        }
         const expected: []const Request = if (self.case.request) |*request| request[0..1] else &.{};
         try std.testing.expectEqualDeep(expected, self.requests.items);
     }
@@ -1564,10 +1613,9 @@ fn runForms(comptime file: []const u8) !void {
         try std.testing.expectEqual(.ok, capi.crane_mock_host_register_dialect_manifest(world.host, .fromSlice(manifest.buf.items)));
         capi.crane_mock_host_set_event_hook(world.host, World.onPageEvent, &world, null);
         // Every other address fails.
-        for ([_][]const u8{ case.url, "https://app.example/send", if (case.request) |request| request.url else "/send" }) |url| {
-            _ = capi.crane_mock_host_register_dynamic_route(world.host, .fromSlice(url), World.onRequest, &world, null, false);
-        }
-        _ = capi.crane_mock_host_register_route(world.host, .fromSlice("/another"), .fromSlice("<Text/>"), false);
+        for ([_][]const u8{ case.url, "https://app.example/send", if (case.request) |request| request.url else "/send" }) |url| try world.serve(url);
+        for (case.requests) |request| try world.serve(request.url);
+        for ([_][]const u8{ "/start", "/another" }) |url| _ = capi.crane_mock_host_register_route(world.host, .fromSlice(url), .fromSlice("<Text/>"), false);
         try world.run(case, try encodeProfile(arena, if (case.profile) |*own| own else &suite.profile));
         world.check() catch {
             failures += 1;
@@ -1577,6 +1625,8 @@ fn runForms(comptime file: []const u8) !void {
                 .requests = world.requests.items,
                 .invalid_controls = world.invalid_controls.items,
                 .dismiss = world.dismiss,
+                .history = world.history,
+                .shows = world.shows,
             }, .{}) });
         };
     }
@@ -1602,6 +1652,10 @@ test "fyre-tck which values of a form are wrong" {
 
 test "fyre-tck files in a form" {
     try runForms("forms_files.json");
+}
+
+test "fyre-tck where the answer to a form leads" {
+    try runForms("forms_answers.json");
 }
 """
 
@@ -2384,6 +2438,7 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
         "forms/events.json",
         "forms/checks.json",
         "forms/files.json",
+        "forms/answers.json",
         "vss/vss_conformance.json",
         "vss/media_features.json",
         "vss/prepared_modifiers.json",

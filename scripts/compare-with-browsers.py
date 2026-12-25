@@ -56,7 +56,7 @@ window.kit = {
   // The first one counts, as in the table of client-spec 4.5.
   mistakes: ["customError", "badInput", "valueMissing", "typeMismatch", "patternMismatch", "tooLong", "tooShort",
              "rangeUnderflow", "rangeOverflow", "stepMismatch"],
-  element: id => document.getElementById(id),
+  element: id => id == "window" ? window : document.getElementById(id),
   act(step, event) {
     const element = kit.element(step.id);
     try {
@@ -80,6 +80,7 @@ window.kit = {
         case "setAttribute": return {returns: element.setAttribute(step.name, step.value)};
         case "removeAttribute": return {returns: element.removeAttribute(step.name)};
         case "remove": return {returns: element.remove()};
+        case "location.assign": return {returns: location.assign(step.url)};
         case "dispatchEvent": element.dispatchEvent(new Event(step.value, {bubbles: true, cancelable: true})); return {};
         case "append": return {returns: event.formData.append(step.name, step.value)};
         case "set": return {returns: event.formData.set(step.name, step.value)};
@@ -164,6 +165,15 @@ document.readyState != "complete" ? null
   : null
 """
 
+# Where the user is, and what "back" leads to. Only the page of the case has `kit`.
+PLACE = """
+document.readyState != "complete" ? null : {
+  events: JSON.parse(sessionStorage.events),
+  history: {urls: navigation.entries().map(entry => entry.url), index: navigation.currentEntry.index},
+  shows: {url: location.href, is_the_same_page: window.kit != undefined},
+}
+"""
+
 
 # ---------------------------------------------------------------------------
 # The site
@@ -219,10 +229,14 @@ class Site:
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.expect(None)
 
-    def expect(self, page: str | None, headers: dict[str, str] | None = None) -> None:
-        """The first request gets this page, with these headers."""
-        self.page = page
-        self.headers = {name: value.replace(APP, self.origin) for name, value in (headers or {}).items()}
+    def expect(self, page: str | None, headers: dict[str, str] | None = None, answers: list[Response] | None = None) -> None:
+        """The first request gets this page, with these headers. The next ones get these answers."""
+
+        def here(headers: dict[str, str]) -> dict[str, str]:
+            return {name: value.replace(APP, self.origin) for name, value in headers.items()}
+
+        self.page, self.headers = page, here(headers or {})
+        self.answers = [answer._replace(headers=here(answer.headers)) for answer in answers or []]
         self.pages: dict[str, Response] = {}
         self.requests: list[dict[str, Any]] = []
         self.is_answering = threading.Event()
@@ -241,6 +255,8 @@ class Site:
             return Response(b"", status=204)
         self.requests.append({"method": method, "path": path, "content_type": content_type, "body": body})
         self.is_answering.wait(PATIENCE)
+        if self.answers:
+            return self.answers.pop(0)
         return self.pages.get(path, Response(b"<!doctype html><title>The answer</title>"))
 
     def close(self) -> None:
@@ -646,14 +662,14 @@ BROWSERS: dict[str, type[Browser]] = {"chrome": Chrome, "firefox": Firefox, "web
 # ---------------------------------------------------------------------------
 
 
-def page_of(case: dict[str, Any]) -> str:
+def page_of(case: dict[str, Any], more: str = "") -> str:
     recorder, start = RECORDER, "<!doctype html><html>"
     if re.search(r"<form\b(?:(?!</form>).)*<form\b", case["html"]):
         # The HTML parser leaves out a form in a form. Only the one for XHTML keeps it, like the parser for VML.
         recorder, start = f"<![CDATA[{RECORDER}]]>", '<html xmlns="http://www.w3.org/1999/xhtml">'
     return (
         f'{start}<head><meta charset="utf-8"/><title>{case["name"]}</title>'
-        f"<script>{recorder}</script></head><body>{case['html']}</body></html>"
+        f"<script>{recorder}</script></head><body>{case['html']}{more}</body></html>"
     )
 
 
@@ -753,10 +769,40 @@ def without_habits(
     return events
 
 
+def run_with_answers(browser: Browser, site: Site, case: dict[str, Any]) -> dict[str, Any]:
+    """The same for a case that also says what the server answers."""
+    browser.new_page()
+    site.expect("<!doctype html><title>The start</title>")
+    browser.open(f"{site.origin}/start")
+    wait_for("the start", lambda: try_to_ask(browser, "document.readyState == 'complete' && location.pathname == '/start'"))
+    # The listeners are a part of the page, because it can send its form while it loads.
+    listeners = f"<script>kit.listen({json.dumps(case['listeners'])})</script>"
+    site.expect(page_of(case, listeners), case.get("headers"), [response_of(answer) for answer in case["answers"]])
+    browser.evaluate(later(f"location.href = {json.dumps(case['url'].removeprefix(APP))}"))
+    wait_for("the page", lambda: try_to_ask(browser, "document.readyState == 'complete' && sessionStorage.events != undefined"))
+    surprises = [take_step(browser, step) for step in case["steps"]]
+
+    expected = {key: case[key] for key in ("requests", "events", "history", "shows")}
+    found: dict[str, Any] = {}
+    changed = time.monotonic()
+    # Nothing says when nothing more comes. So this waits a moment after the expected result, and longer after any other.
+    while time.monotonic() < changed + (0.3 if found == expected else 10):
+        time.sleep(0.05)
+        if (place := try_to_ask(browser, PLACE)) is None:
+            continue
+        place = json.loads(json.dumps(place).replace(site.origin, APP))
+        if browser.name in ("Chrome", "WebKit"):
+            place["events"] = without_habits(case, place["events"], None)
+        place["requests"] = [{"method": request["method"], "url": APP + request["path"]} for request in site.requests]
+        if place != found:
+            found, changed = place, time.monotonic()
+    return {**found, "surprises": [surprise for surprise in surprises if surprise]}
+
+
 def differences(case: dict[str, Any], found: dict[str, Any]) -> list[str]:
     lines = list(found["surprises"])
-    for key in ("events", "request", "invalid_controls", "told", "dismiss"):
-        if found[key] != case[key]:
+    for key in case:
+        if key in found and found[key] != case[key]:
             lines.append(f"{key}: {json.dumps(found[key], ensure_ascii=False)}")
             lines.append(f"{' ' * len(key)}  {json.dumps(case[key], ensure_ascii=False)} in the case")
     return lines
@@ -885,7 +931,8 @@ class Case(NamedTuple):
 
 
 def form_case(case: dict[str, Any]) -> Case:
-    return Case(case["name"], case["standard"], case["differs_in"], lambda *place: differences(case, run(*place, case)))
+    play = run_with_answers if "answers" in case else run
+    return Case(case["name"], case["standard"], case["differs_in"], lambda *place: differences(case, play(*place, case)))
 
 
 def leaving_case(case: dict[str, Any]) -> Case:

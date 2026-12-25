@@ -34,7 +34,7 @@ Executable conformance test vectors, golden binary wire fixtures, and static-aud
 | 8 | `fixtures/calls/` | `page_calls.json`, `cancelled_requests.json` | Which capability calls need a tap, the five error names, and 54 calls from a page with the one answer that each must get. `file_reads` and `saved_names` say how many bytes `fyre.files` returns, and which file name it offers. And 8 scenarios for calls and dialogs that nobody waits for any more, because their page is gone, and for those of a page that is only covered. |
 | 9 | `fixtures/events/` | `style_event_names.json`, `hover.json`, `fonts.json` | Event names that a modifier in a style must refuse, in other letter cases too, and names that are fine. And 6 scenarios for the pointer: a client only reports it while the page needs it. And 13 for the fonts of a page: which file a name stands for, and when an element hears `load` or `error`. |
 | 10 | `fixtures/vml/` | `boolean_attributes.json`, `raw_text.json`, `page_body.json`, `control_values.json` | 85 values of boolean attributes, and 15 documents with raw text in `<style>` and `<script>`, each with what the parser must return. And 6 pages with what a client shows of them: the root is always the `<body>`, and only its content is shown. And 132 controls with the value that the engine reads from their attributes, also if it is missing, wrong, a list or outside of its range, and 12 scenarios for what a page, a script and the user change later. A date, a number and a color are always written in the same way, a date in the time zone of the user. They also say which values the engine warns about, and that no warning contains a secret. |
-| 11 | `fixtures/forms/` | `data.json`, `requests.json`, `events.json`, `checks.json`, `files.json` | 364 cases for `<WebForm>`, which works like a form in a browser: what it sends (`data.json`) (100), how it sends it (`requests.json`) (59), which events the page hears (`events.json`) (72), which values are wrong (`checks.json`) (110), and files (`files.json`) (23). 331 of them have the same page for a browser, and Chrome 159, Firefox 161 and WebKit of macOS 27.3 have shown that the results are right. See [below](#forms). |
+| 11 | `fixtures/forms/` | `data.json`, `requests.json`, `events.json`, `checks.json`, `files.json`, `answers.json` | 368 cases for `<WebForm>`, which works like a form in a browser: what it sends (`data.json`) (100), how it sends it (`requests.json`) (59), which events the page hears (`events.json`) (72), which values are wrong (`checks.json`) (110), files (`files.json`) (23), and where the answer of the server leads (`answers.json`) (4). 335 of them have the same page for a browser, and Chrome 159, Firefox 161 and WebKit of macOS 27.3 have shown that the results are right. See [below](#forms). |
 
 ### Wire Fixtures
 
@@ -72,6 +72,15 @@ A case is a page, what happens there, and what has to come out. Every case has t
 | `html`, `differs_in` | The same page for a browser, and the browsers that do something else than the standard |
 | `profile` | Only in cases about another device, such as a TV: what the window says about itself, in place of the `profile` at the top of the file |
 | `headers` | Only in cases about what a server allows: the headers with which it sends the page, such as `Content-Security-Policy` |
+
+In `answers.json`, it goes on after the form is sent. The user has come to the page from `/start`. In place of `request` and the fields below it, these cases have:
+
+| Field | What it says |
+|---|---|
+| `answers` | What the server answers, one after the other. After the last one, it always answers with a page |
+| `requests` | All requests that it gets, without the fragment of the address |
+| `history` | The address of each entry, and which one is in front |
+| `shows` | The address that the user sees at the end, and whether it is still the same page, with everything that was typed |
 
 For an engine, `elements`, `file_modifiers` and `profile` at the top of each file say what a client for SwiftUI has told it.
 
@@ -123,7 +132,7 @@ fyre-tck/
 │   ├── calls/                    # page_calls.json + cancelled_requests.json
 │   ├── events/                   # style_event_names.json + hover.json + fonts.json
 │   ├── vml/                      # boolean_attributes.json + raw_text.json + page_body.json + control_values.json
-│   └── forms/                    # data.json + requests.json + events.json + checks.json + files.json
+│   └── forms/                    # data.json + requests.json + events.json + checks.json + files.json + answers.json
 ├── scripts/
 │   ├── run-tck.py                # Conformance runner & static auditor (stdlib-only)
 │   ├── compare-with-browsers.py  # Runs cases in Chrome, Firefox and WebKit (macOS)
@@ -202,7 +211,7 @@ When `scripts/run-tck.py` invokes the hook:
 - The adapter MUST execute the client's native conformance tests against `$FYRE_TCK_DIR/fixtures/` covering:
   1. Decoding every valid golden binary fixture in `$FYRE_TCK_DIR/fixtures/wire/` and asserting exact field equality against the companion `.json`.
   2. Rejecting every invalid binary fixture in `$FYRE_TCK_DIR/fixtures/wire/` cleanly with no panic, crash, leak, or OOM.
-  3. Verifying `$FYRE_TCK_DIR/fixtures/store/sequence_and_atomicity.json`, `vss/vss_conformance.json`, `vss/media_features.json`, `vss/prepared_modifiers.json`, `security/url_and_injection.json`, `capabilities/schemas.json`, `navigation/own_sites.json`, `navigation/leaving.json`, `navigation/stacks.json`, `navigation/files.json`, `navigation/saved_screens.json`, `navigation/back_and_forward.json`, `calls/page_calls.json`, `calls/cancelled_requests.json`, `events/style_event_names.json`, `events/hover.json`, `events/fonts.json`, `vml/boolean_attributes.json`, `vml/raw_text.json`, `vml/page_body.json`, `vml/control_values.json`, `forms/data.json`, `forms/requests.json`, `forms/events.json`, `forms/checks.json`, and `forms/files.json`.
+  3. Verifying `$FYRE_TCK_DIR/fixtures/store/sequence_and_atomicity.json`, `vss/vss_conformance.json`, `vss/media_features.json`, `vss/prepared_modifiers.json`, `security/url_and_injection.json`, `capabilities/schemas.json`, `navigation/own_sites.json`, `navigation/leaving.json`, `navigation/stacks.json`, `navigation/files.json`, `navigation/saved_screens.json`, `navigation/back_and_forward.json`, `calls/page_calls.json`, `calls/cancelled_requests.json`, `events/style_event_names.json`, `events/hover.json`, `events/fonts.json`, `vml/boolean_attributes.json`, `vml/raw_text.json`, `vml/page_body.json`, `vml/control_values.json`, `forms/data.json`, `forms/requests.json`, `forms/events.json`, `forms/checks.json`, `forms/files.json`, and `forms/answers.json`.
 - Exit code `0` signals `PASS`; any non-zero exit code signals `FAIL`.
 
 ---

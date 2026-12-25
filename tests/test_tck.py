@@ -26,7 +26,7 @@ import zoneinfo
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 from xml.etree import ElementTree
 from xml.sax.saxutils import unescape
 
@@ -3028,7 +3028,7 @@ class TestMarkup(unittest.TestCase):
 class TestForms(unittest.TestCase):
     """Real browsers say whether the results are right (scripts/compare-with-browsers.py). This checks the cases."""
 
-    GROUPS = ("data", "requests", "events", "checks", "files")
+    GROUPS = ("data", "requests", "events", "checks", "files", "answers")
     MISTAKES = {
         "customError", "badInput", "valueMissing", "typeMismatch", "patternMismatch", "tooLong", "tooShort",
         "rangeUnderflow", "rangeOverflow", "stepMismatch",
@@ -3041,6 +3041,7 @@ class TestForms(unittest.TestCase):
         "validity": {"returns"}, "willValidate": {"returns"}, "validationMessage": {"returns"},
         "setAttribute": {"name", "value"}, "removeAttribute": {"name"}, "dispatchEvent": {"value"},
         "preventDefault": set(), "append": {"name", "value"}, "set": {"name", "value"}, "delete": {"name"},
+        "location.assign": {"url"},
     }  # fmt: skip
 
     def setUp(self) -> None:
@@ -3054,7 +3055,7 @@ class TestForms(unittest.TestCase):
         optional = {"submitter"} if name == "requestSubmit" else set()
         self.assertLessEqual(self.SCRIPTS[name] - optional, fields)
         event_only = {"preventDefault", "append", "set", "delete"}
-        self.assertEqual(fields - self.SCRIPTS[name], set() if name in event_only else {"id"})
+        self.assertEqual(fields - self.SCRIPTS[name], set() if name in event_only or "." in name else {"id"})
         self.assertTrue("event" in script or name not in event_only, "only a listener has an event")
 
     def test_every_case_is_complete(self) -> None:
@@ -3063,10 +3064,13 @@ class TestForms(unittest.TestCase):
         self.assertEqual([case["profile"] for case in self.cases if "profile" in case], [{"input": "focus"}] * 2)
         for case in self.cases:
             with self.subTest(case["name"]):
+                results = ["request", "invalid_controls", "told", "dismiss"]
+                if case in self.groups["answers"]:
+                    results = ["answers", "requests", "history", "shows"]
                 self.assertEqual(
                     [field for field in case if field not in ("profile", "headers")],
                     ["name", "standard", "description", "note", "url", "vml", "html", "listeners", "steps", "events"]
-                    + ["request", "invalid_controls", "told", "dismiss", "differs_in"],
+                    + [*results, "differs_in"],
                 )
                 self.assertRegex(case["name"], r"^[a-z0-9_]+$")
                 self.assertRegex(case["standard"], r"^4\.10\.\d+(\.\d+)*$")
@@ -3094,6 +3098,8 @@ class TestForms(unittest.TestCase):
                     self.assertEqual(list(event), ["event", "id", "submitter"])
                     self.assertIn(event["event"], {"click", "submit", "invalid", "formdata", "reset"})
                     self.assertTrue(event["submitter"] is None or event["event"] == "submit")
+                if case in self.groups["answers"]:
+                    continue
                 wrong, request = case["invalid_controls"], case["request"]
                 for control in wrong:
                     self.assertEqual(list(control), ["id", "mistake"])
@@ -3122,17 +3128,42 @@ class TestForms(unittest.TestCase):
                     case other:
                         self.fail(f"unknown content type {other}")
 
+    def test_the_answers_lead_to_the_page_in_front(self) -> None:
+        for case in self.groups["answers"]:
+            with self.subTest(case["name"]):
+                history, shows, requests = case["history"], case["shows"], case["requests"]
+                self.assertEqual(history["urls"][0], "https://app.example/start")
+                self.assertEqual(history["urls"][history["index"]], shows["url"])
+                self.assertFalse([request for request in requests if "#" in request["url"]])
+                if shows["is_the_same_page"]:
+                    self.assertEqual(requests, [])
+                else:
+                    self.assertEqual(requests[-1]["url"], shows["url"].partition("#")[0])
+                redirects = [answer["headers"]["Location"] for answer in case["answers"] if "Location" in answer["headers"]]
+                if not redirects:
+                    continue
+                # Each redirect leads to the next request. The last fragment counts, and the first one comes from the page.
+                first, *_ = requests
+                address = f"{first['url']}#{re.search('#([a-z]+)', case['vml'] + json.dumps(case['steps'])).group(1)}"
+                asked = [first]
+                for location in redirects:
+                    _, _, fragment = address.partition("#")
+                    address = urljoin(address, location)
+                    address += "" if "#" in address else f"#{fragment}"
+                    asked.append({"method": "GET", "url": address.partition("#")[0]})
+                self.assertEqual((asked, address, False), (requests, shows["url"], shows["is_the_same_page"]))
+
     def test_every_name_is_in_the_page(self) -> None:
         for case in self.cases:
             used = [entry[key] for key in ("id", "submitter", "on") for entry in (*case["steps"], *case["listeners"]) if key in entry]
             used += [event[key] for event in case["events"] for key in ("id", "submitter")]
-            used += [control["id"] for control in case["invalid_controls"]]
-            used += [case["dismiss"]["id"]] if case["dismiss"] else []
+            used += [control["id"] for control in case.get("invalid_controls", [])]
+            used += [case["dismiss"]["id"]] if case.get("dismiss") else []
             pages = [ElementTree.fromstring(f"<body>{case[key]}</body>") for key in ("vml", "html") if case[key]]
             for page in pages:
                 with self.subTest(case["name"]):
                     ids = [element.get("id") for element in page.iter() if element.get("id")]
-                    self.assertLessEqual({name for name in used if name}, set(ids))
+                    self.assertLessEqual({name for name in used if name}, {*ids, "window"})
             if len(pages) == 2:
                 with self.subTest(case["name"]):
                     vml, html = ([element.get("name") for element in page.iter() if element.get("name")] for page in pages)
@@ -3158,8 +3189,8 @@ class TestForms(unittest.TestCase):
         self.assertEqual({step["user"] for case in self.cases for step in case["steps"] if "user" in step}, set(self.USER))
         scripts = {entry["script"] for case in self.cases for entry in (*case["steps"], *case["listeners"]) if "script" in entry}
         self.assertEqual(scripts, set(self.SCRIPTS))
-        self.assertEqual({control["mistake"] for case in self.cases for control in case["invalid_controls"]}, self.MISTAKES)
-        requests = [case["request"] for case in self.cases if case["request"]]
+        self.assertEqual({control["mistake"] for case in self.cases for control in case.get("invalid_controls", [])}, self.MISTAKES)
+        requests = [case["request"] for case in self.cases if case.get("request")]
         types = {request["content_type"] for request in requests}
         self.assertEqual(len(types), 4)
 

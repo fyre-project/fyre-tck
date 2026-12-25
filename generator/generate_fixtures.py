@@ -7508,6 +7508,11 @@ def script(name: str, element: str, /, **more: Any) -> dict[str, Any]:
     return {"script": name, "id": element, **more}
 
 
+def open_address(name: str, address: str | None = None) -> dict[str, Any]:
+    """A method of the window, such as `location.assign`"""
+    return {"script": name, **({} if address is None else {"url": address})}
+
+
 def on(event: str, element: str, name: str, target: str | None = None, /, **more: Any) -> dict[str, Any]:
     return {"on": element, "event": event, "script": name, **({"id": target} if target else {}), **more}
 
@@ -10829,6 +10834,101 @@ def form_file_cases() -> list[dict[str, Any]]:
     ]
 
 
+def redirect(location: str, status: int = 303) -> dict[str, Any]:
+    return {"status": status, "headers": {"Location": location}, "body": ""}
+
+
+def answer_case(
+    name: str,
+    standard: str,
+    description: str,
+    vml: str,
+    steps: list[dict[str, Any]],
+    events: str,
+    requests: str,
+    history: str,
+    *,
+    answers: list[dict[str, Any]] | None = None,
+    page_stays: bool = False,
+    html: str | None = SAME_PAGE,
+    **more: Any,
+) -> dict[str, Any]:
+    """`requests` is written like "POST /send, GET /thanks", and `history` like "/start /page [/thanks#top]", with the entry in
+    front in brackets. The user has come to the page from `/start`."""
+    case = form_case(name, standard, description, vml, steps, events, html=html, **more)
+    for field in ("request", "invalid_controls", "told", "dismiss"):
+        del case[field]
+    entries = history.split()
+    index = next(place for place, entry in enumerate(entries) if entry.startswith("["))
+    urls = [APP + entry.strip("[]") for entry in entries]
+    asked = [entry.split() for entry in requests.split(", ") if entry]
+    differs_in = case.pop("differs_in")
+    return {
+        **case,
+        "answers": answers or [],
+        "requests": [{"method": method, "url": APP + path} for method, path in asked],
+        "history": {"urls": urls, "index": index},
+        "shows": {"url": urls[index], "is_the_same_page": page_stays},
+        "differs_in": differs_in,
+    }
+
+
+def form_answer_cases() -> list[dict[str, Any]]:
+    """Where the answer leads, and what "back" leads to then."""
+    algorithm = "4.10.22.3"
+
+    def page(attributes: str, buttons: str = GO) -> str:
+        return f'<WebForm id="form" {attributes}><TextField id="q" name="q" value="cats"/>{buttons}</WebForm>'
+
+    return [
+        # A redirect keeps the place on the page that was asked for (Fetch, "location URL")
+        answer_case(
+            "a_redirect_without_a_fragment",
+            algorithm,
+            "The page comes from the new address, and the user still gets to the place that the form has named.",
+            page('action="/comments#new" method="post"'),
+            [press("go")],
+            SENT,
+            "POST /comments, GET /article",
+            "/start /page [/article#new]",
+            answers=[redirect("/article")],
+        ),
+        answer_case(
+            "a_redirect_with_a_fragment",
+            algorithm,
+            "The one of the new address counts.",
+            page('action="/comments#new" method="post"'),
+            [press("go")],
+            SENT,
+            "POST /comments, GET /article",
+            "/start /page [/article#top]",
+            answers=[redirect("/article#top")],
+        ),
+        answer_case(
+            "several_redirects_without_a_fragment",
+            algorithm,
+            "It stays until the last one, also with `get`.",
+            page('action="/search#results"'),
+            [press("go")],
+            SENT,
+            "GET /search?q=cats, GET /find, GET /found",
+            "/start /page [/found#results]",
+            answers=[redirect("/find", 302), redirect("/found", 301)],
+        ),
+        answer_case(
+            "a_redirect_after_a_script",
+            algorithm,
+            "It is the same for an address that a script opens.",
+            page(""),
+            [open_address("location.assign", "/comments#new")],
+            "",
+            "GET /comments, GET /article",
+            "/start /page [/article#new]",
+            answers=[redirect("/article", 302)],
+        ),
+    ]
+
+
 def form_elements() -> list[dict[str, Any]]:
     """What the manifest of a client for SwiftUI says about the elements in the cases (client-spec 3.4)."""
     states = {"multiline": 2, "multiple": 5, "day_only": 8, "time_only": 9, "opaque": 10}
@@ -10889,7 +10989,7 @@ def generate_forms(out_dir: Path) -> dict[str, dict[str, Any]]:
         "other. The user `presses` a button, `presses_return` in a field, `chooses_files` in the dialog of an element, or "
         "`edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing "
         "there is null. The user `comes_back` after a visit to another page. A `script` is a method of the element `id`, or of the "
-        "event or its `formData`. `setValue` sets the property `value`, and `validity`, `willValidate` and `validationMessage` read "
+        "event or its `formData`, or one of the window, such as `location.assign` with a `url`. `setValue` sets the property `value`, and `validity`, `willValidate` and `validationMessage` read "
         "one. If the script gets a result or an error, `returns` or `throws` says which one. For `validity`, it is a list of what is "
         "true in it, with `valid` at the end."
     )
@@ -10901,12 +11001,20 @@ def generate_forms(out_dir: Path) -> dict[str, dict[str, Any]]:
         "last step (CRANE_EVENT_INVALID_CONTROLS), and `told` is the one of them that the user sees a message about. `dismiss` "
         'is what the engine reports for `method="dialog"` (CRANE_EVENT_DISMISS): the form, and the value of the button.'
     )
+    ways = (
+        "The user has come from https://app.example/start, so this is the first entry of the history. `answers` are those of the "
+        "server to the requests that follow from the page, one after the other. After them, it always answers with a page. "
+        "`requests` are all that it gets, without the fragment of the address, which no server hears of. `shows` is what the user "
+        "sees at the end: the address, and whether it is still the same page, with everything that was typed. `history` has the "
+        "address of each entry, and `index` is the one in front. `events` lists the same as in the other files."
+    )
     groups = {
         "data": ("What a form sends.", form_data_cases()),
         "requests": ("How a form is sent.", form_request_cases()),
         "events": ("What happens when a form is sent or reset.", form_event_cases()),
         "checks": ("Which values are wrong, and what happens then.", form_check_cases()),
         "files": ("Files in a form.", form_file_cases()),
+        "answers": ("Where the answer to a form leads, and what the history is then.", form_answer_cases()),
     }
     docs = {}
     for group, (title, cases) in groups.items():
@@ -10919,7 +11027,7 @@ def generate_forms(out_dir: Path) -> dict[str, dict[str, Any]]:
             "file_modifiers": ["fileImporter", "photosPicker"],
             "profile": {"dir": "ltr", "tz": "Europe/Berlin"},
             "steps_description": steps,
-            "results_description": results,
+            "results_description": ways if group == "answers" else results,
             "cases": cases,
         }
         write_json(out_dir / "forms" / f"{group}.json", docs[group])

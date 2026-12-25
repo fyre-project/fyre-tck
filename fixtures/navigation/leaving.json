@@ -5464,6 +5464,77 @@
       ]
     },
     {
+      "id": "two_quick_steps_back",
+      "what_happens": "the_user_goes_back",
+      "how_it_ends": "not_asked",
+      "description": "The script of the page still runs when the second step comes. It counts from the page to which the first one leads, as in a browser, so the user gets two pages back. The client shows the first page at once, and the engine comes there, too.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/done",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "cancels",
+          "answers_after_ms": 900,
+          "is_touched": false
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": -1,
+      "steps": [
+        {
+          "user": "goes_back",
+          "by": 1,
+          "client_waits": false,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            }
+          ]
+        },
+        {
+          "user": "goes_back",
+          "by": 1,
+          "client_waits": false,
+          "expected": []
+        },
+        {
+          "time_passes_ms": 899,
+          "expected": []
+        },
+        {
+          "time_passes_ms": 1,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4,
+                "level": 3
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "a_page_that_is_too_late",
       "what_happens": "the_user_goes_back",
       "how_it_ends": "not_asked",
@@ -6599,6 +6670,90 @@
                 "entry_index": 1,
                 "presentation_hint": 0,
                 "is_restored": false
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "two_steps_of_the_app_and_one_question",
+      "what_happens": "the_user_goes_back",
+      "how_it_ends": "yes",
+      "description": "The page has something to lose, and its script still runs when the second step comes. The user is asked once, about both of them.",
+      "pages": [
+        {
+          "url": "https://app.example/",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/done",
+          "listener": null,
+          "answers_after_ms": 0,
+          "is_touched": true
+        },
+        {
+          "url": "https://app.example/form",
+          "listener": "cancels",
+          "answers_after_ms": 900,
+          "is_touched": true
+        }
+      ],
+      "is_script_closable": true,
+      "entry_that_can_ask": 2,
+      "steps": [
+        {
+          "app": "goes_through_the_history",
+          "by": -1,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            }
+          ]
+        },
+        {
+          "app": "goes_through_the_history",
+          "by": -1,
+          "expected": []
+        },
+        {
+          "time_passes_ms": 899,
+          "expected": []
+        },
+        {
+          "time_passes_ms": 1,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 3,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": true,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": true
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 15,
+                "entry_index": -1
               }
             }
           ]

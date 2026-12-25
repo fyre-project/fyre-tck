@@ -552,6 +552,449 @@
         "is_the_same_page": false
       },
       "differs_in": {}
+    },
+    {
+      "name": "a_script_opens_a_page_in_submit",
+      "standard": "4.10.22.3",
+      "description": "Both are only planned at first, and the last plan counts. That is the form, because it goes on after `submit`.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/newsletter\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/newsletter\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [
+        {
+          "on": "form",
+          "event": "submit",
+          "script": "location.assign",
+          "url": "/thanks"
+        }
+      ],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "answers": [],
+      "requests": [
+        {
+          "method": "POST",
+          "url": "https://app.example/newsletter"
+        }
+      ],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/page",
+          "https://app.example/newsletter"
+        ],
+        "index": 2
+      },
+      "shows": {
+        "url": "https://app.example/newsletter",
+        "is_the_same_page": false
+      },
+      "differs_in": {},
+      "can_begin": [
+        {
+          "method": "GET",
+          "url": "https://app.example/thanks"
+        }
+      ]
+    },
+    {
+      "name": "a_script_opens_a_page_in_click",
+      "standard": "4.10.22.3",
+      "description": "The same.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/newsletter\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/newsletter\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [
+        {
+          "on": "go",
+          "event": "click",
+          "script": "location.assign",
+          "url": "/thanks"
+        }
+      ],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "answers": [],
+      "requests": [
+        {
+          "method": "POST",
+          "url": "https://app.example/newsletter"
+        }
+      ],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/page",
+          "https://app.example/newsletter"
+        ],
+        "index": 2
+      },
+      "shows": {
+        "url": "https://app.example/newsletter",
+        "is_the_same_page": false
+      },
+      "differs_in": {},
+      "can_begin": [
+        {
+          "method": "GET",
+          "url": "https://app.example/thanks"
+        }
+      ]
+    },
+    {
+      "name": "an_address_and_then_a_form",
+      "standard": "4.10.22.3",
+      "description": "The form counts, because it is the last one.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/newsletter\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"other\">Other</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/newsletter\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"other\" type=\"button\">Other</button></form>",
+      "listeners": [
+        {
+          "on": "other",
+          "event": "click",
+          "script": "location.assign",
+          "url": "/thanks"
+        },
+        {
+          "on": "other",
+          "event": "click",
+          "script": "submit",
+          "id": "form"
+        }
+      ],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "other"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "other",
+          "submitter": null
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "answers": [],
+      "requests": [
+        {
+          "method": "POST",
+          "url": "https://app.example/newsletter"
+        }
+      ],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/page",
+          "https://app.example/newsletter"
+        ],
+        "index": 2
+      },
+      "shows": {
+        "url": "https://app.example/newsletter",
+        "is_the_same_page": false
+      },
+      "differs_in": {},
+      "can_begin": [
+        {
+          "method": "GET",
+          "url": "https://app.example/thanks"
+        }
+      ]
+    },
+    {
+      "name": "a_form_and_then_an_address",
+      "standard": "4.10.22.3",
+      "description": "The address counts, and the form is never sent.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/newsletter\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"other\">Other</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/newsletter\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"other\" type=\"button\">Other</button></form>",
+      "listeners": [
+        {
+          "on": "other",
+          "event": "click",
+          "script": "submit",
+          "id": "form"
+        },
+        {
+          "on": "other",
+          "event": "click",
+          "script": "location.assign",
+          "url": "/thanks"
+        }
+      ],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "other"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "other",
+          "submitter": null
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "answers": [],
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://app.example/thanks"
+        }
+      ],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/page",
+          "https://app.example/thanks"
+        ],
+        "index": 2
+      },
+      "shows": {
+        "url": "https://app.example/thanks",
+        "is_the_same_page": false
+      },
+      "differs_in": {}
+    },
+    {
+      "name": "a_form_and_then_an_address_in_place_of_the_page",
+      "standard": "4.10.22.3",
+      "description": "`location.replace()` counts as well.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/newsletter\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"other\">Other</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/newsletter\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"other\" type=\"button\">Other</button></form>",
+      "listeners": [
+        {
+          "on": "other",
+          "event": "click",
+          "script": "submit",
+          "id": "form"
+        },
+        {
+          "on": "other",
+          "event": "click",
+          "script": "location.replace",
+          "url": "/thanks"
+        }
+      ],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "other"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "other",
+          "submitter": null
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "answers": [],
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://app.example/thanks"
+        }
+      ],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/thanks"
+        ],
+        "index": 1
+      },
+      "shows": {
+        "url": "https://app.example/thanks",
+        "is_the_same_page": false
+      },
+      "differs_in": {}
+    },
+    {
+      "name": "two_addresses",
+      "standard": "4.10.22.3",
+      "description": "The last one counts here, too.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/newsletter\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"other\">Other</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/newsletter\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"other\" type=\"button\">Other</button></form>",
+      "listeners": [
+        {
+          "on": "other",
+          "event": "click",
+          "script": "location.assign",
+          "url": "/another"
+        },
+        {
+          "on": "other",
+          "event": "click",
+          "script": "location.assign",
+          "url": "/thanks"
+        }
+      ],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "other"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "other",
+          "submitter": null
+        }
+      ],
+      "answers": [],
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://app.example/thanks"
+        }
+      ],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/page",
+          "https://app.example/thanks"
+        ],
+        "index": 2
+      },
+      "shows": {
+        "url": "https://app.example/thanks",
+        "is_the_same_page": false
+      },
+      "differs_in": {},
+      "can_begin": [
+        {
+          "method": "GET",
+          "url": "https://app.example/another"
+        }
+      ]
+    },
+    {
+      "name": "another_place_on_the_page_in_submit",
+      "standard": "4.10.22.3",
+      "description": "A new fragment leads nowhere else. It changes at once, and the form still goes out.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/newsletter\" method=\"post\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/newsletter\" method=\"post\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [
+        {
+          "on": "form",
+          "event": "submit",
+          "script": "location.assign",
+          "url": "#there"
+        }
+      ],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "answers": [],
+      "requests": [
+        {
+          "method": "POST",
+          "url": "https://app.example/newsletter"
+        }
+      ],
+      "history": {
+        "urls": [
+          "https://app.example/start",
+          "https://app.example/page",
+          "https://app.example/page#there",
+          "https://app.example/newsletter"
+        ],
+        "index": 3
+      },
+      "shows": {
+        "url": "https://app.example/newsletter",
+        "is_the_same_page": false
+      },
+      "differs_in": {}
     }
   ]
 }

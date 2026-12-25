@@ -3093,7 +3093,7 @@ class TestForms(unittest.TestCase):
         "value": {"returns"}, "validity": {"returns"}, "willValidate": {"returns"}, "validationMessage": {"returns"},
         "setAttribute": {"name", "value"}, "removeAttribute": {"name"}, "dispatchEvent": {"value", "interface"},
         "preventDefault": set(), "append": {"name", "value"}, "set": {"name", "value"}, "delete": {"name"},
-        "location.assign": {"url"},
+        "location.assign": {"url"}, "location.replace": {"url"},
     }  # fmt: skip
 
     def setUp(self) -> None:
@@ -3120,7 +3120,7 @@ class TestForms(unittest.TestCase):
                 if case in self.groups["answers"]:
                     results = ["answers", "requests", "history", "shows"]
                 self.assertEqual(
-                    [field for field in case if field not in ("profile", "headers", "event_names")],
+                    [field for field in case if field not in ("profile", "headers", "event_names", "can_begin")],
                     ["name", "standard", "description", "note", "url", "vml", "html", "listeners", "steps", "events"]
                     + [*results, "differs_in"],
                 )
@@ -3188,7 +3188,7 @@ class TestForms(unittest.TestCase):
                 history, shows, requests = case["history"], case["shows"], case["requests"]
                 self.assertEqual(history["urls"][0], "https://app.example/start")
                 self.assertEqual(history["urls"][history["index"]], shows["url"])
-                self.assertFalse([request for request in requests if "#" in request["url"]])
+                self.assertFalse([request for request in requests + case.get("can_begin", []) if "#" in request["url"]])
                 if shows["is_the_same_page"]:
                     self.assertEqual(requests, [])
                 else:

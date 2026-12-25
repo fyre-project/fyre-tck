@@ -11212,18 +11212,20 @@ def answer_case(
     *,
     answers: list[dict[str, Any]] | None = None,
     page_stays: bool = False,
+    can_begin: str = "",
     html: str | None = SAME_PAGE,
     **more: Any,
 ) -> dict[str, Any]:
     """`requests` is written like "POST /send, GET /thanks", and `history` like "/start /page [/thanks#top]", with the entry in
-    front in brackets. The user has come to the page from `/start`."""
+    front in brackets. The user has come to the page from `/start`. `can_begin` is written like `requests`: a browser can already
+    ask for it before a later plan counts."""
     case = form_case(name, standard, description, vml, steps, events, html=html, **more)
     for field in ("request", "invalid_controls", "told", "dismiss"):
         del case[field]
     entries = history.split()
     index = next(place for place, entry in enumerate(entries) if entry.startswith("["))
     urls = [APP + entry.strip("[]") for entry in entries]
-    asked = [entry.split() for entry in requests.split(", ") if entry]
+    asked, begun = ([entry.split() for entry in line.split(", ") if entry] for line in (requests, can_begin))
     differs_in = case.pop("differs_in")
     return {
         **case,
@@ -11232,16 +11234,28 @@ def answer_case(
         "history": {"urls": urls, "index": index},
         "shows": {"url": urls[index], "is_the_same_page": page_stays},
         "differs_in": differs_in,
+        **({"can_begin": [{"method": method, "url": APP + path} for method, path in begun]} if begun else {}),
     }
 
 
 def form_answer_cases() -> list[dict[str, Any]]:
     """Where the answer leads, and what "back" leads to then."""
     algorithm = "4.10.22.3"
+    subscribes = 'action="/newsletter" method="post"'
+    other_button = '<Button id="other">Other</Button>'
 
     def page(attributes: str, buttons: str = GO) -> str:
         return f'<WebForm id="form" {attributes}><TextField id="q" name="q" value="cats"/>{buttons}</WebForm>'
 
+    def plans(name: str, description: str, requests: str, history: str, *scripts: dict[str, Any], **more: Any) -> dict[str, Any]:
+        """Scripts do several things at once, when the user presses a button that is not for the form."""
+        listeners = [{"on": "other", "event": "click", **script} for script in scripts]
+        events = more.pop("events", "click other, formdata form")
+        vml = page(subscribes, other_button)
+        return answer_case(name, algorithm, description, vml, [press("other")], events, requests, history, listeners=listeners, **more)
+
+    thanks = open_address("location.assign", "/thanks")
+    sends_form = script("submit", "form")
     return [
         # A redirect keeps the place on the page that was asked for (Fetch, "location URL")
         answer_case(
@@ -11287,6 +11301,77 @@ def form_answer_cases() -> list[dict[str, Any]]:
             "GET /comments, GET /article",
             "/start /page [/article#new]",
             answers=[redirect("/article", 302)],
+        ),
+        # Several things lead away from the page
+        answer_case(
+            "a_script_opens_a_page_in_submit",
+            algorithm,
+            "Both are only planned at first, and the last plan counts. That is the form, because it goes on after `submit`.",
+            page(subscribes),
+            [press("go")],
+            SENT,
+            "POST /newsletter",
+            "/start /page [/newsletter]",
+            can_begin="GET /thanks",
+            listeners=[{"on": "form", "event": "submit", **thanks}],
+        ),
+        answer_case(
+            "a_script_opens_a_page_in_click",
+            algorithm,
+            "The same.",
+            page(subscribes),
+            [press("go")],
+            SENT,
+            "POST /newsletter",
+            "/start /page [/newsletter]",
+            can_begin="GET /thanks",
+            listeners=[{"on": "go", "event": "click", **thanks}],
+        ),
+        plans(
+            "an_address_and_then_a_form",
+            "The form counts, because it is the last one.",
+            "POST /newsletter",
+            "/start /page [/newsletter]",
+            thanks,
+            sends_form,
+            can_begin="GET /thanks",
+        ),
+        plans(
+            "a_form_and_then_an_address",
+            "The address counts, and the form is never sent.",
+            "GET /thanks",
+            "/start /page [/thanks]",
+            sends_form,
+            thanks,
+        ),
+        plans(
+            "a_form_and_then_an_address_in_place_of_the_page",
+            "`location.replace()` counts as well.",
+            "GET /thanks",
+            "/start [/thanks]",
+            sends_form,
+            open_address("location.replace", "/thanks"),
+        ),
+        plans(
+            "two_addresses",
+            "The last one counts here, too.",
+            "GET /thanks",
+            "/start /page [/thanks]",
+            open_address("location.assign", "/another"),
+            thanks,
+            can_begin="GET /another",
+            events="click other",
+        ),
+        answer_case(
+            "another_place_on_the_page_in_submit",
+            algorithm,
+            "A new fragment leads nowhere else. It changes at once, and the form still goes out.",
+            page(subscribes),
+            [press("go")],
+            SENT,
+            "POST /newsletter",
+            "/start /page /page#there [/newsletter]",
+            listeners=[{"on": "form", "event": "submit", **open_address("location.assign", "#there")}],
         ),
     ]
 

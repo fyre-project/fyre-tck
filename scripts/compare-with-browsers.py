@@ -81,6 +81,7 @@ window.kit = {
         case "removeAttribute": return {returns: element.removeAttribute(step.name)};
         case "remove": return {returns: element.remove()};
         case "location.assign": return {returns: location.assign(step.url)};
+        case "location.replace": return {returns: location.replace(step.url)};
         case "dispatchEvent":
           element.dispatchEvent(new window[step.interface ?? "Event"](step.value, {bubbles: true, cancelable: true}));
           return {};
@@ -797,7 +798,8 @@ def run_with_answers(browser: Browser, site: Site, case: dict[str, Any]) -> dict
         place = json.loads(json.dumps(place).replace(site.origin, APP))
         if browser.name in ("Chrome", "WebKit"):
             place["events"] = without_habits(case, place["events"], None)
-        place["requests"] = [{"method": request["method"], "url": APP + request["path"]} for request in site.requests]
+        requests = [{"method": request["method"], "url": APP + request["path"]} for request in site.requests]
+        place["requests"] = [request for request in requests if request not in case.get("can_begin", [])]
         if place != found:
             found, changed = place, time.monotonic()
     return {**found, "surprises": [surprise for surprise in surprises if surprise]}

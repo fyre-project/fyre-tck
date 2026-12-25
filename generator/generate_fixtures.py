@@ -2987,7 +2987,7 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
         ),
         case(
             "arguments_that_take_a_name",
-            "`attribute_references` is the list in the manifest. Its arguments keep attr() as it is written, even if the attribute is missing. Only a var() in it is replaced. All other arguments get the value, also those of a call inside an argument.",
+            "`attribute_references` is the list in the manifest. Its arguments keep attr() as it is written, even if the attribute is missing. Only a var() in it is replaced. All other arguments get the value, also those of a call inside an argument. A token that the element itself sets can hold such an attr(), too. The elements inside of it only inherit the value.",
             [
                 '<VStack id="plain" show="false" style="sheet(isPresented: attr(show), content: :details)"/>',
                 '<VStack id="typed" show="false" style="sheet(isPresented: attr(show type(boolean), false), content: :details)"/>',
@@ -2996,8 +2996,9 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
                 '<VStack id="index" amount="3" style="digitalCrownRotation(attr(amount)).padding(attr(amount))"/>',
                 '<VStack id="variable" show="false" style="sheet(isPresented: attr(show, var(--open)))"/>',
                 '<VStack id="nested" amount="3" style="overlay(content: digitalCrownRotation(attr(amount)))"/>',
+                '<VStack id="token" show="true" style="sheet(isPresented: var(--shown))"><Text id="inherited" style="sheet(isPresented: var(--shown))">A</Text></VStack>',
             ],
-            "VStack { --open: true; }\n",
+            "VStack { --open: true; --shown: attr(show); }\n",
             {
                 "plain": ["sheet(isPresented: attr(show), content: :details)"],
                 "typed": ["sheet(isPresented: attr(show type(boolean), false), content: :details)"],
@@ -3006,8 +3007,40 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
                 "index": ["digitalCrownRotation(attr(amount))", "padding(3)"],
                 "variable": ["sheet(isPresented: attr(show, true))"],
                 "nested": ["overlay(content: digitalCrownRotation(3))"],
+                "token": ["sheet(isPresented: attr(show))"],
+                "inherited": ["sheet(isPresented: true)"],
             },
             attribute_references=["sheet.isPresented", "searchable.text", "digitalCrownRotation.0"],
+        ),
+        case(
+            "token_made_of_another_token",
+            "As in CSS, var() in a token counts on the element that sets it, and the elements inside of it inherit the value.",
+            ['<Button id="outside">Buy</Button>', '<VStack class="promo"><Button id="inside">Buy</Button></VStack>'],
+            ":root { --brand: red; --button: var(--brand); }\n.promo { --brand: blue; }\nButton { tint(var(--button)); background(var(--brand)); }\n",
+            {"outside": ["tint(red)", "background(red)"], "inside": ["tint(red)", "background(blue)"]},
+        ),
+        case(
+            "token_made_of_one_with_its_name_further_out",
+            "This is no circle, because each of them is on another element.",
+            ['<VStack class="one"><VStack class="two"><VStack class="three"><Text id="text">A</Text></VStack></VStack></VStack>'],
+            ".one { --foo: 10; }\n.two { --bar: var(--foo); }\n.three { --foo: var(--bar); }\nText { padding(var(--foo)); }\n",
+            {"text": ["padding(10)"]},
+        ),
+        case(
+            "attr_in_a_token",
+            "It reads the attribute of the element that sets the token, and never the one of an element inside of it.",
+            ['<List id="list" data-pad="8"><Text id="row" data-pad="1">A</Text></List>'],
+            "List { --pad: attr(data-pad); --gap: attr(data-gap, attr(data-pad)); --none: attr(data-gap); }\n"
+            "List, Text { padding(var(--pad)); spacing(var(--gap)); opacity(var(--none, 1)); }\n",
+            {name: ["padding(8)", "spacing(8)", "opacity(1)"] for name in ("list", "row")},
+        ),
+        case(
+            "tokens_in_a_circle",
+            "If tokens of the same element need each other, none of them has a value, whatever their fallbacks say. One that only needs them gets its fallback.",
+            ['<VStack class="circle"><Text id="text">A</Text></VStack>'],
+            ".circle { --a: var(--b, 1); --b: var(--a, 2); --c: var(--a, 3); }\nText { padding(var(--a, 4)); spacing(var(--b)); opacity(var(--c)); }\n",
+            {"text": ["padding(4)", "opacity(3)"]},
+            expects_diagnostic=True,
         ),
         case(
             "attr_in_an_address",

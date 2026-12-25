@@ -1074,6 +1074,8 @@ class StyleModel:
         return has_email and not (self.is_required(element) and self.text(element) == "" and not self.is_on(element))
 
     def matches_pseudo_class(self, element: ElementTree.Element, name: str) -> bool:
+        if name == "root":
+            return element is self.root
         if name in ("disabled", "enabled"):
             return self.is_disabled(element) == (name == "disabled")
         if name == "checked":
@@ -1145,8 +1147,9 @@ class StyleModel:
         return re.sub(r"^([+-]?)\.", r"\g<1>0.", value)
 
     def substitute(
-        self, source: str, element: ElementTree.Element, variables: dict[str, str], functions: str = "attr|var"
+        self, source: str, element: ElementTree.Element, variables: dict[str, str | None], functions: str = "attr|var"
     ) -> str:
+        """What comes from `attr()` stands between two marks then."""
         while call := re.search(rf"\b({functions})\(", source):
             depth, end = 1, call.end()
             while depth:
@@ -1159,32 +1162,54 @@ class StyleModel:
                 name, kind = re.fullmatch(r"([\w-]+)(?:\s+type\(<?([a-z*]+)>?\))?", head).groups()
                 value = self.attribute(element, name)
                 result = None if value is None else self.convert(name, value, kind)
-                if re.search(r"\b(url|src)\([^()]*$", source[: call.start()]):
-                    raise StatementSkipped
             if result is None:
                 if not fallback:
                     raise StatementSkipped
                 result = ", ".join(fallback)
+            if call[1] == "attr":
+                result = f"\ue000{result}\ue001"
             source = source[: call.start()] + result + source[end:]
         return source
 
-    def resolve(self, statement: str, element: ElementTree.Element, variables: dict[str, str]) -> str:
+    def own_tokens(self, element: ElementTree.Element) -> dict[str, str]:
+        """The design tokens that the rules set on this element, as they are written"""
+        rules = [body for selectors, body in self.rules if any(self.matches(element, one) for one in self.split(selectors, ","))]
+        tokens = (s.split(":", 1) for body in rules for s in self.split(body, ";") if s.startswith("--"))
+        return {name.strip(): value.strip() for name, value in tokens}
+
+    def tokens(self, element: ElementTree.Element) -> dict[str, str | None]:
+        """All tokens that an element has (7.1, phase 1). It inherits those of the element around it. In its own ones, `var()` and
+        `attr()` are replaced here. None: the token has no value, because it is not valid or in a circle."""
+        around, own = self.parents.get(element), self.own_tokens(element)
+        tokens = {**({} if around is None else self.tokens(around)), **dict.fromkeys(own)}
+        # What each one needs, also by way of others
+        needs = {name: set(re.findall(r"var\(\s*(--[\w-]+)", value)) & own.keys() for name, value in own.items()}
+        for other, name in itertools.product(own, repeat=2):
+            needs[name] |= needs[other] if other in needs[name] else set()
+        for name in sorted(own, key=lambda name: len(needs[name])):
+            with contextlib.suppress(StatementSkipped):
+                tokens[name] = None if name in needs[name] else self.substitute(own[name], element, tokens)
+        return tokens
+
+    def resolve(self, statement: str, element: ElementTree.Element, variables: dict[str, str | None]) -> str:
         modifier, arguments = re.fullmatch(r"\.?(\w+)\((.*)\)", statement, re.DOTALL).groups()
         resolved = []
         for index, argument in enumerate(self.split(arguments, ",")):
             label = re.match(r"(\w+):", argument)
             takes_a_name = f"{modifier}.{label[1] if label else index}" in self.references
-            functions = "var" if takes_a_name else "attr|var"
-            resolved.append(self.substitute(argument, element, variables, functions))
-        return f"{modifier}({', '.join(resolved)})"
+            if takes_a_name:  # Here, a token of the element itself still counts as it is written.
+                resolved.append(self.substitute(argument, element, {**variables, **self.own_tokens(element)}, "var"))
+            else:
+                resolved.append(self.substitute(argument, element, variables))
+        text = f"{modifier}({', '.join(resolved)})"
+        if re.search(r"\b(url|src)\([^()]*\ue000", text):
+            raise StatementSkipped
+        return re.sub("[\ue000\ue001]", "", text)
 
     def styles(self, element: ElementTree.Element) -> list[str]:
         rules = [body for selectors, body in self.rules if any(self.matches(element, one) for one in self.split(selectors, ","))]
-        statements = [s for body in rules for s in self.split(body, ";")]
-        variables = {
-            name.strip(): value.strip() for name, value in (s.split(":", 1) for s in statements if s.startswith("--"))
-        }
-        statements = [s for s in statements if not s.startswith("--")]
+        statements = [s for body in rules for s in self.split(body, ";") if not s.startswith("--")]
+        variables = self.tokens(element)
         for chain in self.split(element.get("style", ""), ";"):
             statements += self.split(chain, ".")
         styles = []
@@ -3729,6 +3754,10 @@ class TestStyles(unittest.TestCase):
                 "true_and_false_as_numbers",
                 "missing_attribute",
                 "arguments_that_take_a_name",
+                "token_made_of_another_token",
+                "token_made_of_one_with_its_name_further_out",
+                "attr_in_a_token",
+                "tokens_in_a_circle",
                 "attr_in_an_address",
                 "secrets_are_hidden",
                 "secrets_of_any_dialect_are_hidden",

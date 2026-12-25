@@ -2664,19 +2664,24 @@ test "fyre-tck where an address leads" {
 }
 """
 
-# Only the cases with a manifest, and those about what loads. The others are about the client.
+# What the engine makes of the styles of each page. Which modifiers there are, only a client can say, so the cases with `capabilities` are left out.
 ZIG_STYLES_VERIFY = r"""
 const std = @import("std");
 const capi = @import("capi.zig");
 const types = @import("types.zig");
 const wire = @import("wire.zig");
 
-/// Some of the cases that are left out do not have every field.
 const Case = struct {
-    id: []const u8,
+    /// Null for a subcase
+    id: ?[]const u8 = null,
+    /// Empty for a case that only has subcases
     vml: []const u8 = "",
     vss: ?[]const u8 = null,
-    elements: ?[]types.ElementDefinitionSpec = null,
+    dialect: []const u8 = "swiftui",
+    elements: []types.ElementDefinitionSpec = &.{},
+    attribute_references: []const []const u8 = &.{},
+    capabilities: ?std.json.Value = null,
+    subcases: []const Case = &.{},
     expected: struct {
         resolved_styles_by_id: std.json.ArrayHashMap([]const []const u8) = .{},
         fonts: ?[]const Font = null,
@@ -2716,48 +2721,57 @@ fn find(node: *const types.SubtreeNode, id: []const u8) ?*const types.SubtreeNod
     } else null;
 }
 
+/// Returns how many elements have other styles than the kit says.
+fn check(arena: std.mem.Allocator, case: *const Case) !usize {
+    if (case.vml.len == 0 or case.capabilities != null) return 0;
+    var client = Client{ .arena = arena };
+    const options = capi.MockHostOptions{ .struct_size = @sizeOf(capi.MockHostOptions), .mode = 0, .dialect = .fromSlice(case.dialect), .on_event = Client.onEvent, .event_ctx = &client };
+    const host = capi.crane_mock_host_create(&options);
+    defer capi.crane_mock_host_destroy(host);
+    _ = capi.crane_mock_host_start(host);
+    var manifest = wire.Encoder.init(arena);
+    try manifest.writeDialectManifest(&.{ .dialect = case.dialect, .elements = case.elements, .attribute_references = case.attribute_references });
+    try std.testing.expectEqual(.ok, capi.crane_mock_host_register_dialect_manifest(host, .fromSlice(manifest.buf.items)));
+    var tab_id: u64 = 0;
+    try std.testing.expectEqual(.ok, capi.crane_mock_host_create_tab(host, .{}, .{}, false, &tab_id));
+    const has_link = std.mem.indexOf(u8, case.vml, "/styles/app.vss") != null;
+    if (has_link) _ = capi.crane_mock_host_register_stylesheet(host, .fromSlice("/styles/app.vss"), .fromSlice("text/swiftui+vss"), .fromSlice(case.vss.?), false);
+    const sheet = if (case.vss) |vss| try std.fmt.allocPrint(arena, "<style>{s}</style>", .{vss}) else "";
+    const page = if (has_link) case.vml else try std.fmt.allocPrint(arena, "<vml><head>{s}</head><body>{s}</body></vml>", .{ sheet, case.vml });
+    try std.testing.expectEqual(.ok, capi.crane_mock_host_load_vml(host, tab_id, .fromSlice("https://app.example/"), .fromSlice(page), null));
+
+    var tree: capi.COwnedBytes = undefined;
+    try std.testing.expectEqual(.ok, capi.crane_mock_host_query(host, 3, tab_id, &tree));
+    defer capi.crane_bytes_free(tree);
+    var dec = wire.Decoder.init(tree.ptr.?[0..tree.len]);
+    const root = try dec.readSubtreeNode(arena);
+    var failures: usize = 0;
+    var expected = case.expected.resolved_styles_by_id.map.iterator();
+    while (expected.next()) |entry| {
+        const styles = find(&root, entry.key_ptr.*).?.resolved_style_statements orelse &.{};
+        if (types.stringSliceEql(styles, entry.value_ptr.*)) continue;
+        failures += 1;
+        std.debug.print("in {?s}: {s} has {f}\n", .{ case.id, entry.key_ptr.*, std.json.fmt(styles, .{}) });
+    }
+    const fonts = case.expected.fonts orelse return failures;
+    try std.testing.expectEqualDeep(fonts, client.fonts.items);
+    try std.testing.expect(client.messages.items.len > 0);
+    for (client.messages.items) |message| for (case.expected.hides) |secret| {
+        try std.testing.expect(std.mem.indexOf(u8, message, secret) == null);
+    };
+    return failures;
+}
+
 test "fyre-tck the styles of a page, and what loads for it" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     const suite = try std.json.parseFromSliceLeaky(struct { cases: []const Case }, arena, @embedFile("vss_conformance.json"), .{ .ignore_unknown_fields = true });
     var failures: usize = 0;
-    for (suite.cases) |case| {
-        errdefer std.debug.print("in {s}\n", .{case.id});
-        if (case.elements == null and case.expected.fonts == null) continue;
-        var client = Client{ .arena = arena };
-        const options = capi.MockHostOptions{ .struct_size = @sizeOf(capi.MockHostOptions), .mode = 0, .dialect = .fromSlice("swiftui"), .on_event = Client.onEvent, .event_ctx = &client };
-        const host = capi.crane_mock_host_create(&options);
-        defer capi.crane_mock_host_destroy(host);
-        _ = capi.crane_mock_host_start(host);
-        var manifest = wire.Encoder.init(arena);
-        try manifest.writeDialectManifest(&.{ .dialect = "swiftui", .elements = case.elements orelse &.{} });
-        try std.testing.expectEqual(.ok, capi.crane_mock_host_register_dialect_manifest(host, .fromSlice(manifest.buf.items)));
-        var tab_id: u64 = 0;
-        try std.testing.expectEqual(.ok, capi.crane_mock_host_create_tab(host, .{}, .{}, false, &tab_id));
-        const has_link = std.mem.indexOf(u8, case.vml, "/styles/app.vss") != null;
-        if (has_link) _ = capi.crane_mock_host_register_stylesheet(host, .fromSlice("/styles/app.vss"), .fromSlice("text/swiftui+vss"), .fromSlice(case.vss.?), false);
-        const page = if (has_link) case.vml else try std.fmt.allocPrint(arena, "<vml><head><style>{s}</style></head><body>{s}</body></vml>", .{ case.vss.?, case.vml });
-        try std.testing.expectEqual(.ok, capi.crane_mock_host_load_vml(host, tab_id, .fromSlice("https://app.example/"), .fromSlice(page), null));
-
-        var tree: capi.COwnedBytes = undefined;
-        try std.testing.expectEqual(.ok, capi.crane_mock_host_query(host, 3, tab_id, &tree));
-        defer capi.crane_bytes_free(tree);
-        var dec = wire.Decoder.init(tree.ptr.?[0..tree.len]);
-        const root = try dec.readSubtreeNode(arena);
-        var expected = case.expected.resolved_styles_by_id.map.iterator();
-        while (expected.next()) |entry| {
-            const styles = find(&root, entry.key_ptr.*).?.resolved_style_statements orelse &.{};
-            if (types.stringSliceEql(styles, entry.value_ptr.*)) continue;
-            failures += 1;
-            std.debug.print("in {s}: {s} has {f}\n", .{ case.id, entry.key_ptr.*, std.json.fmt(styles, .{}) });
-        }
-        const fonts = case.expected.fonts orelse continue;
-        try std.testing.expectEqualDeep(fonts, client.fonts.items);
-        try std.testing.expect(client.messages.items.len > 0);
-        for (client.messages.items) |message| for (case.expected.hides) |secret| {
-            try std.testing.expect(std.mem.indexOf(u8, message, secret) == null);
-        };
+    for (suite.cases) |*case| {
+        errdefer std.debug.print("in {?s}\n", .{case.id});
+        failures += try check(arena, case);
+        for (case.subcases) |*subcase| failures += try check(arena, subcase);
     }
     try std.testing.expectEqual(0, failures);
 }

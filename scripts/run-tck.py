@@ -1981,7 +1981,7 @@ const App = struct {
             const result = capi.crane_mock_host_send_body(host, self.request, .fromSlice(step.body), @intFromEnum(step.ending));
             return std.testing.expectEqualStrings(step.result, @tagName(result));
         }
-        const Action = enum { types, chooses_a_tab, opens, follows_a_link, sends_the_form, goes_back, goes_to_another_stack, reloads, retries, retries_the_file, closes_the_window, answers, opens_a_tab, names_a_place, refuses_the_file, says_that_memory_is_critical };
+        const Action = enum { types, chooses_a_tab, opens, follows_a_link, sends_the_form, goes_back, goes_to_another_stack, reloads, retries, retries_the_file, closes_the_window, goes_through_the_history, answers, opens_a_tab, names_a_place, refuses_the_file, says_that_memory_is_critical };
         switch (std.meta.stringToEnum(Action, step.user orelse step.app orelse step.client.?).?) {
             .types => if (step.text.len > 0) {
                 self.edits += 1;
@@ -2004,6 +2004,7 @@ const App = struct {
             .retries => capi.crane_mock_host_retry(host, tab_id, step.user != null),
             .retries_the_file => capi.crane_mock_host_retry_file(host, self.file),
             .closes_the_window => capi.crane_mock_host_close_tab(host, tab_id, step.user != null),
+            .goes_through_the_history => capi.crane_mock_host_go_history(host, tab_id, step.by),
             .answers => {
                 var enc = wire.Encoder.init(self.arena);
                 try enc.writeDialogResponse(&.{ .accepted = step.accepted });
@@ -2056,6 +2057,7 @@ test "fyre-tck a page asks before the user leaves it" {
         var app = App{ .arena = arena };
         try app.start(&.{site});
         defer capi.crane_mock_host_destroy(app.host);
+        for (scenario.pages) |page| try app.serve(page.url);
         try app.openPages(scenario.pages, scenario.is_script_closable);
         try std.testing.expectEqual(scenario.entry_that_can_ask, app.entry_that_can_ask);
         app.play(scenario.steps) catch {

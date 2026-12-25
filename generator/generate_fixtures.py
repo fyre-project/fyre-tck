@@ -4936,6 +4936,11 @@ def generate_leaving_suite(out_dir: Path) -> dict[str, Any]:
     add("a_slow_page", "the_user_goes_back", "yes", "The script needs almost a second. While the user thinks about the answer, no time counts.",
         step(back(), hears), after(899), after(1, question), after(60_000), answers(True, first_page_again, nobody),
         pages=[below, page(form, "cancels", answers_after_ms=900)])  # fmt: skip
+    slow, slow_untouched = (page(form, "cancels", is_touched=is_touched, answers_after_ms=900) for is_touched in (True, False))
+    add("two_quick_steps_back", "the_user_goes_back", "not_asked",
+        "The script of the page still runs when the second step comes. It counts from the page to which the first one leads, as in a browser, so the user gets two pages back. The client shows the first page at once, and the engine comes there, too.",
+        step(back(waits=False), hears), step(back(waits=False)), after(899), after(1, warning, first_page_again),
+        pages=[below, page(done), slow_untouched], entry=-1)  # fmt: skip
     add("a_page_that_is_too_late", "the_user_goes_back", "not_asked", "The script cancels the event, but after more than a second.",
         step(back(), hears), after(1000, warning, first_page_again, nobody), after(100),
         pages=[below, page(form, "cancels", answers_after_ms=1100)])  # fmt: skip
@@ -4958,6 +4963,10 @@ def generate_leaving_suite(out_dir: Path) -> dict[str, Any]:
     def goes(by: int) -> dict[str, Any]:
         return {"app": "goes_through_the_history", "by": by}
 
+    add("two_steps_of_the_app_and_one_question", "the_user_goes_back", "yes",
+        "The page has something to lose, and its script still runs when the second step comes. The user is asked once, about both of them.",
+        step(goes(-1), hears), step(goes(-1)), after(899), after(1, question), answers(True, first_page_again, nobody),
+        pages=[below, page(done), slow], entry=2)  # fmt: skip
     add("a_step_of_the_app_that_is_too_long", "the_user_goes_back", "not_asked",
         "It goes as far as it can. If that is nowhere, the engine says which page stays, because the client can have gone there already.",
         step(goes(-5), hears, first_page_again), step(goes(-1), navigation(start, 0, kind=3)),

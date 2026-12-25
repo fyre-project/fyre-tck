@@ -1706,6 +1706,8 @@ class PagesThatAsk:
     def act(self, action: str, step: dict[str, Any]) -> None:
         everything = [page for _, page in self.entries + self.outside]
         self.is_from_page = "script" in step
+        # A step that waits for the script of the page. The next one takes its place, and counts from there.
+        waiting = self.departure if self.departure and self.departure["target"] is not None and not self.departure["is_asked"] else None
         if action == "types":
             self.touch()
         elif action == "addEventListener":
@@ -1723,7 +1725,7 @@ class PagesThatAsk:
                 if page is not self.front and page["has_cancelled"] and not page["is_left"]:
                     self.client_gets(4, level=3)
             self.client_gets(16)
-        elif self.departure:
+        elif self.departure and not (waiting and "by" in step and not self.is_from_page):
             if "by" in step:  # The user has to answer first. The client can have gone back already.
                 self.navigates(3)
         elif action == "goes_to_another_stack":
@@ -1735,16 +1737,20 @@ class PagesThatAsk:
         elif action in ("reloads", "location.reload", "retries"):
             self.leave([self.front], lambda: self.load_again(step), can_ask="app" not in step)
         elif action in ("goes_back", "history.back", "goes_through_the_history", "history.go"):
-            wanted = self.current + (step["by"] if action in ("goes_through_the_history", "history.go") else -step["by"])
+            start = waiting["target"] if waiting else self.current
+            wanted = start + (step["by"] if action in ("goes_through_the_history", "history.go") else -step["by"])
             target = min(max(wanted, 0), len(self.entries) - 1)
-            if self.is_from_page and target != wanted:
+            if (self.is_from_page and target != wanted) or (waiting and target == start):
                 return
             if self.entries[target][1] is self.front:
                 self.current = target
                 self.navigates(3)
                 return
             over = [page for _, page in self.entries if target < self.first_entry(page) <= self.current]
-            self.leave(over, lambda: self.go_back(target, over), stays=lambda: self.navigates(3))
+            if waiting:
+                waiting.update(lost=over, goes_on=lambda: self.go_back(target, over), target=target)
+                return
+            self.leave(over, lambda: self.go_back(target, over), stays=lambda: self.navigates(3), target=target)
         elif action in ("history.pushState", "history.replaceState"):
             self.change_address(step["url"], is_new_entry=action == "history.pushState")
         else:
@@ -1784,10 +1790,13 @@ class PagesThatAsk:
 
     # --- Who has to agree
 
-    def leave(self, lost: list[dict[str, Any]], goes_on: Any, stays: Any = lambda: None, can_ask: bool = True) -> None:
+    def leave(
+        self, lost: list[dict[str, Any]], goes_on: Any, stays: Any = lambda: None, can_ask: bool = True, target: int | None = None
+    ) -> None:
+        """`target` is the entry to which a step leads."""
         self.log.append({"page_hears": "beforeunload"})
         self.front["has_cancelled"] = False
-        self.departure = {"lost": lost, "goes_on": goes_on, "stays": stays, "can_ask": can_ask, "waited_ms": 0, "is_asked": False}
+        self.departure = {"lost": lost, "goes_on": goes_on, "stays": stays, "can_ask": can_ask, "waited_ms": 0, "is_asked": False, "target": target}
         self.wait(0)
 
     def touch(self) -> None:

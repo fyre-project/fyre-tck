@@ -4596,6 +4596,224 @@
       ]
     },
     {
+      "id": "a_retry_of_the_user_out_of_the_app",
+      "description": "A script opens an address, and the server has an error. Later, it leads to another website. The user presses \"Retry\" (`retry(tabID, true)`). That counts like a tap on the page, so the website opens.",
+      "starts_empty": false,
+      "steps": [
+        {
+          "script": "location.assign",
+          "url": "https://app.example/login",
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/login",
+                "entry_index": null,
+                "presentation_hint": 0,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/login"
+              }
+            }
+          ]
+        },
+        {
+          "server": "answers",
+          "url": "https://app.example/login",
+          "answer": {
+            "status": 500,
+            "headers": {
+              "Content-Type": "text/html"
+            },
+            "body": ""
+          },
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 5,
+                "url": "https://app.example/login",
+                "status_code": 500,
+                "is_offline": false
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 20,
+                "reason": 4
+              }
+            }
+          ]
+        },
+        {
+          "user": "retries",
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/login",
+                "entry_index": null,
+                "presentation_hint": 0,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/login"
+              }
+            }
+          ]
+        },
+        {
+          "server": "answers",
+          "url": "https://app.example/login",
+          "answer": {
+            "status": 302,
+            "headers": {
+              "Location": "https://news.example/today"
+            },
+            "body": ""
+          },
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 8,
+                "url": "https://news.example/today",
+                "target": 0,
+                "has_user_activation": true,
+                "window_name": null
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 20,
+                "reason": 5
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_retry_without_the_user_out_of_the_app",
+      "description": "A script opens an address, and the server has an error. Later, it leads to another website. The client tries it again by itself (`retry(tabID, false)`), for example because the network is back. Nobody has tapped, so the website does not open.",
+      "starts_empty": false,
+      "steps": [
+        {
+          "script": "location.assign",
+          "url": "https://app.example/login",
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/login",
+                "entry_index": null,
+                "presentation_hint": 0,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/login"
+              }
+            }
+          ]
+        },
+        {
+          "server": "answers",
+          "url": "https://app.example/login",
+          "answer": {
+            "status": 500,
+            "headers": {
+              "Content-Type": "text/html"
+            },
+            "body": ""
+          },
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 5,
+                "url": "https://app.example/login",
+                "status_code": 500,
+                "is_offline": false
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 20,
+                "reason": 4
+              }
+            }
+          ]
+        },
+        {
+          "app": "retries",
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/login",
+                "entry_index": null,
+                "presentation_hint": 0,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/login"
+              }
+            }
+          ]
+        },
+        {
+          "server": "answers",
+          "url": "https://app.example/login",
+          "answer": {
+            "status": 302,
+            "headers": {
+              "Location": "https://news.example/today"
+            },
+            "body": ""
+          },
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 8,
+                "url": "https://news.example/today",
+                "target": 0,
+                "has_user_activation": false,
+                "window_name": null
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 20,
+                "reason": 5
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "a_link__a_link_for_a_push",
       "description": "The user taps a link. Before the page is there, something newer takes its place. The user taps a link for a push.",
       "starts_empty": false,

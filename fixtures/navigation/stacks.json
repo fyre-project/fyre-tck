@@ -6841,7 +6841,7 @@
     },
     {
       "id": "ten_minutes_later",
-      "description": "A page outside of the history waits as long as every other covered page. After that, the engine builds it again from its source, without the server. What the user has typed is gone, as after \"back\".",
+      "description": "A page outside of the history waits as long as every other covered page. After that, the engine builds it again from its source, without the server. What the user has typed is still there, as after \"back\".",
       "steps": [
         {
           "user": "opens",
@@ -7251,13 +7251,13 @@
             ],
             "help": []
           },
-          "text": ""
+          "text": "Ada"
         }
       ]
     },
     {
       "id": "memory_is_critical",
-      "description": "The engine keeps no covered page, but it still has the entries.",
+      "description": "The engine keeps no covered page, but it still has the entries, with what the user has typed.",
       "steps": [
         {
           "user": "opens",

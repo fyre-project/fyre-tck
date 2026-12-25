@@ -1123,6 +1123,7 @@ const Step = struct {
     script_changes: ?State = null,
     asks_for_a_copy: bool = false,
     reloads: bool = false,
+    comes_back_later: bool = false,
     expected: Expected,
 };
 const Suite = struct {
@@ -1170,6 +1171,11 @@ const Client = struct {
         }
         if (step.asks_for_a_copy) self.host.requestResync(self.tab_id);
         if (step.reloads) self.host.reload(self.tab_id);
+        if (step.comes_back_later) {
+            _ = try self.host.loadVML(self.tab_id, "https://app.example/another", "<Text/>", false);
+            self.host.notifyMemoryPressure(1);
+            self.host.goHistory(self.tab_id, -1);
+        }
 
         const state = (try self.control()).control_state;
         errdefer {
@@ -1531,9 +1537,13 @@ const World = struct {
 
     fn act(self: *World, step: Action) !void {
         const action = step.user orelse return self.runScript(step, 0);
-        if (std.mem.eql(u8, action, "comes_back")) {
+        const comes_back_later = std.mem.eql(u8, action, "comes_back_later");
+        if (comes_back_later or std.mem.eql(u8, action, "comes_back")) {
             capi.crane_mock_host_navigate(self.host, self.tab_id, .fromSlice("https://app.example/another"), 0);
-            return capi.crane_mock_host_go_history(self.host, self.tab_id, -1);
+            if (comes_back_later) capi.crane_mock_host_notify_memory_pressure(self.host, 1);
+            capi.crane_mock_host_go_history(self.host, self.tab_id, -1);
+            if (comes_back_later) try self.findElements();
+            return;
         }
         const node_id = self.nodes.get(step.id).?;
         if (std.mem.eql(u8, action, "presses")) return self.dispatch(.{ .activate = node_id });
@@ -1639,6 +1649,7 @@ const World = struct {
         var tree = try self.query(3);
         const root = try tree.readSubtreeNode(self.arena);
         self.first = root.children[0].id;
+        self.nodes.clearRetainingCapacity();
         var stack: std.ArrayList(types.SubtreeNode) = .empty;
         try stack.append(self.arena, root);
         while (stack.pop()) |node| {

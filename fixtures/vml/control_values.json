@@ -2007,7 +2007,7 @@
       }
     }
   ],
-  "scenarios_description": "Each step changes the control or its page. `expected` has the state after it, and the messages that come with it. `loads` opens a page with this element. `page_sets` and `page_removes` change an attribute, `script_changes` sets the value without one, and `user_changes` is an edit that the client sends. `asks_for_a_copy` asks for a full copy of the page, and `reloads` opens the page again.",
+  "scenarios_description": "Each step changes the control or its page. `expected` has the state after it, and the messages that come with it. `loads` opens a page with this element. `page_sets` and `page_removes` change an attribute, `script_changes` sets the value without one, and `user_changes` is an edit that the client sends. `asks_for_a_copy` asks for a full copy of the page, and `reloads` opens the page again. With `comes_back_later`, the user goes to another page and comes back when the engine does not have this one any more.",
   "scenarios": [
     {
       "id": "the_page_takes_the_value_away",
@@ -2620,6 +2620,181 @@
                 "hides": []
               }
             ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "back_to_chosen_rows",
+      "description": "The engine builds the page again and puts back what the user has chosen, as browsers do with `<select>`. The selected tab comes back in the same way.",
+      "steps": [
+        {
+          "loads": "<List selection=\"inbox\"/>",
+          "expected": {
+            "control_state": {
+              "kind": "selection",
+              "values": [
+                "inbox"
+              ]
+            },
+            "warnings": []
+          }
+        },
+        {
+          "user_changes": {
+            "kind": "selection",
+            "values": [
+              "archive"
+            ]
+          },
+          "expected": {
+            "control_state": {
+              "kind": "selection",
+              "values": [
+                "archive"
+              ]
+            },
+            "warnings": []
+          }
+        },
+        {
+          "comes_back_later": true,
+          "expected": {
+            "control_state": {
+              "kind": "selection",
+              "values": [
+                "archive"
+              ]
+            },
+            "warnings": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "back_to_an_open_section",
+      "description": "It is open or closed as the page says, like `<details>` in Chrome and Firefox.",
+      "steps": [
+        {
+          "loads": "<Section isExpanded=\"false\"/>",
+          "expected": {
+            "control_state": {
+              "kind": "checked",
+              "value": false
+            },
+            "warnings": []
+          }
+        },
+        {
+          "user_changes": {
+            "kind": "checked",
+            "value": true
+          },
+          "expected": {
+            "control_state": {
+              "kind": "checked",
+              "value": true
+            },
+            "warnings": []
+          }
+        },
+        {
+          "comes_back_later": true,
+          "expected": {
+            "control_state": {
+              "kind": "checked",
+              "value": false
+            },
+            "warnings": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "back_to_a_text_that_the_page_has_repeated",
+      "description": "A live page often writes into the attribute what the user has typed. It is still the text of the user. What the page itself has written is gone, because its scripts start anew.",
+      "steps": [
+        {
+          "loads": "<TextField value=\"old\"/>",
+          "expected": {
+            "control_state": {
+              "kind": "text",
+              "value": "old",
+              "selection_start": null,
+              "selection_end": null
+            },
+            "warnings": []
+          }
+        },
+        {
+          "user_changes": {
+            "kind": "text",
+            "value": "new",
+            "selection_start": null,
+            "selection_end": null
+          },
+          "expected": {
+            "control_state": {
+              "kind": "text",
+              "value": "new",
+              "selection_start": null,
+              "selection_end": null
+            },
+            "warnings": []
+          }
+        },
+        {
+          "page_sets": {
+            "name": "value",
+            "value": "new"
+          },
+          "expected": {
+            "control_state": {
+              "kind": "text",
+              "value": "new",
+              "selection_start": null,
+              "selection_end": null
+            },
+            "warnings": []
+          }
+        },
+        {
+          "comes_back_later": true,
+          "expected": {
+            "control_state": {
+              "kind": "text",
+              "value": "new",
+              "selection_start": null,
+              "selection_end": null
+            },
+            "warnings": []
+          }
+        },
+        {
+          "page_sets": {
+            "name": "value",
+            "value": "other"
+          },
+          "expected": {
+            "control_state": {
+              "kind": "text",
+              "value": "other",
+              "selection_start": null,
+              "selection_end": null
+            },
+            "warnings": []
+          }
+        },
+        {
+          "comes_back_later": true,
+          "expected": {
+            "control_state": {
+              "kind": "text",
+              "value": "old",
+              "selection_start": null,
+              "selection_end": null
+            },
+            "warnings": []
           }
         }
       ]

@@ -1338,6 +1338,7 @@ class ControlModel:
         self.kind = self.KINDS[self.spec.get("control_state_schema", 0)]
         self.attributes, self.reported = dict(self.first_attributes), []
         self.changed: Any = None
+        self.typed: Any = None  # What the user has changed last, also if the page has repeated it
         self.has_empty_tag = any(inside.get("tag") == "" for inside in element.iter() if inside is not element)
 
     def attribute(self, field: str) -> tuple[str, str] | None:
@@ -1504,11 +1505,18 @@ class ControlModel:
         (action, change), *_ = step.items()
         if action == "loads":
             self.load(ElementTree.fromstring(change))
-        elif action == "reloads":
+        elif action in ("reloads", "comes_back_later"):
+            state = self.read()
+            has_repeated = self.typed is not None and self.typed == state.get("values", state.get("value"))
+            kept = self.typed if self.changed is None and has_repeated else self.changed
             self.load(ElementTree.Element(self.spec["tag_name"], self.first_attributes))
+            # The elements that are on or off are sections here. They start as the page says.
+            if action == "comes_back_later" and self.kind != "checked":
+                self.changed = self.typed = kept
         elif action in ("user_changes", "script_changes"):
             self.changed = change["values"] if "values" in change else change["value"]
             self.changed = self.color(self.changed) if self.kind == "color" else self.changed
+            self.typed = self.changed if action == "user_changes" else None
         elif action == "page_sets":
             self.attributes[change["name"]] = change["value"]
             if self.attribute("value_attributes") == (change["name"], change["value"]):
@@ -2037,7 +2045,7 @@ class SeveralStacks:
             "expected": self.log,
             "history": {"urls": self.history, "index": self.index},
             "stacks": self.stacks,
-            "text": self.documents[seen]["texts"].get(self.tab, "") if self.documents[seen]["is_kept"] else "",
+            "text": self.documents[seen]["texts"].get(self.tab, ""),
         }
 
     def client_gets(self, event_kind: int, **fields: Any) -> None:
@@ -2246,7 +2254,9 @@ class SeveralStacks:
         document = self.document
         self.navigates(kind, is_restored=kind == 0 and document["is_kept"])
         if not document["is_kept"]:
-            document.update(texts={}, asks=False, is_touched=False, is_kept=True)
+            document.update(asks=False, is_touched=False, is_kept=True)
+            if document["method"] == "POST":  # The answer to a form that is sent again starts anew.
+                document["texts"] = {}
         document["covered_at_ms"] = None
         # It is again in the stack in which it was, if the user has left that.
         tab, below = self.homes.get(self.front, (self.tab, []))
@@ -3422,7 +3432,9 @@ class TestMarkup(unittest.TestCase):
         every = set(itertools.product(ControlModel.KINDS[1:], (False,), (False,)))
         every |= set(itertools.product(ControlModel.KINDS[1:], (True,), (False, True)))
         self.assertEqual(kinds, every - {("text", True, True), ("selection", True, True)})
-        every_change = {"loads", "reloads", "page_sets", "page_removes", "user_changes", "script_changes", "asks_for_a_copy"}
+        every_change = {
+            "loads", "reloads", "comes_back_later", "page_sets", "page_removes", "user_changes", "script_changes", "asks_for_a_copy",
+        }  # fmt: skip
         self.assertEqual(changes, every_change)
         warnings = [warning for case in doc["cases"] for warning in case["expected"]["warnings"]]
         self.assertEqual({bool(warning["hides"]) for warning in warnings}, {True, False})
@@ -3461,7 +3473,7 @@ class TestForms(unittest.TestCase):
         "rangeUnderflow", "rangeOverflow", "stepMismatch",
     }  # fmt: skip
     # What a step of the user says, and what one of a script says apart from its `id`
-    USER = {"edits": {"id", "control_state"}, "presses": {"id"}, "presses_return": {"id"}, "chooses_files": {"id", "files"}, "comes_back": set()}
+    USER = {"edits": {"id", "control_state"}, "presses": {"id"}, "presses_return": {"id"}, "chooses_files": {"id", "files"}, "comes_back": set(), "comes_back_later": set()}
     SCRIPTS = {
         "submit": set(), "requestSubmit": {"submitter"}, "reset": set(), "click": set(), "remove": set(),
         "checkValidity": {"returns"}, "reportValidity": {"returns"}, "setCustomValidity": {"value"}, "setValue": {"value"},

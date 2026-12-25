@@ -931,17 +931,37 @@ class StyleModel:
         self.root = ElementTree.fromstring(case["vml"])
         self.parents = {child: element for element in self.root.iter() for child in element}
         device = MediaModel({"profile": {}, "window": None})
+        self.vss = case["vss"] or ""
+        self.fonts: list[dict[str, str]] = []
+        self.has_warnings = False
         # Without a <link> of its own, the page has the stylesheet of the case at its start.
-        sheets = [case["vss"] or ""] if self.root.find(".//link") is None else []
+        sheets = [self.vss] if self.root.find(".//link") is None else []
         for element in self.root.iter():
             if element.tag not in ("link", "style"):
                 continue
             if self.is_enabled(element) and device.matches(element.get("media") or "all"):
-                sheets.append(case["vss"] if element.tag == "link" else element.text)
+                sheets.append(self.load(element.get("href")) if element.tag == "link" else self.read_at_rules(element.text))
         self.rules = re.findall(r"([^{}]+)\{([^{}]*)\}", "".join(sheets))
         self.references = case.get("attribute_references", [])
         self.elements = {spec["tag_name"]: spec for spec in case.get("elements", [])}
-        self.has_warnings = False
+
+    def is_refused(self, address: str) -> bool:
+        """Nothing loads from an address with a user name (client-spec 5.3), and the console says why."""
+        has_user_name = "@" in urlsplit(address).netloc
+        self.has_warnings |= has_user_name
+        return has_user_name
+
+    def load(self, address: str) -> str:
+        return "" if self.is_refused(address) else self.vss
+
+    def read_at_rules(self, sheet: str) -> str:
+        """Returns the other rules, with those of every @import."""
+        for rule in re.findall(r"@font-face \{(.*?)\}", sheet):
+            family, *_ = re.findall(r'font-family: "([^"]*)"', rule)
+            sources = [address for address in re.findall(r'url\("([^"]*)"\)', rule) if not self.is_refused(address)]
+            self.fonts += [{"family": family, "src_url": address} for address in sources[:1]]
+        sheet = re.sub(r"@font-face \{.*?\}", "", sheet)
+        return re.sub(r'@import "([^"]*)";', lambda found: self.load(found[1]), sheet)
 
     @staticmethod
     def is_enabled(element: ElementTree.Element) -> bool:
@@ -1528,8 +1548,8 @@ def is_address_allowed(case: dict[str, Any], resolved: str | None) -> bool:
     page = urlsplit(case["page"] or "")
     if used_for == "deep_link" and re.search(r"[\x00-\x1f\x7f\\]|%00|%5c", case["address"], re.IGNORECASE):
         return False
-    if used_for in ("navigation_link", "deep_link", "link") and "@" in address.netloc:
-        return False
+    if "@" in address.netloc:
+        return False  # A user name
     if used_for in ("navigation_link", "deep_link"):
         return is_own_site(resolved, case["sites"])
     if used_for in ("link", "share_link"):
@@ -3465,6 +3485,7 @@ class TestStyles(unittest.TestCase):
                 self.assertEqual({key: model.styles(elements[key]) for key in resolved}, resolved)
                 applied = expected.get("applied_styles_by_id", {})
                 self.assertEqual({key: model.applied(elements[key]) for key in applied}, applied)
+                self.assertEqual(expected.get("fonts", []), model.fonts)
                 for key, value in expected.get("text_arguments_by_id", {}).items():
                     self.assertEqual(resolved[key], [f"navigationTitle({value})"])
                 for key, value in expected.get("boolean_arguments_by_id", {}).items():
@@ -3509,6 +3530,7 @@ class TestStyles(unittest.TestCase):
                 "media_of_a_style_element",
                 "order_of_the_stylesheets",
                 "disabled_stylesheets",
+                "addresses_with_a_user_name",
                 "context_modifiers_run_first",
                 "modifier_for_another_element",
             },
@@ -3604,6 +3626,10 @@ class TestAddresses(unittest.TestCase):
         self.assertEqual(covered, {(use, allowed) for use in self.USES for allowed in (True, False)})
         redirected = {(case["used_for"], case["expected"]["allowed"]) for case in self.cases if case["redirects"]}
         self.assertEqual(redirected, {(use, allowed) for use in ("image", "font") for allowed in (True, False)})
+        # No use allows a user name, also not after a redirect.
+        named = [case for case in self.cases if "@" in urlsplit(case["expected"]["resolved"][-1] or "").netloc]
+        self.assertEqual({case["used_for"] for case in named}, self.USES)
+        self.assertEqual({case["used_for"] for case in named if case["redirects"]}, {"image", "font"})
 
 
 class TestOwnSites(unittest.TestCase):

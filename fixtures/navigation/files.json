@@ -1016,12 +1016,31 @@
       "content_disposition": "attachment; filename=\"a\\\"b.csv\"",
       "url": "https://app.example/report",
       "type": "application/octet-stream",
-      "name": "a\"b.csv",
-      "in_a_browser": "a\"b.csv",
+      "name": "a_b.csv",
+      "in_a_browser": "a_b.csv",
       "differs_in": {
-        "Chrome": "a_b.csv",
-        "Firefox": "a_b.csv"
+        "WebKit": "a\"b.csv"
       }
+    },
+    {
+      "id": "signs_that_no_file_can_have",
+      "content_disposition": "attachment; filename=\"a*b<c>d?e|f.csv\"",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "a_b_c_d_e_f.csv",
+      "in_a_browser": "a_b_c_d_e_f.csv",
+      "differs_in": {
+        "WebKit": "a*b<c>d?e|f.csv"
+      }
+    },
+    {
+      "id": "a_colon",
+      "content_disposition": "attachment; filename=\"10:30.csv\"",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "10_30.csv",
+      "in_a_browser": "10_30.csv",
+      "differs_in": {}
     },
     {
       "id": "capitals_and_spaces",
@@ -1091,11 +1110,32 @@
       "content_disposition": "attachment; filename=\"a%20b.csv\"",
       "url": "https://app.example/report",
       "type": "application/octet-stream",
-      "name": "a%20b.csv",
-      "in_a_browser": "a%20b.csv",
+      "name": "a b.csv",
+      "in_a_browser": "a b.csv",
       "differs_in": {
-        "Chrome": "a b.csv",
-        "Firefox": "a b.csv"
+        "WebKit": "a%20b.csv"
+      }
+    },
+    {
+      "id": "other_letters_with_percent_signs",
+      "content_disposition": "attachment; filename=\"%C3%9Cbersicht.csv\"",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "Übersicht.csv",
+      "in_a_browser": "Übersicht.csv",
+      "differs_in": {
+        "WebKit": "%C3%9Cbersicht.csv"
+      }
+    },
+    {
+      "id": "a_percent_sign_that_stands_for_itself",
+      "content_disposition": "attachment; filename=\"100%.csv\"",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "100%.csv",
+      "in_a_browser": "100%.csv",
+      "differs_in": {
+        "Firefox": "100_.csv"
       }
     },
     {
@@ -1241,11 +1281,9 @@
       "content_disposition": "attachment; filename*=UTF-8''invoice%E2%80%AEfdp.exe",
       "url": "https://app.example/report",
       "type": "application/octet-stream",
-      "name": "invoicefdp.exe",
-      "in_a_browser": "invoicefdp.exe",
+      "name": "invoice_fdp.exe",
+      "in_a_browser": "invoice_fdp.exe",
       "differs_in": {
-        "Chrome": "invoice_fdp.exe",
-        "Firefox": "invoice_fdp.exe",
         "WebKit": "invoice‮fdp.exe"
       }
     },
@@ -1254,12 +1292,21 @@
       "content_disposition": "attachment; filename*=UTF-8''%E2%81%A6a%D8%9Cb%E2%80%8F.csv",
       "url": "https://app.example/report",
       "type": "application/octet-stream",
-      "name": "ab.csv",
-      "in_a_browser": "ab.csv",
+      "name": "_a_b_.csv",
+      "in_a_browser": "_a_b_.csv",
       "differs_in": {
-        "Chrome": "_a_b_.csv",
-        "Firefox": "_a_b_.csv",
         "WebKit": "⁦a؜b‏.csv"
+      }
+    },
+    {
+      "id": "spaces_without_a_width",
+      "content_disposition": "attachment; filename*=UTF-8''a%E2%80%8Bb%C2%ADc.csv",
+      "url": "https://app.example/report",
+      "type": "application/octet-stream",
+      "name": "a_b_c.csv",
+      "in_a_browser": "a_b_c.csv",
+      "differs_in": {
+        "WebKit": "a​b­c.csv"
       }
     },
     {
@@ -1282,12 +1329,14 @@
     },
     {
       "id": "control_characters",
-      "content_disposition": "attachment; filename*=UTF-8''a%00b%0A%1Bc%C2%85.csv",
+      "content_disposition": "attachment; filename*=UTF-8''a%01b%09%1Bc%C2%85.csv",
       "url": "https://app.example/report",
       "type": "application/octet-stream",
-      "name": "abc.csv",
-      "in_a_browser": null,
-      "differs_in": {}
+      "name": "a_b__c_.csv",
+      "in_a_browser": "a_b__c_.csv",
+      "differs_in": {
+        "WebKit": "a\u0001b\t\u001bc.csv"
+      }
     }
   ],
   "shown_names_description": "The name that a client shows and saves (Section 9.6, Safety). It adds the usual ending of the type if there is none, or if the system would run a file with this ending as a program and the type says that it is something else.",

@@ -295,7 +295,7 @@
     "dir": "ltr",
     "tz": "Europe/Berlin"
   },
-  "steps_description": "`listeners` are there from the start: when `on` hears `event`, its script does something. `steps` come one after the other. The user `presses` a button, `presses_return` in a field, `chooses_files` in the dialog of an element, or `edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing there is null. With `is_final` false, the user goes on typing. The user `comes_back` after a visit to another page. A `script` is a method of the element `id`, or of the event or its `formData`, or one of the window, such as `location.assign` with a `url` or `history.go` with a number `by`. `setValue` sets the property `value`, and `value`, `validity`, `willValidate` and `validationMessage` read one. `matches` asks about the selector in `value`, and `appendChild` moves the element `child`. If the script gets a result or an error, `returns` or `throws` says which one. For `validity`, it is a list of what is true in it, with `valid` at the end.",
+  "steps_description": "`listeners` are there from the start: when `on` hears `event`, its script does something. `steps` come one after the other. The user `presses` a button, `presses_return` in a field, `chooses_files` in the dialog of an element, where with `success` false, there were more, but nobody can read them, or `edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing there is null. With `is_final` false, the user goes on typing. The user `comes_back` after a visit to another page. A `script` is a method of the element `id`, or of the event or its `formData`, or one of the window, such as `location.assign` with a `url` or `history.go` with a number `by`. `setValue` sets the property `value`, and `value`, `validity`, `willValidate` and `validationMessage` read one. `matches` asks about the selector in `value`, and `appendChild` moves the element `child`. If the script gets a result or an error, `returns` or `throws` says which one. For `validity`, it is a list of what is true in it, with `valid` at the end.",
   "results_description": "`events` lists each click, submit, invalid, formdata and reset that the page hears, in this order, with the element and, for `submit`, the button. A `click` only counts from a button. `request` is what is sent, or null. For `multipart/form-data`, take what comes after `boundary=` in the content type, and write BOUNDARY in its place, there and in the body. Then compare the texts. `invalid_controls` lists the wrong controls that the engine reports in the last step (CRANE_EVENT_INVALID_CONTROLS), and `told` is the one of them that the user sees a message about. `dismiss` is what the engine reports for `method=\"dialog\"` (CRANE_EVENT_DISMISS): the form, and the value of the button.",
   "needs_description": "`needs` is only there if not every engine can run the case. An engine leaves out what it cannot do: `scripts` (it runs the JavaScript of a page), `headers` (a test can see all headers of a request), `encodings` (it writes every encoding of the web), and `patterns` (it reads every regular expression of JavaScript).",
   "cases": [
@@ -449,6 +449,126 @@
         "url": "https://app.example/send",
         "content_type": "multipart/form-data; boundary=BOUNDARY",
         "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"cat.txt\"\r\nContent-Type: text/plain\r\n\r\nMeow\r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"dog.txt\"\r\nContent-Type: text/plain\r\n\r\nWoof\r\n--BOUNDARY--\r\n"
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "one_of_several_files_fails",
+      "standard": "4.10.5.1.17",
+      "description": "The others are the value of the control.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><Button id=\"file\" name=\"file\" choosing=\"false\" style=\"fileImporter(isPresented: attr(choosing), allowedContentTypes: [.plainText], allowsMultipleSelection: true, onCompletion: chosen)\">Choose</Button><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><input type=\"file\" id=\"file\" name=\"file\" choosing=\"false\" multiple=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "chooses_files",
+          "id": "file",
+          "files": [
+            {
+              "name": "cat.txt",
+              "type": "text/plain",
+              "content": "Meow"
+            },
+            {
+              "name": "dog.txt",
+              "type": "text/plain",
+              "content": "Woof"
+            }
+          ],
+          "success": false
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://app.example/send",
+        "content_type": "multipart/form-data; boundary=BOUNDARY",
+        "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"cat.txt\"\r\nContent-Type: text/plain\r\n\r\nMeow\r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"dog.txt\"\r\nContent-Type: text/plain\r\n\r\nWoof\r\n--BOUNDARY--\r\n"
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "the_only_file_fails",
+      "standard": "4.10.5.1.17",
+      "description": "Nothing changes, so the file from before is still there.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><Button id=\"file\" name=\"file\" choosing=\"false\" style=\"fileImporter(isPresented: attr(choosing), allowedContentTypes: [.plainText], onCompletion: chosen)\">Choose</Button><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\" method=\"post\" enctype=\"multipart/form-data\"><input type=\"file\" id=\"file\" name=\"file\" choosing=\"false\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "chooses_files",
+          "id": "file",
+          "files": [
+            {
+              "name": "cat.txt",
+              "type": "text/plain",
+              "content": "Meow"
+            }
+          ]
+        },
+        {
+          "user": "chooses_files",
+          "id": "file",
+          "files": [],
+          "success": false
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://app.example/send",
+        "content_type": "multipart/form-data; boundary=BOUNDARY",
+        "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"cat.txt\"\r\nContent-Type: text/plain\r\n\r\nMeow\r\n--BOUNDARY--\r\n"
       },
       "invalid_controls": [],
       "told": null,

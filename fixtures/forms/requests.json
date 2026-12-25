@@ -295,7 +295,7 @@
     "dir": "ltr",
     "tz": "Europe/Berlin"
   },
-  "steps_description": "`listeners` are there from the start: when `on` hears `event`, its script does something. `steps` come one after the other. The user `presses` a button, `presses_return` in a field, `chooses_files` in the dialog of an element, or `edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing there is null. With `is_final` false, the user goes on typing. The user `comes_back` after a visit to another page. A `script` is a method of the element `id`, or of the event or its `formData`, or one of the window, such as `location.assign` with a `url` or `history.go` with a number `by`. `setValue` sets the property `value`, and `value`, `validity`, `willValidate` and `validationMessage` read one. `matches` asks about the selector in `value`, and `appendChild` moves the element `child`. If the script gets a result or an error, `returns` or `throws` says which one. For `validity`, it is a list of what is true in it, with `valid` at the end.",
+  "steps_description": "`listeners` are there from the start: when `on` hears `event`, its script does something. `steps` come one after the other. The user `presses` a button, `presses_return` in a field, `chooses_files` in the dialog of an element, where with `success` false, there were more, but nobody can read them, or `edits` a control, which then has this `control_state`. A text in it is the whole text after the edit. What is missing there is null. With `is_final` false, the user goes on typing. The user `comes_back` after a visit to another page. A `script` is a method of the element `id`, or of the event or its `formData`, or one of the window, such as `location.assign` with a `url` or `history.go` with a number `by`. `setValue` sets the property `value`, and `value`, `validity`, `willValidate` and `validationMessage` read one. `matches` asks about the selector in `value`, and `appendChild` moves the element `child`. If the script gets a result or an error, `returns` or `throws` says which one. For `validity`, it is a list of what is true in it, with `valid` at the end.",
   "results_description": "`events` lists each click, submit, invalid, formdata and reset that the page hears, in this order, with the element and, for `submit`, the button. A `click` only counts from a button. `request` is what is sent, or null. For `multipart/form-data`, take what comes after `boundary=` in the content type, and write BOUNDARY in its place, there and in the body. Then compare the texts. `invalid_controls` lists the wrong controls that the engine reports in the last step (CRANE_EVENT_INVALID_CONTROLS), and `told` is the one of them that the user sees a message about. `dismiss` is what the engine reports for `method=\"dialog\"` (CRANE_EVENT_DISMISS): the form, and the value of the button.",
   "needs_description": "`needs` is only there if not every engine can run the case. An engine leaves out what it cannot do: `scripts` (it runs the JavaScript of a page), `headers` (a test can see all headers of a request), `encodings` (it writes every encoding of the web), and `patterns` (it reads every regular expression of JavaScript).",
   "cases": [
@@ -617,8 +617,8 @@
     {
       "name": "post_without_a_referrer",
       "standard": "4.10.22.3",
-      "description": "With `rel=\"noreferrer\"`, the server does not learn which page has sent the form.",
-      "note": "By the standard, `Origin` is `null` then. Chrome, Firefox and WebKit send the real one.",
+      "description": "With `rel=\"noreferrer\"`, the server does not learn which page has sent the form, but only its site.",
+      "note": "By the standard, `Origin` is `null` then. No browser does that.",
       "url": "https://app.example/page",
       "vml": "<WebForm id=\"form\" action=\"/send\" method=\"post\" rel=\"noreferrer\"><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
       "html": "<form id=\"form\" action=\"/send\" method=\"post\" rel=\"noreferrer\"><input name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
@@ -652,6 +652,7 @@
         "content_type": "application/x-www-form-urlencoded",
         "body": "q=cats",
         "headers": {
+          "Origin": "https://app.example",
           "Referer": null
         }
       },
@@ -669,7 +670,7 @@
       "name": "a_mail",
       "standard": "4.10.22.3",
       "description": "With `get`, the data takes the place of the headers in the address. A space is `%20`.",
-      "note": "A browser gives such an address to the mail app, where no script can see it.",
+      "note": "A browser gives such an address to the mail app, where no script can see it. It writes `+` for a space, and the mail app shows that. The standard says `%20` (VML 6.5).",
       "url": "https://app.example/page",
       "vml": "<WebForm id=\"form\" action=\"mailto:shop@app.example?subject=Tea\"><TextField name=\"subject\" value=\"Order\"/><TextField name=\"body\" value=\"Two cups &amp; milk\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
       "html": null,
@@ -711,8 +712,8 @@
     {
       "name": "a_mail_with_the_data_in_its_text",
       "standard": "4.10.22.3",
-      "description": "With `post`, the headers stay, and the data is the text, written as in an address.",
-      "note": "A browser gives such an address to the mail app, where no script can see it.",
+      "description": "With `post`, the headers stay, and the data is the text, written as in an address. All its signs are encoded, so that the mail has all of it.",
+      "note": "A browser gives such an address to the mail app, where no script can see it. Chrome, Firefox and WebKit also encode the `&`. By the standard, a mail app would lose everything after the first one.",
       "url": "https://app.example/page",
       "vml": "<WebForm id=\"form\" action=\"mailto:shop@app.example?subject=Tea\" method=\"post\"><TextField name=\"subject\" value=\"Order\"/><TextField name=\"body\" value=\"Two cups &amp; milk\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
       "html": null,
@@ -746,7 +747,7 @@
       "dismiss": null,
       "differs_in": {},
       "opens": {
-        "url": "mailto:shop@app.example?subject=Tea&body=subject=Order&body=Two+cups+%26+milk",
+        "url": "mailto:shop@app.example?subject=Tea&body=subject%3DOrder%26body%3DTwo%2Bcups%2B%2526%2Bmilk",
         "target": 0,
         "window_name": null
       }
@@ -754,8 +755,8 @@
     {
       "name": "a_mail_that_people_can_read",
       "standard": "4.10.22.3",
-      "description": "With `text/plain`, each entry is a line. `%` and `&` are encoded, too, or a mail app would lose the rest of the text.",
-      "note": "A browser gives such an address to the mail app, where no script can see it. The standard leaves the `&` as it is (client-spec 4.5).",
+      "description": "With `text/plain`, each entry is a line.",
+      "note": "A browser gives such an address to the mail app, where no script can see it. Chrome, Firefox and WebKit also encode the `&`. By the standard, a mail app would lose everything after the first one.",
       "url": "https://app.example/page",
       "vml": "<WebForm id=\"form\" action=\"mailto:shop@app.example\" method=\"post\" enctype=\"text/plain\"><TextField name=\"subject\" value=\"Order\"/><TextField name=\"body\" value=\"Two cups &amp; milk\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
       "html": null,
@@ -789,7 +790,7 @@
       "dismiss": null,
       "differs_in": {},
       "opens": {
-        "url": "mailto:shop@app.example?body=subject=Order%0D%0Abody=Two%20cups%20%26%20milk%0D%0A",
+        "url": "mailto:shop@app.example?body=subject%3DOrder%0D%0Abody%3DTwo%20cups%20%26%20milk%0D%0A",
         "target": 0,
         "window_name": null
       }
@@ -3424,11 +3425,6 @@
           "event": "submit",
           "id": "form",
           "submitter": "go"
-        },
-        {
-          "event": "formdata",
-          "id": "form",
-          "submitter": null
         }
       ],
       "request": null,
@@ -3490,7 +3486,7 @@
     {
       "name": "a_server_that_allows_no_forms_for_a_script",
       "standard": "4.10.22.3",
-      "description": "With `sandbox` and without `allow-forms`, a script cannot send a form either. Nothing is checked, and the page hears no event of the form.",
+      "description": "With `sandbox` and without `allow-forms`, a script cannot send a form either. Nothing is checked, and the page only hears `formdata` after `submit()`.",
       "note": null,
       "url": "https://app.example/page",
       "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" required=\"true\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
@@ -3506,13 +3502,19 @@
           "id": "form"
         }
       ],
-      "events": [],
+      "events": [
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
       "request": null,
       "invalid_controls": [],
       "told": null,
       "dismiss": null,
       "differs_in": {
-        "Chrome": "The page hears `formdata` after `submit()`.",
+        "Firefox": "The page hears nothing after `submit()` either, as the standard says.",
         "WebKit": "It checks the values first, and only then refuses to send the form."
       },
       "headers": {

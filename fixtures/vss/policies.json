@@ -1,0 +1,523 @@
+{
+  "schema_version": 1,
+  "spec_version": "1.2.0",
+  "description": "What the server of a page allows as its styles, with `Content-Security-Policy` (VSS Section 2.3)",
+  "url": "https://app.example/news",
+  "stylesheets": {
+    "https://app.example/own.vss": "Text { own(); }",
+    "https://cdn.example/linked.vss": "Text { linked(); }",
+    "https://cdn.example/imported.vss": "Text { imported(); }"
+  },
+  "cases_description": "`styles` are the modifiers of the `<Text>` that count, without their brackets, and `messages` says how many lines there are in the console: one for each stylesheet and one for each other kind of style that does not count. `html` is the same page for a browser, where each style sets a custom property with this name. `in_a_browser` says which of them count there, and `differs_in` names the browsers in which these are others.",
+  "cases": [
+    {
+      "id": "no_policy",
+      "description": "Without a policy, everything counts.",
+      "headers": [],
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"/own.vss\"/><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/linked.vss\"/><style type=\"text/swiftui+vss\" nonce=\"1a\">@import \"https://cdn.example/imported.vss\"; Text { written(); }</style></head><body><Text id=\"text\" style=\"attribute()\">Hello</Text></body></vml>",
+      "expected": {
+        "styles": [
+          "own",
+          "linked",
+          "imported",
+          "written",
+          "attribute"
+        ],
+        "messages": 0
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"/own.css\"/><link rel=\"stylesheet\" href=\"https://cdn.example/linked.css\"/><style nonce=\"1a\">@import \"https://cdn.example/imported.css\"; p { --written: 1; }</style><p id=\"text\" style=\"--attribute: 1\">Hello</p>",
+      "html_headers": [],
+      "in_a_browser": [
+        "own",
+        "linked",
+        "imported",
+        "written",
+        "attribute"
+      ],
+      "differs_in": {}
+    },
+    {
+      "id": "other_directives",
+      "description": "What counts for other things does not count here.",
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "img-src 'none'; font-src 'none'"
+        ]
+      ],
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"/own.vss\"/><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/linked.vss\"/><style type=\"text/swiftui+vss\" nonce=\"1a\">@import \"https://cdn.example/imported.vss\"; Text { written(); }</style></head><body><Text id=\"text\" style=\"attribute()\">Hello</Text></body></vml>",
+      "expected": {
+        "styles": [
+          "own",
+          "linked",
+          "imported",
+          "written",
+          "attribute"
+        ],
+        "messages": 0
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"/own.css\"/><link rel=\"stylesheet\" href=\"https://cdn.example/linked.css\"/><style nonce=\"1a\">@import \"https://cdn.example/imported.css\"; p { --written: 1; }</style><p id=\"text\" style=\"--attribute: 1\">Hello</p>",
+      "html_headers": [
+        [
+          "Content-Security-Policy",
+          "img-src 'none'; font-src 'none'"
+        ]
+      ],
+      "in_a_browser": [
+        "own",
+        "linked",
+        "imported",
+        "written",
+        "attribute"
+      ],
+      "differs_in": {}
+    },
+    {
+      "id": "own_site",
+      "description": "Only the stylesheet of the own website, and nothing that the page writes itself",
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "style-src 'self'"
+        ]
+      ],
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"/own.vss\"/><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/linked.vss\"/><style type=\"text/swiftui+vss\" nonce=\"1a\">@import \"https://cdn.example/imported.vss\"; Text { written(); }</style></head><body><Text id=\"text\" style=\"attribute()\">Hello</Text></body></vml>",
+      "expected": {
+        "styles": [
+          "own"
+        ],
+        "messages": 3
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"/own.css\"/><link rel=\"stylesheet\" href=\"https://cdn.example/linked.css\"/><style nonce=\"1a\">@import \"https://cdn.example/imported.css\"; p { --written: 1; }</style><p id=\"text\" style=\"--attribute: 1\">Hello</p>",
+      "html_headers": [
+        [
+          "Content-Security-Policy",
+          "style-src 'self'"
+        ]
+      ],
+      "in_a_browser": [
+        "own"
+      ],
+      "differs_in": {}
+    },
+    {
+      "id": "own_site_and_inline",
+      "description": "`'unsafe-inline'` is for what the page writes itself.",
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "style-src 'self' 'unsafe-inline'"
+        ]
+      ],
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"/own.vss\"/><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/linked.vss\"/><style type=\"text/swiftui+vss\" nonce=\"1a\">@import \"https://cdn.example/imported.vss\"; Text { written(); }</style></head><body><Text id=\"text\" style=\"attribute()\">Hello</Text></body></vml>",
+      "expected": {
+        "styles": [
+          "own",
+          "written",
+          "attribute"
+        ],
+        "messages": 2
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"/own.css\"/><link rel=\"stylesheet\" href=\"https://cdn.example/linked.css\"/><style nonce=\"1a\">@import \"https://cdn.example/imported.css\"; p { --written: 1; }</style><p id=\"text\" style=\"--attribute: 1\">Hello</p>",
+      "html_headers": [
+        [
+          "Content-Security-Policy",
+          "style-src 'self' 'unsafe-inline'"
+        ]
+      ],
+      "in_a_browser": [
+        "own",
+        "written",
+        "attribute"
+      ],
+      "differs_in": {}
+    },
+    {
+      "id": "another_site",
+      "description": "Only the stylesheet of another website",
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "style-src https://cdn.example"
+        ]
+      ],
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"/own.vss\"/><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/linked.vss\"/><style type=\"text/swiftui+vss\" nonce=\"1a\">@import \"https://cdn.example/imported.vss\"; Text { written(); }</style></head><body><Text id=\"text\" style=\"attribute()\">Hello</Text></body></vml>",
+      "expected": {
+        "styles": [
+          "linked"
+        ],
+        "messages": 3
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"/own.css\"/><link rel=\"stylesheet\" href=\"https://cdn.example/linked.css\"/><style nonce=\"1a\">@import \"https://cdn.example/imported.css\"; p { --written: 1; }</style><p id=\"text\" style=\"--attribute: 1\">Hello</p>",
+      "html_headers": [
+        [
+          "Content-Security-Policy",
+          "style-src https://cdn.example"
+        ]
+      ],
+      "in_a_browser": [
+        "linked"
+      ],
+      "differs_in": {}
+    },
+    {
+      "id": "import",
+      "description": "An `@import` in a `<style>` that counts",
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "style-src https://cdn.example 'unsafe-inline'"
+        ]
+      ],
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"/own.vss\"/><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/linked.vss\"/><style type=\"text/swiftui+vss\" nonce=\"1a\">@import \"https://cdn.example/imported.vss\"; Text { written(); }</style></head><body><Text id=\"text\" style=\"attribute()\">Hello</Text></body></vml>",
+      "expected": {
+        "styles": [
+          "linked",
+          "imported",
+          "written",
+          "attribute"
+        ],
+        "messages": 1
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"/own.css\"/><link rel=\"stylesheet\" href=\"https://cdn.example/linked.css\"/><style nonce=\"1a\">@import \"https://cdn.example/imported.css\"; p { --written: 1; }</style><p id=\"text\" style=\"--attribute: 1\">Hello</p>",
+      "html_headers": [
+        [
+          "Content-Security-Policy",
+          "style-src https://cdn.example 'unsafe-inline'"
+        ]
+      ],
+      "in_a_browser": [
+        "linked",
+        "imported",
+        "written",
+        "attribute"
+      ],
+      "differs_in": {}
+    },
+    {
+      "id": "default_src",
+      "description": "`default-src` counts for addresses, but not for what the page writes itself. This is different on purpose: many servers send this header with all pages, and a page in VML would lose all its modifiers.",
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "default-src 'self'"
+        ]
+      ],
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"/own.vss\"/><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/linked.vss\"/><style type=\"text/swiftui+vss\" nonce=\"1a\">@import \"https://cdn.example/imported.vss\"; Text { written(); }</style></head><body><Text id=\"text\" style=\"attribute()\">Hello</Text></body></vml>",
+      "expected": {
+        "styles": [
+          "own",
+          "written",
+          "attribute"
+        ],
+        "messages": 2
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"/own.css\"/><link rel=\"stylesheet\" href=\"https://cdn.example/linked.css\"/><style nonce=\"1a\">@import \"https://cdn.example/imported.css\"; p { --written: 1; }</style><p id=\"text\" style=\"--attribute: 1\">Hello</p>",
+      "html_headers": [
+        [
+          "Content-Security-Policy",
+          "default-src 'self'"
+        ]
+      ],
+      "in_a_browser": [
+        "own"
+      ],
+      "differs_in": {
+        "Chrome": "Only these count: own.",
+        "Firefox": "Only these count: own.",
+        "WebKit": "Only these count: own."
+      }
+    },
+    {
+      "id": "default_src_none",
+      "description": "The same, and no stylesheet loads at all.",
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "default-src 'none'"
+        ]
+      ],
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"/own.vss\"/><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/linked.vss\"/><style type=\"text/swiftui+vss\" nonce=\"1a\">@import \"https://cdn.example/imported.vss\"; Text { written(); }</style></head><body><Text id=\"text\" style=\"attribute()\">Hello</Text></body></vml>",
+      "expected": {
+        "styles": [
+          "written",
+          "attribute"
+        ],
+        "messages": 3
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"/own.css\"/><link rel=\"stylesheet\" href=\"https://cdn.example/linked.css\"/><style nonce=\"1a\">@import \"https://cdn.example/imported.css\"; p { --written: 1; }</style><p id=\"text\" style=\"--attribute: 1\">Hello</p>",
+      "html_headers": [
+        [
+          "Content-Security-Policy",
+          "default-src 'none'"
+        ]
+      ],
+      "in_a_browser": [],
+      "differs_in": {
+        "Chrome": "Only these count: none.",
+        "Firefox": "Only these count: none.",
+        "WebKit": "Only these count: none."
+      }
+    },
+    {
+      "id": "elements",
+      "description": "`style-src-elem` counts for a `<link>`, an `@import` and a `<style>`.",
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "style-src 'none'; style-src-elem 'self' 'unsafe-inline'"
+        ]
+      ],
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"/own.vss\"/><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/linked.vss\"/><style type=\"text/swiftui+vss\" nonce=\"1a\">@import \"https://cdn.example/imported.vss\"; Text { written(); }</style></head><body><Text id=\"text\" style=\"attribute()\">Hello</Text></body></vml>",
+      "expected": {
+        "styles": [
+          "own",
+          "written"
+        ],
+        "messages": 3
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"/own.css\"/><link rel=\"stylesheet\" href=\"https://cdn.example/linked.css\"/><style nonce=\"1a\">@import \"https://cdn.example/imported.css\"; p { --written: 1; }</style><p id=\"text\" style=\"--attribute: 1\">Hello</p>",
+      "html_headers": [
+        [
+          "Content-Security-Policy",
+          "style-src 'none'; style-src-elem 'self' 'unsafe-inline'"
+        ]
+      ],
+      "in_a_browser": [
+        "own",
+        "written"
+      ],
+      "differs_in": {}
+    },
+    {
+      "id": "attributes",
+      "description": "`style-src-attr` counts for a `style` attribute.",
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "style-src 'none'; style-src-attr 'unsafe-inline'"
+        ]
+      ],
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"/own.vss\"/><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/linked.vss\"/><style type=\"text/swiftui+vss\" nonce=\"1a\">@import \"https://cdn.example/imported.vss\"; Text { written(); }</style></head><body><Text id=\"text\" style=\"attribute()\">Hello</Text></body></vml>",
+      "expected": {
+        "styles": [
+          "attribute"
+        ],
+        "messages": 3
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"/own.css\"/><link rel=\"stylesheet\" href=\"https://cdn.example/linked.css\"/><style nonce=\"1a\">@import \"https://cdn.example/imported.css\"; p { --written: 1; }</style><p id=\"text\" style=\"--attribute: 1\">Hello</p>",
+      "html_headers": [
+        [
+          "Content-Security-Policy",
+          "style-src 'none'; style-src-attr 'unsafe-inline'"
+        ]
+      ],
+      "in_a_browser": [
+        "attribute"
+      ],
+      "differs_in": {}
+    },
+    {
+      "id": "nonce_of_a_style",
+      "description": "A `<style>` with the right nonce. What it imports needs a permission of its own.",
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "style-src 'nonce-1a'"
+        ]
+      ],
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"/own.vss\"/><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/linked.vss\"/><style type=\"text/swiftui+vss\" nonce=\"1a\">@import \"https://cdn.example/imported.vss\"; Text { written(); }</style></head><body><Text id=\"text\" style=\"attribute()\">Hello</Text></body></vml>",
+      "expected": {
+        "styles": [
+          "written"
+        ],
+        "messages": 4
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"/own.css\"/><link rel=\"stylesheet\" href=\"https://cdn.example/linked.css\"/><style nonce=\"1a\">@import \"https://cdn.example/imported.css\"; p { --written: 1; }</style><p id=\"text\" style=\"--attribute: 1\">Hello</p>",
+      "html_headers": [
+        [
+          "Content-Security-Policy",
+          "style-src 'nonce-1a'"
+        ]
+      ],
+      "in_a_browser": [
+        "written"
+      ],
+      "differs_in": {}
+    },
+    {
+      "id": "nonce_of_a_link",
+      "description": "A `<link>` with the right nonce can lead to every website.",
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "style-src 'nonce-1a'"
+        ]
+      ],
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"/own.vss\"/><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/linked.vss\" nonce=\"1a\"/><style type=\"text/swiftui+vss\" nonce=\"1a\">@import \"https://cdn.example/imported.vss\"; Text { written(); }</style></head><body><Text id=\"text\" style=\"attribute()\">Hello</Text></body></vml>",
+      "expected": {
+        "styles": [
+          "linked",
+          "written"
+        ],
+        "messages": 3
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"/own.css\"/><link rel=\"stylesheet\" href=\"https://cdn.example/linked.css\" nonce=\"1a\"/><style nonce=\"1a\">@import \"https://cdn.example/imported.css\"; p { --written: 1; }</style><p id=\"text\" style=\"--attribute: 1\">Hello</p>",
+      "html_headers": [
+        [
+          "Content-Security-Policy",
+          "style-src 'nonce-1a'"
+        ]
+      ],
+      "in_a_browser": [
+        "linked",
+        "written"
+      ],
+      "differs_in": {}
+    },
+    {
+      "id": "another_nonce",
+      "description": "If the server names a nonce, `'unsafe-inline'` is only there for old browsers.",
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "style-src 'self' 'nonce-2b' 'unsafe-inline'"
+        ]
+      ],
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"/own.vss\"/><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/linked.vss\"/><style type=\"text/swiftui+vss\" nonce=\"1a\">@import \"https://cdn.example/imported.vss\"; Text { written(); }</style></head><body><Text id=\"text\" style=\"attribute()\">Hello</Text></body></vml>",
+      "expected": {
+        "styles": [
+          "own"
+        ],
+        "messages": 3
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"/own.css\"/><link rel=\"stylesheet\" href=\"https://cdn.example/linked.css\"/><style nonce=\"1a\">@import \"https://cdn.example/imported.css\"; p { --written: 1; }</style><p id=\"text\" style=\"--attribute: 1\">Hello</p>",
+      "html_headers": [
+        [
+          "Content-Security-Policy",
+          "style-src 'self' 'nonce-2b' 'unsafe-inline'"
+        ]
+      ],
+      "in_a_browser": [
+        "own"
+      ],
+      "differs_in": {}
+    },
+    {
+      "id": "hash_of_a_style",
+      "description": "The server names the text of a `<style>`.",
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "style-src 'sha256-Nef1L9u4ZNasr21vCouwUYJUHIYMHFV9TZbd5in1HLs='"
+        ]
+      ],
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"/own.vss\"/><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/linked.vss\"/><style type=\"text/swiftui+vss\" nonce=\"1a\">@import \"https://cdn.example/imported.vss\"; Text { written(); }</style></head><body><Text id=\"text\" style=\"attribute()\">Hello</Text></body></vml>",
+      "expected": {
+        "styles": [
+          "written"
+        ],
+        "messages": 4
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"/own.css\"/><link rel=\"stylesheet\" href=\"https://cdn.example/linked.css\"/><style nonce=\"1a\">@import \"https://cdn.example/imported.css\"; p { --written: 1; }</style><p id=\"text\" style=\"--attribute: 1\">Hello</p>",
+      "html_headers": [
+        [
+          "Content-Security-Policy",
+          "style-src 'sha256-ptfFMN/zK/NZkzRKOkwdVU1IFi2Fu8Chw3T9bAUO8vE='"
+        ]
+      ],
+      "in_a_browser": [
+        "written"
+      ],
+      "differs_in": {}
+    },
+    {
+      "id": "hash_of_an_attribute",
+      "description": "This is not enough for a `style` attribute.",
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "style-src 'sha256-KUO0F9hLlUEurrw2pGHPHC4VczMldWsLignF0F+3ixU='"
+        ]
+      ],
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"/own.vss\"/><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/linked.vss\"/><style type=\"text/swiftui+vss\" nonce=\"1a\">@import \"https://cdn.example/imported.vss\"; Text { written(); }</style></head><body><Text id=\"text\" style=\"attribute()\">Hello</Text></body></vml>",
+      "expected": {
+        "styles": [],
+        "messages": 4
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"/own.css\"/><link rel=\"stylesheet\" href=\"https://cdn.example/linked.css\"/><style nonce=\"1a\">@import \"https://cdn.example/imported.css\"; p { --written: 1; }</style><p id=\"text\" style=\"--attribute: 1\">Hello</p>",
+      "html_headers": [
+        [
+          "Content-Security-Policy",
+          "style-src 'sha256-BK4CACrWGtB/eMZGqDgLQiLRVCoLnBrRZ5NLbXRVlXA='"
+        ]
+      ],
+      "in_a_browser": [],
+      "differs_in": {}
+    },
+    {
+      "id": "unsafe_hashes",
+      "description": "With `'unsafe-hashes'`, it is.",
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "style-src 'unsafe-hashes' 'sha256-KUO0F9hLlUEurrw2pGHPHC4VczMldWsLignF0F+3ixU='"
+        ]
+      ],
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"/own.vss\"/><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/linked.vss\"/><style type=\"text/swiftui+vss\" nonce=\"1a\">@import \"https://cdn.example/imported.vss\"; Text { written(); }</style></head><body><Text id=\"text\" style=\"attribute()\">Hello</Text></body></vml>",
+      "expected": {
+        "styles": [
+          "attribute"
+        ],
+        "messages": 3
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"/own.css\"/><link rel=\"stylesheet\" href=\"https://cdn.example/linked.css\"/><style nonce=\"1a\">@import \"https://cdn.example/imported.css\"; p { --written: 1; }</style><p id=\"text\" style=\"--attribute: 1\">Hello</p>",
+      "html_headers": [
+        [
+          "Content-Security-Policy",
+          "style-src 'unsafe-hashes' 'sha256-BK4CACrWGtB/eMZGqDgLQiLRVCoLnBrRZ5NLbXRVlXA='"
+        ]
+      ],
+      "in_a_browser": [
+        "attribute"
+      ],
+      "differs_in": {}
+    },
+    {
+      "id": "two_policies",
+      "description": "Every policy counts.",
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "style-src * 'unsafe-inline'"
+        ],
+        [
+          "Content-Security-Policy",
+          "style-src 'self'"
+        ]
+      ],
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"/own.vss\"/><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/linked.vss\"/><style type=\"text/swiftui+vss\" nonce=\"1a\">@import \"https://cdn.example/imported.vss\"; Text { written(); }</style></head><body><Text id=\"text\" style=\"attribute()\">Hello</Text></body></vml>",
+      "expected": {
+        "styles": [
+          "own"
+        ],
+        "messages": 3
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"/own.css\"/><link rel=\"stylesheet\" href=\"https://cdn.example/linked.css\"/><style nonce=\"1a\">@import \"https://cdn.example/imported.css\"; p { --written: 1; }</style><p id=\"text\" style=\"--attribute: 1\">Hello</p>",
+      "html_headers": [
+        [
+          "Content-Security-Policy",
+          "style-src * 'unsafe-inline'"
+        ],
+        [
+          "Content-Security-Policy",
+          "style-src 'self'"
+        ]
+      ],
+      "in_a_browser": [
+        "own"
+      ],
+      "differs_in": {}
+    }
+  ]
+}

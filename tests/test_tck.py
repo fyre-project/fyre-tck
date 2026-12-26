@@ -470,6 +470,7 @@ class IndependentWireDecoder:
             "target": self.choice("OpenURLTarget", 1),
             "has_user_activation": self.flag(),
             "window_name": self.opt_str(),
+            "window_features": self.utf8_str(),
         }
 
     def call(self) -> dict[str, Any]:
@@ -1739,6 +1740,7 @@ def follow_address(case: dict[str, Any]) -> dict[str, Any]:
         "target": target,
         "has_user_activation": case["has_user_activation"],
         "window_name": case["window_name"] if target == 1 else None,
+        "window_features": case["window_features"],
     }
     result["error_screen"] = not case["tab_has_shown_a_document"]
     if not case["has_user_activation"]:
@@ -1941,7 +1943,7 @@ class PagesThatAsk:
             self.touch()
         site = "/".join(self.url.split("/")[:3])
         if not url.startswith(site + "/"):
-            self.client_gets(8, url=url, target=0, has_user_activation=self.front["is_touched"], window_name=None)
+            self.client_gets(8, url=url, target=0, has_user_activation=self.front["is_touched"], window_name=None, window_features="")
             return
         if "#" in url and url.split("#")[0] == self.url.split("#")[0]:
             self.change_address(url, is_new_entry=True)
@@ -2669,7 +2671,7 @@ class Links:
             return [hears, {"client_gets": {"event_kind": 4}}]
         self.waits = None
         if way == 2 or f"{parts.scheme}://{parts.netloc}" != self.SITE:
-            event = {"event_kind": 8, "url": url, "target": 0, "has_user_activation": self.has_tapped, "window_name": None}
+            event = {"event_kind": 8, "url": url, "target": 0, "has_user_activation": self.has_tapped, "window_name": None, "window_features": ""}
             self.has_tapped = False  # The browser uses it up.
             return [hears, {"client_gets": event}]
         return [hears, *self.opens(url, way, name)]
@@ -3517,7 +3519,7 @@ class Loading:
             address = answer["headers"]["Location"]
             if not address.startswith(self.SITE):
                 has_tapped = self.taps > 0 or goal.get("is_retry_of_user", False)
-                return [self.client(8, url=address, target=0, has_user_activation=has_tapped, window_name=None), *self.ends(5)]
+                return [self.client(8, url=address, target=0, has_user_activation=has_tapped, window_name=None, window_features=""), *self.ends(5)]
             self.loads = {**goal, "url": address, "method": "GET"}
             return self.asks(address, "GET")
         if answer["status"] == 200:
@@ -3535,7 +3537,7 @@ class Loading:
             return [self.says(1, source=source)]
         if not url.startswith(self.SITE):
             events = self.ends(0) if self.can_end(by) else []
-            return [*events, self.client(8, url=url, target=0, has_user_activation=self.taps > 0, window_name=None)]
+            return [*events, self.client(8, url=url, target=0, has_user_activation=self.taps > 0, window_name=None, window_features="")]
         return self.wants(self.goal(url, by, 2 if url == here and method == "GET" else hint, source=source, method=method))
 
     def adds(self, url: str) -> None:
@@ -3566,7 +3568,7 @@ class Loading:
         if method == "GET":
             url += "?" + "&".join(fields)
         if form.get("target"):
-            return [self.client(8, url=url, target=1, has_user_activation=self.taps > 0, window_name=None)]
+            return [self.client(8, url=url, target=1, has_user_activation=self.taps > 0, window_name=None, window_features="")]
         return self.opens(url, by, 0, source, method)
 
     def run_script(self, step: dict[str, Any]) -> list[dict[str, Any]]:
@@ -4369,8 +4371,8 @@ class TestWireNegativeFixtures(unittest.TestCase):
         decode_record("RenderCommit", MAGIC_BYTES_LE + v1[4:])
 
         target = bytearray((WIRE_DIR / "invalid_open_url_target.bin").read_bytes())
-        self.assertEqual(target[-3], 2)
-        target[-3] = 1
+        self.assertEqual(target[-7], 2)
+        target[-7] = 1
         decode_record("OpenURL", bytes(target))
 
         cancelled = bytearray((WIRE_DIR / "invalid_request_cancelled_kind.bin").read_bytes())

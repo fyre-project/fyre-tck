@@ -9,6 +9,7 @@
   "target_name": "new window",
   "has_user_activation": true,
   "window_name": "print",
-  "byte_length": 58,
-  "sha256": "c4c833ada98cc9107a8241c03a40ca807713d046c230ebb829ca90463a72283f"
+  "window_features": "width=400,height=600",
+  "byte_length": 82,
+  "sha256": "6e1907da4bca3e5d7bf4e422509205d8cb2e37ff17a5bdef2be8b754242f5453"
 }

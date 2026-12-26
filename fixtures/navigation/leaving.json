@@ -4971,7 +4971,8 @@
                 "url": "https://news.example/today",
                 "target": 0,
                 "has_user_activation": true,
-                "window_name": null
+                "window_name": null,
+                "window_features": ""
               }
             }
           ]
@@ -5011,7 +5012,8 @@
                 "url": "mailto:help@app.example",
                 "target": 0,
                 "has_user_activation": true,
-                "window_name": null
+                "window_name": null,
+                "window_features": ""
               }
             }
           ]

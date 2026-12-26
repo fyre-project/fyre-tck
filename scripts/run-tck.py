@@ -539,6 +539,7 @@ class StrictWireDecoder:
             "target": self.read_enum("OpenURLTarget", 1),
             "has_user_activation": self.read_bool(),
             "window_name": self.read_opt_str(),
+            "window_features": self.read_str(),
         }
 
     def read_call(self) -> dict[str, Any]:
@@ -2279,6 +2280,7 @@ const App = struct {
                     .target = @intFromEnum(open_url.target),
                     .has_user_activation = open_url.has_user_activation,
                     .window_name = open_url.window_name,
+                    .window_features = open_url.window_features,
                 } });
             },
             11 => self.note(.{ .client_gets = .{ .event_kind = kind, .kind = @intFromEnum((try dec.readRequestCancelled()).kind) } }),
@@ -3008,7 +3010,7 @@ test "fyre-tck which addresses a link can have" {
         const expected = if (!case.expected.allowed)
             "{\"client_gets\":{\"event_kind\":4}}"
         else if (std.mem.eql(u8, case.used_for, "link"))
-            try std.fmt.allocPrint(arena, "{{\"client_gets\":{{\"event_kind\":8,\"url\":\"{s}\",\"target\":0,\"has_user_activation\":true,\"window_name\":null}}}}", .{case.expected.resolved[0].?})
+            try std.fmt.allocPrint(arena, "{{\"client_gets\":{{\"event_kind\":8,\"url\":\"{s}\",\"target\":0,\"has_user_activation\":true,\"window_name\":null,\"window_features\":\"\"}}}}", .{case.expected.resolved[0].?})
         else
             try std.fmt.allocPrint(arena, "{{\"server_gets\":{{\"method\":\"GET\",\"url\":\"{s}\"}}}}", .{case.expected.resolved[0].?});
         // A page of the app hears `beforeunload` first.
@@ -3119,12 +3121,14 @@ test "fyre-tck where an address leads" {
         via: []const u8,
         has_user_activation: bool,
         tab_has_shown_a_document: bool,
+        window_name: ?[]const u8,
+        window_features: []const u8,
         answers: []const Answer = &.{},
         expected: struct { result: []const u8, engine_sends: ?std.json.Value },
     };
     for ((try parse(struct { cases: []const Case }, arena, "own_sites.json")).cases) |case| {
-        // With an address of the app itself, the client decides, and this engine has no `window.open`.
-        const via = std.meta.stringToEnum(enum { link, navigation_link, script, redirect, form_get, form_post }, case.via) orelse continue;
+        // With an address of the app itself, the client decides.
+        const via = std.meta.stringToEnum(enum { link, navigation_link, script, redirect, form_get, form_post, window_open }, case.via) orelse continue;
         errdefer std.debug.print("in {s}\n", .{case.id});
         const end = std.mem.indexOfScalar(u8, case.address, '?') orelse case.address.len;
         const field = if (end < case.address.len) "<TextField name=\"q\" value=\"cats\"/>" else "";
@@ -3159,6 +3163,9 @@ test "fyre-tck where an address leads" {
                 try app.run(2, "submit", &.{});
             } else if (via == .script) {
                 try app.run(0, "location.assign", &.{case.address});
+            } else if (via == .window_open) {
+                const arguments = [_][]const u8{ case.address, case.window_name orelse "_blank", case.window_features };
+                try app.run(0, "window.open", if (case.window_features.len > 0) &arguments else arguments[0..2]);
             } else capi.crane_mock_host_navigate(app.host, app.tab_id, .fromSlice(passing), 0);
         } else try app.openTab(passing, false);
 

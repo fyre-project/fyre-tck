@@ -578,6 +578,9 @@ class StrictWireDecoder:
     def read_tab_destroyed(self) -> dict[str, Any]:
         return {"tab_id": self.read_u64()}
 
+    def read_activated(self) -> dict[str, Any]:
+        return {"tab_id": self.read_u64(), "node_id": self.read_u64()}
+
     def read_file_offer(self) -> dict[str, Any]:
         return {
             "id": self.read_u64(),
@@ -807,6 +810,7 @@ RECORD_READERS = {
     "Dismiss": StrictWireDecoder.read_dismiss,
     "BeforeUnload": StrictWireDecoder.read_before_unload,
     "TabDestroyed": StrictWireDecoder.read_tab_destroyed,
+    "Activated": StrictWireDecoder.read_activated,
     "FileOffer": StrictWireDecoder.read_file_offer,
     "FileProgress": StrictWireDecoder.read_file_progress,
     "ResourceEvent": StrictWireDecoder.read_resource_event,
@@ -2002,6 +2006,8 @@ const App = struct {
     steps: []const Step = &.{},
     begun: usize = 0,
     is_wrong: bool = false,
+    /// The answer of the server is a step of its own. The client also notes how a page loads, and when a click is over.
+    answers_later: bool = false,
     /// With `steps`, the client also notes when a page begins to load, and at which entry. This is the last index of each key.
     places: std.StringHashMapUnmanaged(i32) = .empty,
     /// The number that the engine has given to each view transition
@@ -2010,6 +2016,8 @@ const App = struct {
     shows_changes: bool = false,
     /// The IDs of the elements that were clicked. If there are any, a navigation event also has the one that has led there.
     clicked: ?std.AutoHashMapUnmanaged(u64, []const u8) = null,
+    /// What a script has taken out of the page. The user can still tap it.
+    removed: u64 = 0,
     /// Where the scroll view `main` is. Without `geometry`, the page has none.
     geometry: @typeInfo(@TypeOf(capi.crane_geometry_create)).@"fn".return_type.? = null,
     position: f64 = 0,
@@ -2030,6 +2038,7 @@ const App = struct {
         try enc.writeDialectManifest(&.{ .dialect = "swiftui", .elements = try self.arena.dupe(types.ElementDefinitionSpec, self.elements) });
         try std.testing.expectEqual(.ok, capi.crane_mock_host_register_dialect_manifest(self.host, .fromSlice(enc.buf.items)));
         capi.crane_mock_host_set_event_hook(self.host, onPageEvent, self, null);
+        capi.crane_mock_host_set_dialog_hook(self.host, onAnswer, self, null);
         capi.crane_mock_host_set_sites(self.host, .fromSlice(try self.list(sites)));
         for ([_][]const u8{ site ++ "/", site ++ "/form", site ++ "/done", site ++ "/report", site ++ "/files/42", "https://pay.example/receipt" }) |url| try self.serve(url);
     }
@@ -2079,13 +2088,29 @@ const App = struct {
             self.note(.{ .server_gets = .{ .method = request.method, .url = url } });
         }
 
-        const waits = self.steps.len > 0;
-        const known_answer = if (waits) try self.waitForAnswer(request.url) else if (self.answers.len > 0) self.answers[0] else null;
-        if (!waits and known_answer != null) self.answers = self.answers[1..];
+        const known_answer = try self.nextAnswer(request.url);
+        if (known_answer) |next| {
+            if (next.ending == .more_follows or next.ending == .later) self.request = request.id;
+            capi.crane_mock_host_advance_clock(self.host, next.needs_ms);
+        }
+        const bytes = try self.encode(known_answer);
+        const copy = capi.crane_alloc_bytes(bytes.len);
+        @memcpy(copy.ptr.?[0..copy.len], bytes);
+        return copy;
+    }
+
+    fn nextAnswer(self: *App, url: []const u8) !?Answer {
+        if (self.answers_later) return .{ .status = 200, .ending = .later };
+        if (self.steps.len > 0) return self.waitForAnswer(url);
+        if (self.answers.len == 0) return null;
+        defer self.answers = self.answers[1..];
+        return self.answers[0];
+    }
+
+    /// Without an answer, the server sends the page.
+    fn encode(self: *App, known_answer: ?Answer) ![]const u8 {
         var enc = wire.Encoder.init(self.arena);
         if (known_answer) |next| {
-            if (next.ending == .more_follows) self.request = request.id;
-            capi.crane_mock_host_advance_clock(self.host, next.needs_ms);
             var headers: std.ArrayList(types.KeyValue) = .empty;
             for (next.headers.map.keys(), next.headers.map.values()) |key, value| try headers.append(self.arena, .{ .key = key, .value = value });
             const bytes = if (next.body_hex) |hex| try std.fmt.hexToBytes(try self.arena.alloc(u8, hex.len / 2), hex) else next.body;
@@ -2098,9 +2123,7 @@ const App = struct {
                 .ending = next.ending,
             });
         } else try enc.writeRouteResponse(&.{ .body = self.page });
-        const copy = capi.crane_alloc_bytes(enc.buf.items.len);
-        @memcpy(copy.ptr.?[0..copy.len], enc.buf.items);
-        return copy;
+        return enc.buf.items;
     }
 
     fn onPageEvent(ctx: ?*anyopaque, _: u64, event_wire: capi.CBytes) callconv(.c) bool {
@@ -2113,14 +2136,25 @@ const App = struct {
             self.run(form_node.id, "submit", &.{}) catch @panic("the form is not sent");
         };
         const is_click = std.mem.eql(u8, event.name, "click");
-        const calls = self.calls;
-        if (is_click) self.calls = &.{};
-        if (is_click) for (calls) |*call| self.act(call) catch @panic("a script has failed");
+        const is_stopped = is_click and self.stops_clicks;
         for (self.events) |name| if (std.mem.eql(u8, event.name, name)) {
             const id = if (is_click) self.nameOf(event.node_id) catch @panic("an unknown element") else null;
             self.noteWith(.{ .emit_null_optional_fields = false }, .{ .page_hears = event.name, .id = id });
         };
-        return is_click and self.stops_clicks;
+        if (is_click) self.runCalls();
+        return is_stopped;
+    }
+
+    /// The script that has opened a dialog goes on.
+    fn onAnswer(ctx: ?*anyopaque, _: u64, _: capi.CBytes) callconv(.c) void {
+        const self: *App = @ptrCast(@alignCast(ctx.?));
+        self.runCalls();
+    }
+
+    fn runCalls(self: *App) void {
+        const calls = self.calls;
+        self.calls = &.{};
+        for (calls) |*call| self.act(call) catch @panic("a script has failed");
     }
 
     fn onEvent(ctx: ?*anyopaque, kind: u32, _: u64, payload: capi.CBytes) callconv(.c) void {
@@ -2216,7 +2250,7 @@ const App = struct {
                 const progress = try dec.readFileProgress();
                 self.note(.{ .client_gets = .{ .event_kind = kind, .received = progress.received, .state = @intFromEnum(progress.state) } });
             },
-            19 => if (self.steps.len > 0) {
+            19 => if (self.steps.len > 0 or self.answers_later) {
                 const started = try dec.readNavigationStarted(self.arena);
                 self.note(.{ .client_gets = .{
                     .event_kind = kind,
@@ -2226,8 +2260,11 @@ const App = struct {
                     .source = if (started.source_node_id) |id| self.clicked.?.get(id).? else null,
                 } });
             },
-            20 => if (self.steps.len > 0) {
+            20 => if (self.steps.len > 0 or self.answers_later) {
                 self.note(.{ .client_gets = .{ .event_kind = kind, .reason = @intFromEnum((try dec.readNavigationAborted()).reason) } });
+            },
+            22 => if (self.answers_later) {
+                self.note(.{ .client_gets = .{ .event_kind = kind, .id = self.clicked.?.get((try dec.readActivated()).node_id).? } });
             },
             else => {},
         }
@@ -2364,11 +2401,22 @@ const App = struct {
         capi.crane_mock_host_return_to_entry(self.host, self.tab_id, .fromSlice(self.keys.get(url).?), .fromSlice(url), .fromSlice(try self.list(keys)));
     }
 
-    fn setAttribute(self: *App, node_id: u64, name: []const u8, value: []const u8) !void {
+    fn change(self: *App, op: types.RenderOp) !void {
         var ops = wire.Encoder.init(self.arena);
         try ops.writeU32(1);
-        try ops.writeRenderOp(&.{ .set_attribute = .{ .node_id = node_id, .name = name, .value = value } });
+        try ops.writeRenderOp(&op);
         try std.testing.expectEqual(.ok, capi.crane_mock_host_emit_ops(self.host, self.tab_id, .fromSlice(ops.buf.items), .fromSlice(""), false, 0, null));
+    }
+
+    fn setAttribute(self: *App, node_id: u64, name: []const u8, value: []const u8) !void {
+        try self.change(.{ .set_attribute = .{ .node_id = node_id, .name = name, .value = value } });
+    }
+
+    /// A script calls `confirm()`, and waits for the answer.
+    fn openDialog(self: *App) !void {
+        var enc = wire.Encoder.init(self.arena);
+        try enc.writeDialogRequest(&.{ .id = 1, .tab_id = self.tab_id, .kind = .confirm, .origin = site, .message = "Really?" });
+        capi.crane_mock_host_emit_dialog(self.host, .fromSlice(enc.buf.items));
     }
 
     /// Changes the address of the form, and returns it.
@@ -2401,11 +2449,20 @@ const App = struct {
             }
             if (std.mem.eql(u8, name, "submit")) return self.run(try self.withId(step.id.?), name, &.{});
             if (std.mem.eql(u8, name, "setAttribute")) return self.setAttribute(try self.withId(step.id.?), "title", "New");
+            if (std.mem.eql(u8, name, "confirm")) return self.openDialog();
+            if (std.mem.eql(u8, name, "remove")) {
+                self.removed = try self.withId(step.id.?);
+                return self.change(.{ .remove_node = self.removed });
+            }
             if (step.transition.len > 0) return self.move(step, name);
             if (std.mem.eql(u8, name, "form.submit")) return self.run((try self.formTo(step.url)).id, "submit", &.{});
             if (std.mem.eql(u8, name, "history.go")) return self.run(0, name, &.{try std.fmt.allocPrint(self.arena, "{d}", .{step.by})});
             if (step.value) |value| return self.run(0, name, &.{value});
             return self.run(0, name, if (step.url.len > 0) &.{step.url} else &.{});
+        }
+        if (step.server != null and self.answers_later) {
+            const result = capi.crane_mock_host_send_answer(host, self.request, .fromSlice(try self.encode(step.answer)));
+            return std.testing.expectEqual(.sent, result);
         }
         if (step.server != null) {
             const result = capi.crane_mock_host_send_body(host, self.request, .fromSlice(step.body), @intFromEnum(step.ending));
@@ -2432,7 +2489,7 @@ const App = struct {
             .follows_a_link => try self.follow(step.url, step.presentation_hint),
             .taps => {
                 self.stops_clicks, self.calls = .{ step.stopped, step.calls };
-                try self.dispatch(.{ .activate = try self.withId(step.id.?) });
+                try self.dispatch(.{ .activate = self.withId(step.id.?) catch self.removed });
             },
             .sends_the_form => try self.dispatch(.{ .activate = (try self.formTo(step.url)).children[0].id }),
             // With several stacks, the client names the entries.
@@ -2445,6 +2502,7 @@ const App = struct {
             .closes_the_window => capi.crane_mock_host_close_tab(host, tab_id, step.user != null),
             .goes_through_the_history => capi.crane_mock_host_go_history(host, tab_id, step.by),
             .answers => {
+                self.calls = step.calls;
                 var enc = wire.Encoder.init(self.arena);
                 try enc.writeDialogResponse(&.{ .accepted = step.accepted });
                 capi.crane_mock_host_respond_dialog(host, self.question, .fromSlice(enc.buf.items));
@@ -2688,6 +2746,29 @@ test "fyre-tck what a client hears while a page loads" {
         if (!app.is_wrong) continue;
         failures += 1;
         std.debug.print("in {s}\n", .{scenario.id});
+    }
+    try std.testing.expectEqual(0, failures);
+}
+
+test "fyre-tck when a click is over" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const Scenario = struct { id: []const u8, steps: []const Step };
+    const suite = try parse(struct { url: []const u8, elements: []const types.ElementDefinitionSpec, vml: []const u8, scenarios: []const Scenario }, arena, "taps.json");
+    var failures: usize = 0;
+    for (suite.scenarios) |scenario| {
+        errdefer std.debug.print("in {s}\n", .{scenario.id});
+        var app = App{ .arena = arena, .page = suite.vml, .events = &.{ "click", "beforeunload", "popstate", "hashchange" }, .elements = suite.elements, .clicked = .empty, .shows_changes = true };
+        try app.start(&.{site});
+        defer capi.crane_mock_host_destroy(app.host);
+        for ([_][]const u8{ "/mail", "/orders", "/help", "/search" }) |path| try app.serve(path);
+        try app.openPages(&.{.{ .url = suite.url }}, true);
+        app.answers_later = true;
+        app.play(scenario.steps) catch {
+            failures += 1;
+            std.debug.print("in {s}\n", .{scenario.id});
+        };
     }
     try std.testing.expectEqual(0, failures);
 }
@@ -3481,7 +3562,7 @@ def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str
             shutil.copy2(bin_file, tmp_path / bin_file.name)
         control_values = repo_root / "fixtures" / "vml" / "control_values.json"
         shutil.copy2(control_values, tmp_path)
-        names = ("own_sites", "leaving", "stacks", "within_a_page", "links", "loading", "view_transitions", "files")
+        names = ("own_sites", "leaving", "stacks", "within_a_page", "links", "loading", "taps", "view_transitions", "files")
         others = ("vss/vss_conformance.json", "vss/policies.json", "security/url_and_injection.json", "security/debug_server.json", "resources/resources.json")
         for file in (*others, *(f"navigation/{name}.json" for name in names)):
             shutil.copy2(repo_root / "fixtures" / file, tmp_path)
@@ -3539,6 +3620,7 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
         "navigation/within_a_page.json",
         "navigation/links.json",
         "navigation/loading.json",
+        "navigation/taps.json",
         "navigation/view_transitions.json",
         "resources/resources.json",
         "calls/page_calls.json",

@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "Activated",
+  "event_kind": 22,
+  "tab_id": 1,
+  "node_id": 21,
+  "byte_length": 16,
+  "sha256": "18fe5daec3f6c0f781e385211ceaa41bb1de27ae0ca2fdb3bb45206781126997"
+}

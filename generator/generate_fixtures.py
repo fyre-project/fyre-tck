@@ -409,6 +409,10 @@ class WireEncoder:
     def write_tab_destroyed(self, tab: dict[str, Any]) -> None:
         self.write_u64(tab["tab_id"])
 
+    def write_activated(self, activated: dict[str, Any]) -> None:
+        self.write_u64(activated["tab_id"])
+        self.write_u64(activated["node_id"])
+
     def write_file_offer(self, file: dict[str, Any]) -> None:
         self.write_u64(file["id"])
         self.write_u64(file["tab_id"])
@@ -1382,6 +1386,8 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
     failures = ("no answer", "not allowed", "too large")
     parts += [{**about, "part": 3, "part_name": "failure", "reason": i, "reason_name": name} for i, name in enumerate(failures)]
     add_bundle("host_event_resource", "ResourceEvent", WireEncoder.write_resource_event, parts, event_kind=21)
+    activated = {"tab_id": 1, "node_id": 21}
+    add_valid("host_event_activated", "Activated", encode(WireEncoder.write_activated, activated), activated, event_kind=22)
 
     # -----------------------------------------------------------------------
     # Everything else that a client sends
@@ -7398,6 +7404,133 @@ def generate_loading_suite(out_dir: Path) -> dict[str, Any]:
         "browser_cases": browser_cases,
     }
     write_json(out_dir / "navigation" / "loading.json", doc)
+    return doc
+
+
+def generate_taps_suite(out_dir: Path) -> dict[str, Any]:
+    app, news = "https://app.example", "https://news.example/today"
+    scenarios: list[dict[str, Any]] = []
+
+    views = [
+        tag("NavigationLink", {"id": "orders", "destination": "/orders"}, "A link"),
+        tag("HyperlinkButton", {"id": "help", "NavigateUri": "/help"}, "A link in place"),
+        tag("HyperlinkButton", {"id": "jump", "NavigateUri": "#there"}, "A link in place"),
+        tag("Link", {"id": "news", "destination": news}, "A link"),
+        tag("NavigationLink", {"id": "order", "value": "5"}, "A link"),
+        tag("Link", {"id": "other app", "destination": "exampleapp://orders"}, "A link"),
+        tag("NavigationLink", {"id": "old orders", "destination": "/orders", "disabled": ""}, "A link"),
+        tag("WebForm", {"id": "form", "action": "/search", "method": "post"}, tag("Button", {"id": "search", "type": "submit"}, "Go")),
+        tag("Button", {"id": "menu"}, "A button"), tag("Text", {"id": "there"}, "A heading"),
+    ]  # fmt: skip
+    vml = f"<vml><body>{tag('VStack', {}, ''.join(views))}</body></vml>"
+
+    # What happens, one after the other
+    def client(event_kind: int, **fields: Any) -> dict[str, Any]:
+        return {"client_gets": {"event_kind": event_kind, **fields}}
+
+    def shows(path: str, entry: int, hint: int = 0, source: str | None = None, kind: int = 0) -> dict[str, Any]:
+        place = {"kind": kind, "url": app + path, "entry_index": entry}
+        return client(2, **place, presentation_hint=hint, is_restored=False, source=source)
+
+    def asks_server(path: str, hint: int = 0, source: str | None = None, method: str = "GET") -> list[dict[str, Any]]:
+        begins = client(19, url=app + path, entry_index=None, presentation_hint=hint, source=source)
+        return [begins, {"server_gets": {"method": method, "url": app + path}}]
+
+    def is_over(name: str) -> dict[str, Any]:
+        return client(22, id=name)
+
+    def dialog(kind: int, message: str = "") -> dict[str, Any]:
+        return client(3, kind=kind, origin=app, message=message, default_text="")
+
+    leaves, popstate, hashchange = ({"page_hears": event} for event in ("beforeunload", "popstate", "hashchange"))
+    changes, asks_user, asks_to_leave = client(1, changes="there"), dialog(1, "Really?"), dialog(3)
+
+    # What somebody does
+    def step(action: dict[str, Any], *expected: dict[str, Any]) -> dict[str, Any]:
+        return {**action, "expected": list(expected)}
+
+    def taps(name: str, *expected: dict[str, Any], stopped: bool = False, calls: tuple[dict[str, Any], ...] = ()) -> dict[str, Any]:
+        action = {"user": "taps", "id": name, "stopped": stopped, **({"calls": list(calls)} if calls else {})}
+        return step(action, {"page_hears": "click", "id": name}, *expected)
+
+    def server(path: str, *expected: dict[str, Any], status: int | None = None) -> dict[str, Any]:
+        """Without a status, the server sends the page."""
+        answer = {} if status is None else {"answer": {"status": status, "headers": {}, "body": ""}}
+        return step({"server": "answers", "url": app + path, **answer}, *expected)
+
+    def script(name: str, /, **more: str) -> dict[str, Any]:
+        return {"script": name, **more}
+
+    def add(name: str, description: str, *steps: dict[str, Any]) -> None:
+        scenarios.append({"id": name, "description": description, "steps": list(steps)})
+
+    change, confirm = script("setAttribute", id="there", name="title", value="New"), script("confirm")
+    assign, push = script("location.assign", url=f"{app}/orders"), script("history.pushState", url=f"{app}/orders")
+
+    # What a tap leads to
+    add("another_page", "The server needs its time, and the click is over long before the page comes. But the client has heard which link leads there.",
+        taps("orders", leaves, *asks_server("/orders", 1, "orders"), is_over("orders")), server("/orders", shows("/orders", 1, 1, "orders")))  # fmt: skip
+    add("no_page", "The server answers with `204`.",
+        taps("orders", leaves, *asks_server("/orders", 1, "orders"), is_over("orders")), server("/orders", client(20, reason=2), status=204))  # fmt: skip
+    add("a_form", "The same with the button of a form.",
+        taps("search", leaves, *asks_server("/search", 0, "search", "POST"), is_over("search")), server("/search", shows("/search", 1, 0, "search")))  # fmt: skip
+    add("a_place_on_the_page", "The page is already there, so this is all over at once.", taps("jump", shows("/mail#there", 1, 0, "jump", kind=1), popstate, hashchange, is_over("jump")))
+    outside = client(8, url=news, target=0, has_user_activation=True, window_name=None)
+    add("another_website", "The browser opens, and the page stays.", taps("news", outside, is_over("news")))
+
+    # What leads nowhere
+    add("a_link_without_an_address", "Only a script could know where it leads.", taps("order", is_over("order")))
+    add("an_address_that_nobody_opens", "The console says why.", taps("other app", client(4), is_over("other app")))
+    add("a_disabled_link", "The page does not even hear the tap.", step({"user": "taps", "id": "old orders", "stopped": False}, is_over("old orders")))
+    add("an_element_that_is_gone", "The user taps it before the client has heard that a script has taken it away.",
+        step(script("remove", id="orders")), step({"user": "taps", "id": "orders", "stopped": False}, is_over("orders")))  # fmt: skip
+    add("a_button", "Nobody listens to it.", taps("menu", is_over("menu")))
+    add("a_stopped_click", "A script does something else instead. That comes first.", taps("orders", changes, is_over("orders"), stopped=True, calls=(change,)))
+
+    # What a script does during the click
+    add("a_router", "A script makes the entry by itself.", taps("orders", shows("/orders", 1, 1, "orders", kind=1), is_over("orders"), stopped=True, calls=(push,)))
+    add("a_router_that_loads_first", "It only makes the entry when it has everything for the next page. The click is over, so a client needs another sign that this takes a while, such as one of the page itself.",
+        taps("orders", is_over("orders"), stopped=True), step(push, shows("/orders", 1, 1, "orders", kind=1)))  # fmt: skip
+    add("a_script_opens_a_page", "The next page belongs to no link.",
+        taps("menu", changes, leaves, *asks_server("/orders"), is_over("menu"), calls=(assign, change)), server("/orders", shows("/orders", 1)))  # fmt: skip
+    add("a_script_clicks_a_link", "That belongs to the tap of the user. If a script does it alone, nobody waits for the end of the click.",
+        taps("menu", {"page_hears": "click", "id": "news"}, outside, is_over("menu"), calls=(script("click", id="news"),)),
+        step({**script("click", id="news"), "stopped": False}, {"page_hears": "click", "id": "news"}, client(8, url=news, target=0, has_user_activation=False, window_name=None)))  # fmt: skip
+    add("a_window_that_closes", "Nothing comes after the end of the tab.", taps("menu", leaves, client(16), calls=(script("window.close"),)))
+
+    # A dialog
+    accepts, refuses = ({"user": "answers", "accepted": is_accepted} for is_accepted in (True, False))
+    add("a_dialog", "The script waits for the answer, and then it goes on. That is still the same click.",
+        taps("menu", asks_user, calls=(confirm,)),
+        step({**accepts, "calls": [assign, change]}, changes, leaves, *asks_server("/orders"), is_over("menu")), server("/orders", shows("/orders", 1)))  # fmt: skip
+    add("two_dialogs", "The script asks once more.", taps("menu", asks_user, calls=(confirm,)), step({**accepts, "calls": [confirm]}, asks_user), step(refuses, is_over("menu")))
+    add("another_page_during_the_dialog", "For example, the user has opened a deep link. Nobody waits for the answer any more, so the click is over, too.",
+        taps("menu", asks_user, calls=(confirm,)), step({"app": "opens", "url": f"{app}/orders", "presentation_hint": 0}, leaves, *asks_server("/orders")),
+        server("/orders", client(11, kind=0), shows("/orders", 1), is_over("menu")))  # fmt: skip
+    add("a_page_that_can_ask", "This question comes from the engine and not from a script. The click is over, whatever the user says.",
+        step({**script("addEventListener"), "listener": "cancels", "answers_after_ms": 0}), step({"user": "types"}, client(15, entry_index=0)),
+        taps("help", leaves, asks_to_leave, is_over("help")), step(refuses), taps("help", leaves, asks_to_leave, is_over("help")),
+        step(accepts, *asks_server("/help", 0, "help")), server("/help", shows("/help", 1, 0, "help"), client(15, entry_index=-1)))  # fmt: skip
+
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "When a click is over: `CRANE_EVENT_ACTIVATED` after each `activate` of the client, whatever has come of it (SPEC.md Section 4.2).",
+        "elements_description": "What the client has told the engine about its elements. `HyperlinkButton` is a link in place, `NavigationLink` one for a push, and `Link` one for the browser.",
+        "elements": [
+            {"tag_name": "NavigationLink", "link_attributes": ["destination"], "link_opens": 1},
+            {"tag_name": "Link", "link_attributes": ["destination", "href"], "link_opens": 2},
+            {"tag_name": "HyperlinkButton", "link_attributes": ["NavigateUri"], "link_opens": 0},
+            {"tag_name": "WebForm", "form_role": 1},
+            {"tag_name": "Button", "form_role": 3},
+        ],
+        "url": f"{app}/mail",
+        "vml_description": "The page that the server sends for every address",
+        "vml": vml,
+        "scenarios_description": "Each one is about one tab, which shows `url`. A script can close it. `expected` lists what happens after each step, one after the other, as in `links.json` and `loading.json`. In CRANE_EVENT_ACTIVATED (`event_kind` 22), `id` is that of the element that `node_id` names. The server only answers when a step says so, with `answer` or with the page. `stopped` says that a script of the page calls `preventDefault()` during the `click`, and `calls` is what it does then. With `confirm`, it opens a dialog and waits. When the user `answers`, `calls` is what the script does after that. An address that it opens only loads when the script is done. With `remove`, it takes an element out of the page, and with `setAttribute`, it changes something that the user can see. The client gets that as a commit, and `changes` names the element.",
+        "scenarios": scenarios,
+    }
+    write_json(out_dir / "navigation" / "taps.json", doc)
     return doc
 
 
@@ -14474,6 +14607,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
     within_a_page_doc = generate_within_a_page_suite(out_dir)
     links_doc = generate_links_suite(out_dir)
     loading_doc = generate_loading_suite(out_dir)
+    taps_doc = generate_taps_suite(out_dir)
     view_transitions_doc = generate_view_transitions_suite(out_dir)
     resources_doc = generate_resources_suite(out_dir)
     page_calls_doc = generate_page_calls_suite(out_dir)
@@ -14513,6 +14647,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "link_scenarios": len(links_doc["scenarios"]),
         "loading_scenarios": len(loading_doc["scenarios"]),
         "loading_browser_cases": len(loading_doc["browser_cases"]),
+        "tap_scenarios": len(taps_doc["scenarios"]),
         "view_transition_scenarios": len(view_transitions_doc["scenarios"]),
         "view_transition_browser_cases": len(view_transitions_doc["browser_cases"]),
         "resource_scenarios": len(resources_doc["scenarios"]),

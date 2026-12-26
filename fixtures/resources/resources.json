@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "spec_version": "2.0.0",
-  "description": "What becomes of an image, a font, a 3D model or a video that a client loads for a page: `crane_mock_host_load_resource` and `CRANE_EVENT_RESOURCE` (SPEC.md Section 8.2).",
+  "description": "What becomes of an image, a font, a 3D model or a video that a client loads for a page: `crane_mock_host_load_resource` and `CRANE_EVENT_RESOURCE`. And from where a page may load, if a player loads the parts of a stream itself: `crane_mock_host_check_resources` (SPEC.md Section 8.2).",
   "url": "https://app.example/news/today",
   "vml_description": "The page that every scenario begins with. Its server has sent it with `headers`.",
   "vml": "<vml><head><FontFace family=\"In the head\" src=\"/first.ttf\"/></head><body><VStack><AsyncImage id=\"image\" url=\"/first.png\"/><NavigationLink id=\"link\" destination=\"/other\"/></VStack></body></vml>",
@@ -16,7 +16,7 @@
       "body": "cached"
     }
   },
-  "scenarios_description": "`wants` is a call of `load_resource`. `element` is the `id` of the element that shows the file, `font in the head` for the `<FontFace>` there, `nobody` for an ID that no element has, and null for a screen of the app. With `knows_it`, the client gives back the `version` of the file that it has. With `cancels_after_part`, it cancels the file as soon as it gets this `part`, and before it returns from the event. `answers` are what the server sends, one after the other. If there are not enough, the server answers with a later step. `body_size` stands for so many letters `a`, and the ending `nothing` for a server that does not answer. `expected` lists what happens after each step, one after the other. The engine can divide the bytes as it likes. So `bytes` has all that come one after the other, and `count` says how many there are if they are more than 100. `has_version` says whether the client gets a `version`. With `in_a_browser`, Chrome, Firefox and WebKit do the same: they ask the same servers, and they show the file or not. `differs_in` names the browsers that do something else.",
+  "scenarios_description": "`wants` is a call of `load_resource`. `element` is the `id` of the element that shows the file, `font in the head` for the `<FontFace>` there, `nobody` for an ID that no element has, and null for a screen of the app. With `knows_it`, the client gives back the `version` of the file that it has. `asks` is a call of `check_resources` with `base` and `urls`, and `allowed` is its answer. With `cancels_after_part`, it cancels the file as soon as it gets this `part`, and before it returns from the event. `answers` are what the server sends, one after the other. If there are not enough, the server answers with a later step. `body_size` stands for so many letters `a`, and the ending `nothing` for a server that does not answer. `expected` lists what happens after each step, one after the other. The engine can divide the bytes as it likes. So `bytes` has all that come one after the other, and `count` says how many there are if they are more than 100. `has_version` says whether the client gets a `version`. With `in_a_browser`, Chrome, Firefox and WebKit do the same: they ask the same servers, and they show the file or not. `differs_in` names the browsers that do something else.",
   "scenarios": [
     {
       "id": "image__no_policy",
@@ -5351,6 +5351,1949 @@
                 "id": 1,
                 "part": 3,
                 "reason": 1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ask__parts_of_a_stream",
+      "description": "The addresses are relative to the playlist. A path in the policy counts. The console names each website once.",
+      "in_a_browser": true,
+      "differs_in": {
+        "Firefox": "This one plays no streams."
+      },
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "media-src 'self' https://cdn.example/films/"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "asks",
+          "element": "image",
+          "kind": "video",
+          "base": "https://cdn.example/films/list.m3u8",
+          "urls": [
+            "1.ts",
+            "high/1.ts?a=b",
+            "../2.ts",
+            "/films/3.ts",
+            "/4.ts",
+            "//app.example/5.ts",
+            "https://app.example/6.ts",
+            "https://other.example/7.ts",
+            "https://other.example/8.ts"
+          ],
+          "allowed": [
+            true,
+            true,
+            false,
+            true,
+            false,
+            true,
+            true,
+            false,
+            false
+          ],
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ask__no_policy",
+      "description": "Everything can come from everywhere.",
+      "in_a_browser": true,
+      "differs_in": {
+        "Firefox": "This one plays no streams."
+      },
+      "headers": [],
+      "steps": [
+        {
+          "client": "asks",
+          "element": "image",
+          "kind": "video",
+          "base": "https://cdn.example/films/list.m3u8",
+          "urls": [
+            "1.ts",
+            "https://other.example/1.ts"
+          ],
+          "allowed": [
+            true,
+            true
+          ],
+          "answers": [],
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "ask__own_site_only",
+      "description": "This server allows no other website.",
+      "in_a_browser": true,
+      "differs_in": {
+        "Firefox": "This one plays no streams."
+      },
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "media-src 'self'"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "asks",
+          "element": "image",
+          "kind": "video",
+          "base": "https://app.example/films/list.m3u8",
+          "urls": [
+            "1.ts",
+            "https://cdn.example/1.ts"
+          ],
+          "allowed": [
+            true,
+            false
+          ],
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ask__default_src",
+      "description": "Without `media-src`, `default-src` counts.",
+      "in_a_browser": true,
+      "differs_in": {
+        "Firefox": "This one plays no streams."
+      },
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "default-src 'self'"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "asks",
+          "element": "image",
+          "kind": "video",
+          "base": "https://app.example/films/list.m3u8",
+          "urls": [
+            "1.ts",
+            "https://cdn.example/1.ts"
+          ],
+          "allowed": [
+            true,
+            false
+          ],
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ask__other_directives",
+      "description": "What counts for other things does not count here.",
+      "in_a_browser": true,
+      "differs_in": {
+        "Firefox": "This one plays no streams."
+      },
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "media-src https://cdn.example; connect-src 'none'; img-src 'none'"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "asks",
+          "element": "image",
+          "kind": "video",
+          "base": "https://cdn.example/films/list.m3u8",
+          "urls": [
+            "1.ts"
+          ],
+          "allowed": [
+            true
+          ],
+          "answers": [],
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "ask__http",
+      "description": "The page comes from `https:`, so nobody on the way can see or change what it loads.",
+      "in_a_browser": false,
+      "headers": [],
+      "steps": [
+        {
+          "client": "asks",
+          "element": "image",
+          "kind": "video",
+          "base": "https://cdn.example/films/list.m3u8",
+          "urls": [
+            "http://cdn.example/1.ts",
+            "http://app.example/1.ts",
+            "https://app.example/1.ts"
+          ],
+          "allowed": [
+            false,
+            false,
+            true
+          ],
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ask__data",
+      "description": "Only an image and a font can be in their address.",
+      "in_a_browser": false,
+      "headers": [],
+      "steps": [
+        {
+          "client": "asks",
+          "element": "image",
+          "kind": "video",
+          "base": "https://cdn.example/films/list.m3u8",
+          "urls": [
+            "data:video/mp2t;base64,R0c="
+          ],
+          "allowed": [
+            false
+          ],
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ask__blob",
+      "description": "This one only means something in the page that has made it.",
+      "in_a_browser": false,
+      "headers": [],
+      "steps": [
+        {
+          "client": "asks",
+          "element": "image",
+          "kind": "video",
+          "base": "https://cdn.example/films/list.m3u8",
+          "urls": [
+            "blob:https://app.example/1"
+          ],
+          "allowed": [
+            false
+          ],
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ask__password",
+      "description": "No address can have a user name.",
+      "in_a_browser": false,
+      "headers": [],
+      "steps": [
+        {
+          "client": "asks",
+          "element": "image",
+          "kind": "video",
+          "base": "https://cdn.example/films/list.m3u8",
+          "urls": [
+            "https://ada:secret@cdn.example/1.ts"
+          ],
+          "allowed": [
+            false
+          ],
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ask__network_of_the_user",
+      "description": "A page must not load anything from there.",
+      "in_a_browser": false,
+      "headers": [],
+      "steps": [
+        {
+          "client": "asks",
+          "element": "image",
+          "kind": "video",
+          "base": "https://cdn.example/films/list.m3u8",
+          "urls": [
+            "https://192.168.0.1/1.ts"
+          ],
+          "allowed": [
+            false
+          ],
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ask__not_valid",
+      "description": "Nobody can read this address.",
+      "in_a_browser": false,
+      "headers": [],
+      "steps": [
+        {
+          "client": "asks",
+          "element": "image",
+          "kind": "video",
+          "base": "https://cdn.example/films/list.m3u8",
+          "urls": [
+            "https://["
+          ],
+          "allowed": [
+            false
+          ],
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ask__without_a_playlist",
+      "description": "Without `base`, an address is relative to the page.",
+      "in_a_browser": false,
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "media-src https://app.example/news/"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "asks",
+          "element": "image",
+          "kind": "video",
+          "base": "",
+          "urls": [
+            "1.ts",
+            "/1.ts"
+          ],
+          "allowed": [
+            true,
+            false
+          ],
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ask__relative_playlist",
+      "description": "`base` can be relative to the page, too.",
+      "in_a_browser": false,
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "media-src https://app.example/news/"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "asks",
+          "element": "image",
+          "kind": "video",
+          "base": "films/list.m3u8",
+          "urls": [
+            "1.ts",
+            "../2.ts",
+            "../../3.ts"
+          ],
+          "allowed": [
+            true,
+            true,
+            false
+          ],
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ask__images",
+      "description": "It works for all kinds of files.",
+      "in_a_browser": false,
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "img-src 'self' data:"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "asks",
+          "element": "image",
+          "kind": "image",
+          "base": "",
+          "urls": [
+            "/a.png",
+            "data:image/png;base64,YmxhY2s=",
+            "https://cdn.example/a.png"
+          ],
+          "allowed": [
+            true,
+            true,
+            false
+          ],
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ask__font_of_another_site",
+      "description": "Only that website can say whether it allows this (CORS). So the client hears it when it loads the font.",
+      "in_a_browser": false,
+      "headers": [],
+      "steps": [
+        {
+          "client": "asks",
+          "element": "image",
+          "kind": "font",
+          "base": "https://cdn.example/films/list.m3u8",
+          "urls": [
+            "https://cdn.example/a.ttf"
+          ],
+          "allowed": [
+            true
+          ],
+          "answers": [],
+          "expected": []
+        },
+        {
+          "client": "wants",
+          "id": 1,
+          "element": "image",
+          "kind": "font",
+          "url": "https://cdn.example/a.ttf",
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "font/ttf"
+              },
+              "body": "font"
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "url": "https://cdn.example/a.ttf",
+                "origin": "https://app.example"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 3,
+                "reason": 1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ask__live_stream",
+      "description": "Its playlist comes again every few seconds. The console says something only if there is something new.",
+      "in_a_browser": false,
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "media-src 'self' https://cdn.example/films/"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "asks",
+          "element": "image",
+          "kind": "video",
+          "base": "https://cdn.example/films/list.m3u8",
+          "urls": [
+            "https://other.example/1.ts",
+            "https://other.example/2.ts"
+          ],
+          "allowed": [
+            false,
+            false
+          ],
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        },
+        {
+          "client": "asks",
+          "element": "image",
+          "kind": "video",
+          "base": "https://cdn.example/films/list.m3u8",
+          "urls": [
+            "https://other.example/2.ts",
+            "https://other.example/3.ts"
+          ],
+          "allowed": [
+            false,
+            false
+          ],
+          "answers": [],
+          "expected": []
+        },
+        {
+          "client": "asks",
+          "element": "image",
+          "kind": "video",
+          "base": "https://cdn.example/films/list.m3u8",
+          "urls": [
+            "https://other.example/3.ts",
+            "http://cdn.example/1.ts"
+          ],
+          "allowed": [
+            false,
+            false
+          ],
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ask__covered_page",
+      "description": "An element belongs to its own page, also while another page covers that one.",
+      "in_a_browser": false,
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "media-src 'self' https://cdn.example/films/"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "opens",
+          "url": "https://app.example/other",
+          "presentation_hint": 1,
+          "headers": [],
+          "answers": [],
+          "expected": []
+        },
+        {
+          "client": "asks",
+          "element": "image of the page before",
+          "kind": "video",
+          "base": "https://cdn.example/films/list.m3u8",
+          "urls": [
+            "https://other.example/1.ts"
+          ],
+          "allowed": [
+            false
+          ],
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        },
+        {
+          "client": "asks",
+          "element": "image",
+          "kind": "video",
+          "base": "https://cdn.example/films/list.m3u8",
+          "urls": [
+            "https://other.example/1.ts"
+          ],
+          "allowed": [
+            true
+          ],
+          "answers": [],
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "ask__next_page",
+      "description": "The next page has a console of its own.",
+      "in_a_browser": false,
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "media-src 'self' https://cdn.example/films/"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "asks",
+          "element": "image",
+          "kind": "video",
+          "base": "https://cdn.example/films/list.m3u8",
+          "urls": [
+            "https://other.example/1.ts"
+          ],
+          "allowed": [
+            false
+          ],
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        },
+        {
+          "client": "opens",
+          "url": "https://app.example/other",
+          "presentation_hint": 2,
+          "headers": [
+            [
+              "Content-Security-Policy",
+              "media-src 'self' https://cdn.example/films/"
+            ]
+          ],
+          "answers": [],
+          "expected": []
+        },
+        {
+          "client": "asks",
+          "element": "image",
+          "kind": "video",
+          "base": "https://cdn.example/films/list.m3u8",
+          "urls": [
+            "https://other.example/1.ts"
+          ],
+          "allowed": [
+            false
+          ],
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ask__screen_of_the_app",
+      "description": "Without an element, the page in front counts.",
+      "in_a_browser": false,
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "media-src 'self' https://cdn.example/films/"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "asks",
+          "element": null,
+          "kind": "video",
+          "base": "https://cdn.example/films/list.m3u8",
+          "urls": [
+            "https://other.example/1.ts"
+          ],
+          "allowed": [
+            false
+          ],
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ask__element_that_is_gone",
+      "description": "Nobody shows this video any more.",
+      "in_a_browser": false,
+      "headers": [],
+      "steps": [
+        {
+          "client": "asks",
+          "element": "nobody",
+          "kind": "video",
+          "base": "https://cdn.example/films/list.m3u8",
+          "urls": [
+            "1.ts"
+          ],
+          "allowed": [
+            false
+          ],
+          "answers": [],
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "ask__page_that_is_gone",
+      "description": "The same goes for its page.",
+      "in_a_browser": false,
+      "headers": [],
+      "steps": [
+        {
+          "client": "opens",
+          "url": "https://app.example/other",
+          "presentation_hint": 2,
+          "headers": [],
+          "answers": [],
+          "expected": []
+        },
+        {
+          "client": "asks",
+          "element": "image of the page before",
+          "kind": "video",
+          "base": "https://cdn.example/films/list.m3u8",
+          "urls": [
+            "1.ts"
+          ],
+          "allowed": [
+            false
+          ],
+          "answers": [],
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "ask__nothing",
+      "description": "A playlist can be empty.",
+      "in_a_browser": false,
+      "headers": [],
+      "steps": [
+        {
+          "client": "asks",
+          "element": "image",
+          "kind": "video",
+          "base": "https://cdn.example/films/list.m3u8",
+          "urls": [],
+          "allowed": [],
+          "answers": [],
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "ask__many_parts",
+      "description": "A film has thousands of parts.",
+      "in_a_browser": false,
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "media-src 'self' https://cdn.example/films/"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "asks",
+          "element": "image",
+          "kind": "video",
+          "base": "https://cdn.example/films/list.m3u8",
+          "urls": [
+            "https://other.example/0.ts",
+            "https://other.example/1.ts",
+            "https://other.example/2.ts",
+            "https://other.example/3.ts",
+            "https://other.example/4.ts",
+            "https://other.example/5.ts",
+            "https://other.example/6.ts",
+            "https://other.example/7.ts",
+            "https://other.example/8.ts",
+            "https://other.example/9.ts",
+            "https://other.example/10.ts",
+            "https://other.example/11.ts",
+            "https://other.example/12.ts",
+            "https://other.example/13.ts",
+            "https://other.example/14.ts",
+            "https://other.example/15.ts",
+            "https://other.example/16.ts",
+            "https://other.example/17.ts",
+            "https://other.example/18.ts",
+            "https://other.example/19.ts",
+            "https://other.example/20.ts",
+            "https://other.example/21.ts",
+            "https://other.example/22.ts",
+            "https://other.example/23.ts",
+            "https://other.example/24.ts",
+            "https://other.example/25.ts",
+            "https://other.example/26.ts",
+            "https://other.example/27.ts",
+            "https://other.example/28.ts",
+            "https://other.example/29.ts",
+            "https://other.example/30.ts",
+            "https://other.example/31.ts",
+            "https://other.example/32.ts",
+            "https://other.example/33.ts",
+            "https://other.example/34.ts",
+            "https://other.example/35.ts",
+            "https://other.example/36.ts",
+            "https://other.example/37.ts",
+            "https://other.example/38.ts",
+            "https://other.example/39.ts",
+            "https://other.example/40.ts",
+            "https://other.example/41.ts",
+            "https://other.example/42.ts",
+            "https://other.example/43.ts",
+            "https://other.example/44.ts",
+            "https://other.example/45.ts",
+            "https://other.example/46.ts",
+            "https://other.example/47.ts",
+            "https://other.example/48.ts",
+            "https://other.example/49.ts",
+            "https://other.example/50.ts",
+            "https://other.example/51.ts",
+            "https://other.example/52.ts",
+            "https://other.example/53.ts",
+            "https://other.example/54.ts",
+            "https://other.example/55.ts",
+            "https://other.example/56.ts",
+            "https://other.example/57.ts",
+            "https://other.example/58.ts",
+            "https://other.example/59.ts",
+            "https://other.example/60.ts",
+            "https://other.example/61.ts",
+            "https://other.example/62.ts",
+            "https://other.example/63.ts",
+            "https://other.example/64.ts",
+            "https://other.example/65.ts",
+            "https://other.example/66.ts",
+            "https://other.example/67.ts",
+            "https://other.example/68.ts",
+            "https://other.example/69.ts",
+            "https://other.example/70.ts",
+            "https://other.example/71.ts",
+            "https://other.example/72.ts",
+            "https://other.example/73.ts",
+            "https://other.example/74.ts",
+            "https://other.example/75.ts",
+            "https://other.example/76.ts",
+            "https://other.example/77.ts",
+            "https://other.example/78.ts",
+            "https://other.example/79.ts",
+            "https://other.example/80.ts",
+            "https://other.example/81.ts",
+            "https://other.example/82.ts",
+            "https://other.example/83.ts",
+            "https://other.example/84.ts",
+            "https://other.example/85.ts",
+            "https://other.example/86.ts",
+            "https://other.example/87.ts",
+            "https://other.example/88.ts",
+            "https://other.example/89.ts",
+            "https://other.example/90.ts",
+            "https://other.example/91.ts",
+            "https://other.example/92.ts",
+            "https://other.example/93.ts",
+            "https://other.example/94.ts",
+            "https://other.example/95.ts",
+            "https://other.example/96.ts",
+            "https://other.example/97.ts",
+            "https://other.example/98.ts",
+            "https://other.example/99.ts",
+            "https://other.example/100.ts",
+            "https://other.example/101.ts",
+            "https://other.example/102.ts",
+            "https://other.example/103.ts",
+            "https://other.example/104.ts",
+            "https://other.example/105.ts",
+            "https://other.example/106.ts",
+            "https://other.example/107.ts",
+            "https://other.example/108.ts",
+            "https://other.example/109.ts",
+            "https://other.example/110.ts",
+            "https://other.example/111.ts",
+            "https://other.example/112.ts",
+            "https://other.example/113.ts",
+            "https://other.example/114.ts",
+            "https://other.example/115.ts",
+            "https://other.example/116.ts",
+            "https://other.example/117.ts",
+            "https://other.example/118.ts",
+            "https://other.example/119.ts"
+          ],
+          "allowed": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ask__many_websites",
+      "description": "Somebody wants to fill the console. It takes 100 lines for one page.",
+      "in_a_browser": false,
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "media-src 'self' https://cdn.example/films/"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "asks",
+          "element": "image",
+          "kind": "video",
+          "base": "https://cdn.example/films/list.m3u8",
+          "urls": [
+            "https://0.example/1.ts",
+            "https://1.example/1.ts",
+            "https://2.example/1.ts",
+            "https://3.example/1.ts",
+            "https://4.example/1.ts",
+            "https://5.example/1.ts",
+            "https://6.example/1.ts",
+            "https://7.example/1.ts",
+            "https://8.example/1.ts",
+            "https://9.example/1.ts",
+            "https://10.example/1.ts",
+            "https://11.example/1.ts",
+            "https://12.example/1.ts",
+            "https://13.example/1.ts",
+            "https://14.example/1.ts",
+            "https://15.example/1.ts",
+            "https://16.example/1.ts",
+            "https://17.example/1.ts",
+            "https://18.example/1.ts",
+            "https://19.example/1.ts",
+            "https://20.example/1.ts",
+            "https://21.example/1.ts",
+            "https://22.example/1.ts",
+            "https://23.example/1.ts",
+            "https://24.example/1.ts",
+            "https://25.example/1.ts",
+            "https://26.example/1.ts",
+            "https://27.example/1.ts",
+            "https://28.example/1.ts",
+            "https://29.example/1.ts",
+            "https://30.example/1.ts",
+            "https://31.example/1.ts",
+            "https://32.example/1.ts",
+            "https://33.example/1.ts",
+            "https://34.example/1.ts",
+            "https://35.example/1.ts",
+            "https://36.example/1.ts",
+            "https://37.example/1.ts",
+            "https://38.example/1.ts",
+            "https://39.example/1.ts",
+            "https://40.example/1.ts",
+            "https://41.example/1.ts",
+            "https://42.example/1.ts",
+            "https://43.example/1.ts",
+            "https://44.example/1.ts",
+            "https://45.example/1.ts",
+            "https://46.example/1.ts",
+            "https://47.example/1.ts",
+            "https://48.example/1.ts",
+            "https://49.example/1.ts",
+            "https://50.example/1.ts",
+            "https://51.example/1.ts",
+            "https://52.example/1.ts",
+            "https://53.example/1.ts",
+            "https://54.example/1.ts",
+            "https://55.example/1.ts",
+            "https://56.example/1.ts",
+            "https://57.example/1.ts",
+            "https://58.example/1.ts",
+            "https://59.example/1.ts",
+            "https://60.example/1.ts",
+            "https://61.example/1.ts",
+            "https://62.example/1.ts",
+            "https://63.example/1.ts",
+            "https://64.example/1.ts",
+            "https://65.example/1.ts",
+            "https://66.example/1.ts",
+            "https://67.example/1.ts",
+            "https://68.example/1.ts",
+            "https://69.example/1.ts",
+            "https://70.example/1.ts",
+            "https://71.example/1.ts",
+            "https://72.example/1.ts",
+            "https://73.example/1.ts",
+            "https://74.example/1.ts",
+            "https://75.example/1.ts",
+            "https://76.example/1.ts",
+            "https://77.example/1.ts",
+            "https://78.example/1.ts",
+            "https://79.example/1.ts",
+            "https://80.example/1.ts",
+            "https://81.example/1.ts",
+            "https://82.example/1.ts",
+            "https://83.example/1.ts",
+            "https://84.example/1.ts",
+            "https://85.example/1.ts",
+            "https://86.example/1.ts",
+            "https://87.example/1.ts",
+            "https://88.example/1.ts",
+            "https://89.example/1.ts",
+            "https://90.example/1.ts",
+            "https://91.example/1.ts",
+            "https://92.example/1.ts",
+            "https://93.example/1.ts",
+            "https://94.example/1.ts",
+            "https://95.example/1.ts",
+            "https://96.example/1.ts",
+            "https://97.example/1.ts",
+            "https://98.example/1.ts",
+            "https://99.example/1.ts",
+            "https://100.example/1.ts",
+            "https://101.example/1.ts",
+            "https://102.example/1.ts",
+            "https://103.example/1.ts",
+            "https://104.example/1.ts",
+            "https://105.example/1.ts",
+            "https://106.example/1.ts",
+            "https://107.example/1.ts",
+            "https://108.example/1.ts",
+            "https://109.example/1.ts",
+            "https://110.example/1.ts",
+            "https://111.example/1.ts",
+            "https://112.example/1.ts",
+            "https://113.example/1.ts",
+            "https://114.example/1.ts",
+            "https://115.example/1.ts",
+            "https://116.example/1.ts",
+            "https://117.example/1.ts",
+            "https://118.example/1.ts",
+            "https://119.example/1.ts"
+          ],
+          "allowed": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ask__and_load",
+      "description": "Nobody has heard of the question, so the server gets one request.",
+      "in_a_browser": false,
+      "headers": [],
+      "steps": [
+        {
+          "client": "asks",
+          "element": "image",
+          "kind": "video",
+          "base": "",
+          "urls": [
+            "/a.mp4"
+          ],
+          "allowed": [
+            true
+          ],
+          "answers": [],
+          "expected": []
+        },
+        {
+          "client": "wants",
+          "id": 1,
+          "element": "image",
+          "kind": "video",
+          "url": "/a.mp4",
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "video/mp4",
+                "Access-Control-Allow-Origin": "*"
+              },
+              "body": "video"
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "url": "https://app.example/a.mp4"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 0,
+                "url": "https://app.example/a.mp4",
+                "status": 200,
+                "type": "video/mp4",
+                "offset": 0,
+                "has_version": false,
+                "can_be_kept": true
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 1,
+                "bytes": "video"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 2
               }
             }
           ]

@@ -7812,6 +7812,54 @@ def generate_resources_suite(out_dir: Path) -> dict[str, Any]:
         wants("image", "/a.png", first, answers=[]), opens("/other", hint=2),
         step({"server": "answers", "answer": redirect(foreign), "result": "sent"}, *refused), policy="img-src 'self'")  # fmt: skip
 
+    # ---- The player loads the parts of a stream itself
+
+    def asks(urls: dict[str, bool], messages: int = 0, base: str = f"{cdn}/films/list.m3u8", element: str | None = "image", kind: str = "video") -> dict[str, Any]:
+        """The client only wants to know whether the page may load them."""
+        action = {"client": "asks", "element": element, "kind": kind, "base": base, "urls": list(urls), "allowed": list(urls.values())}
+        return step(action, *[console] * messages)
+
+    def stream(name: str, policy: str, description: str, urls: dict[str, bool], messages: int = 0, **more: str) -> None:
+        """A browser that plays streams does the same."""
+        add(f"ask__{name}", description, asks(urls, messages, **more), policy=policy, in_a_browser=True, Firefox="This one plays no streams.")
+
+    films_only, gone = f"media-src 'self' {cdn}/films/", "image of the page before"
+    foreign_part, http_part = {f"{other}/1.ts": False}, {"http://cdn.example/1.ts": False}
+    parts = {"1.ts": True, "high/1.ts?a=b": True, "../2.ts": False, "/films/3.ts": True, "/4.ts": False, "//app.example/5.ts": True, f"{app}/6.ts": True, f"{other}/7.ts": False, f"{other}/8.ts": False}
+    stream("parts_of_a_stream", films_only, "The addresses are relative to the playlist. A path in the policy counts. The console names each website once.", parts, 2)
+    stream("no_policy", "", "Everything can come from everywhere.", {"1.ts": True, f"{other}/1.ts": True})
+    own_film, of_two = f"{app}/films/list.m3u8", {"1.ts": True, f"{cdn}/1.ts": False}
+    stream("own_site_only", "media-src 'self'", "This server allows no other website.", of_two, 1, base=own_film)
+    stream("default_src", "default-src 'self'", "Without `media-src`, `default-src` counts.", of_two, 1, base=own_film)
+    stream("other_directives", f"media-src {cdn}; connect-src 'none'; img-src 'none'", "What counts for other things does not count here.", {"1.ts": True})
+    add("ask__http", "The page comes from `https:`, so nobody on the way can see or change what it loads.", asks({**http_part, "http://app.example/1.ts": False, "https://app.example/1.ts": True}, 2))
+    for name, url, description in (
+        ("data", "data:video/mp2t;base64,R0c=", "Only an image and a font can be in their address."),
+        ("blob", "blob:https://app.example/1", "This one only means something in the page that has made it."),
+        ("password", "https://ada:secret@cdn.example/1.ts", "No address can have a user name."),
+        ("network_of_the_user", "https://192.168.0.1/1.ts", "A page must not load anything from there."),
+        ("not_valid", "https://[", "Nobody can read this address."),
+    ):  # fmt: skip
+        add(f"ask__{name}", description, asks({url: False}, 1))
+    news = f"media-src {app}/news/"
+    add("ask__without_a_playlist", "Without `base`, an address is relative to the page.", asks({"1.ts": True, "/1.ts": False}, 1, base=""), policy=news)
+    add("ask__relative_playlist", "`base` can be relative to the page, too.", asks({"1.ts": True, "../2.ts": True, "../../3.ts": False}, 1, base="films/list.m3u8"), policy=news)
+    add("ask__images", "It works for all kinds of files.", asks({"/a.png": True, pixel: True, f"{cdn}/a.png": False}, 1, base="", kind="image"), policy="img-src 'self' data:")
+    add("ask__font_of_another_site", "Only that website can say whether it allows this (CORS). So the client hears it when it loads the font.", asks({f"{cdn}/a.ttf": True}, kind="font"),
+        wants("font", f"{cdn}/a.ttf", server_gets(f"{cdn}/a.ttf", origin=app), *refused, answers=[file("font")]))  # fmt: skip
+    add("ask__live_stream", "Its playlist comes again every few seconds. The console says something only if there is something new.",
+        asks({f"{other}/1.ts": False, f"{other}/2.ts": False}, 1), asks({f"{other}/2.ts": False, f"{other}/3.ts": False}), asks({f"{other}/3.ts": False, **http_part}, 1), policy=films_only)  # fmt: skip
+    add("ask__covered_page", "An element belongs to its own page, also while another page covers that one.", opens("/other"),
+        asks(foreign_part, 1, element=gone), asks({f"{other}/1.ts": True}), policy=films_only)  # fmt: skip
+    add("ask__next_page", "The next page has a console of its own.", asks(foreign_part, 1), opens("/other", ["Content-Security-Policy", films_only], hint=2), asks(foreign_part, 1), policy=films_only)
+    add("ask__screen_of_the_app", "Without an element, the page in front counts.", asks(foreign_part, 1, element=None), policy=films_only)
+    add("ask__element_that_is_gone", "Nobody shows this video any more.", asks({"1.ts": False}, element="nobody"))
+    add("ask__page_that_is_gone", "The same goes for its page.", opens("/other", hint=2), asks({"1.ts": False}, element=gone))
+    add("ask__nothing", "A playlist can be empty.", asks({}))
+    add("ask__many_parts", "A film has thousands of parts.", asks({f"{other}/{i}.ts": False for i in range(120)}, 1), policy=films_only)
+    add("ask__many_websites", "Somebody wants to fill the console. It takes 100 lines for one page.", asks({f"https://{i}.example/1.ts": False for i in range(120)}, 100), policy=films_only)
+    add("ask__and_load", "Nobody has heard of the question, so the server gets one request.", asks({"/a.mp4": True}, base=""), wants("video", "/a.mp4", *comes("video", f"{app}/a.mp4")))
+
     # ---- What the server sends
 
     own = f"{app}/a.png"
@@ -7913,13 +7961,13 @@ def generate_resources_suite(out_dir: Path) -> dict[str, Any]:
     doc = {
         "schema_version": 1,
         "spec_version": CLIENT_SPEC_VERSION,
-        "description": "What becomes of an image, a font, a 3D model or a video that a client loads for a page: `crane_mock_host_load_resource` and `CRANE_EVENT_RESOURCE` (SPEC.md Section 8.2).",
+        "description": "What becomes of an image, a font, a 3D model or a video that a client loads for a page: `crane_mock_host_load_resource` and `CRANE_EVENT_RESOURCE`. And from where a page may load, if a player loads the parts of a stream itself: `crane_mock_host_check_resources` (SPEC.md Section 8.2).",
         "url": f"{app}/news/today",
         "vml_description": "The page that every scenario begins with. Its server has sent it with `headers`.",
         "vml": vml,
         "cached_description": "What the cache of the page has. It answers if there is no network.",
         "cached": {"url": cached, "answer": file("image", "cached")},
-        "scenarios_description": "`wants` is a call of `load_resource`. `element` is the `id` of the element that shows the file, `font in the head` for the `<FontFace>` there, `nobody` for an ID that no element has, and null for a screen of the app. With `knows_it`, the client gives back the `version` of the file that it has. With `cancels_after_part`, it cancels the file as soon as it gets this `part`, and before it returns from the event. `answers` are what the server sends, one after the other. If there are not enough, the server answers with a later step. `body_size` stands for so many letters `a`, and the ending `nothing` for a server that does not answer. `expected` lists what happens after each step, one after the other. The engine can divide the bytes as it likes. So `bytes` has all that come one after the other, and `count` says how many there are if they are more than 100. `has_version` says whether the client gets a `version`. With `in_a_browser`, Chrome, Firefox and WebKit do the same: they ask the same servers, and they show the file or not. `differs_in` names the browsers that do something else.",
+        "scenarios_description": "`wants` is a call of `load_resource`. `element` is the `id` of the element that shows the file, `font in the head` for the `<FontFace>` there, `nobody` for an ID that no element has, and null for a screen of the app. With `knows_it`, the client gives back the `version` of the file that it has. `asks` is a call of `check_resources` with `base` and `urls`, and `allowed` is its answer. With `cancels_after_part`, it cancels the file as soon as it gets this `part`, and before it returns from the event. `answers` are what the server sends, one after the other. If there are not enough, the server answers with a later step. `body_size` stands for so many letters `a`, and the ending `nothing` for a server that does not answer. `expected` lists what happens after each step, one after the other. The engine can divide the bytes as it likes. So `bytes` has all that come one after the other, and `count` says how many there are if they are more than 100. `has_version` says whether the client gets a `version`. With `in_a_browser`, Chrome, Firefox and WebKit do the same: they ask the same servers, and they show the file or not. `differs_in` names the browsers that do something else.",
         "scenarios": scenarios,
     }
     write_json(out_dir / "resources" / "resources.json", doc)

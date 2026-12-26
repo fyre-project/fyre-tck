@@ -2822,11 +2822,13 @@ class PageFiles:
     """The images, fonts, 3D models and videos of a page (8.2): what the servers are asked for, and what the client hears."""
 
     MAX_REDIRECTS = 20
+    MAX_REFUSALS = 100
 
     def __init__(self, doc: dict[str, Any], headers: list[list[str]]) -> None:
         self.cached, self.is_offline = doc["cached"], False
-        # Each page with its policies. The one in front is the last one.
-        self.pages = [self.page(doc["url"], headers)]
+        # Each page with its policies, and with what its console knows. The one in front is the last one. None if it is gone.
+        self.pages: list[tuple[str, list[str], set[Any]] | None] = [self.page(doc["url"], headers)]
+        self.answers: list[bool] = []
         self.loads: dict[int, dict[str, Any]] = {}
         self.version: tuple[str, str, str] | None = None
         self.last: dict[str, Any] = {}
@@ -2834,8 +2836,8 @@ class PageFiles:
         self.result = "closed"
 
     @staticmethod
-    def page(url: str, headers: list[list[str]]) -> tuple[str, list[str]]:
-        return url, [value for name, value in headers if name == "Content-Security-Policy"]
+    def page(url: str, headers: list[list[str]]) -> tuple[str, list[str], set[Any]]:
+        return url, [value for name, value in headers if name == "Content-Security-Policy"], set()
 
     # What the client hears
 
@@ -2862,11 +2864,13 @@ class PageFiles:
         match step.get("client") or step["server"]:
             case "wants":
                 self.want(step)
+            case "asks":
+                self.ask(step)
             case "cancels":
                 self.loads.pop(step["id"], None)
             case "opens":
                 if step["presentation_hint"] == 2:
-                    self.pages.pop()
+                    self.pages[-1] = None
                 self.pages.append(self.page(step["url"], step["headers"]))
             case "closes_the_tab":
                 self.loads.clear()
@@ -2892,27 +2896,52 @@ class PageFiles:
         load = {"id": step["id"], "kind": step["kind"], "step": step, "redirects": 0, "asks_as": None, "received": 0}
         load["version"] = self.version if step.get("knows_it") else None
         load["answers"] = list(step["answers"])
-        if step["element"] == "nobody":
+        found = self.page_with(step["element"])
+        if found is None:
             return self.finish(load, 1)
-        load["page"], load["policies"] = self.pages[-2 if step["element"] == "image of the page before" else -1]
+        load["page"], load["policies"], _ = found
         self.loads[load["id"]] = load
         self.go(load, step["url"], load["page"])
 
+    def ask(self, step: dict[str, Any]) -> None:
+        """Nothing goes out, and only the console hears something."""
+        found = self.page_with(step["element"])
+        if found is None:
+            self.answers = [False] * len(step["urls"])
+            return
+        page, policies, known = found
+        reasons = [self.why_not(step["kind"], page, policies, urljoin(page, step["base"]), address) for address in step["urls"]]
+        self.answers = [reason is None for _, reason in reasons]
+        for url, reason in reasons:
+            website = url and origin_of(url)
+            if reason and (website, reason) not in known and len(known) < self.MAX_REFUSALS:
+                known.add((website, reason))
+                self.log.append({"client_gets": {"event_kind": 4}})
+
+    def page_with(self, element: str | None) -> tuple[str, list[str], set[Any]] | None:
+        return None if element == "nobody" else self.pages[-2 if element == "image of the page before" else -1]
+
     # What the page may load
 
-    def go(self, load: dict[str, Any], address: str, base: str) -> None:
-        kind, page, has_redirect = load["kind"], load["page"], load["redirects"] > 0
+    @staticmethod
+    def why_not(kind: str, page: str, policies: list[str], base: str, address: str, has_redirect: bool = False) -> tuple[str | None, str | None]:
+        """The full address, and who does not allow it"""
         try:
             url = urljoin(base, address)
             is_data = urlsplit(url).scheme == "data"
         except ValueError:
-            return self.refuse(load)
+            return None, "address"
         is_allowed = is_address_allowed({"used_for": "font" if kind == "font" else "image", "page": page, "address": url}, url)
-        if is_data and (has_redirect or kind in ("model", "video")):
-            is_allowed = False
-        if not is_allowed or not allows_file(load["policies"], kind, page, url, has_redirect):
+        if not is_allowed or (is_data and (has_redirect or kind in ("model", "video"))):
+            return url, "address"
+        return url, None if allows_file(policies, kind, page, url, has_redirect) else "policy"
+
+    def go(self, load: dict[str, Any], address: str, base: str) -> None:
+        kind, page, has_redirect = load["kind"], load["page"], load["redirects"] > 0
+        url, reason = self.why_not(kind, page, load["policies"], base, address, has_redirect)
+        if url is None or reason:
             return self.refuse(load)
-        if is_data:
+        if urlsplit(url).scheme == "data":
             return self.read(load, url)
 
         is_foreign = origin_of(url) != origin_of(page)
@@ -5021,6 +5050,9 @@ class TestPageFiles(unittest.TestCase):
                     self.assertEqual(model.run(step), step["expected"], f"step {number}")
                     if "server" in step:
                         self.assertEqual(model.result, step["result"], f"step {number}")
+                    if step.get("client") == "asks":
+                        self.assertEqual(model.answers, step["allowed"], f"step {number}")
+                        self.assertEqual({key for entry in step["expected"] for key in entry} - {"client_gets"}, set())
 
     def test_every_file_has_one_end(self) -> None:
         for scenario in self.scenarios:

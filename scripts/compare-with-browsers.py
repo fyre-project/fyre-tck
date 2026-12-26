@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
 import gzip
 import hashlib
 import http.client
@@ -36,11 +37,11 @@ import tempfile
 import threading
 import time
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, NamedTuple
-from urllib.parse import unquote
+from urllib.parse import unquote, urljoin
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
 SUITES = ("forms", "leaving", "within_a_page", "loading", "view_transitions", "files", "resources", "policies", "debug_server")
@@ -1207,19 +1208,18 @@ SHOWS_A_FILE = """void (() => {
 })()"""
 
 
-def show_a_file(browser: Browser, app: Site, scenario: dict[str, Any]) -> list[str]:
-    """What is different from the scenario: which websites get a request, for which page, and whether the file loads."""
-    (step,) = scenario["steps"]
+@contextlib.contextmanager
+def page_of(browser: Browser, app: Site, scenario: dict[str, Any]) -> Iterator[tuple[dict[str, Site], Callable[[str], str]]]:
+    """Shows the page of a scenario. Returns the websites, and a function that writes their addresses as they are in this test."""
     sites = {name: Site() for name in ("cdn", "other")} | {"app": app}
 
     def here(text: str) -> str:
-        """The address of a website in this test. With a port of its own, only the port counts."""
-        return re.sub(r"https://(app|cdn|other)\.example(:\d+|:\*)?", lambda found: f"http://127.0.0.1{found[2]}" if found[2] else sites[found[1]].origin, text)
+        """Each website has a port of its own. If the scenario names a port, only that counts."""
 
-    def answers_with(answer: dict[str, Any]) -> Response:
-        font = min(FONTS.glob("*.ttf"), key=lambda path: path.stat().st_size)
-        body = {"image/png": IMAGE, "font/ttf": font.read_bytes()}.get(answer["headers"].get("Content-Type", ""), answer["body"].encode())
-        return Response(body, {name: here(value) for name, value in answer["headers"].items()}, answer["status"])
+        def address(found: re.Match[str]) -> str:
+            return (found[1] and "http:" or "") + "//127.0.0.1" + (found[3] or f":{sites[found[2]].server.server_port}")
+
+        return re.sub(r"(https:)?//(app|cdn|other)\.example(:\d+|:\*)?", address, text)
 
     try:
         app.expect(None)
@@ -1227,16 +1227,35 @@ def show_a_file(browser: Browser, app: Site, scenario: dict[str, Any]) -> list[s
         for name, value in scenario["headers"]:
             headers[name] = ", ".join(filter(None, (headers.get(name), here(value))))
         app.pages["/start"] = Response(b"<!doctype html><title>A page</title>", headers)
-        wanted = [line["server_gets"] for line in step["expected"] if "server_gets" in line]
-        for request, answer in zip(wanted, step["answers"]):
-            name, path = re.fullmatch(r"https://(\w+)\.example(/.*)", request["url"]).groups()
-            sites[name].pages[path] = answers_with(answer)
         browser.new_page()
         browser.open(f"{app.origin}/start")
         wait_for("the page", lambda: try_to_ask(browser, "document.readyState == 'complete' && location.pathname == '/start'"))
         for site in sites.values():
             site.requests.clear()
+        yield sites, here
+    finally:
+        for name in ("cdn", "other"):
+            sites[name].close()
 
+
+def website_and_path(url: str) -> tuple[str, str]:
+    return re.fullmatch(r"https://(\w+)\.example(/.*)", url).groups()
+
+
+def show_a_file(browser: Browser, app: Site, scenario: dict[str, Any]) -> list[str]:
+    """What is different from the scenario: which websites get a request, for which page, and whether the file loads."""
+    (step,) = scenario["steps"]
+    with page_of(browser, app, scenario) as (sites, here):
+
+        def answers_with(answer: dict[str, Any]) -> Response:
+            font = min(FONTS.glob("*.ttf"), key=lambda path: path.stat().st_size)
+            body = {"image/png": IMAGE, "font/ttf": font.read_bytes()}.get(answer["headers"].get("Content-Type", ""), answer["body"].encode())
+            return Response(body, {name: here(value) for name, value in answer["headers"].items()}, answer["status"])
+
+        wanted = [line["server_gets"] for line in step["expected"] if "server_gets" in line]
+        for request, answer in zip(wanted, step["answers"]):
+            name, path = website_and_path(request["url"])
+            sites[name].pages[path] = answers_with(answer)
         url = f"data:image/png;base64,{base64.b64encode(IMAGE).decode()}" if step["url"].startswith("data:") else here(step["url"])
         browser.evaluate(SHOWS_A_FILE % json.dumps([step["kind"], url]))
         (loads,) = wait_for("the file", lambda: try_to_ask(browser, "kit.result"))
@@ -1257,9 +1276,43 @@ def show_a_file(browser: Browser, app: Site, scenario: dict[str, Any]) -> list[s
         if step["kind"] != "video" and loads != is_loaded:
             lines.append("loads it, but not in the case" if loads else "does not load it, but in the case it does")
         return lines
-    finally:
-        for name in ("cdn", "other"):
-            sites[name].close()
+
+
+PLAYS_STREAMS = """void (() => {
+  window.kit = {forbidden: []};
+  addEventListener("securitypolicyviolation", event => kit.forbidden.push(event.blockedURI), true);
+  kit.play = url => {
+    const video = Object.assign(document.createElement("video"), {muted: true, src: url});
+    document.body.append(video);
+    video.play().catch(() => {});
+  };
+})()"""
+
+
+def play_a_stream(browser: Browser, app: Site, scenario: dict[str, Any]) -> list[str]:
+    """Which parts of a stream the player of a browser loads. Each one has a playlist of its own, because a player can stop at the first
+    problem. None of them has to be a film."""
+    (step,) = scenario["steps"]
+    with page_of(browser, app, scenario) as (sites, here):
+        if not browser.ask("document.createElement('video').canPlayType('application/vnd.apple.mpegurl')"):
+            return ["it plays no streams"]
+        browser.evaluate(PLAYS_STREAMS)
+        lines = []
+        for number, (part, is_allowed) in enumerate(zip(step["urls"], step["allowed"])):
+            name, path = website_and_path(f"{step['base']}?{number}")
+            playlist = f"#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\n{here(part)}\n#EXT-X-ENDLIST\n"
+            sites[name].pages[path] = Response(playlist.encode(), {"Content-Type": "application/vnd.apple.mpegurl", "Access-Control-Allow-Origin": "*"})
+            wanted = here(urljoin(step["base"], part))
+
+            def what_happens() -> str | None:
+                asked = {site.origin + request["path"] for site in sites.values() for request in site.requests}
+                return "loads" if wanted in asked else "refuses" if wanted in browser.ask("kit.forbidden") else None
+
+            browser.evaluate(f"kit.play({json.dumps(sites[name].origin + path)})")
+            found = wait_for(part, what_happens)
+            if found != ("loads" if is_allowed else "refuses"):
+                lines.append(f"{found} {part}")
+        return lines
 
 
 def show_styles(browser: Browser, app: Site, case: dict[str, Any]) -> list[str]:
@@ -1379,7 +1432,8 @@ def name_case(case: dict[str, Any]) -> Case:
 
 
 def resource_case(scenario: dict[str, Any]) -> Case:
-    return Case(scenario["id"], "Fetch, CSP", scenario["differs_in"], lambda *place: show_a_file(*place, scenario))
+    run = play_a_stream if scenario["steps"][0]["client"] == "asks" else show_a_file
+    return Case(scenario["id"], "Fetch, CSP", scenario["differs_in"], lambda *place: run(*place, scenario))
 
 
 def policy_case(case: dict[str, Any]) -> Case:

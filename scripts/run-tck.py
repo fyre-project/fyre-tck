@@ -1163,6 +1163,44 @@ test "fyre-tck addresses lead where crane_resolve_url says" {
 """
 
 
+ZIG_DEBUG_SERVER_VERIFY = r"""
+const std = @import("std");
+const capi = @import("capi.zig");
+const wire = @import("wire.zig");
+
+test "fyre-tck who can reach the servers of a debug build" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const Suite = struct { host_cases: []const struct { id: []const u8, host: []const u8, in_address: ?[]const u8 } };
+    const suite = try std.json.parseFromSliceLeaky(Suite, arena, @embedFile("debug_server.json"), .{ .ignore_unknown_fields = true });
+    for (suite.host_cases) |case| {
+        errdefer std.debug.print("in {s}\n", .{case.id});
+        const host = capi.crane_mock_host_create(&.{ .struct_size = @sizeOf(capi.MockHostOptions), .mode = 0, .dialect = .fromSlice("swiftui"), .on_event = null, .event_ctx = null });
+        defer capi.crane_mock_host_destroy(host);
+        _ = capi.crane_mock_host_start(host);
+        var enc = wire.Encoder.init(arena);
+        try enc.writeDevToolsOptions(&.{ .host = case.host, .port = 9222, .enable_mcp = true, .mcp_port = 9333 });
+        var out: capi.COwnedBytes = .{};
+        const status = capi.crane_mock_host_start_devtools(host, .fromSlice(enc.buf.items), &out);
+        defer capi.crane_bytes_free(out);
+        const in_address = case.in_address orelse {
+            try std.testing.expectEqual(capi.Status.invalid_argument, status);
+            try std.testing.expectEqual(0, out.len);
+            continue;
+        };
+        try std.testing.expectEqual(capi.Status.ok, status);
+        var dec = wire.Decoder.init(out.ptr.?[0..out.len]);
+        const info = try dec.readDevToolsInfo(arena);
+        try std.testing.expect(info.active);
+        for ([_][]const u8{ "ws://{s}:9222/devtools/page/1", "http://{s}:9222/", "http://{s}:9333/mcp" }, [_][]const u8{ info.inspector_url, info.frontend_url, info.mcp_url }) |expected, found| {
+            try std.testing.expectEqualStrings(try std.mem.replaceOwned(u8, arena, expected, "{s}", in_address), found);
+        }
+    }
+}
+"""
+
+
 ZIG_CONTROL_VALUES_VERIFY = r"""
 const std = @import("std");
 const mock_host = @import("mock_host.zig");
@@ -3425,7 +3463,7 @@ def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str
         control_values = repo_root / "fixtures" / "vml" / "control_values.json"
         shutil.copy2(control_values, tmp_path)
         names = ("own_sites", "leaving", "stacks", "within_a_page", "links", "loading", "view_transitions", "files")
-        others = ("vss/vss_conformance.json", "vss/policies.json", "security/url_and_injection.json", "resources/resources.json")
+        others = ("vss/vss_conformance.json", "vss/policies.json", "security/url_and_injection.json", "security/debug_server.json", "resources/resources.json")
         for file in (*others, *(f"navigation/{name}.json" for name in names)):
             shutil.copy2(repo_root / "fixtures" / file, tmp_path)
         for forms_file in (repo_root / "fixtures" / "forms").glob("*.json"):
@@ -3435,6 +3473,7 @@ def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str
         checks = {
             "tck_verify.zig": zig_wire_verify_source(manifest),
             "tck_addresses.zig": zig_address_verify_source(security["address_cases"]),
+            "tck_debug_server.zig": ZIG_DEBUG_SERVER_VERIFY,
             "tck_forms.zig": ZIG_FORMS_VERIFY,
             "tck_navigation.zig": ZIG_NAVIGATION_VERIFY,
             "tck_styles.zig": ZIG_STYLES_VERIFY,

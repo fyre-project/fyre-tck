@@ -4477,6 +4477,24 @@ def generate_security_suite(out_dir: Path) -> dict[str, Any]:
 
 
 def generate_debug_server_suite(out_dir: Path) -> dict[str, Any]:
+    host_cases = [
+        {"id": name, "description": description, "host": host, "in_address": in_address}
+        for name, description, host, in_address in (
+            ("ipv4", "This computer", "127.0.0.1", "127.0.0.1"),
+            ("ipv6", "The same", "::1", "[::1]"),
+            ("ipv6_in_brackets", "As it is in an address", "[::1]", "[::1]"),
+            ("localhost", "The name of this computer", "localhost", "localhost"),
+            ("nothing", "Then it is the first one.", "", "127.0.0.1"),
+            ("every_network", "Everybody in the same network could look into the app.", "0.0.0.0", None),
+            ("every_network_with_ipv6", "The same", "::", None),
+            ("every_network_with_ipv6_in_brackets", "The same", "[::]", None),
+            ("an_address_in_the_network", "The address of this computer for the others", "192.168.1.20", None),
+            ("a_name", "Nobody knows where it leads.", "app.example", None),
+            ("localhost_in_front", "This name belongs to a website.", "localhost.evil.example", None),
+            ("an_address_in_front", "And this one", "127.0.0.1.evil.example", None),
+            ("with_a_port", "The port has its own field.", "127.0.0.1:9222", None),
+        )
+    ]
     cases: list[dict[str, Any]] = []
 
     def add(name: str, description: str, server: str, status: int, headers: dict[str, str | None], opens_a_web_socket: bool = False, **differs_in: str) -> None:
@@ -4540,6 +4558,8 @@ def generate_debug_server_suite(out_dir: Path) -> dict[str, Any]:
         "schema_version": 1,
         "spec_version": CLIENT_SPEC_VERSION,
         "description": "Which requests the servers of a debug build answer: the one for the DevTools of Chrome, and the one for agents with MCP (SPEC.md Section 11.3). This is only for a client that has such a server itself. A release build has none.",
+        "host_cases_description": "`host` is what the developer wants in `DevToolsOptions`. `in_address` is this host in the addresses of the server, or null if there must be no server, because others could reach it. Then `crane_mock_host_start_devtools` returns `CRANE_MOCK_ERR_INVALID_ARGUMENT`, and the client reports `FYRE-DEVTOOLS-001`.",
+        "host_cases": host_cases,
         "bearer_token": BEARER_TOKEN,
         "request_cases_description": "`server` is `devtools`, with a `GET` for `/json/list`, or `mcp`, with a `POST` to `/mcp`. If `opens_a_web_socket` is true, it is a WebSocket for a page instead. `headers` are those that count. Everything else is right. `bearer_token` is the one that the server has made. `status` is the answer, and 101 opens the WebSocket. No answer has the header `Access-Control-Allow-Origin`. `differs_in` says where Chrome does something else.",
         "request_cases": cases,
@@ -14428,6 +14448,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "prepared_modifier_scenarios": len(prepared_doc["scenarios"]),
         "style_policy_cases": len(policies_doc["cases"]),
         "address_cases": len(security_doc["address_cases"]),
+        "debug_host_cases": len(debug_server_doc["host_cases"]),
         "debug_request_cases": len(debug_server_doc["request_cases"]),
         "capabilities": len(capabilities_doc["canonical_ids"]),
         "unidirectional_rules": len(unidirectional_doc["rules"]),

@@ -4522,6 +4522,14 @@ class TestDebugServer(unittest.TestCase):
         self.doc = load_json("security", "debug_server.json")
         self.cases = self.doc["request_cases"]
 
+    def test_only_this_computer_can_reach_the_server(self) -> None:
+        for case in self.doc["host_cases"]:
+            with self.subTest(case["id"]):
+                known = {"": "127.0.0.1", "127.0.0.1": "127.0.0.1", "::1": "[::1]", "[::1]": "[::1]", "localhost": "localhost"}
+                self.assertEqual(case["in_address"], known.get(case["host"]))
+                if case["in_address"] not in (None, "localhost"):
+                    self.assertTrue(ipaddress.ip_address(case["in_address"].strip("[]")).is_loopback)
+
     def status_of(self, case: dict[str, Any]) -> int:
         """What client-spec 11.3 says"""
         headers = case["headers"]
@@ -4553,6 +4561,7 @@ class TestDebugServer(unittest.TestCase):
     def test_the_readme_has_the_right_number(self) -> None:
         readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn(f"{len(self.cases)} requests to the servers of a debug build (`debug_server.json`)", readme)
+        self.assertIn(f"And {len(self.doc['host_cases'])} hosts for these servers", readme)
 
 
 class TestAddresses(unittest.TestCase):

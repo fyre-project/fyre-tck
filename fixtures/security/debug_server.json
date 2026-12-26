@@ -2,6 +2,87 @@
   "schema_version": 1,
   "spec_version": "2.0.0",
   "description": "Which requests the servers of a debug build answer: the one for the DevTools of Chrome, and the one for agents with MCP (SPEC.md Section 11.3). This is only for a client that has such a server itself. A release build has none.",
+  "host_cases_description": "`host` is what the developer wants in `DevToolsOptions`. `in_address` is this host in the addresses of the server, or null if there must be no server, because others could reach it. Then `crane_mock_host_start_devtools` returns `CRANE_MOCK_ERR_INVALID_ARGUMENT`, and the client reports `FYRE-DEVTOOLS-001`.",
+  "host_cases": [
+    {
+      "id": "ipv4",
+      "description": "This computer",
+      "host": "127.0.0.1",
+      "in_address": "127.0.0.1"
+    },
+    {
+      "id": "ipv6",
+      "description": "The same",
+      "host": "::1",
+      "in_address": "[::1]"
+    },
+    {
+      "id": "ipv6_in_brackets",
+      "description": "As it is in an address",
+      "host": "[::1]",
+      "in_address": "[::1]"
+    },
+    {
+      "id": "localhost",
+      "description": "The name of this computer",
+      "host": "localhost",
+      "in_address": "localhost"
+    },
+    {
+      "id": "nothing",
+      "description": "Then it is the first one.",
+      "host": "",
+      "in_address": "127.0.0.1"
+    },
+    {
+      "id": "every_network",
+      "description": "Everybody in the same network could look into the app.",
+      "host": "0.0.0.0",
+      "in_address": null
+    },
+    {
+      "id": "every_network_with_ipv6",
+      "description": "The same",
+      "host": "::",
+      "in_address": null
+    },
+    {
+      "id": "every_network_with_ipv6_in_brackets",
+      "description": "The same",
+      "host": "[::]",
+      "in_address": null
+    },
+    {
+      "id": "an_address_in_the_network",
+      "description": "The address of this computer for the others",
+      "host": "192.168.1.20",
+      "in_address": null
+    },
+    {
+      "id": "a_name",
+      "description": "Nobody knows where it leads.",
+      "host": "app.example",
+      "in_address": null
+    },
+    {
+      "id": "localhost_in_front",
+      "description": "This name belongs to a website.",
+      "host": "localhost.evil.example",
+      "in_address": null
+    },
+    {
+      "id": "an_address_in_front",
+      "description": "And this one",
+      "host": "127.0.0.1.evil.example",
+      "in_address": null
+    },
+    {
+      "id": "with_a_port",
+      "description": "The port has its own field.",
+      "host": "127.0.0.1:9222",
+      "in_address": null
+    }
+  ],
   "bearer_token": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
   "request_cases_description": "`server` is `devtools`, with a `GET` for `/json/list`, or `mcp`, with a `POST` to `/mcp`. If `opens_a_web_socket` is true, it is a WebSocket for a page instead. `headers` are those that count. Everything else is right. `bearer_token` is the one that the server has made. `status` is the answer, and 101 opens the WebSocket. No answer has the header `Access-Control-Allow-Origin`. `differs_in` says where Chrome does something else.",
   "request_cases": [

@@ -1209,7 +1209,7 @@ SHOWS_A_FILE = """void (() => {
 
 
 @contextlib.contextmanager
-def page_of(browser: Browser, app: Site, scenario: dict[str, Any]) -> Iterator[tuple[dict[str, Site], Callable[[str], str]]]:
+def shown_page(browser: Browser, app: Site, scenario: dict[str, Any]) -> Iterator[tuple[dict[str, Site], Callable[[str], str]]]:
     """Shows the page of a scenario. Returns the websites, and a function that writes their addresses as they are in this test."""
     sites = {name: Site() for name in ("cdn", "other")} | {"app": app}
 
@@ -1245,7 +1245,7 @@ def website_and_path(url: str) -> tuple[str, str]:
 def show_a_file(browser: Browser, app: Site, scenario: dict[str, Any]) -> list[str]:
     """What is different from the scenario: which websites get a request, for which page, and whether the file loads."""
     (step,) = scenario["steps"]
-    with page_of(browser, app, scenario) as (sites, here):
+    with shown_page(browser, app, scenario) as (sites, here):
 
         def answers_with(answer: dict[str, Any]) -> Response:
             font = min(FONTS.glob("*.ttf"), key=lambda path: path.stat().st_size)
@@ -1293,7 +1293,7 @@ def play_a_stream(browser: Browser, app: Site, scenario: dict[str, Any]) -> list
     """Which parts of a stream the player of a browser loads. Each one has a playlist of its own, because a player can stop at the first
     problem. None of them has to be a film."""
     (step,) = scenario["steps"]
-    with page_of(browser, app, scenario) as (sites, here):
+    with shown_page(browser, app, scenario) as (sites, here):
         if not browser.ask("document.createElement('video').canPlayType('application/vnd.apple.mpegurl')"):
             return ["it plays no streams"]
         browser.evaluate(PLAYS_STREAMS)

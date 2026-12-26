@@ -7,6 +7,7 @@ Run via:
 
 from __future__ import annotations
 
+import ast
 import base64
 import binascii
 import contextlib
@@ -5394,6 +5395,15 @@ class TestSuitesAndRunner(unittest.TestCase):
             "input_event_tag = 7",
         ):
             self.assertTrue(any(rx.search(sample) for rx in compiled), f"Banned sample not matched: {sample}")
+
+    def test_no_function_takes_the_place_of_another_one(self) -> None:
+        """If two have the same name, the first one is gone, and Python says nothing."""
+        for script in (*REPO_ROOT.glob("scripts/*.py"), *REPO_ROOT.glob("generator/*.py"), Path(__file__)):
+            with self.subTest(script.name):
+                for scope in ast.walk(ast.parse(script.read_text(encoding="utf-8"))):
+                    if isinstance(scope, (ast.Module, ast.ClassDef)):
+                        names = [node.name for node in scope.body if isinstance(node, (ast.FunctionDef, ast.ClassDef))]
+                        self.assertEqual(len(names), len(set(names)), sorted(name for name in names if names.count(name) > 1))
 
     def test_the_comparison_with_browsers_starts(self) -> None:
         script = REPO_ROOT / "scripts" / "compare-with-browsers.py"

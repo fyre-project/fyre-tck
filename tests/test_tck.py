@@ -2101,7 +2101,7 @@ class SeveralStacks:
         self.question: Any = None
 
     def new_document(self, method: str = "GET", has_tabs: bool = True) -> dict[str, Any]:
-        state = {"texts": {}, "asks": False, "is_touched": False, "covered_at_ms": None, "is_kept": True}
+        state = {"texts": {}, "asks": False, "is_touched": False, "covered_at_ms": None, "is_kept": True, "has_source": True}
         return {"method": method, "has_tabs": has_tabs, **state}
 
     @property
@@ -2133,7 +2133,7 @@ class SeveralStacks:
     def run(self, step: dict[str, Any]) -> dict[str, Any]:
         self.calls: list[dict[str, Any]] = []
         self.log: list[dict[str, Any]] = []
-        action = next(step[who] for who in ("user", "script", "app", "time_passes_ms") if who in step)
+        action = next(step[who] for who in ("user", "script", "app", "system", "time_passes_ms") if who in step)
         getattr(self, f"on_{action}".replace(".", "_") if isinstance(action, str) else "on_time")(step)
         self.tell_who_can_ask()
         # Nobody needs an entry that is neither in the history nor in a stack.
@@ -2196,6 +2196,13 @@ class SeveralStacks:
     def on_says_that_memory_is_critical(self, _: dict[str, Any]) -> None:
         for document in self.documents.values():
             document["is_kept"] = document is self.document
+
+    def on_restarts_the_app(self, _: dict[str, Any]) -> None:
+        """The new engine has all entries, but no page and no source."""
+        for document in self.documents.values():
+            document.update(is_kept=False, has_source=False)
+        self.calls.append({"call": "restoreTab", "url": self.front, "result": "ok"})
+        self.arrive(kind=0)
 
     def on_types(self, step: dict[str, Any]) -> None:
         self.document["texts"][self.tab] = step["text"]
@@ -2357,6 +2364,9 @@ class SeveralStacks:
     def arrive(self, kind: int) -> None:
         self.left -= set(self.history[: self.index + 1])
         document = self.document
+        if not document["has_source"]:
+            self.server_gets(self.front)
+            document["has_source"] = True
         self.navigates(kind, is_restored=kind == 0 and document["is_kept"])
         if not document["is_kept"]:
             document.update(asks=False, is_touched=False, is_kept=True)
@@ -2735,6 +2745,165 @@ class Links:
                     one["is_for_the_front"] = False
                 return [*events, {"client_gets": {"event_kind": 1, "changes": step["id"]}}]
         return []
+
+
+class Restart:
+    """A tab that has its whole history again after a restart (4.4 and 9.1): what the engine and the client do, and what is on the screen."""
+
+    HOME = "https://app.example/"
+
+    def __init__(self, doc: dict[str, Any]) -> None:
+        secret = {spec["tag_name"] for spec in doc["elements"] if spec.get("value_is_secret")}
+        views = [view for view in ElementTree.fromstring(doc["vml"]).iter() if view.get("id")]
+        private = re.compile(r"(cc-.*|one-time-code|(current|new)-password|off)")
+        self.secrets = {view.get("id") for view in views if view.tag in secret or any(map(private.fullmatch, view.get("autocomplete", "").split()))}
+        self.sites, self.calls = doc["sites"], []
+        self.starts()
+
+    def starts(self) -> None:
+        self.entries, self.index, self.last_native = [self.new_entry(self.HOME, native=0)], 0, 0
+        self.storage: dict[str, str] = {}
+
+    @staticmethod
+    def new_entry(url: str, native: int, hint: int = 0, document: dict[str, Any] | None = None, state: str | None = None) -> dict[str, Any]:
+        return {"url": url, "native": native, "hint": hint, "document": document or {"typed": {}, "is_there": True}, "state": state, "y": 0}
+
+    @property
+    def front(self) -> dict[str, Any]:
+        return self.entries[self.index]
+
+    @property
+    def is_on_a_sheet(self) -> bool:
+        return self.front["hint"] == 3
+
+    def run(self, step: dict[str, Any]) -> dict[str, Any]:
+        self.calls = []
+        action = next(step[who] for who in ("user", "script", "app", "system") if who in step)
+        expected = getattr(self, f"on_{action}".replace(".", "_"))(step) or []
+        # A native page that stands for several entries shows the last one.
+        shown = {entry["native"]: entry["url"] for entry in self.entries[: self.index + (not self.is_on_a_sheet)]}
+        front = self.front if self.front["document"]["is_there"] else self.new_entry("", 0)
+        return {
+            "client_calls": self.calls,
+            "expected": expected,
+            "history": {"urls": [entry["url"] for entry in self.entries], "index": self.index},
+            "stack": list(shown.values()),
+            "sheet": self.front["url"] if self.is_on_a_sheet else None,
+            "state": front["state"],
+            "typed": front["document"]["typed"],
+            "scrolled_to": front["y"],
+            "session_storage": self.storage,
+        }
+
+    # --- What happens
+
+    @property
+    def place(self) -> dict[str, Any]:
+        """Where the engine leads the scroll view after a step through the history"""
+        return {"client_gets": {"event_kind": 1, "commands": [{"op": "scroll_to", "id": "main", "y": self.front["y"]}]}}
+
+    def says(self, kind: int, is_restored: bool = False, source: str | None = None) -> dict[str, Any]:
+        event = {"kind": kind, "url": self.front["url"], "entry_index": self.index, "presentation_hint": self.front["hint"]}
+        return {"client_gets": {"event_kind": 2, **event, "is_restored": is_restored, "source": source}}
+
+    @staticmethod
+    def begins(url: str, entry: int | None, hint: int, source: str | None = None, method: str = "GET") -> list[dict[str, Any]]:
+        event = {"event_kind": 19, "url": url, "entry_index": entry, "presentation_hint": hint, "source": source}
+        return [{"client_gets": event}, {"server_gets": {"method": method, "url": url}}]
+
+    def loads(self, status: int = 200) -> list[dict[str, Any]]:
+        """The page of an entry that is already in the history"""
+        begins = self.begins(self.front["url"], self.index, self.front["hint"])
+        if status >= 400:
+            failure = {"event_kind": 5, "url": self.front["url"], "status_code": status, "is_offline": False}
+            return [*begins, {"client_gets": failure}, {"client_gets": {"event_kind": 20, "reason": 4}}]
+        self.front["document"]["is_there"] = True
+        return [*begins, self.place, self.says(0)]
+
+    def goes(self, by: int) -> list[dict[str, Any]]:
+        document = self.front["document"]
+        self.index += by
+        if self.front["document"] is document:
+            return [self.says(3), {"page_hears": "popstate"}, self.place]
+        comes_again = [self.place, self.says(0, is_restored=True)]
+        return [{"page_hears": "beforeunload"}, *(comes_again if self.front["document"]["is_there"] else self.loads())]
+
+    def adds(self, url: str, hint: int, **more: Any) -> None:
+        self.last_native += hint != 0
+        native = self.last_native if hint else self.front["native"]
+        self.entries[self.index + 1 :] = [self.new_entry(url, native, hint=3 if hint == 3 else 0, **more)]
+        self.index += 1
+
+    # --- What somebody does
+
+    def on_opens(self, step: dict[str, Any]) -> list[dict[str, Any]]:
+        url, hint = step["url"], step["presentation_hint"]
+        self.adds(url, hint)
+        shows = self.says(0)
+        shows["client_gets"]["presentation_hint"] = hint
+        return [{"page_hears": "beforeunload"}, *self.begins(url, None, hint), shows]
+
+    def on_taps(self, step: dict[str, Any]) -> list[dict[str, Any]]:
+        self.adds("https://app.example/thanks", 0)
+        self.front["is_by_post"] = True
+        return [{"page_hears": "beforeunload"}, *self.begins(self.front["url"], None, 0, step["id"], "POST"), self.says(0, source=step["id"])]
+
+    def on_types(self, step: dict[str, Any]) -> None:
+        self.front["document"]["typed"][step["id"]] = step["text"]
+
+    def on_switches_on(self, step: dict[str, Any]) -> None:
+        self.front["document"]["typed"][step["id"]] = True
+
+    def on_scrolls(self, step: dict[str, Any]) -> None:
+        self.front["y"] = step["to"]
+
+    def on_sessionStorage_setItem(self, step: dict[str, Any]) -> None:
+        self.storage[step["key"]] = step["value"]
+
+    def on_history_pushState(self, step: dict[str, Any]) -> list[dict[str, Any]]:
+        self.adds(step["url"], 0, document=self.front["document"], state=step["value"])
+        return [self.says(1)]
+
+    def on_goes_back(self, step: dict[str, Any]) -> list[dict[str, Any]]:
+        return self.goes(-step["by"])
+
+    def on_goes_through_the_history(self, step: dict[str, Any]) -> list[dict[str, Any]]:
+        return self.goes(step["by"])
+
+    def on_retries(self, _: dict[str, Any]) -> list[dict[str, Any]]:
+        return self.loads()
+
+    def on_restarts_the_app(self, step: dict[str, Any]) -> list[dict[str, Any]]:
+        status = step.get("answers", [{"status": 200}])[0]["status"]
+        self.sites = step.get("sites", self.sites)
+        first = self.index - self.is_on_a_sheet
+        result = "ok"
+        if step.get("is_damaged"):
+            result = "parse_failed"
+        elif not any(self.front["url"].startswith(site) for site in self.sites):
+            result = "invalid_argument"
+        url = self.entries[first]["url"]
+        self.calls = [{"call": "restoreTab", "url": url, "result": result}]
+        if result != "ok":
+            self.starts()
+            if result == "invalid_argument":
+                return []
+            self.calls.append({"call": "navigate", "url": url})
+            return self.on_opens({"url": url, "presentation_hint": 0})
+
+        def fits(value: Any) -> bool:
+            return len(json.dumps(value)) < step["max_bytes"]
+
+        for entry in self.entries:
+            entry["document"]["is_there"] = False
+            typed = {name: value for name, value in entry["document"]["typed"].items() if name not in self.secrets}
+            entry["document"]["typed"] = typed if fits(typed) and not entry.pop("is_by_post", False) else {}
+        self.storage = self.storage if fits(self.storage) else {}
+        if first == self.index:
+            return self.loads(status)
+        self.calls.append({"call": "returnToEntry", "url": self.front["url"], "left": []})
+        self.index = first
+        return [*self.loads(status), *self.goes(1)]
 
 
 class Taps(Links):
@@ -5088,7 +5257,7 @@ class TestSeveralStacks(unittest.TestCase):
     def test_everything_is_covered(self) -> None:
         steps = [step for scenario in self.doc["scenarios"] for step in scenario["steps"]]
         calls = [call for step in steps for call in step["client_calls"]]
-        self.assertEqual({call["call"] for call in calls}, {"returnToEntry", "forgetEntry"})
+        self.assertEqual({call["call"] for call in calls}, {"returnToEntry", "forgetEntry", "restoreTab"})
         self.assertEqual({len(call["left"]) for call in calls if "left" in call}, {0, 1, 2})
         messages = [entry["client_gets"] for step in steps for entry in step["expected"] if "client_gets" in entry]
         self.assertLessEqual({2, 3, 4, 15}, {message["event_kind"] for message in messages})
@@ -5371,6 +5540,32 @@ class TestViewTransitions(unittest.TestCase):
         readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn(f"{len(self.doc['scenarios'])} scenarios for what a script says", readme)
         self.assertIn(f"and {len(self.doc['browser_cases'])} cases for a browser (`view_transitions.json`)", readme)
+
+
+class TestRestart(unittest.TestCase):
+    def setUp(self) -> None:
+        self.doc = load_json("navigation", "restart.json")
+
+    def test_scenarios_follow_the_rules(self) -> None:
+        for scenario in self.doc["scenarios"]:
+            with self.subTest(scenario["id"]):
+                model = Restart(self.doc)
+                for number, step in enumerate(scenario["steps"], 1):
+                    found = model.run(step)
+                    self.assertEqual(found, {name: step[name] for name in found}, f"step {number}")
+
+    def test_everything_is_covered(self) -> None:
+        steps = [step for scenario in self.doc["scenarios"] for step in scenario["steps"]]
+        restarts = [step for step in steps if "system" in step]
+        self.assertEqual({call["result"] for step in restarts for call in step["client_calls"] if call["call"] == "restoreTab"},
+                         {"ok", "parse_failed", "invalid_argument"})  # fmt: skip
+        self.assertEqual({name for step in restarts for name in ("typed", "scrolled_to", "state", "session_storage", "sheet") if step[name]},
+                         {"typed", "scrolled_to", "state", "session_storage", "sheet"})  # fmt: skip
+        self.assertTrue(all(any("system" in step for step in scenario["steps"]) for scenario in self.doc["scenarios"]))
+
+    def test_the_readme_has_the_right_number(self) -> None:
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f"{len(self.doc['scenarios'])} scenarios for a restart", readme)
 
 
 class TestPageFiles(unittest.TestCase):

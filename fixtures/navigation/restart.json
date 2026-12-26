@@ -1,0 +1,3227 @@
+{
+  "schema_version": 1,
+  "spec_version": "2.0.0",
+  "description": "What is there again after the system has ended the app: the whole history of the tab, as in a browser (SPEC.md Sections 4.4 and 9.1).",
+  "sites": [
+    "https://app.example",
+    "https://shop.example"
+  ],
+  "elements": [
+    {
+      "tag_name": "WebForm",
+      "form_role": 1
+    },
+    {
+      "tag_name": "TextField",
+      "form_role": 2,
+      "control_state_schema": 1,
+      "value_attributes": [
+        "value"
+      ]
+    },
+    {
+      "tag_name": "SecureField",
+      "form_role": 2,
+      "control_state_schema": 1,
+      "value_attributes": [
+        "value"
+      ],
+      "value_is_secret": true
+    },
+    {
+      "tag_name": "Toggle",
+      "form_role": 2,
+      "control_state_schema": 2,
+      "value_attributes": [
+        "isOn"
+      ]
+    },
+    {
+      "tag_name": "Button",
+      "form_role": 3
+    }
+  ],
+  "vml_description": "The page that the server sends for every address",
+  "vml": "<vml><body><ScrollView id=\"main\"><VStack><WebForm action=\"/thanks\" method=\"post\"><TextField id=\"name\"/><Toggle id=\"news\">News</Toggle><SecureField id=\"password\"/><TextField id=\"code\" autocomplete=\"one-time-code\"/><TextField id=\"card\" autocomplete=\"section-a billing cc-number\"/><TextField id=\"note\" autocomplete=\"off\"/><Button id=\"send\" type=\"submit\">Send</Button></WebForm></VStack></ScrollView></body></vml>",
+  "scenarios_description": "Each one begins with one page at `/`. The user, the app and the scripts do the same as in `stacks.json`, `within_a_page.json` and `links.json`. In `history.pushState`, `value` is the state. With `restarts_the_app`, the client calls `saveTab` with `max_bytes` and keeps the result. Then the system ends the app, and the next start has a new engine, whose tab opens `/` before the client calls `restoreTab`. If `is_damaged`, only the first half of the bytes is there. `sites` are the own sites of the app from then on, if they are others. `answers` are the next answers of the server. `client_calls` lists what the client calls then. `url` stands for the key of this entry, and `result` is what the engine says. If the page in front was on a sheet, the client also calls `returnToEntry`, as soon as the page below is there. If the engine cannot read the bytes, it opens the address of the page in front with `navigate`, in place of the first page. `expected` lists what happens in this order, as in the other files, from `restoreTab` on. In the event that a page begins to load (`event_kind` 19), `entry_index` stands for the entry with this `entry_key`, which is the same as before. After the step, `history` is what a script sees, `state` is `history.state` as JSON, and `session_storage` is what a script finds there. `typed` has the controls in which the user has typed something, `scrolled_to` is how far the page has scrolled, `stack` has the native pages from the bottom to the top, and `sheet` is the page on a sheet. A native page that stands for several entries shows the last one.",
+  "scenarios": [
+    {
+      "id": "the_whole_history",
+      "description": "Only the page in front loads at once, and every other one when the user goes there. After that, everything goes on as always.",
+      "steps": [
+        {
+          "user": "opens",
+          "url": "https://app.example/orders",
+          "presentation_hint": 1,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/orders",
+                "entry_index": null,
+                "presentation_hint": 1,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/orders"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "opens",
+          "url": "https://app.example/orders/42",
+          "presentation_hint": 1,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/orders/42",
+                "entry_index": null,
+                "presentation_hint": 1,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/orders/42"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/orders/42",
+                "entry_index": 2,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders",
+              "https://app.example/orders/42"
+            ],
+            "index": 2
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders",
+            "https://app.example/orders/42"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "system": "restarts_the_app",
+          "max_bytes": 65536,
+          "client_calls": [
+            {
+              "call": "restoreTab",
+              "url": "https://app.example/orders/42",
+              "result": "ok"
+            }
+          ],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/orders/42",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/orders/42"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 0
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/orders/42",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders",
+              "https://app.example/orders/42"
+            ],
+            "index": 2
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders",
+            "https://app.example/orders/42"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "goes_back",
+          "by": 1,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/orders"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 0
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders",
+              "https://app.example/orders/42"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "app": "goes_through_the_history",
+          "by": 1,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 0
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/orders/42",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": true,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders",
+              "https://app.example/orders/42"
+            ],
+            "index": 2
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders",
+            "https://app.example/orders/42"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "goes_back",
+          "by": 2,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 0
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders",
+              "https://app.example/orders/42"
+            ],
+            "index": 0
+          },
+          "stack": [
+            "https://app.example/"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "opens",
+          "url": "https://app.example/help",
+          "presentation_hint": 1,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/help",
+                "entry_index": null,
+                "presentation_hint": 1,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/help"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/help",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/help"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/help"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 0,
+          "session_storage": {}
+        }
+      ]
+    },
+    {
+      "id": "a_page_on_a_sheet",
+      "description": "The user also sees the page below, so this one comes first. Otherwise, there would be nothing behind the sheet.",
+      "steps": [
+        {
+          "user": "opens",
+          "url": "https://app.example/orders",
+          "presentation_hint": 1,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/orders",
+                "entry_index": null,
+                "presentation_hint": 1,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/orders"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "scrolls",
+          "to": 300,
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 300,
+          "session_storage": {}
+        },
+        {
+          "user": "opens",
+          "url": "https://app.example/item",
+          "presentation_hint": 3,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/item",
+                "entry_index": null,
+                "presentation_hint": 3,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/item"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/item",
+                "entry_index": 2,
+                "presentation_hint": 3,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders",
+              "https://app.example/item"
+            ],
+            "index": 2
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": "https://app.example/item",
+          "state": null,
+          "typed": {},
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "types",
+          "id": "name",
+          "text": "Ada",
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders",
+              "https://app.example/item"
+            ],
+            "index": 2
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": "https://app.example/item",
+          "state": null,
+          "typed": {
+            "name": "Ada"
+          },
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "system": "restarts_the_app",
+          "max_bytes": 65536,
+          "client_calls": [
+            {
+              "call": "restoreTab",
+              "url": "https://app.example/orders",
+              "result": "ok"
+            },
+            {
+              "call": "returnToEntry",
+              "url": "https://app.example/item",
+              "left": []
+            }
+          ],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/orders"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 300
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            },
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/item",
+                "entry_index": 2,
+                "presentation_hint": 3,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/item"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 0
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/item",
+                "entry_index": 2,
+                "presentation_hint": 3,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders",
+              "https://app.example/item"
+            ],
+            "index": 2
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": "https://app.example/item",
+          "state": null,
+          "typed": {
+            "name": "Ada"
+          },
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "goes_back",
+          "by": 1,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 300
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": true,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders",
+              "https://app.example/item"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 300,
+          "session_storage": {}
+        }
+      ]
+    },
+    {
+      "id": "what_the_user_has_typed",
+      "description": "It is there again on every page. A password, a code, the number of a card and everything with `autocomplete=\"off\"` never get into the file.",
+      "steps": [
+        {
+          "user": "types",
+          "id": "name",
+          "text": "Ada",
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/"
+            ],
+            "index": 0
+          },
+          "stack": [
+            "https://app.example/"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {
+            "name": "Ada"
+          },
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "switches_on",
+          "id": "news",
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/"
+            ],
+            "index": 0
+          },
+          "stack": [
+            "https://app.example/"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {
+            "name": "Ada",
+            "news": true
+          },
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "types",
+          "id": "password",
+          "text": "Secret",
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/"
+            ],
+            "index": 0
+          },
+          "stack": [
+            "https://app.example/"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {
+            "name": "Ada",
+            "news": true,
+            "password": "Secret"
+          },
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "types",
+          "id": "code",
+          "text": "123456",
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/"
+            ],
+            "index": 0
+          },
+          "stack": [
+            "https://app.example/"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {
+            "name": "Ada",
+            "news": true,
+            "password": "Secret",
+            "code": "123456"
+          },
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "types",
+          "id": "card",
+          "text": "4242424242424242",
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/"
+            ],
+            "index": 0
+          },
+          "stack": [
+            "https://app.example/"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {
+            "name": "Ada",
+            "news": true,
+            "password": "Secret",
+            "code": "123456",
+            "card": "4242424242424242"
+          },
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "types",
+          "id": "note",
+          "text": "Not this",
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/"
+            ],
+            "index": 0
+          },
+          "stack": [
+            "https://app.example/"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {
+            "name": "Ada",
+            "news": true,
+            "password": "Secret",
+            "code": "123456",
+            "card": "4242424242424242",
+            "note": "Not this"
+          },
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "opens",
+          "url": "https://app.example/orders",
+          "presentation_hint": 1,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/orders",
+                "entry_index": null,
+                "presentation_hint": 1,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/orders"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "types",
+          "id": "name",
+          "text": "Ada",
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {
+            "name": "Ada"
+          },
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "switches_on",
+          "id": "news",
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {
+            "name": "Ada",
+            "news": true
+          },
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "types",
+          "id": "password",
+          "text": "Secret",
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {
+            "name": "Ada",
+            "news": true,
+            "password": "Secret"
+          },
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "types",
+          "id": "code",
+          "text": "123456",
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {
+            "name": "Ada",
+            "news": true,
+            "password": "Secret",
+            "code": "123456"
+          },
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "types",
+          "id": "card",
+          "text": "4242424242424242",
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {
+            "name": "Ada",
+            "news": true,
+            "password": "Secret",
+            "code": "123456",
+            "card": "4242424242424242"
+          },
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "types",
+          "id": "note",
+          "text": "Not this",
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {
+            "name": "Ada",
+            "news": true,
+            "password": "Secret",
+            "code": "123456",
+            "card": "4242424242424242",
+            "note": "Not this"
+          },
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "system": "restarts_the_app",
+          "max_bytes": 65536,
+          "client_calls": [
+            {
+              "call": "restoreTab",
+              "url": "https://app.example/orders",
+              "result": "ok"
+            }
+          ],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/orders"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 0
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {
+            "name": "Ada",
+            "news": true
+          },
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "goes_back",
+          "by": 1,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 0
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 0
+          },
+          "stack": [
+            "https://app.example/"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {
+            "name": "Ada",
+            "news": true
+          },
+          "scrolled_to": 0,
+          "session_storage": {}
+        }
+      ]
+    },
+    {
+      "id": "where_the_pages_were",
+      "description": "Each scroll view is where it was, also on a page that the user only sees later.",
+      "steps": [
+        {
+          "user": "scrolls",
+          "to": 300,
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/"
+            ],
+            "index": 0
+          },
+          "stack": [
+            "https://app.example/"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 300,
+          "session_storage": {}
+        },
+        {
+          "user": "opens",
+          "url": "https://app.example/orders",
+          "presentation_hint": 1,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/orders",
+                "entry_index": null,
+                "presentation_hint": 1,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/orders"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "scrolls",
+          "to": 700,
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 700,
+          "session_storage": {}
+        },
+        {
+          "system": "restarts_the_app",
+          "max_bytes": 65536,
+          "client_calls": [
+            {
+              "call": "restoreTab",
+              "url": "https://app.example/orders",
+              "result": "ok"
+            }
+          ],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/orders"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 700
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 700,
+          "session_storage": {}
+        },
+        {
+          "user": "goes_back",
+          "by": 1,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 300
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 0
+          },
+          "stack": [
+            "https://app.example/"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 300,
+          "session_storage": {}
+        }
+      ]
+    },
+    {
+      "id": "what_the_scripts_keep",
+      "description": "`history.state` and `sessionStorage` are as before. Two entries of one document still are one document: a step from one to the other loads nothing.",
+      "steps": [
+        {
+          "script": "sessionStorage.setItem",
+          "key": "cart",
+          "value": "3",
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/"
+            ],
+            "index": 0
+          },
+          "stack": [
+            "https://app.example/"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 0,
+          "session_storage": {
+            "cart": "3"
+          }
+        },
+        {
+          "user": "opens",
+          "url": "https://app.example/orders",
+          "presentation_hint": 1,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/orders",
+                "entry_index": null,
+                "presentation_hint": 1,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/orders"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 0,
+          "session_storage": {
+            "cart": "3"
+          }
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders?page=2",
+          "value": "{\"page\":2}",
+          "client_calls": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders?page=2",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders",
+              "https://app.example/orders?page=2"
+            ],
+            "index": 2
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders?page=2"
+          ],
+          "sheet": null,
+          "state": "{\"page\":2}",
+          "typed": {},
+          "scrolled_to": 0,
+          "session_storage": {
+            "cart": "3"
+          }
+        },
+        {
+          "system": "restarts_the_app",
+          "max_bytes": 65536,
+          "client_calls": [
+            {
+              "call": "restoreTab",
+              "url": "https://app.example/orders?page=2",
+              "result": "ok"
+            }
+          ],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/orders?page=2",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/orders?page=2"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 0
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/orders?page=2",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders",
+              "https://app.example/orders?page=2"
+            ],
+            "index": 2
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders?page=2"
+          ],
+          "sheet": null,
+          "state": "{\"page\":2}",
+          "typed": {},
+          "scrolled_to": 0,
+          "session_storage": {
+            "cart": "3"
+          }
+        },
+        {
+          "user": "types",
+          "id": "name",
+          "text": "Ada",
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders",
+              "https://app.example/orders?page=2"
+            ],
+            "index": 2
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders?page=2"
+          ],
+          "sheet": null,
+          "state": "{\"page\":2}",
+          "typed": {
+            "name": "Ada"
+          },
+          "scrolled_to": 0,
+          "session_storage": {
+            "cart": "3"
+          }
+        },
+        {
+          "user": "goes_back",
+          "by": 1,
+          "client_calls": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 3,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            },
+            {
+              "page_hears": "popstate"
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 0
+                  }
+                ]
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders",
+              "https://app.example/orders?page=2"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {
+            "name": "Ada"
+          },
+          "scrolled_to": 0,
+          "session_storage": {
+            "cart": "3"
+          }
+        },
+        {
+          "app": "goes_through_the_history",
+          "by": 1,
+          "client_calls": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 3,
+                "url": "https://app.example/orders?page=2",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            },
+            {
+              "page_hears": "popstate"
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 0
+                  }
+                ]
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders",
+              "https://app.example/orders?page=2"
+            ],
+            "index": 2
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders?page=2"
+          ],
+          "sheet": null,
+          "state": "{\"page\":2}",
+          "typed": {
+            "name": "Ada"
+          },
+          "scrolled_to": 0,
+          "session_storage": {
+            "cart": "3"
+          }
+        }
+      ]
+    },
+    {
+      "id": "the_answer_to_a_form",
+      "description": "It loads by its address, without the data, so nobody orders twice. That can be another page, so what the user has typed there is gone.",
+      "steps": [
+        {
+          "user": "types",
+          "id": "name",
+          "text": "Ada",
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/"
+            ],
+            "index": 0
+          },
+          "stack": [
+            "https://app.example/"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {
+            "name": "Ada"
+          },
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "taps",
+          "id": "send",
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/thanks",
+                "entry_index": null,
+                "presentation_hint": 0,
+                "source": "send"
+              }
+            },
+            {
+              "server_gets": {
+                "method": "POST",
+                "url": "https://app.example/thanks"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/thanks",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": "send"
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/thanks"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/thanks"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "types",
+          "id": "name",
+          "text": "Grace",
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/thanks"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/thanks"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {
+            "name": "Grace"
+          },
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "system": "restarts_the_app",
+          "max_bytes": 65536,
+          "client_calls": [
+            {
+              "call": "restoreTab",
+              "url": "https://app.example/thanks",
+              "result": "ok"
+            }
+          ],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/thanks",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/thanks"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 0
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/thanks",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/thanks"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/thanks"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "goes_back",
+          "by": 1,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 0
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/thanks"
+            ],
+            "index": 0
+          },
+          "stack": [
+            "https://app.example/"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {
+            "name": "Ada"
+          },
+          "scrolled_to": 0,
+          "session_storage": {}
+        }
+      ]
+    },
+    {
+      "id": "the_page_does_not_come",
+      "description": "The history is there, and the user can try it again. If the system ends the app once more before that, nothing is lost.",
+      "steps": [
+        {
+          "user": "opens",
+          "url": "https://app.example/orders",
+          "presentation_hint": 1,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/orders",
+                "entry_index": null,
+                "presentation_hint": 1,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/orders"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "types",
+          "id": "name",
+          "text": "Ada",
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {
+            "name": "Ada"
+          },
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "system": "restarts_the_app",
+          "max_bytes": 65536,
+          "answers": [
+            {
+              "status": 503
+            }
+          ],
+          "client_calls": [
+            {
+              "call": "restoreTab",
+              "url": "https://app.example/orders",
+              "result": "ok"
+            }
+          ],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/orders"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 5,
+                "url": "https://app.example/orders",
+                "status_code": 503,
+                "is_offline": false
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 20,
+                "reason": 4
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "system": "restarts_the_app",
+          "max_bytes": 65536,
+          "answers": [
+            {
+              "status": 503
+            }
+          ],
+          "client_calls": [
+            {
+              "call": "restoreTab",
+              "url": "https://app.example/orders",
+              "result": "ok"
+            }
+          ],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/orders"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 5,
+                "url": "https://app.example/orders",
+                "status_code": 503,
+                "is_offline": false
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 20,
+                "reason": 4
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "retries",
+          "client_calls": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/orders"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 0
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {
+            "name": "Ada"
+          },
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "goes_back",
+          "by": 1,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 0
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 0
+          },
+          "stack": [
+            "https://app.example/"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 0,
+          "session_storage": {}
+        }
+      ]
+    },
+    {
+      "id": "too_much_in_session_storage",
+      "description": "The file has no room for it. Then nothing of it is there, but everything else is.",
+      "steps": [
+        {
+          "user": "types",
+          "id": "name",
+          "text": "Ada",
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/"
+            ],
+            "index": 0
+          },
+          "stack": [
+            "https://app.example/"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {
+            "name": "Ada"
+          },
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "scrolls",
+          "to": 300,
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/"
+            ],
+            "index": 0
+          },
+          "stack": [
+            "https://app.example/"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {
+            "name": "Ada"
+          },
+          "scrolled_to": 300,
+          "session_storage": {}
+        },
+        {
+          "script": "sessionStorage.setItem",
+          "key": "draft",
+          "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/"
+            ],
+            "index": 0
+          },
+          "stack": [
+            "https://app.example/"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {
+            "name": "Ada"
+          },
+          "scrolled_to": 300,
+          "session_storage": {
+            "draft": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        {
+          "user": "opens",
+          "url": "https://app.example/orders",
+          "presentation_hint": 1,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/orders",
+                "entry_index": null,
+                "presentation_hint": 1,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/orders"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 0,
+          "session_storage": {
+            "draft": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        {
+          "system": "restarts_the_app",
+          "max_bytes": 4096,
+          "client_calls": [
+            {
+              "call": "restoreTab",
+              "url": "https://app.example/orders",
+              "result": "ok"
+            }
+          ],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/orders"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 0
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "goes_back",
+          "by": 1,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 300
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 0
+          },
+          "stack": [
+            "https://app.example/"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {
+            "name": "Ada"
+          },
+          "scrolled_to": 300,
+          "session_storage": {}
+        }
+      ]
+    },
+    {
+      "id": "too_much_on_the_page_in_front",
+      "description": "Only that is gone. Every address is there, and what is on the other pages.",
+      "steps": [
+        {
+          "user": "types",
+          "id": "name",
+          "text": "Ada",
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/"
+            ],
+            "index": 0
+          },
+          "stack": [
+            "https://app.example/"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {
+            "name": "Ada"
+          },
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "script": "sessionStorage.setItem",
+          "key": "cart",
+          "value": "3",
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/"
+            ],
+            "index": 0
+          },
+          "stack": [
+            "https://app.example/"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {
+            "name": "Ada"
+          },
+          "scrolled_to": 0,
+          "session_storage": {
+            "cart": "3"
+          }
+        },
+        {
+          "user": "opens",
+          "url": "https://app.example/orders",
+          "presentation_hint": 1,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/orders",
+                "entry_index": null,
+                "presentation_hint": 1,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/orders"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 0,
+          "session_storage": {
+            "cart": "3"
+          }
+        },
+        {
+          "user": "types",
+          "id": "name",
+          "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {
+            "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "scrolled_to": 0,
+          "session_storage": {
+            "cart": "3"
+          }
+        },
+        {
+          "user": "scrolls",
+          "to": 300,
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {
+            "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "scrolled_to": 300,
+          "session_storage": {
+            "cart": "3"
+          }
+        },
+        {
+          "system": "restarts_the_app",
+          "max_bytes": 4096,
+          "client_calls": [
+            {
+              "call": "restoreTab",
+              "url": "https://app.example/orders",
+              "result": "ok"
+            }
+          ],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/orders"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 300
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 300,
+          "session_storage": {
+            "cart": "3"
+          }
+        },
+        {
+          "user": "goes_back",
+          "by": 1,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 0
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 0
+          },
+          "stack": [
+            "https://app.example/"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {
+            "name": "Ada"
+          },
+          "scrolled_to": 0,
+          "session_storage": {
+            "cart": "3"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a_site_that_does_not_belong_to_the_app_any_more",
+      "description": "The new version of the app has one site less. Nothing from there loads.",
+      "steps": [
+        {
+          "user": "opens",
+          "url": "https://shop.example/",
+          "presentation_hint": 1,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://shop.example/",
+                "entry_index": null,
+                "presentation_hint": 1,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://shop.example/"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://shop.example/",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://shop.example/"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://shop.example/"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "system": "restarts_the_app",
+          "max_bytes": 65536,
+          "sites": [
+            "https://app.example"
+          ],
+          "client_calls": [
+            {
+              "call": "restoreTab",
+              "url": "https://shop.example/",
+              "result": "invalid_argument"
+            }
+          ],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/"
+            ],
+            "index": 0
+          },
+          "stack": [
+            "https://app.example/"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 0,
+          "session_storage": {}
+        }
+      ]
+    },
+    {
+      "id": "a_damaged_file",
+      "description": "Half of it is missing, and the engine says so. The client still knows the address of the page in front.",
+      "steps": [
+        {
+          "user": "opens",
+          "url": "https://app.example/orders",
+          "presentation_hint": 1,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/orders",
+                "entry_index": null,
+                "presentation_hint": 1,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/orders"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "types",
+          "id": "name",
+          "text": "Ada",
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/",
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {
+            "name": "Ada"
+          },
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "system": "restarts_the_app",
+          "max_bytes": 65536,
+          "is_damaged": true,
+          "client_calls": [
+            {
+              "call": "restoreTab",
+              "url": "https://app.example/orders",
+              "result": "parse_failed"
+            },
+            {
+              "call": "navigate",
+              "url": "https://app.example/orders"
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/orders",
+                "entry_index": null,
+                "presentation_hint": 0,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/orders"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/orders"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/orders"
+          ],
+          "sheet": null,
+          "state": null,
+          "typed": {},
+          "scrolled_to": 0,
+          "session_storage": {}
+        }
+      ]
+    }
+  ]
+}

@@ -17,6 +17,7 @@ import hashlib
 import json
 import re
 import struct
+import zlib
 from pathlib import Path
 from typing import Any, Callable, Iterator, NamedTuple
 from xml.etree import ElementTree
@@ -1379,7 +1380,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         {**about, "part": 2, "part_name": "end"},
         {**about, "id": 22, "part": 0, "part_name": "answer", **part, "version": None, "can_be_kept": False},
     ]
-    failures = ("no answer", "not allowed", "too large")
+    failures = ("no answer", "not allowed", "too large", "damaged")
     parts += [{**about, "part": 3, "part_name": "failure", "reason": i, "reason_name": name} for i, name in enumerate(failures)]
     add_bundle("host_event_resource", "ResourceEvent", WireEncoder.write_resource_event, parts, event_kind=21)
 
@@ -1800,9 +1801,9 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
     add_invalid(
         "invalid_resource_failure",
         "ResourceEvent",
-        encode(WireEncoder.write_resource_event, {**about, "part": 3, "part_name": "failure", "reason": 3}),
+        encode(WireEncoder.write_resource_event, {**about, "part": 3, "part_name": "failure", "reason": 4}),
         ["InvalidTag"],
-        "The reason 3 is unknown; only 0 (no answer) to 2 (too large) are valid.",
+        "The reason 4 is unknown; only 0 (no answer) to 3 (damaged) are valid.",
     )
 
     unknown_state = {**state_attribute("placeholder", "PlaceholderText"), "state": 11}
@@ -7608,12 +7609,124 @@ const push = path => { history.pushState(null, "", path); note("pushed"); };"""
     return doc
 
 
+def words(*numbers: int) -> bytes:
+    """Numbers of two bytes, as they stand in a font"""
+    return b"".join((number & 0xFFFF).to_bytes(2, "big") for number in numbers)
+
+
+def font_tables() -> dict[str, bytes]:
+    """A font with four glyphs: nothing, a triangle for "A", two of them for "B", and a space"""
+    triangle = words(1, 0, 0, 500, 700, 2, 0) + b"\1\1\1" + words(0, 500, -250, 0, 0, 700) + bytes(3)
+    two_triangles = words(-1, 0, 0, 1000, 700, 0x23, 1, 0, 0, 0x03, 1, 500, 0) + bytes(2)
+    space, a, b, last = ord(" "), ord("A"), ord("B"), 0xFFFF
+    letters = words(4, 40, 0, 6, 4, 1, 2, space, b, last, 0, space, a, last, 3 - space, 1 - a, 1, 0, 0, 0)
+    # The number of each name, and which part of the text it is
+    names = b"".join(words(3, 1, 0x409, *name) for name in ((1, 10, 0), (2, 14, 10), (4, 10, 0), (5, 2, 24), (6, 10, 0)))
+    return {
+        "OS/2": words(4, 600, 400, 5, 0, 650, 600, 0, 75, 650, 600, 0, 350, 50, 300, *[0] * 7, 1, *[0] * 6, 0x4142, 0x4344, 0x40, space, b, 800, -200, 0, 800, 200, 1, 0, 500, 700, 0, space, 0, 0, 0),
+        "cmap": words(0, 1, 3, 1, 0, 12) + letters,
+        "glyf": triangle + two_triangles,
+        "head": words(1, 0, 1, 0, 0, 0, 0x5F0F, 0x3CF5, 3, 1000, *[0] * 10, 1000, 700, 0, 8, 2, 0, 0),
+        "hhea": words(1, 0, 800, -200, 0, 1100, 0, 0, 1000, 1, *[0] * 7, 3),
+        "hmtx": words(300, 0, 600, 0, 1100, 0, 0),
+        "loca": words(0, 0, 16, 30, 30),
+        "maxp": words(1, 0, 4, 3, 1, 6, 2, 1, *[0] * 6, 2, 1),
+        "name": words(0, 5, 66) + names + "SmallRegular1".encode("utf-16-be"),
+        "post": words(3, 0, 0, 0, -100, 50, *[0] * 10),
+    }  # fmt: skip
+
+
+def long_words(*numbers: int) -> bytes:
+    return b"".join(number.to_bytes(4, "big") for number in numbers)
+
+
+def font_file(tables: dict[str, bytes], flavor: bytes = b"\0\1\0\0") -> bytes:
+    def sum_of(data: bytes) -> int:
+        return sum(int.from_bytes(data[i : i + 4], "big") for i in range(0, len(data), 4)) & 0xFFFFFFFF
+
+    exponent = len(tables).bit_length() - 1
+    directory = flavor + words(len(tables), 16 << exponent, exponent, 16 * len(tables) - (16 << exponent))
+    content, first = b"", 12 + 16 * len(tables)
+    for name in sorted(tables, key=str.encode):
+        table = tables[name] + bytes(-len(tables[name]) % 4)
+        directory += name.encode() + long_words(sum_of(table), first + len(content), len(tables[name]))
+        content += table
+    file = directory + content
+    # With this number in `head`, the sum of the whole file is always the same.
+    at = place_of(file, "head") + 8
+    return file[:at] + long_words((0xB1B0AFBA - sum_of(file)) & 0xFFFFFFFF) + file[at + 4 :]
+
+
+def place_of(font: bytes, table: str) -> int:
+    return int.from_bytes(font[font.index(table.encode()) + 8 :][:4], "big")
+
+
+def with_place(font: bytes, table: str, place: int) -> bytes:
+    """The same font, but it says that the table is somewhere else"""
+    at = font.index(table.encode()) + 8
+    return font[:at] + long_words(place) + font[at + 4 :]
+
+
+def packed_font_file(tables: dict[str, bytes]) -> bytes:
+    """The font as WOFF 1.0. Only `post` is really packed, and always in the same way, whichever zlib this computer has."""
+    packed_post = bytes.fromhex("78da636066 0083ff73188c18 b000002a8301d1")
+    assert zlib.decompress(packed_post) == tables["post"]
+    directory, content, first = b"", b"", 44 + 20 * len(tables)
+    for name in sorted(tables, key=str.encode):
+        table = packed_post if name == "post" else tables[name]
+        directory += name.encode() + long_words(first + len(content), len(table), len(tables[name]), 0)
+        content += table + bytes(-len(table) % 4)
+    size = len(font_file(tables))
+    return b"wOFF\0\1\0\0" + long_words(first + len(content)) + words(len(tables), 0) + long_words(size) + bytes(24) + directory + content
+
+
+def cff_table(program: bytes) -> bytes:
+    """Another kind of outlines. Each glyph is a small program, and `program` is the one for "A" and "B"."""
+
+    def index(*pieces: bytes) -> bytes:
+        ends = [1 + sum(map(len, pieces[:i])) for i in range(len(pieces) + 1)]
+        return words(len(pieces)) + (b"\2" + words(*ends) + b"".join(pieces) if pieces else b"")
+
+    def beginning(programs_at: int, private_at: int) -> bytes:
+        # Each number has five bytes, so the length is always the same.
+        numbers = [b"\x1d" + long_words(number) for number in (programs_at, 0, private_at)]
+        return b"\1\0\4\2" + index(b"Small") + index(numbers[0] + b"\x11" + numbers[1] + numbers[2] + b"\x12") + index() + index()
+
+    programs = index(b"\x0e", program, program, b"\x0e")
+    start = len(beginning(0, 0))
+    return beginning(start, start + len(programs)) + programs
+
+
 def generate_resources_suite(out_dir: Path) -> dict[str, Any]:
     app, cdn, other = "https://app.example", "https://cdn.example", "https://other.example"
     names = {"image": "a.png", "font": "a.ttf", "model": "a.usdz", "video": "a.mp4"}
     media_types = {"image": "image/png", "font": "font/ttf", "model": "model/vnd.usdz+zip", "video": "video/mp4"}
     anybody = {"Access-Control-Allow-Origin": "*"}
     scenarios: list[dict[str, Any]] = []
+
+    # A program draws its lines with pairs of steps, and ends.
+    def steps(*numbers: int) -> bytes:
+        return b"".join(b"\x1c" + words(number) for number in numbers)
+
+    good = font_tables()
+    triangle = steps(0, 0) + b"\x15" + steps(500, 0, -250, 700) + b"\x05"
+    small_maxp = {name: table for name, table in good.items() if name not in ("glyf", "loca")} | {"maxp": b"\0\0\x50\0" + words(4)}
+    fonts = {
+        "good": font_file(good),
+        "woff": packed_font_file(good),
+        "cff": font_file(small_maxp | {"CFF ": cff_table(triangle + b"\x0e")}, b"OTTO"),
+        "with_hints": font_file(good | {"cvt ": words(50), "fpgm": b"\xb0\0\x2c\x2d", "prep": b"\xb0\0\x18", "gasp": words(1, 1, 0xFFFF, 15)}),
+        "with_a_broken_layout": font_file(good | {"GPOS": words(1, 0, 999, 999, 999)}),
+        "with_an_unknown_table": font_file(good | {"Abcd": b"What is this?"}),
+        "table_behind_the_end": with_place(font_file(good), "glyf", 0x7FFFFFFC),
+        "two_tables_in_one_place": with_place(font_file(good), "glyf", place_of(font_file(good), "cmap")),
+        "glyph_in_itself": font_file(good | {"glyf": good["glyf"][:44] + words(2) + good["glyf"][46:]}),
+        "letter_without_a_glyph": font_file(good | {"cmap": good["cmap"][:42] + words(9 - ord("A")) + good["cmap"][44:]}),
+        "without_letters": font_file({name: table for name, table in good.items() if name != "cmap"}),
+        "half_of_it": font_file(good)[:350],
+        "endless_program": font_file(small_maxp | {"CFF ": cff_table(triangle)}, b"OTTO"),
+        "page": b"<!doctype html><title>Not found</title>",
+    }
 
     # What happens, one after the other
     def server_gets(url: str, **headers: str) -> dict[str, Any]:
@@ -7629,6 +7742,13 @@ def generate_resources_suite(out_dir: Path) -> dict[str, Any]:
     def content(text: str, id: int = 1) -> dict[str, Any]:
         return client(1, id, bytes=text)
 
+    def whole(kind: str, id: int = 1, font: str = "good") -> dict[str, Any]:
+        """All bytes of a file. The engine writes a font anew, so only its tables are the same everywhere."""
+        if kind != "font":
+            return content(kind, id)
+        tables = {"cff": small_maxp | {"CFF ": b""}, "with_hints": [*good, "cvt ", "fpgm", "gasp", "prep"], "with_a_broken_layout": [*good, "GPOS"]}
+        return client(1, id, tables=sorted(tables.get(font, good), key=str.encode))
+
     end = client(2)
     console = {"client_gets": {"event_kind": 4}}
     refused = [console, client(3, reason=1)]
@@ -7637,6 +7757,8 @@ def generate_resources_suite(out_dir: Path) -> dict[str, Any]:
     # What somebody does
     def file(kind: str, body: str | None = None, status: int = 200, **more: Any) -> dict[str, Any]:
         headers = {"Content-Type": media_types[kind], **more.pop("headers", {})}
+        if kind == "font":
+            return {"status": status, "headers": headers, "font": "good", **more}
         return {"status": status, "headers": headers, "body": kind if body is None else body, **more}
 
     def redirect(location: str, status: int = 302, headers: dict[str, str] | None = None) -> dict[str, Any]:
@@ -7650,7 +7772,7 @@ def generate_resources_suite(out_dir: Path) -> dict[str, Any]:
 
     def comes(kind: str, url: str, id: int = 1, **headers: str) -> list[dict[str, Any]]:
         """Everything that happens if the file loads"""
-        return [server_gets(url, **headers), answer(url, media_types[kind], id=id), content(kind, id), client(2, id)]
+        return [server_gets(url, **headers), answer(url, media_types[kind], id=id), whole(kind, id), client(2, id)]
 
     def step(action: dict[str, Any], *expected: dict[str, Any]) -> dict[str, Any]:
         return {**action, "answers": [], "expected": list(expected)}
@@ -7661,9 +7783,10 @@ def generate_resources_suite(out_dir: Path) -> dict[str, Any]:
         asked = [line["server_gets"] for line in steps[0]["expected"] if "server_gets" in line]
         if in_a_browser and steps[0]["kind"] == "font" and asked:
             if any("origin" in request for request in asked):
-                differs["WebKit"] = "This one asks no website for a permission."
+                loads_it = "font" in steps[0]["answers"][-1] and steps[0]["expected"][-1] != end
+                differs["WebKit"] = f"This one asks no website for a permission{', and loads the font' if loads_it else ''}."
             else:
-                differs["Chrome"] = "This one also tells the own website for which page the font is."
+                differs["Chrome"] = "This one also says for which page it asks the own website."
         differs_in = {"differs_in": differs} if in_a_browser else {}
         scenarios.append({"id": name, "description": description, "in_a_browser": in_a_browser, **differs_in, "headers": of_page, "steps": list(steps)})
 
@@ -7724,10 +7847,11 @@ def generate_resources_suite(out_dir: Path) -> dict[str, Any]:
     pixel_comes = [answer("", "image/png", size=5), content("black"), end]
     data("image", "image", pixel, "An image in its address. `url` is empty then.", *pixel_comes, in_a_browser=True)
     data("image_as_text", "image", "DATA:Image/GIF;a=b,GIF89a%3F?", "It does not have to be Base64.", answer("", "image/gif", size=8), content("GIF89a??"), end)
-    data("font", "font", "data:font/ttf;base64,dHRm", "A font in its address", answer("", "font/ttf", size=3), content("ttf"), end)
+    font_url = f"data:font/ttf;base64,{base64.b64encode(fonts['good']).decode()}"
+    data("font", "font", font_url, "A font in its address", answer("", "font/ttf"), whole("font"), end, in_a_browser=True)
     data("allowed", "image", pixel, "`data:` has to be in the policy.", *pixel_comes, policy="img-src 'self' data:", in_a_browser=True)
     data("forbidden", "image", pixel, "`'self'` does not stand for it.", *refused, policy="img-src 'self'", in_a_browser=True)
-    data("not_everything", "image", pixel, "Neither does `*`.", *refused, policy="img-src *", in_a_browser=True, WebKit="Here, `*` also stands for `data:`.")
+    data("not_everything", "image", pixel, "Neither does `*`.", *refused, policy="img-src *", in_a_browser=True, WebKit="Here, `*` also stands for `data:`, so this one loads the image.")
     data("svg", "image", "data:image/svg+xml,<svg/>", "An image that is not made of pixels", *refused)
     data("not_an_image", "image", "data:text/html,<b>Hi</b>", "This is no image.", *refused)
     data("image_as_a_font", "font", pixel, "This is no font.", *refused)
@@ -7767,7 +7891,7 @@ def generate_resources_suite(out_dir: Path) -> dict[str, Any]:
         needs_it = kind in ("font", "model")
         headers = {} if allows is None else {"Access-Control-Allow-Origin": allows}
         asks = server_gets(url, **({"origin": app} if needs_it else {}))
-        rest = [answer(url, media_types[kind]), content(kind), end] if is_allowed else refused
+        rest = [answer(url, media_types[kind]), whole(kind), end] if is_allowed else refused
         add(f"permission__{name}", description, wants(kind, url, asks, *rest, answers=[file(kind, headers=headers)]), in_a_browser=kind != "model")
 
     permission("font", "font", None, False, "A font needs the permission of its website.")
@@ -7790,7 +7914,7 @@ def generate_resources_suite(out_dir: Path) -> dict[str, Any]:
         ("back_home_for_everybody", anybody, f"{app}/a.ttf", anybody, "null", True, "The permission for everybody"),
     ):  # fmt: skip
         asks = [] if by_redirect is None else [server_gets(target, origin=origin)]
-        rest = [answer(target, "font/ttf"), content("font"), end] if is_allowed else refused
+        rest = [answer(target, "font/ttf"), whole("font"), end] if is_allowed else refused
         answers = [redirect(target, headers=by_redirect), file("font", headers=by_target)]
         add(f"permission__redirect_{name}", description, wants("font", f"{cdn}/a.ttf", font_first, *asks, *rest, answers=answers), in_a_browser=True)
 
@@ -7884,6 +8008,35 @@ def generate_resources_suite(out_dir: Path) -> dict[str, Any]:
     add("answer__nobody", "The server does not answer.", wants("image", "/silent.png", server_gets(f"{app}/silent.png"), silence, answers=[{"ending": "nothing"}]))
     add("answer__no_server", "There is no server.", wants("image", "https://nowhere.example/a.png", console, silence, answers=[]))
 
+    # ---- The check of a font
+
+    damaged = [console, client(3, reason=3)]
+    own_font = server_gets(f"{app}/a.ttf")
+    def font(name: str, description: str, is_good: bool = True, type: str = "font/ttf", **more: Any) -> None:
+        rest = [answer(f"{app}/a.ttf", type), whole("font", font=name), end] if is_good else damaged
+        differs = {"WebKit": more.pop("WebKit")} if "WebKit" in more else {}
+        add(f"font__{name}", description, wants("font", "/a.ttf", own_font, *rest, answers=[file("font", font=name)]), in_a_browser=True, **differs)
+
+    looks_at_less = "This one looks at less, and loads the font."
+    font("woff", "Whatever the server sends, the client gets SFNT.")
+    font("cff", "The outlines of this font are small programs.", type="font/otf")
+    font("with_hints", "Hints for small screens stay in the font.")
+    font("with_a_broken_layout", "The engine does not look into the tables for layout. A client whose own code reads them has to check them.")
+    font("with_an_unknown_table", "Nobody needs this table, so the client does not get it.")
+    font("table_behind_the_end", "The outlines begin far behind the end of the file.", False)
+    font("two_tables_in_one_place", "Two tables cannot be at the same place.", False, WebKit=looks_at_less)
+    font("glyph_in_itself", "A program would never be done with this glyph.", False, WebKit=looks_at_less)
+    font("letter_without_a_glyph", "A letter leads to a glyph that does not exist.", False, WebKit=looks_at_less)
+    font("without_letters", "Without this table, nobody knows which glyph a letter has.", False, WebKit=looks_at_less)
+    font("half_of_it", "The rest of the file is missing.", False)
+    font("endless_program", "The program of a glyph has no end.", False, WebKit=looks_at_less)
+    font("page", "This is no font at all.", False)
+    add("font__not_found", "No browser uses a font that comes with an error. So its bytes do not come.",
+        wants("font", "/a.ttf", own_font, answer(f"{app}/a.ttf", "font/ttf", 404), end, answers=[file("font", status=404)]), in_a_browser=True)  # fmt: skip
+    add("font__bit_by_bit", "The client hears nothing until the whole font is there.",
+        wants("font", "/a.ttf", own_font, answers=[file("font", ending="more_follows", font="half_of_it")]),
+        step({"server": "sends", "font": "good", "from": 350, "ending": "complete", "result": "sent"}, answer(f"{app}/a.ttf", "font/ttf"), whole("font"), end))  # fmt: skip
+
     # ---- The parts of a video
 
     film, part = f"{app}/a.mp4", {"Content-Range": "bytes 5-7/90", "Content-Length": "3"}
@@ -7967,7 +8120,9 @@ def generate_resources_suite(out_dir: Path) -> dict[str, Any]:
         "vml": vml,
         "cached_description": "What the cache of the page has. It answers if there is no network.",
         "cached": {"url": cached, "answer": file("image", "cached")},
-        "scenarios_description": "`wants` is a call of `load_resource`. `element` is the `id` of the element that shows the file, `font in the head` for the `<FontFace>` there, `nobody` for an ID that no element has, and null for a screen of the app. With `knows_it`, the client gives back the `version` of the file that it has. `asks` is a call of `check_resources` with `base` and `urls`, and `allowed` is its answer. With `cancels_after_part`, it cancels the file as soon as it gets this `part`, and before it returns from the event. `answers` are what the server sends, one after the other. If there are not enough, the server answers with a later step. `body_size` stands for so many letters `a`, and the ending `nothing` for a server that does not answer. `expected` lists what happens after each step, one after the other. The engine can divide the bytes as it likes. So `bytes` has all that come one after the other, and `count` says how many there are if they are more than 100. `has_version` says whether the client gets a `version`. With `in_a_browser`, Chrome, Firefox and WebKit do the same: they ask the same servers, and they show the file or not. `differs_in` names the browsers that do something else.",
+        "fonts_description": "The fonts that the servers send, in Base64. The good one has a triangle for \"A\", two of them for \"B\", and nothing for a space.",
+        "fonts": {name: base64.b64encode(data).decode() for name, data in fonts.items()},
+        "scenarios_description": "`wants` is a call of `load_resource`. `element` is the `id` of the element that shows the file, `font in the head` for the `<FontFace>` there, `nobody` for an ID that no element has, and null for a screen of the app. With `knows_it`, the client gives back the `version` of the file that it has. `asks` is a call of `check_resources` with `base` and `urls`, and `allowed` is its answer. With `cancels_after_part`, it cancels the file as soon as it gets this `part`, and before it returns from the event. `answers` are what the server sends, one after the other. If there are not enough, the server answers with a later step. `body_size` stands for so many letters `a`, and the ending `nothing` for a server that does not answer. `expected` lists what happens after each step, one after the other. The engine can divide the bytes as it likes. So `bytes` has all that come one after the other, and `count` says how many there are if they are more than 100. It writes each font anew, so `tables` only says which tables the client finds in it, and `size` is the size of the new file. With `font`, a server sends one of `fonts`, and with `from`, only what begins there. `has_version` says whether the client gets a `version`. With `in_a_browser`, Chrome, Firefox and WebKit do the same: they ask the same servers, and they show the file or not. `differs_in` names the browsers that do something else: with `asks` in its text, one sends other requests, with `loads`, it shows a file that the client does not get, and with `plays`, it knows no streams.",
         "scenarios": scenarios,
     }
     write_json(out_dir / "resources" / "resources.json", doc)

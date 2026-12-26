@@ -313,8 +313,8 @@
       "json": "host_event_resource.json",
       "record_kind": "ResourceEventBundle",
       "event_kind": 21,
-      "byte_length": 335,
-      "sha256": "056d9ff3a6cecff66eacd79f33f8b6801fde554f50b23230883196a292302b8f"
+      "byte_length": 357,
+      "sha256": "811a3b8e90ef669591eb29dd2d48c8b236044809fb92e3b5cddcc3fae1601333"
     },
     {
       "name": "client_profile",
@@ -512,9 +512,9 @@
       "expected_errors": [
         "InvalidTag"
       ],
-      "reason": "The reason 3 is unknown; only 0 (no answer) to 2 (too large) are valid.",
+      "reason": "The reason 4 is unknown; only 0 (no answer) to 3 (damaged) are valid.",
       "byte_length": 18,
-      "sha256": "1e560e522e4072e41f228f270685e93eab7d182a39ece29be132c47258d90302"
+      "sha256": "3c0d496b3c4ed6c2663ab9805aebd7236b69955e06be2d735ccdf1d72e29e428"
     },
     {
       "name": "invalid_element_state",

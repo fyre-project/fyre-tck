@@ -1194,9 +1194,8 @@ def follow_link(browser: Browser, site: Site, url: str, response: Response, pati
     return wait_for("something", lambda: what_happens() or (("changes_nothing", "") if time.monotonic() > end else None))
 
 
-# An image and a font that every browser can read. None of them has to play a video.
+# An image that every browser can read. None of them has to play a video.
 IMAGE = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
-FONTS = Path("/System/Library/Fonts/Supplemental")
 SHOWS_A_FILE = """void (() => {
   const [kind, url] = %s;
   window.kit = {result: null};
@@ -1242,21 +1241,21 @@ def website_and_path(url: str) -> tuple[str, str]:
     return re.fullmatch(r"https://(\w+)\.example(/.*)", url).groups()
 
 
-def show_a_file(browser: Browser, app: Site, scenario: dict[str, Any]) -> list[str]:
+def show_a_file(browser: Browser, app: Site, scenario: dict[str, Any], fonts: dict[str, str]) -> list[str]:
     """What is different from the scenario: which websites get a request, for which page, and whether the file loads."""
     (step,) = scenario["steps"]
     with page_of(browser, app, scenario) as (sites, here):
 
         def answers_with(answer: dict[str, Any]) -> Response:
-            font = min(FONTS.glob("*.ttf"), key=lambda path: path.stat().st_size)
-            body = {"image/png": IMAGE, "font/ttf": font.read_bytes()}.get(answer["headers"].get("Content-Type", ""), answer["body"].encode())
+            is_image = answer["headers"].get("Content-Type") == "image/png"
+            body = IMAGE if is_image else base64.b64decode(fonts[answer["font"]]) if "font" in answer else answer["body"].encode()
             return Response(body, {name: here(value) for name, value in answer["headers"].items()}, answer["status"])
 
         wanted = [line["server_gets"] for line in step["expected"] if "server_gets" in line]
         for request, answer in zip(wanted, step["answers"]):
             name, path = website_and_path(request["url"])
             sites[name].pages[path] = answers_with(answer)
-        url = f"data:image/png;base64,{base64.b64encode(IMAGE).decode()}" if step["url"].startswith("data:") else here(step["url"])
+        url = f"data:image/png;base64,{base64.b64encode(IMAGE).decode()}" if step["url"].startswith("data:image/") else here(step["url"])
         browser.evaluate(SHOWS_A_FILE % json.dumps([step["kind"], url]))
         (loads,) = wait_for("the file", lambda: try_to_ask(browser, "kit.result"))
         time.sleep(0.2)
@@ -1272,7 +1271,8 @@ def show_a_file(browser: Browser, app: Site, scenario: dict[str, Any]) -> list[s
             for request in wanted
         }
         lines = [] if found == expected else [f"asks {sorted(found)}, and {sorted(expected)} in the case"]
-        is_loaded = step["expected"][-1]["client_gets"]["part"] == 2
+        parts = [line["client_gets"].get("part") for line in step["expected"] if "client_gets" in line]
+        is_loaded = 1 in parts and parts[-1] == 2
         if step["kind"] != "video" and loads != is_loaded:
             lines.append("loads it, but not in the case" if loads else "does not load it, but in the case it does")
         return lines
@@ -1295,7 +1295,7 @@ def play_a_stream(browser: Browser, app: Site, scenario: dict[str, Any]) -> list
     (step,) = scenario["steps"]
     with page_of(browser, app, scenario) as (sites, here):
         if not browser.ask("document.createElement('video').canPlayType('application/vnd.apple.mpegurl')"):
-            return ["it plays no streams"]
+            return ["plays no streams"]
         browser.evaluate(PLAYS_STREAMS)
         lines = []
         for number, (part, is_allowed) in enumerate(zip(step["urls"], step["allowed"])):
@@ -1353,6 +1353,8 @@ class Case(NamedTuple):
     differences: Callable[[Browser, Site], list[str]]
     opens_a_window: bool = False
     only_in: str | None = None
+    # Whether the text in `differs_in` stands for all of these differences
+    explains: Callable[[str, list[str]], bool] = lambda text, lines: True
 
 
 def form_case(case: dict[str, Any]) -> Case:
@@ -1431,9 +1433,17 @@ def name_case(case: dict[str, Any]) -> Case:
     return Case(case["id"], "4.6.6", {}, compare_with)
 
 
-def resource_case(scenario: dict[str, Any]) -> Case:
-    run = play_a_stream if scenario["steps"][0]["client"] == "asks" else show_a_file
-    return Case(scenario["id"], "Fetch, CSP", scenario["differs_in"], lambda *place: run(*place, scenario))
+def resource_case(scenario: dict[str, Any], fonts: dict[str, str]) -> Case:
+    def run(*place: Any) -> list[str]:
+        is_stream = scenario["steps"][0]["client"] == "asks"
+        return play_a_stream(*place, scenario) if is_stream else show_a_file(*place, scenario, fonts)
+
+    def explains(text: str, lines: list[str]) -> bool:
+        """The text has the word with which each line begins: `asks` for other requests, `loads` for a file that only loads here, and
+        `plays` for streams."""
+        return {word for word in ("asks", "loads", "plays") if word in text.split()} == {line.split()[0] for line in lines}
+
+    return Case(scenario["id"], "Fetch, CSP", scenario["differs_in"], run, explains=explains)
 
 
 def policy_case(case: dict[str, Any]) -> Case:
@@ -1447,7 +1457,7 @@ def load_cases(suite: str) -> list[Case]:
     folder = {"resources": "resources", "policies": "vss", "debug_server": "security"}.get(suite, "navigation")
     document = json.loads((FIXTURES / folder / f"{suite}.json").read_text(encoding="utf-8"))
     if suite == "resources":
-        return [resource_case(scenario) for scenario in document["scenarios"] if scenario["in_a_browser"]]
+        return [resource_case(scenario, document["fonts"]) for scenario in document["scenarios"] if scenario["in_a_browser"]]
     if suite == "policies":
         return [policy_case(case) for case in document["cases"]]
     if suite == "debug_server":
@@ -1485,7 +1495,7 @@ def compare(kind: type[Browser], cases: list[Case]) -> bool:
             except OSError as error:
                 raise SystemExit(f"{browser.name} no longer answers since {case.name}: {error}") from error
             is_known = browser.name in case.differs_in
-            if lines and is_known:
+            if lines and is_known and case.explains(case.differs_in[browser.name], lines):
                 known.append(f"  {case.name}: {case.differs_in[browser.name]}")
             elif lines:
                 problems.append("\n".join([f"  {case.name} ({case.standard})", *(f"      {line}" for line in lines)]))

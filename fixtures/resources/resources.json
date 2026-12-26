@@ -16,7 +16,24 @@
       "body": "cached"
     }
   },
-  "scenarios_description": "`wants` is a call of `load_resource`. `element` is the `id` of the element that shows the file, `font in the head` for the `<FontFace>` there, `nobody` for an ID that no element has, and null for a screen of the app. With `knows_it`, the client gives back the `version` of the file that it has. `asks` is a call of `check_resources` with `base` and `urls`, and `allowed` is its answer. With `cancels_after_part`, it cancels the file as soon as it gets this `part`, and before it returns from the event. `answers` are what the server sends, one after the other. If there are not enough, the server answers with a later step. `body_size` stands for so many letters `a`, and the ending `nothing` for a server that does not answer. `expected` lists what happens after each step, one after the other. The engine can divide the bytes as it likes. So `bytes` has all that come one after the other, and `count` says how many there are if they are more than 100. `has_version` says whether the client gets a `version`. With `in_a_browser`, Chrome, Firefox and WebKit do the same: they ask the same servers, and they show the file or not. `differs_in` names the browsers that do something else.",
+  "fonts_description": "The fonts that the servers send, in Base64. The good one has a triangle for \"A\", two of them for \"B\", and nothing for a space.",
+  "fonts": {
+    "good": "AAEAAAAKAIAAAwAgT1MvMlNDTbQAAACsAAAAYGNtYXAAdwA7AAABDAAAADRnbHlmt3kO/AAAAUAAAAA8aGVhZGL+Q6EAAAF8AAAANmhoZWEHCgOIAAABtAAAACRobXR4B9AAAAAAAdgAAAAObG9jYQAuAB4AAAHoAAAACm1heHAACgALAAAB9AAAACBuYW1lAusW+wAAAhQAAABccG9zdP+fADIAAAJwAAAAIAAEAlgBkAAFAAACigJYAAAASwKKAlgAAAFeADIBLAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAABBQkNEAEAAIABCAyD/OAAAAyAAyAABAAAB9AK8AAAAIAAAAAAAAAAAAAEAAwABAAAADAAEACgAAAAGAAQAAQACACAAQv//AAAAIABB////4//AAAEAAAAAAAAAAQAAAAAB9AK8AAIAAAEBAQAAAfT/BgAAAAACvAAAAP//AAAAAAPoArwAIwABAAAAAAADAAEB9AAAAAAAAQAAAAEAAKX9JBlfDzz1AAMD6AAAAAAAAAAAAAAAAAAAAAAAAAAAA+gCvAAAAAgAAgAAAAAAAAABAAADIP84AAAETAAAAAAD6AABAAAAAAAAAAAAAAAAAAAAAwEsAAACWAAABEwAAAAAAAAAAAAAABAAHgAeAAAAAQAAAAQAAwABAAYAAgABAAAAAAAAAAAAAAAAAAIAAQAAAAUAQgADAAEECQABAAoAAAADAAEECQACAA4ACgADAAEECQAEAAoAAAADAAEECQAFAAIAGAADAAEECQAGAAoAAABTAG0AYQBsAGwAUgBlAGcAdQBsAGEAcgAxAAMAAAAAAAD/nAAyAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    "woff": "d09GRgABAAAAAALMAAoAAAAAApAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABPUy8yAAAA9AAAAGAAAABgAAAAAGNtYXAAAAFUAAAANAAAADQAAAAAZ2x5ZgAAAYgAAAA8AAAAPAAAAABoZWFkAAABxAAAADYAAAA2AAAAAGhoZWEAAAH8AAAAJAAAACQAAAAAaG10eAAAAiAAAAAOAAAADgAAAABsb2NhAAACMAAAAAoAAAAKAAAAAG1heHAAAAI8AAAAIAAAACAAAAAAbmFtZQAAAlwAAABcAAAAXAAAAABwb3N0AAACuAAAABMAAAAgAAAAAAAEAlgBkAAFAAACigJYAAAASwKKAlgAAAFeADIBLAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAABBQkNEAEAAIABCAyD/OAAAAyAAyAABAAAB9AK8AAAAIAAAAAAAAAAAAAEAAwABAAAADAAEACgAAAAGAAQAAQACACAAQv//AAAAIABB////4//AAAEAAAAAAAAAAQAAAAAB9AK8AAIAAAEBAQAAAfT/BgAAAAACvAAAAP//AAAAAAPoArwAIwABAAAAAAADAAEB9AAAAAAAAQAAAAEAAAAAAABfDzz1AAMD6AAAAAAAAAAAAAAAAAAAAAAAAAAAA+gCvAAAAAgAAgAAAAAAAAABAAADIP84AAAETAAAAAAD6AABAAAAAAAAAAAAAAAAAAAAAwEsAAACWAAABEwAAAAAAAAAAAAAABAAHgAeAAAAAQAAAAQAAwABAAYAAgABAAAAAAAAAAAAAAAAAAIAAQAAAAUAQgADAAEECQABAAoAAAADAAEECQACAA4ACgADAAEECQAEAAoAAAADAAEECQAFAAIAGAADAAEECQAGAAoAAABTAG0AYQBsAGwAUgBlAGcAdQBsAGEAcgAxeNpjYGYAg/9zGIwYsAAAKoMB0QA=",
+    "cff": "T1RUTwAJAIAAAwAQQ0ZGINTCynUAAACcAAAAZU9TLzJTQ020AAABBAAAAGBjbWFwAHcAOwAAAWQAAAA0aGVhZGL+Q6EAAAGYAAAANmhoZWEHCgOIAAAB0AAAACRobXR4B9AAAAAAAfQAAAAObWF4cAAEUAAAAAIEAAAABm5hbWUC6xb7AAACDAAAAFxwb3N0/58AMgAAAmgAAAAgAQAEAgABAgABAAZTbWFsbAABAgABABIdAAAALBEdAAAAAB0AAABlEgAAAAAABAIAAQACABcALAAtDhwAABwAABUcAfQcAAAc/wYcArwFDhwAABwAABUcAfQcAAAc/wYcArwFDg4AAAAABAJYAZAABQAAAooCWAAAAEsCigJYAAABXgAyASwAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAQUJDRABAACAAQgMg/zgAAAMgAMgAAQAAAfQCvAAAACAAAAAAAAAAAAABAAMAAQAAAAwABAAoAAAABgAEAAEAAgAgAEL//wAAACAAQf///+P/wAABAAAAAAAAAAEAAAABAACtFFFkXw889QADA+gAAAAAAAAAAAAAAAAAAAAAAAAAAAPoArwAAAAIAAIAAAAAAAAAAQAAAyD/OAAABEwAAAAAA+gAAQAAAAAAAAAAAAAAAAAAAAMBLAAAAlgAAARMAAAAAAAAAABQAAAEAAAAAAAFAEIAAwABBAkAAQAKAAAAAwABBAkAAgAOAAoAAwABBAkABAAKAAAAAwABBAkABQACABgAAwABBAkABgAKAAAAUwBtAGEAbABsAFIAZQBnAHUAbABhAHIAMQADAAAAAAAA/5wAMgAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "with_hints": "AAEAAAAOAIAAAwBgT1MvMlNDTbQAAADsAAAAYGNtYXAAdwA7AAABTAAAADRjdnQgADIAAAAAAYAAAAACZnBnbbAALC0AAAGEAAAABGdhc3AAAAAQAAABiAAAAAhnbHlmt3kO/AAAAZAAAAA8aGVhZGL+Q6EAAAHMAAAANmhoZWEHCgOIAAACBAAAACRobXR4B9AAAAAAAigAAAAObG9jYQAuAB4AAAI4AAAACm1heHAACgALAAACRAAAACBuYW1lAusW+wAAAmQAAABccG9zdP+fADIAAALAAAAAIHByZXCwABgAAAAC4AAAAAMABAJYAZAABQAAAooCWAAAAEsCigJYAAABXgAyASwAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAQUJDRABAACAAQgMg/zgAAAMgAMgAAQAAAfQCvAAAACAAAAAAAAAAAAABAAMAAQAAAAwABAAoAAAABgAEAAEAAgAgAEL//wAAACAAQf///+P/wAABAAAAAAAAADIAALAALC0AAQAB//8ADwABAAAAAAH0ArwAAgAAAQEBAAAB9P8GAAAAAAK8AAAA//8AAAAAA+gCvAAjAAEAAAAAAAMAAQH0AAAAAAABAAAAAQAAQ9ncdV8PPPUAAwPoAAAAAAAAAAAAAAAAAAAAAAAAAAAD6AK8AAAACAACAAAAAAAAAAEAAAMg/zgAAARMAAAAAAPoAAEAAAAAAAAAAAAAAAAAAAADASwAAAJYAAAETAAAAAAAAAAAAAAAEAAeAB4AAAABAAAABAADAAEABgACAAEAAAAAAAAAAAAAAAAAAgABAAAABQBCAAMAAQQJAAEACgAAAAMAAQQJAAIADgAKAAMAAQQJAAQACgAAAAMAAQQJAAUAAgAYAAMAAQQJAAYACgAAAFMAbQBhAGwAbABSAGUAZwB1AGwAYQByADEAAwAAAAAAAP+cADIAAAAAAAAAAAAAAAAAAAAAAAAAALAAGAA=",
+    "with_a_broken_layout": "AAEAAAALAIAAAwAwR1BPUwfPA+cAAAC8AAAACk9TLzJTQ020AAAAyAAAAGBjbWFwAHcAOwAAASgAAAA0Z2x5Zrd5DvwAAAFcAAAAPGhlYWRi/kOhAAABmAAAADZoaGVhBwoDiAAAAdAAAAAkaG10eAfQAAAAAAH0AAAADmxvY2EALgAeAAACBAAAAAptYXhwAAoACwAAAhAAAAAgbmFtZQLrFvsAAAIwAAAAXHBvc3T/nwAyAAACjAAAACAAAQAAA+cD5wPnAAAABAJYAZAABQAAAooCWAAAAEsCigJYAAABXgAyASwAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAQUJDRABAACAAQgMg/zgAAAMgAMgAAQAAAfQCvAAAACAAAAAAAAAAAAABAAMAAQAAAAwABAAoAAAABgAEAAEAAgAgAEL//wAAACAAQf///+P/wAABAAAAAAAAAAEAAAAAAfQCvAACAAABAQEAAAH0/wYAAAAAArwAAAD//wAAAAAD6AK8ACMAAQAAAAAAAwABAfQAAAAAAAEAAAABAABPDcsKXw889QADA+gAAAAAAAAAAAAAAAAAAAAAAAAAAAPoArwAAAAIAAIAAAAAAAAAAQAAAyD/OAAABEwAAAAAA+gAAQAAAAAAAAAAAAAAAAAAAAMBLAAAAlgAAARMAAAAAAAAAAAAAAAQAB4AHgAAAAEAAAAEAAMAAQAGAAIAAQAAAAAAAAAAAAAAAAACAAEAAAAFAEIAAwABBAkAAQAKAAAAAwABBAkAAgAOAAoAAwABBAkABAAKAAAAAwABBAkABQACABgAAwABBAkABgAKAAAAUwBtAGEAbABsAFIAZQBnAHUAbABhAHIAMQADAAAAAAAA/5wAMgAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "with_an_unknown_table": "AAEAAAALAIAAAwAwQWJjZCs6PgcAAAC8AAAADU9TLzJTQ020AAAAzAAAAGBjbWFwAHcAOwAAASwAAAA0Z2x5Zrd5DvwAAAFgAAAAPGhlYWRi/kOhAAABnAAAADZoaGVhBwoDiAAAAdQAAAAkaG10eAfQAAAAAAH4AAAADmxvY2EALgAeAAACCAAAAAptYXhwAAoACwAAAhQAAAAgbmFtZQLrFvsAAAI0AAAAXHBvc3T/nwAyAAACkAAAACBXaGF0IGlzIHRoaXM/AAAAAAQCWAGQAAUAAAKKAlgAAABLAooCWAAAAV4AMgEsAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAEFCQ0QAQAAgAEIDIP84AAADIADIAAEAAAH0ArwAAAAgAAAAAAAAAAAAAQADAAEAAAAMAAQAKAAAAAYABAABAAIAIABC//8AAAAgAEH////j/8AAAQAAAAAAAAABAAAAAAH0ArwAAgAAAQEBAAAB9P8GAAAAAAK8AAAA//8AAAAAA+gCvAAjAAEAAAAAAAMAAQH0AAAAAAABAAAAAQAADiVCjl8PPPUAAwPoAAAAAAAAAAAAAAAAAAAAAAAAAAAD6AK8AAAACAACAAAAAAAAAAEAAAMg/zgAAARMAAAAAAPoAAEAAAAAAAAAAAAAAAAAAAADASwAAAJYAAAETAAAAAAAAAAAAAAAEAAeAB4AAAABAAAABAADAAEABgACAAEAAAAAAAAAAAAAAAAAAgABAAAABQBCAAMAAQQJAAEACgAAAAMAAQQJAAIADgAKAAMAAQQJAAQACgAAAAMAAQQJAAUAAgAYAAMAAQQJAAYACgAAAFMAbQBhAGwAbABSAGUAZwB1AGwAYQByADEAAwAAAAAAAP+cADIAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+    "table_behind_the_end": "AAEAAAAKAIAAAwAgT1MvMlNDTbQAAACsAAAAYGNtYXAAdwA7AAABDAAAADRnbHlmt3kO/H////wAAAA8aGVhZGL+Q6EAAAF8AAAANmhoZWEHCgOIAAABtAAAACRobXR4B9AAAAAAAdgAAAAObG9jYQAuAB4AAAHoAAAACm1heHAACgALAAAB9AAAACBuYW1lAusW+wAAAhQAAABccG9zdP+fADIAAAJwAAAAIAAEAlgBkAAFAAACigJYAAAASwKKAlgAAAFeADIBLAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAABBQkNEAEAAIABCAyD/OAAAAyAAyAABAAAB9AK8AAAAIAAAAAAAAAAAAAEAAwABAAAADAAEACgAAAAGAAQAAQACACAAQv//AAAAIABB////4//AAAEAAAAAAAAAAQAAAAAB9AK8AAIAAAEBAQAAAfT/BgAAAAACvAAAAP//AAAAAAPoArwAIwABAAAAAAADAAEB9AAAAAAAAQAAAAEAAKX9JBlfDzz1AAMD6AAAAAAAAAAAAAAAAAAAAAAAAAAAA+gCvAAAAAgAAgAAAAAAAAABAAADIP84AAAETAAAAAAD6AABAAAAAAAAAAAAAAAAAAAAAwEsAAACWAAABEwAAAAAAAAAAAAAABAAHgAeAAAAAQAAAAQAAwABAAYAAgABAAAAAAAAAAAAAAAAAAIAAQAAAAUAQgADAAEECQABAAoAAAADAAEECQACAA4ACgADAAEECQAEAAoAAAADAAEECQAFAAIAGAADAAEECQAGAAoAAABTAG0AYQBsAGwAUgBlAGcAdQBsAGEAcgAxAAMAAAAAAAD/nAAyAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    "two_tables_in_one_place": "AAEAAAAKAIAAAwAgT1MvMlNDTbQAAACsAAAAYGNtYXAAdwA7AAABDAAAADRnbHlmt3kO/AAAAQwAAAA8aGVhZGL+Q6EAAAF8AAAANmhoZWEHCgOIAAABtAAAACRobXR4B9AAAAAAAdgAAAAObG9jYQAuAB4AAAHoAAAACm1heHAACgALAAAB9AAAACBuYW1lAusW+wAAAhQAAABccG9zdP+fADIAAAJwAAAAIAAEAlgBkAAFAAACigJYAAAASwKKAlgAAAFeADIBLAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAABBQkNEAEAAIABCAyD/OAAAAyAAyAABAAAB9AK8AAAAIAAAAAAAAAAAAAEAAwABAAAADAAEACgAAAAGAAQAAQACACAAQv//AAAAIABB////4//AAAEAAAAAAAAAAQAAAAAB9AK8AAIAAAEBAQAAAfT/BgAAAAACvAAAAP//AAAAAAPoArwAIwABAAAAAAADAAEB9AAAAAAAAQAAAAEAAKX9JBlfDzz1AAMD6AAAAAAAAAAAAAAAAAAAAAAAAAAAA+gCvAAAAAgAAgAAAAAAAAABAAADIP84AAAETAAAAAAD6AABAAAAAAAAAAAAAAAAAAAAAwEsAAACWAAABEwAAAAAAAAAAAAAABAAHgAeAAAAAQAAAAQAAwABAAYAAgABAAAAAAAAAAAAAAAAAAIAAQAAAAUAQgADAAEECQABAAoAAAADAAEECQACAA4ACgADAAEECQAEAAoAAAADAAEECQAFAAIAGAADAAEECQAGAAoAAABTAG0AYQBsAGwAUgBlAGcAdQBsAGEAcgAxAAMAAAAAAAD/nAAyAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    "glyph_in_itself": "AAEAAAAKAIAAAwAgT1MvMlNDTbQAAACsAAAAYGNtYXAAdwA7AAABDAAAADRnbHlmt3oO/AAAAUAAAAA8aGVhZGL+Q6EAAAF8AAAANmhoZWEHCgOIAAABtAAAACRobXR4B9AAAAAAAdgAAAAObG9jYQAuAB4AAAHoAAAACm1heHAACgALAAAB9AAAACBuYW1lAusW+wAAAhQAAABccG9zdP+fADIAAAJwAAAAIAAEAlgBkAAFAAACigJYAAAASwKKAlgAAAFeADIBLAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAABBQkNEAEAAIABCAyD/OAAAAyAAyAABAAAB9AK8AAAAIAAAAAAAAAAAAAEAAwABAAAADAAEACgAAAAGAAQAAQACACAAQv//AAAAIABB////4//AAAEAAAAAAAAAAQAAAAAB9AK8AAIAAAEBAQAAAfT/BgAAAAACvAAAAP//AAAAAAPoArwAIwACAAAAAAADAAEB9AAAAAAAAQAAAAEAAKX7JBlfDzz1AAMD6AAAAAAAAAAAAAAAAAAAAAAAAAAAA+gCvAAAAAgAAgAAAAAAAAABAAADIP84AAAETAAAAAAD6AABAAAAAAAAAAAAAAAAAAAAAwEsAAACWAAABEwAAAAAAAAAAAAAABAAHgAeAAAAAQAAAAQAAwABAAYAAgABAAAAAAAAAAAAAAAAAAIAAQAAAAUAQgADAAEECQABAAoAAAADAAEECQACAA4ACgADAAEECQAEAAoAAAADAAEECQAFAAIAGAADAAEECQAGAAoAAABTAG0AYQBsAGwAUgBlAGcAdQBsAGEAcgAxAAMAAAAAAAD/nAAyAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    "letter_without_a_glyph": "AAEAAAAKAIAAAwAgT1MvMlNDTbQAAACsAAAAYGNtYXAAdwBDAAABDAAAADRnbHlmt3kO/AAAAUAAAAA8aGVhZGL+Q6EAAAF8AAAANmhoZWEHCgOIAAABtAAAACRobXR4B9AAAAAAAdgAAAAObG9jYQAuAB4AAAHoAAAACm1heHAACgALAAAB9AAAACBuYW1lAusW+wAAAhQAAABccG9zdP+fADIAAAJwAAAAIAAEAlgBkAAFAAACigJYAAAASwKKAlgAAAFeADIBLAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAABBQkNEAEAAIABCAyD/OAAAAyAAyAABAAAB9AK8AAAAIAAAAAAAAAAAAAEAAwABAAAADAAEACgAAAAGAAQAAQACACAAQv//AAAAIABB////4//IAAEAAAAAAAAAAQAAAAAB9AK8AAIAAAEBAQAAAfT/BgAAAAACvAAAAP//AAAAAAPoArwAIwABAAAAAAADAAEB9AAAAAAAAQAAAAEAAKX9JAlfDzz1AAMD6AAAAAAAAAAAAAAAAAAAAAAAAAAAA+gCvAAAAAgAAgAAAAAAAAABAAADIP84AAAETAAAAAAD6AABAAAAAAAAAAAAAAAAAAAAAwEsAAACWAAABEwAAAAAAAAAAAAAABAAHgAeAAAAAQAAAAQAAwABAAYAAgABAAAAAAAAAAAAAAAAAAIAAQAAAAUAQgADAAEECQABAAoAAAADAAEECQACAA4ACgADAAEECQAEAAoAAAADAAEECQAFAAIAGAADAAEECQAGAAoAAABTAG0AYQBsAGwAUgBlAGcAdQBsAGEAcgAxAAMAAAAAAAD/nAAyAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    "without_letters": "AAEAAAAJAIAAAwAQT1MvMlNDTbQAAACcAAAAYGdseWa3eQ78AAAA/AAAADxoZWFkYv5DoQAAATgAAAA2aGhlYQcKA4gAAAFwAAAAJGhtdHgH0AAAAAABlAAAAA5sb2NhAC4AHgAAAaQAAAAKbWF4cAAKAAsAAAGwAAAAIG5hbWUC6xb7AAAB0AAAAFxwb3N0/58AMgAAAiwAAAAgAAQCWAGQAAUAAAKKAlgAAABLAooCWAAAAV4AMgEsAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAEFCQ0QAQAAgAEIDIP84AAADIADIAAEAAAH0ArwAAAAgAAAAAAAAAAEAAAAAAfQCvAACAAABAQEAAAH0/wYAAAAAArwAAAD//wAAAAAD6AK8ACMAAQAAAAAAAwABAfQAAAAAAAEAAAABAAAKWYl/Xw889QADA+gAAAAAAAAAAAAAAAAAAAAAAAAAAAPoArwAAAAIAAIAAAAAAAAAAQAAAyD/OAAABEwAAAAAA+gAAQAAAAAAAAAAAAAAAAAAAAMBLAAAAlgAAARMAAAAAAAAAAAAAAAQAB4AHgAAAAEAAAAEAAMAAQAGAAIAAQAAAAAAAAAAAAAAAAACAAEAAAAFAEIAAwABBAkAAQAKAAAAAwABBAkAAgAOAAoAAwABBAkABAAKAAAAAwABBAkABQACABgAAwABBAkABgAKAAAAUwBtAGEAbABsAFIAZQBnAHUAbABhAHIAMQADAAAAAAAA/5wAMgAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "half_of_it": "AAEAAAAKAIAAAwAgT1MvMlNDTbQAAACsAAAAYGNtYXAAdwA7AAABDAAAADRnbHlmt3kO/AAAAUAAAAA8aGVhZGL+Q6EAAAF8AAAANmhoZWEHCgOIAAABtAAAACRobXR4B9AAAAAAAdgAAAAObG9jYQAuAB4AAAHoAAAACm1heHAACgALAAAB9AAAACBuYW1lAusW+wAAAhQAAABccG9zdP+fADIAAAJwAAAAIAAEAlgBkAAFAAACigJYAAAASwKKAlgAAAFeADIBLAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAABBQkNEAEAAIABCAyD/OAAAAyAAyAABAAAB9AK8AAAAIAAAAAAAAAAAAAEAAwABAAAADAAEACgAAAAGAAQAAQACACAAQv//AAAAIABB////4//AAAEAAAAAAAAAAQAAAAAB9AK8AAIAAAEBAQAAAfT/BgAAAAACvAA=",
+    "endless_program": "T1RUTwAJAIAAAwAQQ0ZGIJwZvUAAAACcAAAAY09TLzJTQ020AAABAAAAAGBjbWFwAHcAOwAAAWAAAAA0aGVhZGL+Q6EAAAGUAAAANmhoZWEHCgOIAAABzAAAACRobXR4B9AAAAAAAfAAAAAObWF4cAAEUAAAAAIAAAAABm5hbWUC6xb7AAACCAAAAFxwb3N0/58AMgAAAmQAAAAgAQAEAgABAgABAAZTbWFsbAABAgABABIdAAAALBEdAAAAAB0AAABjEgAAAAAABAIAAQACABYAKgArDhwAABwAABUcAfQcAAAc/wYcArwFHAAAHAAAFRwB9BwAABz/BhwCvAUOAAAEAlgBkAAFAAACigJYAAAASwKKAlgAAAFeADIBLAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAABBQkNEAEAAIABCAyD/OAAAAyAAyAABAAAB9AK8AAAAIAAAAAAAAAAAAAEAAwABAAAADAAEACgAAAAGAAQAAQACACAAQv//AAAAIABB////4//AAAEAAAAAAAAAAQAAAAEAAB5ma/BfDzz1AAMD6AAAAAAAAAAAAAAAAAAAAAAAAAAAA+gCvAAAAAgAAgAAAAAAAAABAAADIP84AAAETAAAAAAD6AABAAAAAAAAAAAAAAAAAAAAAwEsAAACWAAABEwAAAAAAAAAAFAAAAQAAAAAAAUAQgADAAEECQABAAoAAAADAAEECQACAA4ACgADAAEECQAEAAoAAAADAAEECQAFAAIAGAADAAEECQAGAAoAAABTAG0AYQBsAGwAUgBlAGcAdQBsAGEAcgAxAAMAAAAAAAD/nAAyAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    "page": "PCFkb2N0eXBlIGh0bWw+PHRpdGxlPk5vdCBmb3VuZDwvdGl0bGU+"
+  },
+  "scenarios_description": "`wants` is a call of `load_resource`. `element` is the `id` of the element that shows the file, `font in the head` for the `<FontFace>` there, `nobody` for an ID that no element has, and null for a screen of the app. With `knows_it`, the client gives back the `version` of the file that it has. `asks` is a call of `check_resources` with `base` and `urls`, and `allowed` is its answer. With `cancels_after_part`, it cancels the file as soon as it gets this `part`, and before it returns from the event. `answers` are what the server sends, one after the other. If there are not enough, the server answers with a later step. `body_size` stands for so many letters `a`, and the ending `nothing` for a server that does not answer. `expected` lists what happens after each step, one after the other. The engine can divide the bytes as it likes. So `bytes` has all that come one after the other, and `count` says how many there are if they are more than 100. It writes each font anew, so `tables` only says which tables the client finds in it, and `size` is the size of the new file. With `font`, a server sends one of `fonts`, and with `from`, only what begins there. `has_version` says whether the client gets a `version`. With `in_a_browser`, Chrome, Firefox and WebKit do the same: they ask the same servers, and they show the file or not. `differs_in` names the browsers that do something else: with `asks` in its text, one sends other requests, with `loads`, it shows a file that the client does not get, and with `plays`, it knows no streams.",
   "scenarios": [
     {
       "id": "image__no_policy",
@@ -410,7 +427,7 @@
                 "Content-Type": "font/ttf",
                 "Access-Control-Allow-Origin": "*"
               },
-              "body": "font"
+              "font": "good"
             }
           ],
           "expected": [
@@ -438,7 +455,18 @@
                 "event_kind": 21,
                 "id": 1,
                 "part": 1,
-                "bytes": "font"
+                "tables": [
+                  "OS/2",
+                  "cmap",
+                  "glyf",
+                  "head",
+                  "hhea",
+                  "hmtx",
+                  "loca",
+                  "maxp",
+                  "name",
+                  "post"
+                ]
               }
             },
             {
@@ -457,7 +485,7 @@
       "description": "A font from the website of the page",
       "in_a_browser": true,
       "differs_in": {
-        "Chrome": "This one also tells the own website for which page the font is."
+        "Chrome": "This one also says for which page it asks the own website."
       },
       "headers": [
         [
@@ -479,7 +507,7 @@
                 "Content-Type": "font/ttf",
                 "Access-Control-Allow-Origin": "*"
               },
-              "body": "font"
+              "font": "good"
             }
           ],
           "expected": [
@@ -506,7 +534,18 @@
                 "event_kind": 21,
                 "id": 1,
                 "part": 1,
-                "bytes": "font"
+                "tables": [
+                  "OS/2",
+                  "cmap",
+                  "glyf",
+                  "head",
+                  "hhea",
+                  "hmtx",
+                  "loca",
+                  "maxp",
+                  "name",
+                  "post"
+                ]
               }
             },
             {
@@ -621,7 +660,7 @@
                 "Content-Type": "font/ttf",
                 "Access-Control-Allow-Origin": "*"
               },
-              "body": "font"
+              "font": "good"
             }
           ],
           "expected": [
@@ -649,7 +688,18 @@
                 "event_kind": 21,
                 "id": 1,
                 "part": 1,
-                "bytes": "font"
+                "tables": [
+                  "OS/2",
+                  "cmap",
+                  "glyf",
+                  "head",
+                  "hhea",
+                  "hmtx",
+                  "loca",
+                  "maxp",
+                  "name",
+                  "post"
+                ]
               }
             },
             {
@@ -705,7 +755,7 @@
       "description": "What counts for other things does not count here.",
       "in_a_browser": true,
       "differs_in": {
-        "Chrome": "This one also tells the own website for which page the font is."
+        "Chrome": "This one also says for which page it asks the own website."
       },
       "headers": [
         [
@@ -727,7 +777,7 @@
                 "Content-Type": "font/ttf",
                 "Access-Control-Allow-Origin": "*"
               },
-              "body": "font"
+              "font": "good"
             }
           ],
           "expected": [
@@ -754,7 +804,18 @@
                 "event_kind": 21,
                 "id": 1,
                 "part": 1,
-                "bytes": "font"
+                "tables": [
+                  "OS/2",
+                  "cmap",
+                  "glyf",
+                  "head",
+                  "hhea",
+                  "hmtx",
+                  "loca",
+                  "maxp",
+                  "name",
+                  "post"
+                ]
               }
             },
             {
@@ -2548,7 +2609,8 @@
     {
       "id": "data__font",
       "description": "A font in its address",
-      "in_a_browser": false,
+      "in_a_browser": true,
+      "differs_in": {},
       "headers": [],
       "steps": [
         {
@@ -2556,7 +2618,7 @@
           "id": 1,
           "element": "image",
           "kind": "font",
-          "url": "data:font/ttf;base64,dHRm",
+          "url": "data:font/ttf;base64,AAEAAAAKAIAAAwAgT1MvMlNDTbQAAACsAAAAYGNtYXAAdwA7AAABDAAAADRnbHlmt3kO/AAAAUAAAAA8aGVhZGL+Q6EAAAF8AAAANmhoZWEHCgOIAAABtAAAACRobXR4B9AAAAAAAdgAAAAObG9jYQAuAB4AAAHoAAAACm1heHAACgALAAAB9AAAACBuYW1lAusW+wAAAhQAAABccG9zdP+fADIAAAJwAAAAIAAEAlgBkAAFAAACigJYAAAASwKKAlgAAAFeADIBLAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAABBQkNEAEAAIABCAyD/OAAAAyAAyAABAAAB9AK8AAAAIAAAAAAAAAAAAAEAAwABAAAADAAEACgAAAAGAAQAAQACACAAQv//AAAAIABB////4//AAAEAAAAAAAAAAQAAAAAB9AK8AAIAAAEBAQAAAfT/BgAAAAACvAAAAP//AAAAAAPoArwAIwABAAAAAAADAAEB9AAAAAAAAQAAAAEAAKX9JBlfDzz1AAMD6AAAAAAAAAAAAAAAAAAAAAAAAAAAA+gCvAAAAAgAAgAAAAAAAAABAAADIP84AAAETAAAAAAD6AABAAAAAAAAAAAAAAAAAAAAAwEsAAACWAAABEwAAAAAAAAAAAAAABAAHgAeAAAAAQAAAAQAAwABAAYAAgABAAAAAAAAAAAAAAAAAAIAAQAAAAUAQgADAAEECQABAAoAAAADAAEECQACAA4ACgADAAEECQAEAAoAAAADAAEECQAFAAIAGAADAAEECQAGAAoAAABTAG0AYQBsAGwAUgBlAGcAdQBsAGEAcgAxAAMAAAAAAAD/nAAyAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
           "answers": [],
           "expected": [
             {
@@ -2567,7 +2629,6 @@
                 "url": "",
                 "status": 200,
                 "type": "font/ttf",
-                "size": 3,
                 "offset": 0,
                 "has_version": false,
                 "can_be_kept": true
@@ -2578,7 +2639,18 @@
                 "event_kind": 21,
                 "id": 1,
                 "part": 1,
-                "bytes": "ttf"
+                "tables": [
+                  "OS/2",
+                  "cmap",
+                  "glyf",
+                  "head",
+                  "hhea",
+                  "hmtx",
+                  "loca",
+                  "maxp",
+                  "name",
+                  "post"
+                ]
               }
             },
             {
@@ -2687,7 +2759,7 @@
       "description": "Neither does `*`.",
       "in_a_browser": true,
       "differs_in": {
-        "WebKit": "Here, `*` also stands for `data:`."
+        "WebKit": "Here, `*` also stands for `data:`, so this one loads the image."
       },
       "headers": [
         [
@@ -4040,7 +4112,7 @@
       "description": "A font needs the permission of its website.",
       "in_a_browser": true,
       "differs_in": {
-        "WebKit": "This one asks no website for a permission."
+        "WebKit": "This one asks no website for a permission, and loads the font."
       },
       "headers": [],
       "steps": [
@@ -4056,7 +4128,7 @@
               "headers": {
                 "Content-Type": "font/ttf"
               },
-              "body": "font"
+              "font": "good"
             }
           ],
           "expected": [
@@ -4105,7 +4177,7 @@
                 "Content-Type": "font/ttf",
                 "Access-Control-Allow-Origin": "*"
               },
-              "body": "font"
+              "font": "good"
             }
           ],
           "expected": [
@@ -4133,7 +4205,18 @@
                 "event_kind": 21,
                 "id": 1,
                 "part": 1,
-                "bytes": "font"
+                "tables": [
+                  "OS/2",
+                  "cmap",
+                  "glyf",
+                  "head",
+                  "hhea",
+                  "hmtx",
+                  "loca",
+                  "maxp",
+                  "name",
+                  "post"
+                ]
               }
             },
             {
@@ -4169,7 +4252,7 @@
                 "Content-Type": "font/ttf",
                 "Access-Control-Allow-Origin": "https://app.example"
               },
-              "body": "font"
+              "font": "good"
             }
           ],
           "expected": [
@@ -4197,7 +4280,18 @@
                 "event_kind": 21,
                 "id": 1,
                 "part": 1,
-                "bytes": "font"
+                "tables": [
+                  "OS/2",
+                  "cmap",
+                  "glyf",
+                  "head",
+                  "hhea",
+                  "hmtx",
+                  "loca",
+                  "maxp",
+                  "name",
+                  "post"
+                ]
               }
             },
             {
@@ -4216,7 +4310,7 @@
       "description": "The permission is for another website.",
       "in_a_browser": true,
       "differs_in": {
-        "WebKit": "This one asks no website for a permission."
+        "WebKit": "This one asks no website for a permission, and loads the font."
       },
       "headers": [],
       "steps": [
@@ -4233,7 +4327,7 @@
                 "Content-Type": "font/ttf",
                 "Access-Control-Allow-Origin": "https://other.example"
               },
-              "body": "font"
+              "font": "good"
             }
           ],
           "expected": [
@@ -4265,7 +4359,7 @@
       "description": "This is not how a website is written.",
       "in_a_browser": true,
       "differs_in": {
-        "WebKit": "This one asks no website for a permission."
+        "WebKit": "This one asks no website for a permission, and loads the font."
       },
       "headers": [],
       "steps": [
@@ -4282,7 +4376,7 @@
                 "Content-Type": "font/ttf",
                 "Access-Control-Allow-Origin": "https://app.example/"
               },
-              "body": "font"
+              "font": "good"
             }
           ],
           "expected": [
@@ -4540,7 +4634,7 @@
       "description": "The website of the page needs no permission.",
       "in_a_browser": true,
       "differs_in": {
-        "Chrome": "This one also tells the own website for which page the font is."
+        "Chrome": "This one also says for which page it asks the own website."
       },
       "headers": [],
       "steps": [
@@ -4556,7 +4650,7 @@
               "headers": {
                 "Content-Type": "font/ttf"
               },
-              "body": "font"
+              "font": "good"
             }
           ],
           "expected": [
@@ -4583,7 +4677,18 @@
                 "event_kind": 21,
                 "id": 1,
                 "part": 1,
-                "bytes": "font"
+                "tables": [
+                  "OS/2",
+                  "cmap",
+                  "glyf",
+                  "head",
+                  "hhea",
+                  "hmtx",
+                  "loca",
+                  "maxp",
+                  "name",
+                  "post"
+                ]
               }
             },
             {
@@ -4675,7 +4780,7 @@
                 "Content-Type": "font/ttf",
                 "Access-Control-Allow-Origin": "https://app.example"
               },
-              "body": "font"
+              "font": "good"
             }
           ],
           "expected": [
@@ -4709,7 +4814,18 @@
                 "event_kind": 21,
                 "id": 1,
                 "part": 1,
-                "bytes": "font"
+                "tables": [
+                  "OS/2",
+                  "cmap",
+                  "glyf",
+                  "head",
+                  "hhea",
+                  "hmtx",
+                  "loca",
+                  "maxp",
+                  "name",
+                  "post"
+                ]
               }
             },
             {
@@ -4728,7 +4844,7 @@
       "description": "A third website does not hear for which page it is.",
       "in_a_browser": true,
       "differs_in": {
-        "WebKit": "This one asks no website for a permission."
+        "WebKit": "This one asks no website for a permission, and loads the font."
       },
       "headers": [],
       "steps": [
@@ -4753,7 +4869,7 @@
                 "Content-Type": "font/ttf",
                 "Access-Control-Allow-Origin": "https://app.example"
               },
-              "body": "font"
+              "font": "good"
             }
           ],
           "expected": [
@@ -4816,7 +4932,7 @@
                 "Content-Type": "font/ttf",
                 "Access-Control-Allow-Origin": "null"
               },
-              "body": "font"
+              "font": "good"
             }
           ],
           "expected": [
@@ -4850,7 +4966,18 @@
                 "event_kind": 21,
                 "id": 1,
                 "part": 1,
-                "bytes": "font"
+                "tables": [
+                  "OS/2",
+                  "cmap",
+                  "glyf",
+                  "head",
+                  "hhea",
+                  "hmtx",
+                  "loca",
+                  "maxp",
+                  "name",
+                  "post"
+                ]
               }
             },
             {
@@ -4869,7 +4996,7 @@
       "description": "This also goes for the website of the page.",
       "in_a_browser": true,
       "differs_in": {
-        "WebKit": "This one asks no website for a permission."
+        "WebKit": "This one asks no website for a permission, and loads the font."
       },
       "headers": [],
       "steps": [
@@ -4893,7 +5020,7 @@
               "headers": {
                 "Content-Type": "font/ttf"
               },
-              "body": "font"
+              "font": "good"
             }
           ],
           "expected": [
@@ -4956,7 +5083,7 @@
                 "Content-Type": "font/ttf",
                 "Access-Control-Allow-Origin": "*"
               },
-              "body": "font"
+              "font": "good"
             }
           ],
           "expected": [
@@ -4990,7 +5117,18 @@
                 "event_kind": 21,
                 "id": 1,
                 "part": 1,
-                "bytes": "font"
+                "tables": [
+                  "OS/2",
+                  "cmap",
+                  "glyf",
+                  "head",
+                  "hhea",
+                  "hmtx",
+                  "loca",
+                  "maxp",
+                  "name",
+                  "post"
+                ]
               }
             },
             {
@@ -5865,7 +6003,7 @@
               "headers": {
                 "Content-Type": "font/ttf"
               },
-              "body": "font"
+              "font": "good"
             }
           ],
           "expected": [
@@ -8171,6 +8309,891 @@
                 "id": 1,
                 "part": 3,
                 "reason": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "font__woff",
+      "description": "Whatever the server sends, the client gets SFNT.",
+      "in_a_browser": true,
+      "differs_in": {
+        "Chrome": "This one also says for which page it asks the own website."
+      },
+      "headers": [],
+      "steps": [
+        {
+          "client": "wants",
+          "id": 1,
+          "element": "image",
+          "kind": "font",
+          "url": "/a.ttf",
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "font/ttf"
+              },
+              "font": "woff"
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "url": "https://app.example/a.ttf"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 0,
+                "url": "https://app.example/a.ttf",
+                "status": 200,
+                "type": "font/ttf",
+                "offset": 0,
+                "has_version": false,
+                "can_be_kept": true
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 1,
+                "tables": [
+                  "OS/2",
+                  "cmap",
+                  "glyf",
+                  "head",
+                  "hhea",
+                  "hmtx",
+                  "loca",
+                  "maxp",
+                  "name",
+                  "post"
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 2
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "font__cff",
+      "description": "The outlines of this font are small programs.",
+      "in_a_browser": true,
+      "differs_in": {
+        "Chrome": "This one also says for which page it asks the own website."
+      },
+      "headers": [],
+      "steps": [
+        {
+          "client": "wants",
+          "id": 1,
+          "element": "image",
+          "kind": "font",
+          "url": "/a.ttf",
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "font/ttf"
+              },
+              "font": "cff"
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "url": "https://app.example/a.ttf"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 0,
+                "url": "https://app.example/a.ttf",
+                "status": 200,
+                "type": "font/otf",
+                "offset": 0,
+                "has_version": false,
+                "can_be_kept": true
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 1,
+                "tables": [
+                  "CFF ",
+                  "OS/2",
+                  "cmap",
+                  "head",
+                  "hhea",
+                  "hmtx",
+                  "maxp",
+                  "name",
+                  "post"
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 2
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "font__with_hints",
+      "description": "Hints for small screens stay in the font.",
+      "in_a_browser": true,
+      "differs_in": {
+        "Chrome": "This one also says for which page it asks the own website."
+      },
+      "headers": [],
+      "steps": [
+        {
+          "client": "wants",
+          "id": 1,
+          "element": "image",
+          "kind": "font",
+          "url": "/a.ttf",
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "font/ttf"
+              },
+              "font": "with_hints"
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "url": "https://app.example/a.ttf"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 0,
+                "url": "https://app.example/a.ttf",
+                "status": 200,
+                "type": "font/ttf",
+                "offset": 0,
+                "has_version": false,
+                "can_be_kept": true
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 1,
+                "tables": [
+                  "OS/2",
+                  "cmap",
+                  "cvt ",
+                  "fpgm",
+                  "gasp",
+                  "glyf",
+                  "head",
+                  "hhea",
+                  "hmtx",
+                  "loca",
+                  "maxp",
+                  "name",
+                  "post",
+                  "prep"
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 2
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "font__with_a_broken_layout",
+      "description": "The engine does not look into the tables for layout. A client whose own code reads them has to check them.",
+      "in_a_browser": true,
+      "differs_in": {
+        "Chrome": "This one also says for which page it asks the own website."
+      },
+      "headers": [],
+      "steps": [
+        {
+          "client": "wants",
+          "id": 1,
+          "element": "image",
+          "kind": "font",
+          "url": "/a.ttf",
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "font/ttf"
+              },
+              "font": "with_a_broken_layout"
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "url": "https://app.example/a.ttf"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 0,
+                "url": "https://app.example/a.ttf",
+                "status": 200,
+                "type": "font/ttf",
+                "offset": 0,
+                "has_version": false,
+                "can_be_kept": true
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 1,
+                "tables": [
+                  "GPOS",
+                  "OS/2",
+                  "cmap",
+                  "glyf",
+                  "head",
+                  "hhea",
+                  "hmtx",
+                  "loca",
+                  "maxp",
+                  "name",
+                  "post"
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 2
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "font__with_an_unknown_table",
+      "description": "Nobody needs this table, so the client does not get it.",
+      "in_a_browser": true,
+      "differs_in": {
+        "Chrome": "This one also says for which page it asks the own website."
+      },
+      "headers": [],
+      "steps": [
+        {
+          "client": "wants",
+          "id": 1,
+          "element": "image",
+          "kind": "font",
+          "url": "/a.ttf",
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "font/ttf"
+              },
+              "font": "with_an_unknown_table"
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "url": "https://app.example/a.ttf"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 0,
+                "url": "https://app.example/a.ttf",
+                "status": 200,
+                "type": "font/ttf",
+                "offset": 0,
+                "has_version": false,
+                "can_be_kept": true
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 1,
+                "tables": [
+                  "OS/2",
+                  "cmap",
+                  "glyf",
+                  "head",
+                  "hhea",
+                  "hmtx",
+                  "loca",
+                  "maxp",
+                  "name",
+                  "post"
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 2
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "font__table_behind_the_end",
+      "description": "The outlines begin far behind the end of the file.",
+      "in_a_browser": true,
+      "differs_in": {
+        "Chrome": "This one also says for which page it asks the own website."
+      },
+      "headers": [],
+      "steps": [
+        {
+          "client": "wants",
+          "id": 1,
+          "element": "image",
+          "kind": "font",
+          "url": "/a.ttf",
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "font/ttf"
+              },
+              "font": "table_behind_the_end"
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "url": "https://app.example/a.ttf"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 3,
+                "reason": 3
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "font__two_tables_in_one_place",
+      "description": "Two tables cannot be at the same place.",
+      "in_a_browser": true,
+      "differs_in": {
+        "WebKit": "This one looks at less, and loads the font.",
+        "Chrome": "This one also says for which page it asks the own website."
+      },
+      "headers": [],
+      "steps": [
+        {
+          "client": "wants",
+          "id": 1,
+          "element": "image",
+          "kind": "font",
+          "url": "/a.ttf",
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "font/ttf"
+              },
+              "font": "two_tables_in_one_place"
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "url": "https://app.example/a.ttf"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 3,
+                "reason": 3
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "font__glyph_in_itself",
+      "description": "A program would never be done with this glyph.",
+      "in_a_browser": true,
+      "differs_in": {
+        "WebKit": "This one looks at less, and loads the font.",
+        "Chrome": "This one also says for which page it asks the own website."
+      },
+      "headers": [],
+      "steps": [
+        {
+          "client": "wants",
+          "id": 1,
+          "element": "image",
+          "kind": "font",
+          "url": "/a.ttf",
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "font/ttf"
+              },
+              "font": "glyph_in_itself"
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "url": "https://app.example/a.ttf"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 3,
+                "reason": 3
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "font__letter_without_a_glyph",
+      "description": "A letter leads to a glyph that does not exist.",
+      "in_a_browser": true,
+      "differs_in": {
+        "WebKit": "This one looks at less, and loads the font.",
+        "Chrome": "This one also says for which page it asks the own website."
+      },
+      "headers": [],
+      "steps": [
+        {
+          "client": "wants",
+          "id": 1,
+          "element": "image",
+          "kind": "font",
+          "url": "/a.ttf",
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "font/ttf"
+              },
+              "font": "letter_without_a_glyph"
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "url": "https://app.example/a.ttf"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 3,
+                "reason": 3
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "font__without_letters",
+      "description": "Without this table, nobody knows which glyph a letter has.",
+      "in_a_browser": true,
+      "differs_in": {
+        "WebKit": "This one looks at less, and loads the font.",
+        "Chrome": "This one also says for which page it asks the own website."
+      },
+      "headers": [],
+      "steps": [
+        {
+          "client": "wants",
+          "id": 1,
+          "element": "image",
+          "kind": "font",
+          "url": "/a.ttf",
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "font/ttf"
+              },
+              "font": "without_letters"
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "url": "https://app.example/a.ttf"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 3,
+                "reason": 3
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "font__half_of_it",
+      "description": "The rest of the file is missing.",
+      "in_a_browser": true,
+      "differs_in": {
+        "Chrome": "This one also says for which page it asks the own website."
+      },
+      "headers": [],
+      "steps": [
+        {
+          "client": "wants",
+          "id": 1,
+          "element": "image",
+          "kind": "font",
+          "url": "/a.ttf",
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "font/ttf"
+              },
+              "font": "half_of_it"
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "url": "https://app.example/a.ttf"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 3,
+                "reason": 3
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "font__endless_program",
+      "description": "The program of a glyph has no end.",
+      "in_a_browser": true,
+      "differs_in": {
+        "WebKit": "This one looks at less, and loads the font.",
+        "Chrome": "This one also says for which page it asks the own website."
+      },
+      "headers": [],
+      "steps": [
+        {
+          "client": "wants",
+          "id": 1,
+          "element": "image",
+          "kind": "font",
+          "url": "/a.ttf",
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "font/ttf"
+              },
+              "font": "endless_program"
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "url": "https://app.example/a.ttf"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 3,
+                "reason": 3
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "font__page",
+      "description": "This is no font at all.",
+      "in_a_browser": true,
+      "differs_in": {
+        "Chrome": "This one also says for which page it asks the own website."
+      },
+      "headers": [],
+      "steps": [
+        {
+          "client": "wants",
+          "id": 1,
+          "element": "image",
+          "kind": "font",
+          "url": "/a.ttf",
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "font/ttf"
+              },
+              "font": "page"
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "url": "https://app.example/a.ttf"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 3,
+                "reason": 3
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "font__not_found",
+      "description": "No browser uses a font that comes with an error. So its bytes do not come.",
+      "in_a_browser": true,
+      "differs_in": {
+        "Chrome": "This one also says for which page it asks the own website."
+      },
+      "headers": [],
+      "steps": [
+        {
+          "client": "wants",
+          "id": 1,
+          "element": "image",
+          "kind": "font",
+          "url": "/a.ttf",
+          "answers": [
+            {
+              "status": 404,
+              "headers": {
+                "Content-Type": "font/ttf"
+              },
+              "font": "good"
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "url": "https://app.example/a.ttf"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 0,
+                "url": "https://app.example/a.ttf",
+                "status": 404,
+                "type": "font/ttf",
+                "offset": 0,
+                "has_version": false,
+                "can_be_kept": true
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 2
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "font__bit_by_bit",
+      "description": "The client hears nothing until the whole font is there.",
+      "in_a_browser": false,
+      "headers": [],
+      "steps": [
+        {
+          "client": "wants",
+          "id": 1,
+          "element": "image",
+          "kind": "font",
+          "url": "/a.ttf",
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "font/ttf"
+              },
+              "font": "half_of_it",
+              "ending": "more_follows"
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "url": "https://app.example/a.ttf"
+              }
+            }
+          ]
+        },
+        {
+          "server": "sends",
+          "font": "good",
+          "from": 350,
+          "ending": "complete",
+          "result": "sent",
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 0,
+                "url": "https://app.example/a.ttf",
+                "status": 200,
+                "type": "font/ttf",
+                "offset": 0,
+                "has_version": false,
+                "can_be_kept": true
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 1,
+                "tables": [
+                  "OS/2",
+                  "cmap",
+                  "glyf",
+                  "head",
+                  "hhea",
+                  "hmtx",
+                  "loca",
+                  "maxp",
+                  "name",
+                  "post"
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 2
               }
             }
           ]

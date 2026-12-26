@@ -647,7 +647,7 @@ class StrictWireDecoder:
             }
         if event["part"] == 1:
             return event | {"bytes_hex": self.read_bytes().hex()}
-        return event if event["part"] == 2 else event | {"reason": self.read_enum("ResourceFailure", 2)}
+        return event if event["part"] == 2 else event | {"reason": self.read_enum("ResourceFailure", 3)}
 
     def read_dismiss(self) -> dict[str, Any]:
         return {"tab_id": self.read_u64(), "node_id": self.read_u64(), "return_value": self.read_opt_str()}
@@ -3045,6 +3045,8 @@ const Answer = struct {
     body: []const u8 = "",
     /// So many letters `a`
     body_size: usize = 0,
+    /// The name of one of the fonts of the suite
+    font: ?[]const u8 = null,
     ending: enum { complete, more_follows, broken, nothing } = .complete,
 };
 /// What somebody does, and what comes out of it
@@ -3067,6 +3069,8 @@ const Step = struct {
     presentation_hint: u8 = 0,
     answer: ?Answer = null,
     body: []const u8 = "",
+    font: ?[]const u8 = null,
+    from: usize = 0,
     ending: types.BodyEnding = .complete,
     result: []const u8 = "",
     answers: []const Answer = &.{},
@@ -3076,6 +3080,7 @@ const Suite = struct {
     url: []const u8,
     vml: []const u8,
     cached: struct { url: []const u8, answer: Answer },
+    fonts: std.json.ArrayHashMap([]const u8) = .{},
     scenarios: []const struct { id: []const u8, headers: []const [2][]const u8, steps: []const Step },
 };
 
@@ -3093,6 +3098,9 @@ const App = struct {
     /// The bytes that have come since the last other event
     bytes: std.ArrayList(u8) = .empty,
     bytes_of: u64 = 0,
+    /// How large the engine has said that the last font is, and which file is one
+    font_size: ?u64 = null,
+    font_id: ?u64 = null,
     cancels_after_part: ?u8 = null,
     version: ?[]const u8 = null,
     image_before: u64 = 0,
@@ -3123,6 +3131,13 @@ const App = struct {
     fn noteBytes(self: *App) void {
         const count = self.bytes.items.len;
         if (count == 0) return;
+        if (self.font_id == self.bytes_of) {
+            const tables = self.tablesOf(self.bytes.items) catch &.{};
+            if (self.font_size != count) std.debug.print("this font has {d} bytes, and not {?d}\n", .{ count, self.font_size });
+            self.note(.{ .client_gets = .{ .event_kind = 21, .id = self.bytes_of, .part = 1, .tables = if (self.font_size == count) tables else &.{} } });
+            self.bytes = .empty;
+            return;
+        }
         const is_long = count > 100;
         self.note(.{ .client_gets = .{
             .event_kind = 21,
@@ -3132,6 +3147,38 @@ const App = struct {
             .count = if (is_long) @as(?usize, count) else null,
         } });
         self.bytes = .empty;
+    }
+
+    /// The names of the tables in a font. Each one has a place of its own, and the sum of the whole file is right.
+    fn tablesOf(self: *App, font: []const u8) ![]const []const u8 {
+        const number = struct {
+            fn at(data: []const u8, place: usize) !u32 {
+                return if (place + 4 > data.len) error.BrokenFont else std.mem.readInt(u32, data[place..][0..4], .big);
+            }
+        };
+        const count = try number.at(font, 4) >> 16;
+        var names: std.ArrayList([]const u8) = .empty;
+        var free = 12 + 16 * count;
+        for (0..count) |i| {
+            const record = 12 + 16 * i;
+            const place, const length = .{ try number.at(font, record + 8), try number.at(font, record + 12) };
+            if (place < free or place % 4 != 0 or length == 0 or place + length > font.len) return error.BrokenFont;
+            free = place + length;
+            const name = font[record..][0..4];
+            if (i > 0 and std.mem.order(u8, names.items[i - 1], name) != .lt) return error.BrokenFont;
+            try names.append(self.arena, name);
+        }
+        var sum: u32 = 0;
+        for (0..font.len / 4) |i| sum +%= try number.at(font, 4 * i);
+        return if (sum == 0xB1B0AFBA and font.len % 4 == 0) names.items else error.BrokenFont;
+    }
+
+    fn fontNamed(self: *App, name: []const u8) ![]const u8 {
+        const text = self.suite.fonts.map.get(name).?;
+        const decoder = std.base64.standard.Decoder;
+        const font = try self.arena.alloc(u8, try decoder.calcSizeForSlice(text));
+        try decoder.decode(font, text);
+        return font;
     }
 
     fn onPage(ctx: ?*anyopaque, _: capi.CBytes) callconv(.c) capi.COwnedBytes {
@@ -3176,7 +3223,7 @@ const App = struct {
             .content_type = answer.headers.map.get("Content-Type") orelse "",
             .location = answer.headers.map.get("Location"),
             .headers = headers.items,
-            .body = if (letters.len > 0) letters else answer.body,
+            .body = if (letters.len > 0) letters else if (answer.font) |name| try self.fontNamed(name) else answer.body,
             .ending = std.meta.stringToEnum(types.BodyEnding, @tagName(answer.ending)).?,
         };
     }
@@ -3208,6 +3255,7 @@ const App = struct {
         switch (event.part) {
             .answer => |answer| {
                 self.version = answer.version;
+                self.font_size = answer.size;
                 self.note(.{ .client_gets = .{
                     .event_kind = kind,
                     .id = event.id,
@@ -3215,7 +3263,7 @@ const App = struct {
                     .url = answer.url,
                     .status = answer.status,
                     .type = answer.media_type,
-                    .size = answer.size,
+                    .size = if (self.font_id == event.id) null else answer.size,
                     .offset = answer.offset,
                     .has_version = answer.version != null,
                     .can_be_kept = answer.can_be_kept,
@@ -3257,6 +3305,7 @@ const App = struct {
     }
 
     fn wants(self: *App, step: *const Step) !void {
+        self.font_id = if (step.kind == .font) step.id else null;
         var enc = wire.Encoder.init(self.arena);
         try enc.writeResourceRequest(&.{
             .id = step.id,
@@ -3294,7 +3343,7 @@ const App = struct {
             if (action == .answers) try enc.writeRouteResponse(&(try self.responseOf(&step.answer.?)));
             const result = switch (action) {
                 .answers => capi.crane_mock_host_send_answer(self.host, self.request, .fromSlice(enc.buf.items)),
-                .sends => capi.crane_mock_host_send_body(self.host, self.request, .fromSlice(step.body), @intFromEnum(step.ending)),
+                .sends => capi.crane_mock_host_send_body(self.host, self.request, .fromSlice(if (step.font) |name| (try self.fontNamed(name))[step.from..] else step.body), @intFromEnum(step.ending)),
             };
             try std.testing.expectEqualStrings(step.result, @tagName(result));
         } else switch (step.client.?) {
@@ -3407,7 +3456,9 @@ test "fyre-tck from where a page loads its images and its fonts" {
         app.answers = answers;
         try app.wants(&.{ .id = 1, .kind = kind, .url = case.address });
         const last = app.log.items[app.log.items.len - 1];
-        const loads = std.mem.eql(u8, last, "{\"client_gets\":{\"event_kind\":21,\"id\":1,\"part\":2}}");
+        // There is no real font at any of these addresses, which the engine says with the reason 3. But it has asked for it.
+        const loads = std.mem.eql(u8, last, "{\"client_gets\":{\"event_kind\":21,\"id\":1,\"part\":2}}") or
+            std.mem.eql(u8, last, "{\"client_gets\":{\"event_kind\":21,\"id\":1,\"part\":3,\"reason\":3}}");
         const is_refused = std.mem.eql(u8, last, "{\"client_gets\":{\"event_kind\":21,\"id\":1,\"part\":3,\"reason\":1}}");
         if (loads == case.expected.allowed and is_refused != loads) continue;
         std.debug.print("{s}: {s}\n", .{ case.id, last });

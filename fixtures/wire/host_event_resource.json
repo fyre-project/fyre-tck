@@ -4,7 +4,7 @@
   "record_kind": "ResourceEventBundle",
   "event_kind": 21,
   "framing": "u32_count_plus_u32_len_prefixed_frames",
-  "count": 7,
+  "count": 8,
   "records": [
     {
       "id": 21,
@@ -82,8 +82,18 @@
       "reason_name": "too large",
       "byte_length": 18,
       "hex": "150000000000000001000000000000000302"
+    },
+    {
+      "id": 21,
+      "tab_id": 1,
+      "part": 3,
+      "part_name": "failure",
+      "reason": 3,
+      "reason_name": "damaged",
+      "byte_length": 18,
+      "hex": "150000000000000001000000000000000303"
     }
   ],
-  "byte_length": 335,
-  "sha256": "056d9ff3a6cecff66eacd79f33f8b6801fde554f50b23230883196a292302b8f"
+  "byte_length": 357,
+  "sha256": "811a3b8e90ef669591eb29dd2d48c8b236044809fb92e3b5cddcc3fae1601333"
 }

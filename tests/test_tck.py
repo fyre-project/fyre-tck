@@ -13,6 +13,8 @@ import contextlib
 import copy
 import datetime
 import hashlib
+import importlib.util
+import io
 import ipaddress
 import itertools
 import json
@@ -24,6 +26,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zlib
 import zoneinfo
 from decimal import Decimal
 from email.header import decode_header, make_header
@@ -574,7 +577,7 @@ class IndependentWireDecoder:
             case 1:
                 event["bytes_hex"] = self.raw_bytes().hex()
             case 3:
-                event["reason"] = self.choice("ResourceFailure", 2)
+                event["reason"] = self.choice("ResourceFailure", 3)
         return event
 
     def client_profile(self) -> dict[str, Any]:
@@ -2818,6 +2821,73 @@ def styles_that_count(policies: list[str], markup: str, page: str) -> tuple[list
     return counts, messages
 
 
+NEEDED_TABLES = {"OS/2", "cmap", "head", "hhea", "hmtx", "maxp", "name", "post"}
+OTHER_TABLES = {"BASE", "CBDT", "CBLC", "CFF ", "CFF2", "COLR", "CPAL", "GDEF", "GPOS", "GSUB", "HVAR", "MVAR", "STAT", "VVAR", "avar", "cvar",
+                "cvt ", "fpgm", "fvar", "gasp", "glyf", "gvar", "kern", "loca", "prep", "sbix", "vhea", "vmtx"}  # fmt: skip
+
+
+def numbers_in(data: bytes, at: int, count: int, size: int = 2) -> list[int]:
+    if at + count * size > len(data):
+        raise ValueError("the table ends too early")
+    return [int.from_bytes(data[at + size * i :][:size], "big") for i in range(count)]
+
+
+def tables_that_go_on(file: bytes) -> list[str]:
+    """What a client finds in a font after the check of the engine (10.1). Raises an error if the font is broken."""
+    is_packed, is_known = file[:4] == b"wOFF", file[:4] in (b"wOFF", b"\0\1\0\0", b"OTTO")
+    if not is_known:
+        raise ValueError("this is no font")
+    first, width = (44, 20) if is_packed else (12, 16)
+    (count,) = numbers_in(file, 12 if is_packed else 4, 1)
+    tables, places = {}, []
+    for i in range(count):
+        at = first + width * i
+        length, *more = numbers_in(file, at + 8 if is_packed else at + 12, 2 if is_packed else 1, 4)
+        (place,) = numbers_in(file, at + (4 if is_packed else 8), 1, 4)
+        places.append((place, place + length))
+        data = file[place : place + length]
+        tables[file[at : at + 4].decode()] = zlib.decompress(data) if more and more[0] != length else data
+    free = first + width * count
+    for start, end in sorted(places):
+        if start < free or end > len(file):
+            raise ValueError("a table is in the wrong place")
+        free = end
+
+    names = {name for name in tables if name in NEEDED_TABLES | OTHER_TABLES}
+    if not names >= NEEDED_TABLES or not (names >= {"glyf", "loca"} or "CFF " in names):
+        raise ValueError("a table is missing")
+    (glyph_count,) = numbers_in(tables["maxp"], 4, 1)
+    letters = tables["cmap"][numbers_in(tables["cmap"], 8, 1, 4)[0] :]
+    segments = numbers_in(letters, 6, 1)[0] // 2
+    lasts, firsts, steps = (numbers_in(letters, at, segments) for at in (14, 16 + 2 * segments, 16 + 4 * segments))
+    if any((letter + step) % 0x10000 >= glyph_count for last, start, step in zip(lasts, firsts, steps) for letter in range(start, last + 1)):
+        raise ValueError("a letter has no glyph")
+    if "glyf" in names:
+        glyphs = [2 * place for place in numbers_in(tables["loca"], 0, glyph_count + 1)]
+
+        def go_into(glyph: int, around: tuple[int, ...]) -> None:
+            data = tables["glyf"][glyphs[glyph] : glyphs[glyph + 1]]
+            if glyph in around:
+                raise ValueError("a glyph is in itself")
+            at, has_more = 10, data[:2] == b"\xff\xff"
+            while has_more:
+                flags, part = numbers_in(data, at, 2)
+                go_into(part, (*around, glyph))
+                at, has_more = at + (8 if flags & 1 else 6), flags & 0x20 > 0
+
+        for glyph in range(glyph_count):
+            go_into(glyph, ())
+    else:
+        # The offset of the programs is the first number of the dictionary, which has five bytes.
+        cff = tables["CFF "]
+        (programs_at,) = numbers_in(cff, cff.index(b"\x1d") + 1, 1, 4)
+        ends = numbers_in(cff, programs_at + 3, glyph_count + 1)
+        data = programs_at + 3 + 2 * len(ends) - 1
+        if any(cff[data + end - 1] != 14 for end in ends[1:]):
+            raise ValueError("a program has no end")
+    return sorted(names, key=str.encode)
+
+
 class PageFiles:
     """The images, fonts, 3D models and videos of a page (8.2): what the servers are asked for, and what the client hears."""
 
@@ -2826,6 +2896,7 @@ class PageFiles:
 
     def __init__(self, doc: dict[str, Any], headers: list[list[str]]) -> None:
         self.cached, self.is_offline = doc["cached"], False
+        self.fonts = {name: base64.b64decode(data) for name, data in doc["fonts"].items()}
         # Each page with its policies, and with what its console knows. The one in front is the last one. None if it is gone.
         self.pages: list[tuple[str, list[str], set[Any]] | None] = [self.page(doc["url"], headers)]
         self.answers: list[bool] = []
@@ -2888,6 +2959,8 @@ class PageFiles:
                     self.result = "sent"
                     if action == "answers":
                         self.take(load, step["answer"])
+                    elif "font" in step:
+                        self.receive(load, self.fonts[step["font"]][step["from"] :], step["ending"])
                     else:
                         self.receive(load, step["body"], step["ending"])
         return self.log
@@ -2977,6 +3050,9 @@ class PageFiles:
                 content = base64.b64decode(content, validate=True)
             except binascii.Error:
                 return self.refuse(load)
+        if load["kind"] == "font":
+            load["answer"] = {"url": "", "status": 200, "offset": 0, "has_version": False, "can_be_kept": True}
+            return self.check_font(load, content)
         self.tell(load, 0, url="", status=200, type=kind.split(";")[0].lower(), size=len(content), offset=0, has_version=False, can_be_kept=True)
         self.tell(load, 1, bytes=content.decode())
         self.finish(load)
@@ -2995,7 +3071,7 @@ class PageFiles:
             load["redirects"] += 1
             return self.go(load, headers["Location"], url)
 
-        body = answer["body"] or "a" * answer.get("body_size", 0)
+        body = self.fonts[answer["font"]] if "font" in answer else answer["body"] or "a" * answer.get("body_size", 0)
         part = re.fullmatch(r"bytes (?:(\d+)-\d+|\*)/(\d+)", headers.get("Content-Range", ""))
         offset, size = (int(part[1] or 0), int(part[2])) if part else (0, None)
         if status == 206 and (not part or offset != load["step"]["range"]["offset"]):
@@ -3012,22 +3088,41 @@ class PageFiles:
         self.version = load["version"] if status == 304 else validator if can_be_kept and status < 300 else None
         fields: dict[str, Any] = {"url": url, "status": status, "type": "" if status == 304 else self.type_of(headers, body)}
         fields |= {} if size is None else {"size": size}
-        self.tell(load, 0, **fields, offset=offset, has_version=self.version is not None, can_be_kept=can_be_kept)
-        if status in (204, 304):
+        fields |= {"offset": offset, "has_version": self.version is not None, "can_be_kept": can_be_kept}
+        if load["kind"] == "font" and 200 <= status < 300:
+            load["answer"], load["font"] = fields, b""
+        else:
+            self.tell(load, 0, **fields)
+        if status in (204, 304) or (load["kind"] == "font" and "font" not in load):
             return self.finish(load)
         if (load["expected"] or 0) > (load["step"].get("max_bytes") or math.inf):
             return self.finish(load, 2)
         load["is_answered"] = True
         self.receive(load, body, answer.get("ending", "complete"))
 
+    def check_font(self, load: dict[str, Any], font: bytes) -> None:
+        """The client hears nothing until all of a font is there."""
+        try:
+            tables = tables_that_go_on(font)
+        except (ValueError, IndexError, zlib.error):
+            return self.refuse(load, 3)
+        fields = load["answer"]
+        kind = "font/otf" if "CFF " in tables else "font/ttf"
+        self.tell(load, 0, url=fields["url"], status=fields["status"], type=kind, **{name: fields[name] for name in ("offset", "has_version", "can_be_kept")})
+        self.tell(load, 1, tables=tables)
+        self.finish(load)
+
     @staticmethod
-    def type_of(headers: dict[str, str], body: str) -> str:
+    def type_of(headers: dict[str, str], body: str | bytes) -> str:
         """The first bytes of an image say more than its server."""
         supplied = headers.get("Content-Type", "")
-        is_gif = body.startswith(("GIF87a", "GIF89a")) and supplied.startswith(("image/", "")[not supplied :])
+        is_gif = isinstance(body, str) and body.startswith(("GIF87a", "GIF89a")) and supplied.startswith(("image/", "")[not supplied :])
         return "image/gif" if is_gif else supplied or "text/plain"
 
-    def receive(self, load: dict[str, Any], body: str, ending: str) -> None:
+    def receive(self, load: dict[str, Any], body: Any, ending: str) -> None:
+        if load["kind"] == "font":
+            load["font"] += body
+            return self.check_font(load, load["font"]) if ending == "complete" else None
         expected = load["expected"]
         body = body if expected is None else body[: expected - load["received"]]
         load["received"] += len(body)
@@ -3946,7 +4041,7 @@ class TestWireNegativeFixtures(unittest.TestCase):
         for name, kind, place, wrong, valid in (
             ("invalid_resource_kind", "ResourceRequest", 16, 4, 3),
             ("invalid_resource_part", "ResourceEvent", 16, 4, 2),
-            ("invalid_resource_failure", "ResourceEvent", 17, 3, 2),
+            ("invalid_resource_failure", "ResourceEvent", 17, 4, 3),
         ):
             raw = bytearray((WIRE_DIR / f"{name}.bin").read_bytes())
             self.assertEqual(raw[place], wrong)
@@ -5284,6 +5379,43 @@ class TestSuitesAndRunner(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         for browser in ("chrome", "firefox", "webkit"):
             self.assertIn(browser, proc.stdout)
+
+    def test_a_known_difference_of_a_browser_hides_no_other_one(self) -> None:
+        name = "compare_with_browsers"
+        spec = importlib.util.spec_from_file_location(name, REPO_ROOT / "scripts" / "compare-with-browsers.py")
+        sys.modules[name] = script = importlib.util.module_from_spec(spec)
+        self.addCleanup(sys.modules.pop, name)
+        spec.loader.exec_module(script)
+
+        class NoBrowser(script.Browser):
+            name = "None"
+
+            def launch(self) -> None:
+                pass
+
+        asks, loads = "asks ['app/a.ttf'], and [] in the case", "loads it, but not in the case"
+        nobody, nobody_and_loads = "This one asks nobody.", "This one asks nobody, and loads the font."
+        cases: dict[str, Any] = {}
+        for name, text, lines in (
+            ("fine: the same", None, []),
+            ("new", None, [asks]),
+            ("fine: other requests", nobody, [asks]),
+            ("not there any more", nobody, []),
+            ("other requests, and it loads", nobody, [asks, loads]),
+            ("other requests, and it does not load", nobody, [asks, "does not load it, but in the case it does"]),
+            ("no answer", nobody, ["the file: nothing after 90 seconds"]),
+            ("fine: both", nobody_and_loads, [asks, loads]),
+            ("only one of both", nobody_and_loads, [asks]),
+            ("fine: it loads", "This one loads the font.", [loads]),
+            ("fine: no streams", "This one plays no streams.", ["plays no streams"]),
+            ("streams, but from everywhere", "This one plays no streams.", ["loads https://other.example/1.ts"]),
+        ):
+            case = script.resource_case({"id": name, "differs_in": {"None": text} if text else {}, "steps": [{"client": "wants"}]}, {})
+            cases[name] = case._replace(differences=lambda *_, lines=lines: lines)
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertFalse(script.compare(NoBrowser, list(cases.values())))
+        problems = output.getvalue().partition("NOT as the case says")[2]
+        self.assertEqual([name for name in cases if f"  {name}" in problems], [name for name in cases if not name.startswith("fine")])
 
     def test_runner_cli_self_test_and_synthetic_clients(self) -> None:
         runner = REPO_ROOT / "scripts" / "run-tck.py"

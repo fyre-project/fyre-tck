@@ -1931,6 +1931,7 @@ const Step = struct {
     app: ?[]const u8 = null,
     client: ?[]const u8 = null,
     server: ?[]const u8 = null,
+    system: ?[]const u8 = null,
     time_passes_ms: ?u64 = null,
     disk_has_room_for: ?u64 = null,
     url: []const u8 = "",
@@ -1956,7 +1957,7 @@ const Step = struct {
     // Only with several stacks
     tab: []const u8 = "",
     text: []const u8 = "",
-    client_calls: []const struct { call: enum { returnToEntry, forgetEntry }, url: []const u8, left: []const []const u8 = &.{} } = &.{},
+    client_calls: []const struct { call: enum { returnToEntry, forgetEntry, restoreTab, navigate }, url: []const u8, left: []const []const u8 = &.{}, result: []const u8 = "ok" } = &.{},
     history: struct { urls: []const []const u8 = &.{}, index: i32 = 0 } = .{},
     stacks: std.json.ArrayHashMap([]const []const u8) = .{},
     while_it_loads: ?struct { url: []const u8 } = null,
@@ -1971,6 +1972,14 @@ const Step = struct {
     scrolled_to: ?f64 = null,
     focus: ?[]const u8 = null,
     target: ?[]const u8 = null,
+    // Only with a restart
+    max_bytes: usize = 0,
+    is_damaged: bool = false,
+    sites: []const []const u8 = &.{},
+    state: ?[]const u8 = null,
+    typed: std.json.ArrayHashMap(std.json.Value) = .{},
+    key: ?[]const u8 = null,
+    session_storage: std.json.ArrayHashMap([]const u8) = .{},
 };
 /// What the engine wants from the client
 const Command = struct { op: []const u8, id: []const u8, y: ?i64 = null, anchor: ?u8 = null };
@@ -1987,6 +1996,11 @@ const App = struct {
     host: @typeInfo(@TypeOf(capi.crane_mock_host_create)).@"fn".return_type.? = undefined,
     tab_id: u64 = 0,
     log: std.ArrayList([]const u8) = .empty,
+    /// The app's own sites, and what the server has besides a few pages that are always there
+    sites: []const []const u8 = &.{site},
+    paths: []const []const u8 = &.{},
+    /// What the client has kept of the tab for the time after a restart
+    saved: []const u8 = "",
     answers: []const Answer = &.{},
     /// The key of the entry with which an address came last
     keys: std.StringHashMapUnmanaged([]const u8) = .empty,
@@ -2015,6 +2029,8 @@ const App = struct {
     is_wrong: bool = false,
     /// The answer of the server is a step of its own. The client also notes how a page loads, and when a click is over.
     answers_later: bool = false,
+    /// The client also notes how a page loads, as with `steps`.
+    shows_loading: bool = false,
     /// With `steps`, the client also notes when a page begins to load, and at which entry. This is the last index of each key.
     places: std.StringHashMapUnmanaged(i32) = .empty,
     /// The number that the engine has given to each view transition, and to each promise
@@ -2067,6 +2083,32 @@ const App = struct {
             if (page.is_touched) try self.dispatch(.{ .key = .{ .node_id = null, .key = "a", .code = "KeyA", .is_down = true, .modifiers = 0 } });
         }
         self.log.clearRetainingCapacity();
+    }
+
+    /// The app starts, and its tab opens the first page.
+    fn launch(self: *App) !void {
+        try self.start(self.sites);
+        for (self.paths) |path| try self.serve(path);
+        try self.openPages(&.{.{ .url = site ++ "/" }}, false);
+        if (self.geometry != null) try std.testing.expectEqual(.ok, capi.crane_mock_host_set_geometry(self.host, self.tab_id, self.geometry));
+    }
+
+    /// The system ends the app and starts it again. The new engine knows nothing of the old one.
+    fn restart(self: *App, step: *const Step) !void {
+        var saved: capi.COwnedBytes = undefined;
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_save_tab(self.host, self.tab_id, step.max_bytes, &saved));
+        defer capi.crane_bytes_free(saved);
+        try std.testing.expect(saved.len <= step.max_bytes);
+        self.saved = try self.arena.dupe(u8, saved.ptr.?[0..if (step.is_damaged) saved.len / 2 else saved.len]);
+        capi.crane_mock_host_destroy(self.host);
+        if (self.geometry != null) {
+            capi.crane_geometry_destroy(self.geometry);
+            self.geometry = capi.crane_geometry_create();
+        }
+        if (step.sites.len > 0) self.sites = step.sites;
+        self.answers = &.{};
+        try self.launch();
+        self.answers = step.answers;
     }
 
     // --- What everybody gets
@@ -2259,7 +2301,7 @@ const App = struct {
                 const progress = try dec.readFileProgress();
                 self.note(.{ .client_gets = .{ .event_kind = kind, .received = progress.received, .state = @intFromEnum(progress.state) } });
             },
-            19 => if (self.steps.len > 0 or self.answers_later) {
+            19 => if (self.steps.len > 0 or self.answers_later or self.shows_loading) {
                 const started = try dec.readNavigationStarted(self.arena);
                 self.note(.{ .client_gets = .{
                     .event_kind = kind,
@@ -2269,7 +2311,7 @@ const App = struct {
                     .source = if (started.source_node_id) |id| self.clicked.?.get(id).? else null,
                 } });
             },
-            20 => if (self.steps.len > 0 or self.answers_later) {
+            20 => if (self.steps.len > 0 or self.answers_later or self.shows_loading) {
                 self.note(.{ .client_gets = .{ .event_kind = kind, .reason = @intFromEnum((try dec.readNavigationAborted()).reason) } });
             },
             22 => if (self.answers_later) {
@@ -2301,18 +2343,32 @@ const App = struct {
         try std.testing.expectEqual(.ok, capi.crane_mock_host_run_script(self.host, self.tab_id, node_id, .fromSlice(name), .fromSlice(try self.list(arguments)), null));
     }
 
+    /// What a script gets, as JSON
+    fn ask(self: *App, name: []const u8, arguments: []const []const u8) ![]const u8 {
+        return (try self.responseTo(name, arguments)).value;
+    }
+
+    /// The same if there is no page. Then there is no script either, and nothing that it could find.
+    fn find(self: *App, name: []const u8, arguments: []const []const u8) ![]const u8 {
+        const found = try self.responseTo(name, arguments);
+        return if (found == .value) found.value else "null";
+    }
+
+    fn responseTo(self: *App, name: []const u8, arguments: []const []const u8) !types.CallResponse {
+        var response: capi.COwnedBytes = undefined;
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_run_script(self.host, self.tab_id, 0, .fromSlice(name), .fromSlice(try self.list(arguments)), &response));
+        defer capi.crane_bytes_free(response);
+        var dec = wire.Decoder.init(response.ptr.?[0..response.len]);
+        return dec.readCallResponse(self.arena);
+    }
+
     /// Begins a view transition, changes its types, or ends its `update`.
     fn move(self: *App, step: *const Step, name: []const u8) !void {
         var arguments: std.ArrayList([]const u8) = .empty;
         if (self.transitions.get(step.transition)) |number| try arguments.append(self.arena, number);
         try arguments.appendSlice(self.arena, step.types);
-        var response: capi.COwnedBytes = undefined;
-        const status = capi.crane_mock_host_run_script(self.host, self.tab_id, 0, .fromSlice(name), .fromSlice(try self.list(arguments.items)), &response);
-        try std.testing.expectEqual(.ok, status);
-        defer capi.crane_bytes_free(response);
-        if (self.transitions.contains(step.transition)) return;
-        var dec = wire.Decoder.init(response.ptr.?[0..response.len]);
-        try self.transitions.put(self.arena, step.transition, (try dec.readCallResponse(self.arena)).value);
+        const value = try self.ask(name, arguments.items);
+        if (!self.transitions.contains(step.transition)) try self.transitions.put(self.arena, step.transition, value);
     }
 
     fn listen(self: *App, listener: ?[]const u8, answers_after_ms: u64) !void {
@@ -2335,12 +2391,13 @@ const App = struct {
         var found: capi.COwnedBytes = undefined;
         try std.testing.expectEqual(.ok, capi.crane_mock_host_query(self.host, kind, self.tab_id, &found));
         defer capi.crane_bytes_free(found);
-        return .init(try self.arena.dupe(u8, found.ptr.?[0..found.len]));
+        return .init(try self.arena.dupe(u8, if (found.ptr) |bytes| bytes[0..found.len] else ""));
     }
 
-    /// All elements of the page in front, each one before those in it
+    /// All elements of the page in front, each one before those in it. None if there is no page.
     fn everything(self: *App) ![]const types.SubtreeNode {
         var dec = try self.query(3);
+        if (dec.remaining() == 0) return &.{};
         var found: std.ArrayList(types.SubtreeNode) = .empty;
         try found.append(self.arena, try dec.readSubtreeNode(self.arena));
         var i: usize = 0;
@@ -2383,6 +2440,32 @@ const App = struct {
         }
         try std.testing.expectEqualDeep(step.focus, focus);
         try std.testing.expectEqualDeep(step.target, target);
+    }
+
+    fn expectHistory(self: *App, step: *const Step) !void {
+        var history = try self.query(4);
+        try std.testing.expectEqual(step.history.index, try history.readI32());
+        _ = try history.readI32();
+        try std.testing.expectEqual(step.history.urls.len, try history.readU32());
+        for (step.history.urls) |url| try std.testing.expectEqualStrings(url, try history.readStrBorrowed());
+    }
+
+    /// Compares what the page has kept with what the step says. `keys` are all that a script could have in `sessionStorage`.
+    fn expectKept(self: *App, step: *const Step, keys: []const []const u8) !void {
+        try std.testing.expectEqual(step.scrolled_to, self.position);
+        try std.testing.expectEqualStrings(step.state orelse "null", try self.find("history.state", &.{}));
+        for (keys) |key| {
+            const value = try std.json.Stringify.valueAlloc(self.arena, step.session_storage.map.get(key), .{});
+            try std.testing.expectEqualStrings(value, try self.find("sessionStorage.getItem", &.{key}));
+        }
+        for (try self.everything()) |node| {
+            const typed = step.typed.map.get(node.getAttribute("id") orelse continue);
+            switch (node.control_state) {
+                .text => |text| try std.testing.expectEqualStrings(if (typed) |value| value.string else "", text.value),
+                .checked => |is_on| try std.testing.expectEqual(if (typed) |value| value.bool else false, is_on),
+                else => {},
+            }
+        }
     }
 
     /// The scroll view is at `position`.
@@ -2465,6 +2548,7 @@ const App = struct {
         const host, const tab_id = .{ self.host, self.tab_id };
         if (step.time_passes_ms) |time| return capi.crane_mock_host_advance_clock(host, time);
         if (step.disk_has_room_for) |bytes| return capi.crane_mock_host_set_disk_space(host, bytes);
+        if (step.system != null) return self.restart(step);
         if (step.script) |name| {
             if (step.listener != null) return self.listen(step.listener, step.answers_after_ms);
             if (std.mem.eql(u8, name, "removeEventListener")) return self.run(0, name, &.{"beforeunload"});
@@ -2484,7 +2568,8 @@ const App = struct {
             if (step.transition.len > 0) return self.move(step, name);
             if (std.mem.eql(u8, name, "form.submit")) return self.run((try self.formTo(step.url)).id, "submit", &.{});
             if (std.mem.eql(u8, name, "history.go")) return self.run(0, name, &.{try std.fmt.allocPrint(self.arena, "{d}", .{step.by})});
-            if (step.value) |value| return self.run(0, name, &.{value});
+            if (step.key) |key| return self.run(0, name, &.{ key, step.value.? });
+            if (step.value) |value| return self.run(0, name, if (step.url.len > 0) &.{ step.url, value } else &.{value});
             return self.run(0, name, if (step.url.len > 0) &.{step.url} else &.{});
         }
         if (step.server != null and self.answers_later) {
@@ -2495,13 +2580,17 @@ const App = struct {
             const result = capi.crane_mock_host_send_body(host, self.request, .fromSlice(step.body), @intFromEnum(step.ending));
             return std.testing.expectEqualStrings(step.result, @tagName(result));
         }
-        const Action = enum { taps, pulls, types, scrolls, chooses_a_tab, opens, follows_a_link, sends_the_form, goes_back, goes_to_another_stack, reloads, retries, retries_the_file, closes_the_window, goes_through_the_history, answers, opens_a_tab, names_a_place, refuses_the_file, says_that_memory_is_critical, stops };
+        const Action = enum { taps, pulls, types, switches_on, scrolls, chooses_a_tab, opens, follows_a_link, sends_the_form, goes_back, goes_to_another_stack, reloads, retries, retries_the_file, closes_the_window, goes_through_the_history, answers, opens_a_tab, names_a_place, refuses_the_file, says_that_memory_is_critical, stops };
         switch (std.meta.stringToEnum(Action, step.user orelse step.app orelse step.client.?).?) {
             .types => if (step.text.len > 0) {
                 self.edits += 1;
                 const node_id = if (step.id) |id| try self.withId(id) else (try self.field()).id;
                 try self.dispatch(.{ .edit_control = .{ .node_id = node_id, .state = .{ .text = .{ .value = step.text } }, .edit_revision = self.edits, .is_final = true } });
             } else try self.dispatch(.{ .key = .{ .node_id = null, .key = "a", .code = "KeyA", .is_down = true, .modifiers = 0 } }),
+            .switches_on => {
+                self.edits += 1;
+                try self.dispatch(.{ .edit_control = .{ .node_id = try self.withId(step.id.?), .state = .{ .checked = true }, .edit_revision = self.edits, .is_final = true } });
+            },
             .scrolls => {
                 self.position = step.to;
                 try self.reportPosition(true);
@@ -2551,6 +2640,11 @@ const App = struct {
         for (step.client_calls) |call| switch (call.call) {
             .returnToEntry => try self.returnTo(call.url, call.left),
             .forgetEntry => capi.crane_mock_host_forget_entry(self.host, self.tab_id, .fromSlice(self.keys.get(call.url).?)),
+            .navigate => capi.crane_mock_host_navigate(self.host, self.tab_id, .fromSlice(call.url), 0),
+            .restoreTab => {
+                const status = capi.crane_mock_host_restore_tab(self.host, self.tab_id, .fromSlice(self.saved), .fromSlice(self.keys.get(call.url).?));
+                try std.testing.expectEqualStrings(call.result, @tagName(status));
+            },
         };
         return self.hasHappened(step);
     }
@@ -2634,13 +2728,11 @@ test "fyre-tck several stacks share one history" {
     const suite = try parse(struct { scenarios: []const struct { id: []const u8, steps: []const Step } }, arena, "stacks.json");
     var failures: usize = 0;
     for (suite.scenarios) |scenario| {
-        var app = App{ .arena = arena, .events = &.{ "beforeunload", "popstate" } };
-        try app.start(&.{site});
+        var app = App{ .arena = arena, .events = &.{ "beforeunload", "popstate" }, .paths = &.{
+            "/mail", "/other", "/profile", "/password", "/reply", "/answer", "/about", "/question", "/order", "/start", "/login",
+        } };
+        try app.launch();
         defer capi.crane_mock_host_destroy(app.host);
-        for ([_][]const u8{ "/mail", "/other", "/profile", "/password", "/reply", "/answer", "/about", "/question", "/order", "/start", "/login" }) |path| {
-            try app.serve(try std.mem.concat(arena, u8, &.{ site, path }));
-        }
-        try app.openPages(&.{.{ .url = site ++ "/" }}, false);
         for (scenario.steps, 1..) |*step, number| {
             errdefer std.debug.print("in step {d} of {s}\n", .{ number, scenario.id });
             if (step.listener == null and step.script != null and std.mem.eql(u8, step.script.?, "addEventListener")) {
@@ -2652,12 +2744,7 @@ test "fyre-tck several stacks share one history" {
                 std.debug.print("in step {d} of {s}\n", .{ number, scenario.id });
                 break;
             };
-            // What a script sees
-            var history = try app.query(4);
-            try std.testing.expectEqual(step.history.index, try history.readI32());
-            _ = try history.readI32();
-            try std.testing.expectEqual(step.history.urls.len, try history.readU32());
-            for (step.history.urls) |url| try std.testing.expectEqualStrings(url, try history.readStrBorrowed());
+            try app.expectHistory(step);
             // The user can also look at a page that is not in front for the engine.
             const stack = step.stacks.map.get(app.tab).?;
             const front = step.history.urls[@intCast(step.history.index)];
@@ -2843,6 +2930,43 @@ test "fyre-tck what a script says about its next page" {
             failures += 1;
             std.debug.print("in {s}\n", .{scenario.id});
         };
+    }
+    try std.testing.expectEqual(0, failures);
+}
+
+test "fyre-tck what is there again after a restart" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const Scenario = struct { id: []const u8, steps: []const Step };
+    const suite = try parse(struct { sites: []const []const u8, elements: []const types.ElementDefinitionSpec, vml: []const u8, scenarios: []const Scenario }, arena, "restart.json");
+    var failures: usize = 0;
+    for (suite.scenarios) |scenario| {
+        var app = App{
+            .arena = arena,
+            .sites = suite.sites,
+            .paths = &.{ "/orders", "/orders/42", "/item", "/help", "/thanks", "https://shop.example/" },
+            .page = suite.vml,
+            .events = &.{ "beforeunload", "popstate" },
+            .elements = suite.elements,
+            .clicked = .empty,
+            .shows_loading = true,
+            .geometry = capi.crane_geometry_create(),
+        };
+        defer capi.crane_geometry_destroy(app.geometry);
+        try app.launch();
+        defer capi.crane_mock_host_destroy(app.host);
+        for (scenario.steps, 1..) |*step, number| {
+            errdefer std.debug.print("in step {d} of {s}\n", .{ number, scenario.id });
+            try app.reportPosition(false);
+            app.play(step[0..1]) catch {
+                failures += 1;
+                std.debug.print("in step {d} of {s}\n", .{ number, scenario.id });
+                break;
+            };
+            try app.expectHistory(step);
+            try app.expectKept(step, &.{ "cart", "draft" });
+        }
     }
     try std.testing.expectEqual(0, failures);
 }
@@ -3665,7 +3789,7 @@ def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str
             shutil.copy2(bin_file, tmp_path / bin_file.name)
         control_values = repo_root / "fixtures" / "vml" / "control_values.json"
         shutil.copy2(control_values, tmp_path)
-        names = ("own_sites", "leaving", "stacks", "within_a_page", "links", "loading", "taps", "view_transitions", "files")
+        names = ("own_sites", "leaving", "stacks", "within_a_page", "links", "loading", "taps", "view_transitions", "restart", "files")
         others = (
             "vss/vss_conformance.json", "vss/policies.json", "security/url_and_injection.json", "security/debug_server.json",
             "resources/resources.json", "events/refresh.json",
@@ -3728,6 +3852,7 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
         "navigation/loading.json",
         "navigation/taps.json",
         "navigation/view_transitions.json",
+        "navigation/restart.json",
         "resources/resources.json",
         "calls/page_calls.json",
         "calls/cancelled_requests.json",

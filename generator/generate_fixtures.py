@@ -5626,6 +5626,9 @@ def generate_stacks_suite(out_dir: Path) -> dict[str, Any]:
     def forgets(path: str) -> dict[str, Any]:
         return {"call": "forgetEntry", "url": app + path}
 
+    def restores(path: str) -> dict[str, Any]:
+        return {"call": "restoreTab", "url": app + path, "result": "ok"}
+
     # What somebody does
     def opens(path: str, hint: int = 1, **more: Any) -> dict[str, Any]:
         return {"user": "opens", "url": app + path, "presentation_hint": hint, **more}
@@ -5841,6 +5844,15 @@ def generate_stacks_suite(out_dir: Path) -> dict[str, Any]:
         *two_outside,
         do({"app": "says_that_memory_is_critical"}),
         do(settings, returns("/password"), hears, shows("/password", 3), history="/ /mail /reply [/password]"))  # fmt: skip
+    add("after_a_restart",
+        "The system has ended the app and started it again. All stacks are there, also with the pages outside of the history. Each of them loads when the user goes there.",
+        *two_outside,
+        do({"system": "restarts_the_app", "max_bytes": 65_536}, restores("/reply"), server("/reply"), shows("/reply", 2)),
+        do(settings, returns("/password"), hears, server("/password"), shows("/password", 3), history="/ /mail /reply [/password]"),
+        do(back, returns("/profile", "/password"), hears, server("/profile"), shows("/profile", 3), history="/ /mail /reply [/profile]",
+           settings="/mail /profile", text="Ada"),
+        do(inbox, returns("/reply"), hears, again("/reply", 2), history="/ /mail [/reply] /profile", text=""),
+        do(back, returns("/mail", "/reply"), hears, server("/mail"), shows("/mail", 1), history="/ [/mail] /reply /profile", inbox="/ /mail"))  # fmt: skip
     add("the_answer_to_a_form",
         "It is in the place of the page with the form, so the native page of that one stands for both. It comes back like every other page. If the engine does not have it any more, it asks before it sends the form again. When the user goes back, the client names both entries.",
         *two_stacks[:3],
@@ -5879,7 +5891,7 @@ def generate_stacks_suite(out_dir: Path) -> dict[str, Any]:
         "spec_version": CLIENT_SPEC_VERSION,
         "description": "What happens when a client shows the one history in several back stacks, and a new page in one of them drops entries that another one still shows (SPEC.md Sections 9.1 and 9.5).",
         "pages_description": "Every page has the same three tabs, `inbox`, `settings` and `help`, and each tab has a stack with a text field in it. Around it is a form with `post`. Only `/login` has no tabs. The tab starts with a page at `/`, where the inbox is chosen. No script listens at the start. Every entry has another address, so the scenarios name an entry by its address, and a client uses its key.",
-        "scenarios_description": "The user `opens` a link in the chosen tab, with `presentation_hint` 1 for a push or 0 for a page in place, `chooses_a_tab`, `goes_back` in its stack by one page or by several, `types` into its text field, `sends_the_form` around it, `answers` a question, or `closes_the_window`. `by_a_router`: the router of the page stops the `click` of the link and calls `pushState`. A script calls a method, or listens for `beforeunload` and cancels it. `app`: the app `opens` an address by itself, or `says_that_memory_is_critical`. `by` is the number for `history.go`. `client_waits`: the client moves nothing by itself, but asks the engine first, because a page can ask. The last CRANE_EVENT_BEFOREUNLOAD has its entry, or 2147483647 for a page outside of the history. Then the client waits if the user leaves any entry that is not in the history. `client_calls` lists what the client then calls. `left` has the entries that no stack shows any more after that, the upper one first. A native page can stand for several entries, and then all of them are in `left`, the last one first. Every other call is the same as with one stack, so it is not there. A client can also call `forgetEntry` for an entry that the user has left. The engine ignores that. `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Commits are left out, and `tab_id`, and the text in the console. After the step, `history` is what a script sees, and `history.length` is the number of its `urls`. `stacks` has what each stack shows, from the bottom to the top. A native page that stands for several entries shows the last one. An empty one shows what the page in front has there. While the engine asks, everything stays as it was. `text` is what the text field in the chosen tab shows.",
+        "scenarios_description": "The user `opens` a link in the chosen tab, with `presentation_hint` 1 for a push or 0 for a page in place, `chooses_a_tab`, `goes_back` in its stack by one page or by several, `types` into its text field, `sends_the_form` around it, `answers` a question, or `closes_the_window`. `by_a_router`: the router of the page stops the `click` of the link and calls `pushState`. A script calls a method, or listens for `beforeunload` and cancels it. `app`: the app `opens` an address by itself, or `says_that_memory_is_critical`. `by` is the number for `history.go`. `client_waits`: the client moves nothing by itself, but asks the engine first, because a page can ask. The last CRANE_EVENT_BEFOREUNLOAD has its entry, or 2147483647 for a page outside of the history. Then the client waits if the user leaves any entry that is not in the history. `client_calls` lists what the client then calls. `left` has the entries that no stack shows any more after that, the upper one first. A native page can stand for several entries, and then all of them are in `left`, the last one first. Every other call is the same as with one stack, so it is not there. A client can also call `forgetEntry` for an entry that the user has left. The engine ignores that. `system`: `restarts_the_app` and `restoreTab` are as in `restart.json`. `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Commits are left out, and `tab_id`, and the text in the console. After the step, `history` is what a script sees, and `history.length` is the number of its `urls`. `stacks` has what each stack shows, from the bottom to the top. A native page that stands for several entries shows the last one. An empty one shows what the page in front has there. While the engine asks, everything stays as it was. `text` is what the text field in the chosen tab shows.",
         "scenarios": scenarios,
     }
     write_json(out_dir / "navigation" / "stacks.json", doc)
@@ -7836,6 +7848,213 @@ def cff_table(program: bytes) -> bytes:
     programs = index(b"\x0e", program, program, b"\x0e")
     start = len(beginning(0, 0))
     return beginning(start, start + len(programs)) + programs
+
+
+def generate_restart_suite(out_dir: Path) -> dict[str, Any]:
+    app, shop = "https://app.example", "https://shop.example/"
+    fields = [
+        tag("TextField", {"id": "name"}), tag("Toggle", {"id": "news"}, "News"), tag("SecureField", {"id": "password"}),
+        tag("TextField", {"id": "code", "autocomplete": "one-time-code"}),
+        tag("TextField", {"id": "card", "autocomplete": "section-a billing cc-number"}), tag("TextField", {"id": "note", "autocomplete": "off"}),
+        tag("Button", {"id": "send", "type": "submit"}, "Send"),
+    ]  # fmt: skip
+    form = tag("WebForm", {"action": "/thanks", "method": "post"}, "".join(fields))
+    vml = f"<vml><body>{tag('ScrollView', {'id': 'main'}, tag('VStack', {}, form))}</body></vml>"
+    a_push, a_sheet = 1, 3
+
+    def absolute(path: str) -> str:
+        return path if "://" in path else app + path
+
+    # What a step leads to, one after the other
+    hears, popstate = {"page_hears": "beforeunload"}, {"page_hears": "popstate"}
+
+    def client(event_kind: int, **fields: Any) -> dict[str, Any]:
+        return {"client_gets": {"event_kind": event_kind, **fields}}
+
+    def shows(path: str, entry: int, kind: int = 0, hint: int = 0, is_restored: bool = False, source: str | None = None) -> dict[str, Any]:
+        return client(2, kind=kind, url=absolute(path), entry_index=entry, presentation_hint=hint, is_restored=is_restored, source=source)
+
+    def begins(path: str, entry: int | None, hint: int = 0, source: str | None = None, method: str = "GET") -> list[dict[str, Any]]:
+        started = client(19, url=absolute(path), entry_index=entry, presentation_hint=hint, source=source)
+        return [started, {"server_gets": {"method": method, "url": absolute(path)}}]
+
+    # After a step through the history, the scroll view goes where it was, also if that was its start.
+    def place(y: int) -> dict[str, Any]:
+        return client(1, commands=[{"op": "scroll_to", "id": "main", "y": y}])
+
+    def loads(path: str, entry: int, hint: int = 0, y: int = 0) -> list[dict[str, Any]]:
+        """A page of the history comes from the server."""
+        return [*begins(path, entry, hint), place(y), shows(path, entry, hint=hint)]
+
+    def comes_again(path: str, entry: int, y: int = 0) -> list[dict[str, Any]]:
+        """The engine still has the page."""
+        return [hears, place(y), shows(path, entry, is_restored=True)]
+
+    def stays(path: str, entry: int, y: int = 0) -> list[dict[str, Any]]:
+        """Another entry of the same document"""
+        return [shows(path, entry, kind=3), popstate, place(y)]
+
+    def fails(path: str, entry: int) -> list[dict[str, Any]]:
+        return [*begins(path, entry), client(5, url=absolute(path), status_code=503, is_offline=False), client(20, reason=4)]
+
+    # What the client calls
+    def restores(path: str, result: str = "ok") -> dict[str, Any]:
+        return {"call": "restoreTab", "url": absolute(path), "result": result}
+
+    def returns(path: str) -> dict[str, Any]:
+        return {"call": "returnToEntry", "url": absolute(path), "left": []}
+
+    def navigates(path: str) -> dict[str, Any]:
+        return {"call": "navigate", "url": absolute(path)}
+
+    # What somebody does. `changes` says what is different after the step. In `history`, the entry in front is in brackets. `stack` has
+    # the native pages from the bottom to the top.
+    def do(action: dict[str, Any], *follows: dict[str, Any], **changes: Any) -> tuple[Any, ...]:
+        return action, follows, changes
+
+    fresh = {"state": None, "typed": {}, "scrolled_to": 0}
+
+    def visit(path: str, entry: int, hint: int = a_push, **changes: Any) -> tuple[Any, ...]:
+        opens = {"user": "opens", "url": absolute(path), "presentation_hint": hint}
+        return do(opens, hears, *begins(path, None, hint), shows(path, entry, hint=hint), **fresh | changes)
+
+    def types(name: str, text: str) -> tuple[Any, ...]:
+        return do({"user": "types", "id": name, "text": text}, types={name: text})
+
+    def scrolls(y: int) -> tuple[Any, ...]:
+        return do({"user": "scrolls", "to": y}, scrolled_to=y)
+
+    def stores(name: str, value: str) -> tuple[Any, ...]:
+        return do({"script": "sessionStorage.setItem", "key": name, "value": value}, session_storage={name: value})
+
+    def back(*follows: dict[str, Any], by: int = 1, **changes: Any) -> tuple[Any, ...]:
+        return do({"user": "goes_back", "by": by}, *follows, **changes)
+
+    def forward(*follows: dict[str, Any], **changes: Any) -> tuple[Any, ...]:
+        return do({"app": "goes_through_the_history", "by": 1}, *follows, **changes)
+
+    def restart(*follows: dict[str, Any], given: dict[str, Any] | None = None, max_bytes: int = 65_536, **changes: Any) -> tuple[Any, ...]:
+        return do({"system": "restarts_the_app", "max_bytes": max_bytes, **(given or {})}, *follows, **changes)
+
+    switches = do({"user": "switches_on", "id": "news"}, types={"news": True})
+    scenarios: list[dict[str, Any]] = []
+
+    def add(name: str, description: str, *steps: tuple[Any, ...]) -> None:
+        now: dict[str, Any] = {"history": "[/]", "stack": "/", "sheet": None, **fresh, "session_storage": {}}
+        written = []
+        for action, follows, changes in steps:
+            if "types" in changes:
+                changes = {"typed": now["typed"] | changes["types"]}
+            assert changes.keys() <= now.keys()
+            now |= changes
+            history = now["history"].split()
+            front = next(index for index, path in enumerate(history) if path.startswith("["))
+            shown = {"stack": [absolute(path) for path in now["stack"].split()], "sheet": now["sheet"] and absolute(now["sheet"])}
+            written.append({
+                **action,
+                "client_calls": [entry for entry in follows if "call" in entry],
+                "expected": [entry for entry in follows if "call" not in entry],
+                **now | shown | {"history": {"urls": [absolute(path.strip("[]")) for path in history], "index": front}},
+            })  # fmt: skip
+        scenarios.append({"id": name, "description": description, "steps": written})
+
+    add("the_whole_history",
+        "Only the page in front loads at once, and every other one when the user goes there. After that, everything goes on as always.",
+        visit("/orders", 1, history="/ [/orders]", stack="/ /orders"),
+        visit("/orders/42", 2, history="/ /orders [/orders/42]", stack="/ /orders /orders/42"),
+        restart(restores("/orders/42"), *loads("/orders/42", 2)),
+        back(hears, *loads("/orders", 1), history="/ [/orders] /orders/42", stack="/ /orders"),
+        forward(*comes_again("/orders/42", 2), history="/ /orders [/orders/42]", stack="/ /orders /orders/42"),
+        back(hears, *loads("/", 0), by=2, history="[/] /orders /orders/42", stack="/"),
+        visit("/help", 1, history="/ [/help]", stack="/ /help"))  # fmt: skip
+    add("a_page_on_a_sheet", "The user also sees the page below, so this one comes first. Otherwise, there would be nothing behind the sheet.",
+        visit("/orders", 1, history="/ [/orders]", stack="/ /orders"),
+        scrolls(300),
+        visit("/item", 2, hint=a_sheet, history="/ /orders [/item]", sheet="/item"),
+        types("name", "Ada"),
+        restart(restores("/orders"), returns("/item"), *loads("/orders", 1, y=300), hears, *loads("/item", 2, hint=a_sheet)),
+        back(*comes_again("/orders", 1, y=300), history="/ [/orders] /item", sheet=None, typed={}, scrolled_to=300))  # fmt: skip
+    filled = (types("name", "Ada"), switches, types("password", "Secret"), types("code", "123456"), types("card", "4242424242424242"), types("note", "Not this"))
+    add("what_the_user_has_typed",
+        "It is there again on every page. A password, a code, the number of a card and everything with `autocomplete=\"off\"` never get into the file.",
+        *filled,
+        visit("/orders", 1, history="/ [/orders]", stack="/ /orders"),
+        *filled,
+        restart(restores("/orders"), *loads("/orders", 1), typed={"name": "Ada", "news": True}),
+        back(hears, *loads("/", 0), history="[/] /orders", stack="/"))  # fmt: skip
+    add("where_the_pages_were", "Each scroll view is where it was, also on a page that the user only sees later.",
+        scrolls(300),
+        visit("/orders", 1, history="/ [/orders]", stack="/ /orders"),
+        scrolls(700),
+        restart(restores("/orders"), *loads("/orders", 1, y=700)),
+        back(hears, *loads("/", 0, y=300), history="[/] /orders", stack="/", scrolled_to=300))  # fmt: skip
+    add("what_the_scripts_keep",
+        "`history.state` and `sessionStorage` are as before. Two entries of one document still are one document: a step from one to the other loads nothing.",
+        stores("cart", "3"),
+        visit("/orders", 1, history="/ [/orders]", stack="/ /orders"),
+        do({"script": "history.pushState", "url": f"{app}/orders?page=2", "value": '{"page":2}'}, shows("/orders?page=2", 2, kind=1),
+           history="/ /orders [/orders?page=2]", stack="/ /orders?page=2", state='{"page":2}'),
+        restart(restores("/orders?page=2"), *loads("/orders?page=2", 2)),
+        types("name", "Ada"),
+        back(*stays("/orders", 1), history="/ [/orders] /orders?page=2", stack="/ /orders", state=None),
+        forward(*stays("/orders?page=2", 2), history="/ /orders [/orders?page=2]", stack="/ /orders?page=2", state='{"page":2}'))  # fmt: skip
+    add("the_answer_to_a_form",
+        "It loads by its address, without the data, so nobody orders twice. That can be another page, so what the user has typed there is gone.",
+        types("name", "Ada"),
+        do({"user": "taps", "id": "send"}, hears, *begins("/thanks", None, source="send", method="POST"), shows("/thanks", 1, source="send"),
+           history="/ [/thanks]", stack="/thanks", **fresh),
+        types("name", "Grace"),
+        restart(restores("/thanks"), *loads("/thanks", 1), typed={}),
+        back(hears, *loads("/", 0), history="[/] /thanks", stack="/", typed={"name": "Ada"}))  # fmt: skip
+    broken = {"given": {"answers": [{"status": 503}]}}
+    add("the_page_does_not_come",
+        "The history is there, and the user can try it again. If the system ends the app once more before that, nothing is lost.",
+        visit("/orders", 1, history="/ [/orders]", stack="/ /orders"),
+        types("name", "Ada"),
+        restart(restores("/orders"), *fails("/orders", 1), **broken, typed={}),
+        restart(restores("/orders"), *fails("/orders", 1), **broken),
+        do({"user": "retries"}, *loads("/orders", 1), typed={"name": "Ada"}),
+        back(hears, *loads("/", 0), history="[/] /orders", stack="/", typed={}))  # fmt: skip
+    text, little = "a" * 5_000, 4_096
+    add("too_much_in_session_storage", "The file has no room for it. Then nothing of it is there, but everything else is.",
+        types("name", "Ada"), scrolls(300), stores("draft", text),
+        visit("/orders", 1, history="/ [/orders]", stack="/ /orders"),
+        restart(restores("/orders"), *loads("/orders", 1), max_bytes=little, session_storage={}),
+        back(hears, *loads("/", 0, y=300), history="[/] /orders", stack="/", typed={"name": "Ada"}, scrolled_to=300))  # fmt: skip
+    add("too_much_on_the_page_in_front", "Only that is gone. Every address is there, and what is on the other pages.",
+        types("name", "Ada"), stores("cart", "3"),
+        visit("/orders", 1, history="/ [/orders]", stack="/ /orders"),
+        types("name", text), scrolls(300),
+        restart(restores("/orders"), *loads("/orders", 1, y=300), max_bytes=little, typed={}),
+        back(hears, *loads("/", 0), history="[/] /orders", stack="/", typed={"name": "Ada"}, scrolled_to=0))  # fmt: skip
+    add("a_site_that_does_not_belong_to_the_app_any_more", "The new version of the app has one site less. Nothing from there loads.",
+        visit(shop, 1, history=f"/ [{shop}]", stack=f"/ {shop}"),
+        restart(restores(shop, "invalid_argument"), given={"sites": [app]}, history="[/]", stack="/"))  # fmt: skip
+    add("a_damaged_file", "Half of it is missing, and the engine says so. The client still knows the address of the page in front.",
+        visit("/orders", 1, history="/ [/orders]", stack="/ /orders"),
+        types("name", "Ada"),
+        restart(restores("/orders", "parse_failed"), navigates("/orders"), hears, *begins("/orders", None), shows("/orders", 1),
+                given={"is_damaged": True}, stack="/orders", typed={}))  # fmt: skip
+
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "What is there again after the system has ended the app: the whole history of the tab, as in a browser (SPEC.md Sections 4.4 and 9.1).",
+        "sites": [app, "https://shop.example"],
+        "elements": [
+            {"tag_name": "WebForm", "form_role": 1},
+            {"tag_name": "TextField", "form_role": 2, "control_state_schema": 1, "value_attributes": ["value"]},
+            {"tag_name": "SecureField", "form_role": 2, "control_state_schema": 1, "value_attributes": ["value"], "value_is_secret": True},
+            {"tag_name": "Toggle", "form_role": 2, "control_state_schema": 2, "value_attributes": ["isOn"]},
+            {"tag_name": "Button", "form_role": 3},
+        ],
+        "vml_description": "The page that the server sends for every address",
+        "vml": vml,
+        "scenarios_description": "Each one begins with one page at `/`. The user, the app and the scripts do the same as in `stacks.json`, `within_a_page.json` and `links.json`. In `history.pushState`, `value` is the state. With `restarts_the_app`, the client calls `saveTab` with `max_bytes` and keeps the result. Then the system ends the app, and the next start has a new engine, whose tab opens `/` before the client calls `restoreTab`. If `is_damaged`, only the first half of the bytes is there. `sites` are the own sites of the app from then on, if they are others. `answers` are the next answers of the server. `client_calls` lists what the client calls then. `url` stands for the key of this entry, and `result` is what the engine says. If the page in front was on a sheet, the client also calls `returnToEntry`, as soon as the page below is there. If the engine cannot read the bytes, it opens the address of the page in front with `navigate`, in place of the first page. `expected` lists what happens in this order, as in the other files, from `restoreTab` on. In the event that a page begins to load (`event_kind` 19), `entry_index` stands for the entry with this `entry_key`, which is the same as before. After the step, `history` is what a script sees, `state` is `history.state` as JSON, and `session_storage` is what a script finds there. `typed` has the controls in which the user has typed something, `scrolled_to` is how far the page has scrolled, `stack` has the native pages from the bottom to the top, and `sheet` is the page on a sheet. A native page that stands for several entries shows the last one.",
+        "scenarios": scenarios,
+    }  # fmt: skip
+    write_json(out_dir / "navigation" / "restart.json", doc)
+    return doc
 
 
 def generate_resources_suite(out_dir: Path) -> dict[str, Any]:
@@ -14875,6 +15094,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
     loading_doc = generate_loading_suite(out_dir)
     taps_doc = generate_taps_suite(out_dir)
     view_transitions_doc = generate_view_transitions_suite(out_dir)
+    restart_doc = generate_restart_suite(out_dir)
     resources_doc = generate_resources_suite(out_dir)
     page_calls_doc = generate_page_calls_suite(out_dir)
     cancelled_requests_doc = generate_cancelled_requests_suite(out_dir)
@@ -14917,6 +15137,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "tap_scenarios": len(taps_doc["scenarios"]),
         "view_transition_scenarios": len(view_transitions_doc["scenarios"]),
         "view_transition_browser_cases": len(view_transitions_doc["browser_cases"]),
+        "restart_scenarios": len(restart_doc["scenarios"]),
         "resource_scenarios": len(resources_doc["scenarios"]),
         "resource_browser_cases": sum(scenario["in_a_browser"] for scenario in resources_doc["scenarios"]),
         "page_call_cases": len(page_calls_doc["cases"]),

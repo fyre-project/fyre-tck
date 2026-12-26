@@ -30,6 +30,7 @@ WIRE_MAGIC = 0x46595202
 WIRE_MAGIC_HEX = "02525946"  # Little-endian
 OUTSIDE = 0x7FFFFFFF  # What CRANE_EVENT_BEFOREUNLOAD has as the `entry_index` of a page outside of the history
 MIB = 1024 * 1024
+BEARER_TOKEN = "0123456789abcdef" * 4  # Of a server for MCP. A real one is random.
 U64_MAX = (1 << 64) - 1  # 18446744073709551615
 
 
@@ -426,6 +427,21 @@ class WireEncoder:
 
     def write_file_response(self, response: dict[str, Any]) -> None:
         self.write_opt_str(response["path"])
+
+    def write_devtools_options(self, options: dict[str, Any]) -> None:
+        self.write_bool(options["enabled"])
+        self.write_str(options["host"])
+        self.write_u16(options["port"])
+        self.write_bool(options["enable_mcp"])
+        self.write_u16(options["mcp_port"])
+
+    def write_devtools_info(self, info: dict[str, Any]) -> None:
+        self.write_bool(info["active"])
+        self.write_str(info["inspector_url"])
+        self.write_str(info["frontend_url"])
+        self.write_str(info["mcp_url"])
+        self.write_str(info["bearer_token"])
+        self.write_u16(info["port"])
 
     def write_resource_request(self, request: dict[str, Any]) -> None:
         self.write_u64(request["id"])
@@ -1441,6 +1457,20 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
     # Where the engine writes the file, and that the client does not want it
     paths = ("/private/var/tmp/files/14/file", None)
     add_bundle("file_responses", "FileResponse", WireEncoder.write_file_response, [{"path": path} for path in paths])
+
+    # The servers of a debug build. Only the one for MCP has a token.
+    wanted_servers = {"enabled": True, "host": "127.0.0.1", "port": 9222, "enable_mcp": False, "mcp_port": 0}
+    add_bundle("devtools_options", "DevToolsOptions", WireEncoder.write_devtools_options, [
+        wanted_servers,
+        {**wanted_servers, "host": "::1", "port": 0, "enable_mcp": True, "mcp_port": 9333},
+        {**wanted_servers, "enabled": False, "host": "", "port": 0},
+    ])
+    servers = {"active": True, "inspector_url": "ws://127.0.0.1:9222/devtools/page/1", "frontend_url": "http://127.0.0.1:9222/", "port": 9222}
+    add_bundle("devtools_infos", "DevToolsInfo", WireEncoder.write_devtools_info, [
+        {**servers, "mcp_url": "", "bearer_token": ""},
+        {**servers, "mcp_url": "http://127.0.0.1:9333/mcp", "bearer_token": BEARER_TOKEN},
+        {"active": False, "inspector_url": "", "frontend_url": "", "mcp_url": "", "bearer_token": "", "port": 0},
+    ])
 
     # One of each kind. The client still has the image, takes only some types of fonts, and wants the parts of a video.
     wanted = {"id": 21, "node_id": 14, "accept": "", "max_bytes": 32 * MIB, "known_version": None, "range": None}
@@ -4443,6 +4473,78 @@ def generate_security_suite(out_dir: Path) -> dict[str, Any]:
         "address_cases": generate_address_cases(),
     }
     write_json(out_dir / "security" / "url_and_injection.json", doc)
+    return doc
+
+
+def generate_debug_server_suite(out_dir: Path) -> dict[str, Any]:
+    cases: list[dict[str, Any]] = []
+
+    def add(name: str, description: str, server: str, status: int, headers: dict[str, str | None], opens_a_web_socket: bool = False, **differs_in: str) -> None:
+        cases.append({
+            "id": f"{server}_{name}",
+            "description": description,
+            "server": server,
+            "opens_a_web_socket": opens_a_web_socket,
+            "headers": {key: value for key, value in headers.items() if value is not None},
+            "status": status,
+            "differs_in": differs_in,
+        })
+
+    def asks(name: str, description: str, host: str = "127.0.0.1:9222", status: int = 200, origin: str | None = None) -> None:
+        add(name, description, "devtools", status, {"Host": host, "Origin": origin})
+
+    def connects(name: str, description: str, host: str = "127.0.0.1:9222", status: int = 101, origin: str | None = None, **differs_in: str) -> None:
+        add(name, description, "devtools", status, {"Host": host, "Origin": origin}, opens_a_web_socket=True, **differs_in)
+
+    asks("the_pages", "What `chrome://inspect` asks first. There is no token, because the DevTools of Chrome cannot send one.")
+    connects("a_page", "Then it connects to a page. No website does this, so there is no `Origin`.")
+    asks("localhost", "The other name of this computer", "localhost:9222")
+    asks("localhost_in_capitals", "The case of the letters does not count.", "LOCALHOST:9222")
+    asks("a_name_below_localhost", "It always leads to this computer.", "app.localhost:9222")
+    asks("ipv6", "The same with the other loopback address", "[::1]:9222")
+    asks("another_port", "Somebody has forwarded the port of a phone to one of this computer.", "127.0.0.1:5000")
+    asks("another_address", "DNS rebinding needs a name, and this is a number.", "192.168.1.20:9222")
+    foreign = "A website has let its own name lead to this computer (DNS rebinding). For the browser, this is a request to the same website. So it has no `Origin`, and only `Host` gives it away."
+    asks("the_name_of_a_website", foreign, "evil.example:9222", 500)
+    connects("the_name_of_a_website_for_a_page", "The same with a WebSocket", "evil.example:9222", 500)
+    asks("localhost_in_front", "This name belongs to a website, too.", "localhost.evil.example:9222", 500)
+    asks("an_address_in_front", "And this one", "127.0.0.1.evil.example:9222", 500)
+    asks("a_website", "The website gets an answer, but the browser does not show it to the website: nothing in it allows that.", origin="https://evil.example")
+    connects("a_website_for_a_page", "The same rule does not hold for a WebSocket. So the server has to refuse it.", status=403, origin="https://evil.example")
+    connects("a_local_website", "Every program can have a website on this computer.", status=403, origin="http://localhost:3000")
+    connects("a_page_without_an_origin", "Such as one in a sandbox", status=403, origin="null")
+    connects("an_address_with_devtools", "Somebody has typed `devtools://devtools/bundled/inspector.html?ws=...` into the address bar. That does not work with Chrome itself either. `chrome://inspect` is the way.", status=403, origin="devtools://devtools")
+    connects("its_own_address", "This server has no website that connects to it.", status=403, origin="http://127.0.0.1:9222", Chrome="Its server can also have the pages of its DevTools, so it allows its own address.")
+
+    def calls(name: str, description: str, status: int = 200, host: str = "127.0.0.1:9333", token: str | None = f"Bearer {BEARER_TOKEN}", origin: str | None = None) -> None:
+        add(name, description, "mcp", status, {"Host": host, "Origin": origin, "Authorization": token})
+
+    calls("the_token", "The developer has copied it from the app into the settings of the agent.")
+    calls("a_small_letter", "The case of the letters does not count in `Bearer`.", token=f"bearer {BEARER_TOKEN}")
+    calls("localhost", "The other name of this computer", host="localhost:9333")
+    calls("no_token", "Every program on this computer can reach the port.", 401, token=None)
+    calls("another_token", "Such as that of the last start", 401, token=f"Bearer {'fedcba9876543210' * 4}")
+    calls("half_of_the_token", "All of it has to be right.", 401, token=f"Bearer {BEARER_TOKEN[:32]}")
+    calls("more_than_the_token", "And nothing else", 401, token=f"Bearer {BEARER_TOKEN}0")
+    calls("the_token_without_its_scheme", "The header has to say what this is.", 401, token=BEARER_TOKEN)
+    calls("the_token_with_another_scheme", "This is no password.", 401, token=f"Basic {BEARER_TOKEN}")
+    calls("the_name_of_a_website", "Also with the right token", 403, host="evil.example:9333")
+    calls("the_name_of_a_website_without_a_token", "The answer does not say that a token is missing.", 403, host="evil.example:9333", token=None)
+    calls("a_website", "Also with the right token", 403, origin="https://evil.example")
+    calls("a_website_without_a_token", "The answer does not say that a token is missing.", 403, origin="https://evil.example", token=None)
+    calls("a_local_website", "Every program can have a website on this computer.", 403, origin="http://localhost:3000")
+    calls("its_own_address", "This server has no website that connects to it.", 403, origin="http://127.0.0.1:9333")
+    calls("a_page_without_an_origin", "Such as one in a sandbox", 403, origin="null")
+
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "Which requests the servers of a debug build answer: the one for the DevTools of Chrome, and the one for agents with MCP (SPEC.md Section 11.3). This is only for a client that has such a server itself. A release build has none.",
+        "bearer_token": BEARER_TOKEN,
+        "request_cases_description": "`server` is `devtools`, with a `GET` for `/json/list`, or `mcp`, with a `POST` to `/mcp`. If `opens_a_web_socket` is true, it is a WebSocket for a page instead. `headers` are those that count. Everything else is right. `bearer_token` is the one that the server has made. `status` is the answer, and 101 opens the WebSocket. No answer has the header `Access-Control-Allow-Origin`. `differs_in` says where Chrome does something else.",
+        "request_cases": cases,
+    }
+    write_json(out_dir / "security" / "debug_server.json", doc)
     return doc
 
 
@@ -14292,6 +14394,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
     prepared_doc = generate_prepared_modifiers(out_dir)
     policies_doc = generate_style_policies(out_dir)
     security_doc = generate_security_suite(out_dir)
+    debug_server_doc = generate_debug_server_suite(out_dir)
     capabilities_doc = generate_capabilities_suite(out_dir)
     unidirectional_doc = generate_unidirectional_suite(out_dir)
     own_sites_doc = generate_own_sites_suite(out_dir)
@@ -14325,6 +14428,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "prepared_modifier_scenarios": len(prepared_doc["scenarios"]),
         "style_policy_cases": len(policies_doc["cases"]),
         "address_cases": len(security_doc["address_cases"]),
+        "debug_request_cases": len(debug_server_doc["request_cases"]),
         "capabilities": len(capabilities_doc["canonical_ids"]),
         "unidirectional_rules": len(unidirectional_doc["rules"]),
         "own_site_cases": len(own_sites_doc["cases"]),

@@ -601,6 +601,25 @@ class StrictWireDecoder:
     def read_file_response(self) -> dict[str, Any]:
         return {"path": self.read_opt_str()}
 
+    def read_devtools_options(self) -> dict[str, Any]:
+        return {
+            "enabled": self.read_bool(),
+            "host": self.read_str(),
+            "port": self.read_u16(),
+            "enable_mcp": self.read_bool(),
+            "mcp_port": self.read_u16(),
+        }
+
+    def read_devtools_info(self) -> dict[str, Any]:
+        return {
+            "active": self.read_bool(),
+            "inspector_url": self.read_str(),
+            "frontend_url": self.read_str(),
+            "mcp_url": self.read_str(),
+            "bearer_token": self.read_str(),
+            "port": self.read_u16(),
+        }
+
     def read_resource_request(self) -> dict[str, Any]:
         request = {
             "id": self.read_u64(),
@@ -799,6 +818,8 @@ RECORD_READERS = {
     "DialogResponse": StrictWireDecoder.read_dialog_response,
     "CallResponse": StrictWireDecoder.read_call_response,
     "FileResponse": StrictWireDecoder.read_file_response,
+    "DevToolsOptions": StrictWireDecoder.read_devtools_options,
+    "DevToolsInfo": StrictWireDecoder.read_devtools_info,
     "DialectManifest": StrictWireDecoder.read_dialect_manifest,
 }
 
@@ -996,6 +1017,19 @@ test "fyre-tck fields arrive where crane-mock expects them" {
         try expectEqualStrings("https://app.example/orders/5", call.url);
         try expectEqualStrings("fyre.clipboard", call.target);
         try expectEqualStrings("write", call.method);
+    }
+    {
+        var bundle = wire.Decoder.init(@embedFile("devtools_infos.bin"));
+        for (0..try bundle.readU32()) |i| {
+            var dec = wire.Decoder.init(try bundle.readBytesBorrowed());
+            var info = try read("DevToolsInfo", &dec);
+            defer deinit("DevToolsInfo", &info);
+            if (i != 1) continue;
+            try expectEqualStrings("ws://127.0.0.1:9222/devtools/page/1", info.inspector_url);
+            try expectEqualStrings("http://127.0.0.1:9222/", info.frontend_url);
+            try expectEqualStrings("http://127.0.0.1:9333/mcp", info.mcp_url);
+            try expectEqualStrings("0123456789abcdef" ** 4, info.bearer_token);
+        }
     }
     {
         var dec = wire.Decoder.init(@embedFile("dialect_manifest_basic.bin"));
@@ -3470,6 +3504,7 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
         "vss/prepared_modifiers.json",
         "vss/policies.json",
         "security/url_and_injection.json",
+        "security/debug_server.json",
         "capabilities/schemas.json",
         "unidirectional/banned_patterns.json",
     ]

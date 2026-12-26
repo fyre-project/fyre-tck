@@ -373,6 +373,22 @@
       "sha256": "e6eeee8fd905848a0a4f162c2bbf08ca12cfc3064190eeeb1596247000e2ffed"
     },
     {
+      "name": "devtools_options",
+      "bin": "devtools_options.bin",
+      "json": "devtools_options.json",
+      "record_kind": "DevToolsOptionsBundle",
+      "byte_length": 58,
+      "sha256": "c9c649659c4a29465abdd0a24cf73e3a5f0090504d731a21d47e228b4c0354cf"
+    },
+    {
+      "name": "devtools_infos",
+      "bin": "devtools_infos.bin",
+      "json": "devtools_infos.json",
+      "record_kind": "DevToolsInfoBundle",
+      "byte_length": 276,
+      "sha256": "6b0a4af409d8d4da0c267815cb11ebd15c0c5a93400b7de606b7f3e8e9eca3b2"
+    },
+    {
       "name": "resource_requests",
       "bin": "resource_requests.bin",
       "json": "resource_requests.json",

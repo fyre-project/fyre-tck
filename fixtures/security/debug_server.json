@@ -1,0 +1,409 @@
+{
+  "schema_version": 1,
+  "spec_version": "2.0.0",
+  "description": "Which requests the servers of a debug build answer: the one for the DevTools of Chrome, and the one for agents with MCP (SPEC.md Section 11.3). This is only for a client that has such a server itself. A release build has none.",
+  "bearer_token": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "request_cases_description": "`server` is `devtools`, with a `GET` for `/json/list`, or `mcp`, with a `POST` to `/mcp`. If `opens_a_web_socket` is true, it is a WebSocket for a page instead. `headers` are those that count. Everything else is right. `bearer_token` is the one that the server has made. `status` is the answer, and 101 opens the WebSocket. No answer has the header `Access-Control-Allow-Origin`. `differs_in` says where Chrome does something else.",
+  "request_cases": [
+    {
+      "id": "devtools_the_pages",
+      "description": "What `chrome://inspect` asks first. There is no token, because the DevTools of Chrome cannot send one.",
+      "server": "devtools",
+      "opens_a_web_socket": false,
+      "headers": {
+        "Host": "127.0.0.1:9222"
+      },
+      "status": 200,
+      "differs_in": {}
+    },
+    {
+      "id": "devtools_a_page",
+      "description": "Then it connects to a page. No website does this, so there is no `Origin`.",
+      "server": "devtools",
+      "opens_a_web_socket": true,
+      "headers": {
+        "Host": "127.0.0.1:9222"
+      },
+      "status": 101,
+      "differs_in": {}
+    },
+    {
+      "id": "devtools_localhost",
+      "description": "The other name of this computer",
+      "server": "devtools",
+      "opens_a_web_socket": false,
+      "headers": {
+        "Host": "localhost:9222"
+      },
+      "status": 200,
+      "differs_in": {}
+    },
+    {
+      "id": "devtools_localhost_in_capitals",
+      "description": "The case of the letters does not count.",
+      "server": "devtools",
+      "opens_a_web_socket": false,
+      "headers": {
+        "Host": "LOCALHOST:9222"
+      },
+      "status": 200,
+      "differs_in": {}
+    },
+    {
+      "id": "devtools_a_name_below_localhost",
+      "description": "It always leads to this computer.",
+      "server": "devtools",
+      "opens_a_web_socket": false,
+      "headers": {
+        "Host": "app.localhost:9222"
+      },
+      "status": 200,
+      "differs_in": {}
+    },
+    {
+      "id": "devtools_ipv6",
+      "description": "The same with the other loopback address",
+      "server": "devtools",
+      "opens_a_web_socket": false,
+      "headers": {
+        "Host": "[::1]:9222"
+      },
+      "status": 200,
+      "differs_in": {}
+    },
+    {
+      "id": "devtools_another_port",
+      "description": "Somebody has forwarded the port of a phone to one of this computer.",
+      "server": "devtools",
+      "opens_a_web_socket": false,
+      "headers": {
+        "Host": "127.0.0.1:5000"
+      },
+      "status": 200,
+      "differs_in": {}
+    },
+    {
+      "id": "devtools_another_address",
+      "description": "DNS rebinding needs a name, and this is a number.",
+      "server": "devtools",
+      "opens_a_web_socket": false,
+      "headers": {
+        "Host": "192.168.1.20:9222"
+      },
+      "status": 200,
+      "differs_in": {}
+    },
+    {
+      "id": "devtools_the_name_of_a_website",
+      "description": "A website has let its own name lead to this computer (DNS rebinding). For the browser, this is a request to the same website. So it has no `Origin`, and only `Host` gives it away.",
+      "server": "devtools",
+      "opens_a_web_socket": false,
+      "headers": {
+        "Host": "evil.example:9222"
+      },
+      "status": 500,
+      "differs_in": {}
+    },
+    {
+      "id": "devtools_the_name_of_a_website_for_a_page",
+      "description": "The same with a WebSocket",
+      "server": "devtools",
+      "opens_a_web_socket": true,
+      "headers": {
+        "Host": "evil.example:9222"
+      },
+      "status": 500,
+      "differs_in": {}
+    },
+    {
+      "id": "devtools_localhost_in_front",
+      "description": "This name belongs to a website, too.",
+      "server": "devtools",
+      "opens_a_web_socket": false,
+      "headers": {
+        "Host": "localhost.evil.example:9222"
+      },
+      "status": 500,
+      "differs_in": {}
+    },
+    {
+      "id": "devtools_an_address_in_front",
+      "description": "And this one",
+      "server": "devtools",
+      "opens_a_web_socket": false,
+      "headers": {
+        "Host": "127.0.0.1.evil.example:9222"
+      },
+      "status": 500,
+      "differs_in": {}
+    },
+    {
+      "id": "devtools_a_website",
+      "description": "The website gets an answer, but the browser does not show it to the website: nothing in it allows that.",
+      "server": "devtools",
+      "opens_a_web_socket": false,
+      "headers": {
+        "Host": "127.0.0.1:9222",
+        "Origin": "https://evil.example"
+      },
+      "status": 200,
+      "differs_in": {}
+    },
+    {
+      "id": "devtools_a_website_for_a_page",
+      "description": "The same rule does not hold for a WebSocket. So the server has to refuse it.",
+      "server": "devtools",
+      "opens_a_web_socket": true,
+      "headers": {
+        "Host": "127.0.0.1:9222",
+        "Origin": "https://evil.example"
+      },
+      "status": 403,
+      "differs_in": {}
+    },
+    {
+      "id": "devtools_a_local_website",
+      "description": "Every program can have a website on this computer.",
+      "server": "devtools",
+      "opens_a_web_socket": true,
+      "headers": {
+        "Host": "127.0.0.1:9222",
+        "Origin": "http://localhost:3000"
+      },
+      "status": 403,
+      "differs_in": {}
+    },
+    {
+      "id": "devtools_a_page_without_an_origin",
+      "description": "Such as one in a sandbox",
+      "server": "devtools",
+      "opens_a_web_socket": true,
+      "headers": {
+        "Host": "127.0.0.1:9222",
+        "Origin": "null"
+      },
+      "status": 403,
+      "differs_in": {}
+    },
+    {
+      "id": "devtools_an_address_with_devtools",
+      "description": "Somebody has typed `devtools://devtools/bundled/inspector.html?ws=...` into the address bar. That does not work with Chrome itself either. `chrome://inspect` is the way.",
+      "server": "devtools",
+      "opens_a_web_socket": true,
+      "headers": {
+        "Host": "127.0.0.1:9222",
+        "Origin": "devtools://devtools"
+      },
+      "status": 403,
+      "differs_in": {}
+    },
+    {
+      "id": "devtools_its_own_address",
+      "description": "This server has no website that connects to it.",
+      "server": "devtools",
+      "opens_a_web_socket": true,
+      "headers": {
+        "Host": "127.0.0.1:9222",
+        "Origin": "http://127.0.0.1:9222"
+      },
+      "status": 403,
+      "differs_in": {
+        "Chrome": "Its server can also have the pages of its DevTools, so it allows its own address."
+      }
+    },
+    {
+      "id": "mcp_the_token",
+      "description": "The developer has copied it from the app into the settings of the agent.",
+      "server": "mcp",
+      "opens_a_web_socket": false,
+      "headers": {
+        "Host": "127.0.0.1:9333",
+        "Authorization": "Bearer 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      },
+      "status": 200,
+      "differs_in": {}
+    },
+    {
+      "id": "mcp_a_small_letter",
+      "description": "The case of the letters does not count in `Bearer`.",
+      "server": "mcp",
+      "opens_a_web_socket": false,
+      "headers": {
+        "Host": "127.0.0.1:9333",
+        "Authorization": "bearer 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      },
+      "status": 200,
+      "differs_in": {}
+    },
+    {
+      "id": "mcp_localhost",
+      "description": "The other name of this computer",
+      "server": "mcp",
+      "opens_a_web_socket": false,
+      "headers": {
+        "Host": "localhost:9333",
+        "Authorization": "Bearer 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      },
+      "status": 200,
+      "differs_in": {}
+    },
+    {
+      "id": "mcp_no_token",
+      "description": "Every program on this computer can reach the port.",
+      "server": "mcp",
+      "opens_a_web_socket": false,
+      "headers": {
+        "Host": "127.0.0.1:9333"
+      },
+      "status": 401,
+      "differs_in": {}
+    },
+    {
+      "id": "mcp_another_token",
+      "description": "Such as that of the last start",
+      "server": "mcp",
+      "opens_a_web_socket": false,
+      "headers": {
+        "Host": "127.0.0.1:9333",
+        "Authorization": "Bearer fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+      },
+      "status": 401,
+      "differs_in": {}
+    },
+    {
+      "id": "mcp_half_of_the_token",
+      "description": "All of it has to be right.",
+      "server": "mcp",
+      "opens_a_web_socket": false,
+      "headers": {
+        "Host": "127.0.0.1:9333",
+        "Authorization": "Bearer 0123456789abcdef0123456789abcdef"
+      },
+      "status": 401,
+      "differs_in": {}
+    },
+    {
+      "id": "mcp_more_than_the_token",
+      "description": "And nothing else",
+      "server": "mcp",
+      "opens_a_web_socket": false,
+      "headers": {
+        "Host": "127.0.0.1:9333",
+        "Authorization": "Bearer 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0"
+      },
+      "status": 401,
+      "differs_in": {}
+    },
+    {
+      "id": "mcp_the_token_without_its_scheme",
+      "description": "The header has to say what this is.",
+      "server": "mcp",
+      "opens_a_web_socket": false,
+      "headers": {
+        "Host": "127.0.0.1:9333",
+        "Authorization": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      },
+      "status": 401,
+      "differs_in": {}
+    },
+    {
+      "id": "mcp_the_token_with_another_scheme",
+      "description": "This is no password.",
+      "server": "mcp",
+      "opens_a_web_socket": false,
+      "headers": {
+        "Host": "127.0.0.1:9333",
+        "Authorization": "Basic 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      },
+      "status": 401,
+      "differs_in": {}
+    },
+    {
+      "id": "mcp_the_name_of_a_website",
+      "description": "Also with the right token",
+      "server": "mcp",
+      "opens_a_web_socket": false,
+      "headers": {
+        "Host": "evil.example:9333",
+        "Authorization": "Bearer 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      },
+      "status": 403,
+      "differs_in": {}
+    },
+    {
+      "id": "mcp_the_name_of_a_website_without_a_token",
+      "description": "The answer does not say that a token is missing.",
+      "server": "mcp",
+      "opens_a_web_socket": false,
+      "headers": {
+        "Host": "evil.example:9333"
+      },
+      "status": 403,
+      "differs_in": {}
+    },
+    {
+      "id": "mcp_a_website",
+      "description": "Also with the right token",
+      "server": "mcp",
+      "opens_a_web_socket": false,
+      "headers": {
+        "Host": "127.0.0.1:9333",
+        "Origin": "https://evil.example",
+        "Authorization": "Bearer 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      },
+      "status": 403,
+      "differs_in": {}
+    },
+    {
+      "id": "mcp_a_website_without_a_token",
+      "description": "The answer does not say that a token is missing.",
+      "server": "mcp",
+      "opens_a_web_socket": false,
+      "headers": {
+        "Host": "127.0.0.1:9333",
+        "Origin": "https://evil.example"
+      },
+      "status": 403,
+      "differs_in": {}
+    },
+    {
+      "id": "mcp_a_local_website",
+      "description": "Every program can have a website on this computer.",
+      "server": "mcp",
+      "opens_a_web_socket": false,
+      "headers": {
+        "Host": "127.0.0.1:9333",
+        "Origin": "http://localhost:3000",
+        "Authorization": "Bearer 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      },
+      "status": 403,
+      "differs_in": {}
+    },
+    {
+      "id": "mcp_its_own_address",
+      "description": "This server has no website that connects to it.",
+      "server": "mcp",
+      "opens_a_web_socket": false,
+      "headers": {
+        "Host": "127.0.0.1:9333",
+        "Origin": "http://127.0.0.1:9333",
+        "Authorization": "Bearer 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      },
+      "status": 403,
+      "differs_in": {}
+    },
+    {
+      "id": "mcp_a_page_without_an_origin",
+      "description": "Such as one in a sandbox",
+      "server": "mcp",
+      "opens_a_web_socket": false,
+      "headers": {
+        "Host": "127.0.0.1:9333",
+        "Origin": "null",
+        "Authorization": "Bearer 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      },
+      "status": 403,
+      "differs_in": {}
+    }
+  ]
+}

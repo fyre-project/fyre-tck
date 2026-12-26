@@ -531,6 +531,25 @@ class IndependentWireDecoder:
     def file_response(self) -> dict[str, Any]:
         return {"path": self.opt_str()}
 
+    def devtools_options(self) -> dict[str, Any]:
+        return {
+            "enabled": self.flag(),
+            "host": self.utf8_str(),
+            "port": self.u16(),
+            "enable_mcp": self.flag(),
+            "mcp_port": self.u16(),
+        }
+
+    def devtools_info(self) -> dict[str, Any]:
+        return {
+            "active": self.flag(),
+            "inspector_url": self.utf8_str(),
+            "frontend_url": self.utf8_str(),
+            "mcp_url": self.utf8_str(),
+            "bearer_token": self.utf8_str(),
+            "port": self.u16(),
+        }
+
     def resource_request(self) -> dict[str, Any]:
         request = {
             "id": self.u64(),
@@ -703,6 +722,8 @@ RECORD_READERS = {
     "DialogResponse": IndependentWireDecoder.dialog_response,
     "CallResponse": IndependentWireDecoder.call_response,
     "FileResponse": IndependentWireDecoder.file_response,
+    "DevToolsOptions": IndependentWireDecoder.devtools_options,
+    "DevToolsInfo": IndependentWireDecoder.devtools_info,
     "DialectManifest": IndependentWireDecoder.dialect_manifest,
 }
 
@@ -4494,6 +4515,44 @@ class TestMediaFeatures(unittest.TestCase):
         self.assertLessEqual(set(params), set(MediaModel.PARAMETERS))
         self.assertEqual(params["color-scheme"], "dark")
         self.assertNotIn("theme", params)  # The theme of a desktop, which iOS does not have
+
+
+class TestDebugServer(unittest.TestCase):
+    def setUp(self) -> None:
+        self.doc = load_json("security", "debug_server.json")
+        self.cases = self.doc["request_cases"]
+
+    def status_of(self, case: dict[str, Any]) -> int:
+        """What client-spec 11.3 says"""
+        headers = case["headers"]
+        host = re.sub(r":\d+$", "", headers["Host"]).lower()
+        try:
+            is_known = bool(ipaddress.ip_address(host.strip("[]")))
+        except ValueError:
+            is_known = host == "localhost" or host.endswith(".localhost")
+        if case["server"] == "mcp":
+            scheme, _, token = headers.get("Authorization", "").partition(" ")
+            if not is_known or "Origin" in headers:
+                return 403
+            return 200 if scheme.lower() == "bearer" and token == self.doc["bearer_token"] else 401
+        if not is_known:
+            return 500
+        if case["opens_a_web_socket"]:
+            return 403 if "Origin" in headers else 101
+        return 200
+
+    def test_the_status_follows_the_rules(self) -> None:
+        for case in self.cases:
+            with self.subTest(case["id"]):
+                self.assertEqual(case["status"], self.status_of(case))
+                self.assertLessEqual(set(case["differs_in"]), {"Chrome"} if case["server"] == "devtools" else set())
+        self.assertEqual(len({case["id"] for case in self.cases}), len(self.cases))
+        found = {(case["server"], case["status"]) for case in self.cases}
+        self.assertEqual(found, {("devtools", 200), ("devtools", 101), ("devtools", 403), ("devtools", 500), ("mcp", 200), ("mcp", 401), ("mcp", 403)})
+
+    def test_the_readme_has_the_right_number(self) -> None:
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f"{len(self.cases)} requests to the servers of a debug build (`debug_server.json`)", readme)
 
 
 class TestAddresses(unittest.TestCase):

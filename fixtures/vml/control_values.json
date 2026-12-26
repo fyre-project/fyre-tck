@@ -137,6 +137,18 @@
           "state_name": "time_only",
           "name": "displayedComponents",
           "value": "hourAndMinute"
+        },
+        {
+          "state": 9,
+          "state_name": "time_only",
+          "name": "displayedComponents",
+          "value": "hourMinuteAndSecond"
+        },
+        {
+          "state": 11,
+          "state_name": "seconds",
+          "name": "displayedComponents",
+          "value": "hourMinuteAndSecond"
         }
       ]
     },
@@ -1349,6 +1361,66 @@
       }
     },
     {
+      "vml": "<DatePicker selection=\"18:30:15\" displayedComponents=\"hourMinuteAndSecond\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "18:30:15"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker selection=\"18:30\" displayedComponents=\"hourMinuteAndSecond\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "18:30:00"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker selection=\" 00:04:31.75 \" displayedComponents=\"hourMinuteAndSecond\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "00:04:31"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker selection=\"2026-12-24T18:30:15\" displayedComponents=\"hourMinuteAndSecond\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "18:30:15"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker selection=\"2026-07-01T17:30:15Z\" displayedComponents=\"hourMinuteAndSecond\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "19:30:15"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker selection=\"2026-12-24\" displayedComponents=\"hourMinuteAndSecond\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "00:00:00"
+        },
+        "warnings": []
+      }
+    },
+    {
       "vml": "<DatePicker selection=\"2026-12-24T17:30:00Z\"/>",
       "expected": {
         "control_state": {
@@ -1436,6 +1508,35 @@
           "value": "18:30"
         },
         "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker displayedComponents=\"hourMinuteAndSecond\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "18:30:15"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker selection=\"18:30:60\" displayedComponents=\"hourMinuteAndSecond\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "18:30:15"
+        },
+        "warnings": [
+          {
+            "contains": [
+              "DatePicker",
+              "selection",
+              "18:30:60"
+            ],
+            "hides": []
+          }
+        ]
       }
     },
     {
@@ -1598,6 +1699,46 @@
         "control_state": {
           "kind": "date",
           "value": "12:15"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker selection=\"18:30:40\" max=\"18:30:20\" displayedComponents=\"hourMinuteAndSecond\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "18:30:20"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker selection=\"18:30:10\" min=\"18:30:20\" displayedComponents=\"hourMinuteAndSecond\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "18:30:20"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker selection=\"18:30:20\" min=\"18:30:20\" max=\"18:31\" displayedComponents=\"hourMinuteAndSecond\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "18:30:20"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker selection=\"18:30:40\" max=\"18:30:20\" displayedComponents=\"hourAndMinute\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "18:30"
         },
         "warnings": []
       }
@@ -2356,6 +2497,87 @@
             "control_state": {
               "kind": "date",
               "value": "2026-12-24"
+            },
+            "warnings": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "a_time_with_seconds",
+      "description": "It always has all three parts, whoever has set it. If the control does not show the seconds any more, they are gone.",
+      "steps": [
+        {
+          "loads": "<DatePicker selection=\"00:04:31\" displayedComponents=\"hourMinuteAndSecond\"/>",
+          "expected": {
+            "control_state": {
+              "kind": "date",
+              "value": "00:04:31"
+            },
+            "warnings": []
+          }
+        },
+        {
+          "user_changes": {
+            "kind": "date",
+            "value": "00:04:29"
+          },
+          "expected": {
+            "control_state": {
+              "kind": "date",
+              "value": "00:04:29"
+            },
+            "warnings": []
+          }
+        },
+        {
+          "script_changes": {
+            "kind": "date",
+            "value": "00:05"
+          },
+          "expected": {
+            "control_state": {
+              "kind": "date",
+              "value": "00:05:00"
+            },
+            "warnings": []
+          }
+        },
+        {
+          "user_changes": {
+            "kind": "date",
+            "value": "00:04:27"
+          },
+          "expected": {
+            "control_state": {
+              "kind": "date",
+              "value": "00:04:27"
+            },
+            "warnings": []
+          }
+        },
+        {
+          "page_sets": {
+            "name": "min",
+            "value": "00:04:28"
+          },
+          "expected": {
+            "control_state": {
+              "kind": "date",
+              "value": "00:04:28"
+            },
+            "warnings": []
+          }
+        },
+        {
+          "page_sets": {
+            "name": "displayedComponents",
+            "value": "hourAndMinute"
+          },
+          "expected": {
+            "control_state": {
+              "kind": "date",
+              "value": "00:04"
             },
             "warnings": []
           }

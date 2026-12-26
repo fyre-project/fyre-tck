@@ -635,6 +635,7 @@ def state_attribute(state: str, name: str, value: str | None = None) -> dict[str
         "day_only",
         "time_only",
         "opaque",
+        "seconds",
     ]
     return {"state": names.index(state), "state_name": state, "name": name, "value": value}
 
@@ -1654,6 +1655,8 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                     state_attribute("day_only", "displayedComponents", "date"),
                     state_attribute("day_only", "displayedComponents", ".date"),
                     state_attribute("time_only", "displayedComponents", "hourAndMinute"),
+                    state_attribute("time_only", "displayedComponents", "hourMinuteAndSecond"),
+                    state_attribute("seconds", "displayedComponents", "hourMinuteAndSecond"),
                 ],
             ),
             definition(
@@ -1823,7 +1826,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         "The reason 4 is unknown; only 0 (no answer) to 3 (damaged) are valid.",
     )
 
-    unknown_state = {**state_attribute("placeholder", "PlaceholderText"), "state": 11}
+    unknown_state = {**state_attribute("placeholder", "PlaceholderText"), "state": 12}
     add_invalid(
         "invalid_element_state",
         "DialectManifest",
@@ -1832,7 +1835,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             {**manifest_record, "elements": [definition("TextBox", state_attributes=[unknown_state])]},
         ),
         ["InvalidTag"],
-        "The state 11 of an attribute is unknown; only 0 (disabled) to 10 (opaque) are valid.",
+        "The state 12 of an attribute is unknown; only 0 (disabled) to 11 (seconds) are valid.",
     )
 
     add_invalid(
@@ -9563,6 +9566,8 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
             "state_attributes": [
                 {"state": 8, "state_name": "day_only", "name": "displayedComponents", "value": "date"},
                 {"state": 9, "state_name": "time_only", "name": "displayedComponents", "value": "hourAndMinute"},
+                {"state": 9, "state_name": "time_only", "name": "displayedComponents", "value": "hourMinuteAndSecond"},
+                {"state": 11, "state_name": "seconds", "name": "displayedComponents", "value": "hourMinuteAndSecond"},
             ],
         },
         {
@@ -9703,7 +9708,7 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
             '<Slider value="12" min="10" max="0"/>',
             gives(number(10.0, 0.0, 10.0), warning("Slider", "min", "10", "max", "0")),
         ),
-        # A date is written as the control shows it, in the time zone of the user and without seconds.
+        # A date is written as the control shows it, in the time zone of the user. Only a time without a day can have seconds.
         ('<DatePicker selection="2026-12-24T18:30"/>', gives(date("2026-12-24T18:30"))),
         ('<DatePicker selection=" 2026-12-24 18:30:59.5 "/>', gives(date("2026-12-24T18:30"))),
         ('<DatePicker selection="2026-12-24"/>', gives(date("2026-12-24T00:00"))),
@@ -9713,6 +9718,12 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<DatePicker selection="2026-12-24T18:30:15" displayedComponents="hourAndMinute"/>', gives(date("18:30"))),
         ('<DatePicker selection="2026-12-24" displayedComponents="hourAndMinute"/>', gives(date("00:00"))),
         ('<DatePicker selection="2026-12-24T18:30" displayedComponents="date, hourAndMinute"/>', gives(date("2026-12-24T18:30"))),
+        ('<DatePicker selection="18:30:15" displayedComponents="hourMinuteAndSecond"/>', gives(date("18:30:15"))),
+        ('<DatePicker selection="18:30" displayedComponents="hourMinuteAndSecond"/>', gives(date("18:30:00"))),
+        ('<DatePicker selection=" 00:04:31.75 " displayedComponents="hourMinuteAndSecond"/>', gives(date("00:04:31"))),
+        ('<DatePicker selection="2026-12-24T18:30:15" displayedComponents="hourMinuteAndSecond"/>', gives(date("18:30:15"))),
+        ('<DatePicker selection="2026-07-01T17:30:15Z" displayedComponents="hourMinuteAndSecond"/>', gives(date("19:30:15"))),
+        ('<DatePicker selection="2026-12-24" displayedComponents="hourMinuteAndSecond"/>', gives(date("00:00:00"))),
         # Berlin is one hour ahead in winter, and two in summer. So it can be another day there.
         ('<DatePicker selection="2026-12-24T17:30:00Z"/>', gives(date("2026-12-24T18:30"))),
         ('<DatePicker selection="2026-07-01T17:30:00Z"/>', gives(date("2026-07-01T19:30"))),
@@ -9724,6 +9735,11 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<DatePicker selection=""/>', gives(date("2026-12-24T18:30"))),
         ('<DatePicker displayedComponents="date"/>', gives(date("2026-12-24"))),
         ('<DatePicker displayedComponents="hourAndMinute"/>', gives(date("18:30"))),
+        ('<DatePicker displayedComponents="hourMinuteAndSecond"/>', gives(date("18:30:15"))),
+        (
+            '<DatePicker selection="18:30:60" displayedComponents="hourMinuteAndSecond"/>',
+            gives(date("18:30:15"), warning("DatePicker", "selection", "18:30:60")),
+        ),
         ('<DatePicker selection="tomorrow"/>', gives(date("2026-12-24T18:30"), warning("DatePicker", "selection", "tomorrow"))),
         ('<DatePicker selection="24.12.2026"/>', gives(date("2026-12-24T18:30"), warning("DatePicker", "selection", "24.12.2026"))),
         ('<DatePicker selection="18:30"/>', gives(date("2026-12-24T18:30"), warning("DatePicker", "selection", "18:30"))),
@@ -9742,6 +9758,11 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<DatePicker selection="2026-12-24" min="2027-01-01" displayedComponents="date"/>', gives(date("2027-01-01"))),
         ('<DatePicker selection="2026-12-24" max="2026-12-24" displayedComponents="date"/>', gives(date("2026-12-24"))),
         ('<DatePicker selection="18:30" start="08:00" end="12:15" displayedComponents="hourAndMinute"/>', gives(date("12:15"))),
+        ('<DatePicker selection="18:30:40" max="18:30:20" displayedComponents="hourMinuteAndSecond"/>', gives(date("18:30:20"))),
+        ('<DatePicker selection="18:30:10" min="18:30:20" displayedComponents="hourMinuteAndSecond"/>', gives(date("18:30:20"))),
+        ('<DatePicker selection="18:30:20" min="18:30:20" max="18:31" displayedComponents="hourMinuteAndSecond"/>', gives(date("18:30:20"))),
+        # Without seconds, only the minutes count.
+        ('<DatePicker selection="18:30:40" max="18:30:20" displayedComponents="hourAndMinute"/>', gives(date("18:30"))),
         ('<DatePicker min="2027-01-01T09:00"/>', gives(date("2027-01-01T09:00"))),
         (
             '<DatePicker selection="2026-12-24T18:30" min="soon"/>',
@@ -9867,6 +9888,18 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
                 loads('<DatePicker selection="2027-01-01T09:00"/>', gives(date("2027-01-01T09:00"))),
                 page_removes("selection", gives(date("2026-12-24T18:30"))),
                 page_sets("displayedComponents", "date", gives(date("2026-12-24"))),
+            ],
+        },
+        {
+            "id": "a_time_with_seconds",
+            "description": "It always has all three parts, whoever has set it. If the control does not show the seconds any more, they are gone.",
+            "steps": [
+                loads('<DatePicker selection="00:04:31" displayedComponents="hourMinuteAndSecond"/>', gives(date("00:04:31"))),
+                user_changes(date("00:04:29")),
+                {"script_changes": date("00:05"), "expected": gives(date("00:05:00"))},
+                user_changes(date("00:04:27")),
+                page_sets("min", "00:04:28", gives(date("00:04:28"))),
+                page_sets("displayedComponents", "hourAndMinute", gives(date("00:04"))),
             ],
         },
         {
@@ -10049,8 +10082,8 @@ def html_of(element: ElementTree.Element) -> str:
             return tag("input", {"type": "number"} | with_value(step=given.get("step", "any")))
         case "DatePicker":
             shown = given.pop("displayedComponents", "")
-            kind = {"date": "date", "hourAndMinute": "time"}.get(shown, "datetime-local")
-            return tag("input", {"type": kind} | with_value())
+            kind = {"date": "date", "hourAndMinute": "time", "hourMinuteAndSecond": "time"}.get(shown, "datetime-local")
+            return tag("input", {"type": kind} | with_value(step="1" if shown == "hourMinuteAndSecond" else None))
         case "ColorPicker":
             given.pop("supportsOpacity", None)
             return tag("input", {"type": "color"} | with_value())
@@ -10870,6 +10903,22 @@ def form_data_cases() -> list[dict[str, Any]]:
             "A date picker that only shows a time sends only a time.",
             '<DatePicker name="at" selection="18:30" displayedComponents="hourAndMinute"/>',
             "at=18%3A30",
+        ),
+        sends(
+            "a_time_with_seconds",
+            "4.10.5.1.10",
+            "A date picker that also shows seconds sends them, too.",
+            '<DatePicker name="split" selection="00:04:31" displayedComponents="hourMinuteAndSecond"/>',
+            "split=00%3A04%3A31",
+        ),
+        sends(
+            "a_time_whose_seconds_the_page_has_not_written",
+            "4.10.5.1.10",
+            "The user sees three numbers, so all three are sent.",
+            '<DatePicker name="split" selection="18:30" displayedComponents="hourMinuteAndSecond"/>',
+            "split=18%3A30%3A00",
+            html=None,
+            note="A browser sends the text of the page until the user changes it. Chrome then always writes the seconds.",
         ),
         sends(
             "a_day_and_a_time",
@@ -14976,7 +15025,7 @@ def form_script_cases() -> list[dict[str, Any]]:
 
 def form_elements() -> list[dict[str, Any]]:
     """What the manifest of a client for SwiftUI says about the elements in the cases (client-spec 3.4)."""
-    states = {"multiline": 2, "multiple": 5, "day_only": 8, "time_only": 9, "opaque": 10}
+    states = {"multiline": 2, "multiple": 5, "day_only": 8, "time_only": 9, "opaque": 10, "seconds": 11}
 
     def state(name: str, attribute: str, value: str | None = None) -> dict[str, Any]:
         return {"state": states[name], "state_name": name, "name": attribute, "value": value}
@@ -14986,7 +15035,13 @@ def form_elements() -> list[dict[str, Any]]:
 
     a_range = {"min_attributes": ["min", "lowerBound", "in"], "max_attributes": ["max", "upperBound", "in"], "step_attributes": ["step"]}
     of_days = {"min_attributes": ["start", "min"], "max_attributes": ["end", "max"]}
-    shown = [state("day_only", "displayedComponents", "date"), state("time_only", "displayedComponents", "hourAndMinute")]
+    shown = [
+        state("day_only", "displayedComponents", "date"),
+        state("time_only", "displayedComponents", "hourAndMinute"),
+        # Only for a client that can show seconds, such as SwiftUI on Apple Watch
+        state("time_only", "displayedComponents", "hourMinuteAndSecond"),
+        state("seconds", "displayedComponents", "hourMinuteAndSecond"),
+    ]
     # Without one of these attributes, a list only arranges its rows.
     selectable = {
         "form_role_attributes": ["selection", "selectionMode", "allowsMultipleSelection", "multiple"],

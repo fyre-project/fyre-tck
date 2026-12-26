@@ -631,7 +631,7 @@ class IndependentWireDecoder:
         count = self.u32()
         self._check_prealloc(count, MAX_LIST_ITEMS, 6)
         return [
-            {"state": self.choice("ElementState", 10), "name": self.utf8_str(), "value": self.opt_str()}
+            {"state": self.choice("ElementState", 11), "name": self.utf8_str(), "value": self.opt_str()}
             for _ in range(count)
         ]
 
@@ -1430,7 +1430,7 @@ class ControlModel:
     """What the engine reads as the value of a control, and what it says about one that it cannot read (3.4)."""
 
     KINDS = ["none", "text", "checked", "selection", "numeric", "date", "multi_date", "color"]
-    DAY, TIME = r"(\d{4})-(\d\d)-(\d\d)", r"([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d(?:\.\d+)?)?"
+    DAY, TIME = r"(\d{4})-(\d\d)-(\d\d)", r"([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d)(?:\.\d+)?)?"
     ZONE = r"z|[+-](?:[01]\d|2[0-3]):?[0-5]\d"
     COLOR_NAMES = {"red": "ff0000", "rebeccapurple": "663399"}
 
@@ -1468,16 +1468,19 @@ class ControlModel:
         match = re.fullmatch(f"(?:{self.DAY})?[t ]?(?:{self.TIME}({self.ZONE})?)?", text.strip(), re.IGNORECASE)
         if match is None or (match[1] is None and (match[4] is None or not self.is_in_state("time_only"))):
             return None
-        year, month, day, hour, minute, zone = match.groups()
+        year, month, day, hour, minute, second, zone = match.groups()
         try:
-            moment = datetime.datetime(int(year or 1970), int(month or 1), int(day or 1), int(hour or 0), int(minute or 0))
+            moment = datetime.datetime(int(year or 1970), int(month or 1), int(day or 1), int(hour or 0), int(minute or 0), int(second or 0))
         except ValueError:
             return None
         if zone:
             offset = zone.upper().replace("Z", "+00:00")
             moment = datetime.datetime.fromisoformat(f"{moment.isoformat()}{offset}").astimezone(self.zone)
-        is_day, is_time = self.is_in_state("day_only"), self.is_in_state("time_only")
-        return moment.strftime("%Y-%m-%d" if is_day or self.kind == "multi_date" else "%H:%M" if is_time else "%Y-%m-%dT%H:%M")
+        if self.is_in_state("day_only") or self.kind == "multi_date":
+            return moment.strftime("%Y-%m-%d")
+        if self.is_in_state("time_only"):
+            return moment.strftime("%H:%M:%S" if self.is_in_state("seconds") else "%H:%M")
+        return moment.strftime("%Y-%m-%dT%H:%M")
 
     def color(self, text: str) -> str | None:
         text = text.strip().lower()
@@ -4226,7 +4229,7 @@ class TestWireGoldenFixtures(unittest.TestCase):
         raw, _ = self.load("dialect_manifest_basic")
         elements = {spec["tag_name"]: spec for spec in decode_record("DialectManifest", raw)["elements"]}
         states = [item for spec in elements.values() for item in spec["state_attributes"]]
-        self.assertEqual({item["state"] for item in states}, set(range(11)))
+        self.assertEqual({item["state"] for item in states}, set(range(12)))
         # An empty name: the element is always like that.
         always = [name for name, spec in elements.items() if any(item["name"] == "" for item in spec["state_attributes"])]
         self.assertEqual(always, ["TextEditor"])

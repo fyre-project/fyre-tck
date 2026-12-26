@@ -718,7 +718,7 @@ class StrictWireDecoder:
         state_count = self.read_u32()
         self.check_list_prealloc(state_count, MAX_LIST_ITEMS, 6)
         state_attributes = [
-            {"state": self.read_enum("ElementState", 10), "name": self.read_str(), "value": self.read_opt_str()}
+            {"state": self.read_enum("ElementState", 11), "name": self.read_str(), "value": self.read_opt_str()}
             for _ in range(state_count)
         ]
         link_attributes = self.read_str_list()

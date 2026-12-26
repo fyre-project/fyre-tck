@@ -1287,6 +1287,23 @@ PLAYS_STREAMS = """void (() => {
     video.play().catch(() => {});
   };
 })()"""
+PLAYLIST = "application/vnd.apple.mpegurl"
+
+
+def stream_of(*parts: str, key: str = "") -> str:
+    lines = [f'#EXT-X-KEY:METHOD=AES-128,URI="{key}"'] if key else []
+    return "\n".join(["#EXTM3U", "#EXT-X-TARGETDURATION:4", *lines, *(f"#EXTINF:4,\n{part}" for part in parts), "#EXT-X-ENDLIST", ""])
+
+
+def stream_with(address: str, next_part: str) -> str:
+    """A stream with a `data:` address: a part, a key or another playlist. Nobody gets a request for it. But the player only asks for
+    `next_part` if it has got over it."""
+    if address.startswith("data:application/octet-stream"):
+        return stream_of(next_part, key=address)
+    if address.startswith(f"data:{PLAYLIST}"):
+        inner = base64.b64encode(stream_of(next_part).encode()).decode()
+        return f"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=9000\ndata:{PLAYLIST};base64,{inner}\n"
+    return stream_of(address, next_part)
 
 
 def play_a_stream(browser: Browser, app: Site, scenario: dict[str, Any]) -> list[str]:
@@ -1294,22 +1311,28 @@ def play_a_stream(browser: Browser, app: Site, scenario: dict[str, Any]) -> list
     problem. None of them has to be a film."""
     (step,) = scenario["steps"]
     with shown_page(browser, app, scenario) as (sites, here):
-        if not browser.ask("document.createElement('video').canPlayType('application/vnd.apple.mpegurl')"):
+        if not browser.ask(f"document.createElement('video').canPlayType('{PLAYLIST}')"):
             return ["plays no streams"]
         browser.evaluate(PLAYS_STREAMS)
         lines = []
         for number, (part, is_allowed) in enumerate(zip(step["urls"], step["allowed"])):
             name, path = website_and_path(f"{step['base']}?{number}")
-            playlist = f"#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\n{here(part)}\n#EXT-X-ENDLIST\n"
-            sites[name].pages[path] = Response(playlist.encode(), {"Content-Type": "application/vnd.apple.mpegurl", "Access-Control-Allow-Origin": "*"})
-            wanted = here(urljoin(step["base"], part))
+            is_data, next_part = part.startswith("data:"), f"{app.origin}/next/{number}.ts"
+            playlist = stream_with(part, next_part) if is_data else stream_of(here(part))
+            sites[name].pages[path] = Response(playlist.encode(), {"Content-Type": PLAYLIST, "Access-Control-Allow-Origin": "*"})
+            wanted = next_part if is_data else here(urljoin(step["base"], part))
 
             def what_happens() -> str | None:
                 asked = {site.origin + request["path"] for site in sites.values() for request in site.requests}
-                return "loads" if wanted in asked else "refuses" if wanted in browser.ask("kit.forbidden") else None
+                is_forbidden = ("data" if is_data else wanted) in browser.ask("kit.forbidden")
+                return "refuses" if is_forbidden else "loads" if wanted in asked else None
 
             browser.evaluate(f"kit.play({json.dumps(sites[name].origin + path)})")
             found = wait_for(part, what_happens)
+            if is_data:
+                # The player can ask for the next part before it says that something is forbidden.
+                time.sleep(0.5)
+                found = what_happens()
             if found != ("loads" if is_allowed else "refuses"):
                 lines.append(f"{found} {part}")
         return lines

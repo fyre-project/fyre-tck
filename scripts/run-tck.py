@@ -627,7 +627,7 @@ class StrictWireDecoder:
         request = {
             "id": self.read_u64(),
             "node_id": self.read_u64(),
-            "kind": self.read_enum("ResourceKind", 3),
+            "kind": self.read_enum("ResourceKind", 4),
             "url": self.read_str(),
             "accept": self.read_str(),
             "max_bytes": self.read_opt_u64(),

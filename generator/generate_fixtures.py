@@ -1479,7 +1479,8 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         {"active": False, "inspector_url": "", "frontend_url": "", "mcp_url": "", "bearer_token": "", "port": 0},
     ])
 
-    # One of each kind. The client still has the image, takes only some types of fonts, and wants the parts of a video.
+    # One of each kind. The client still has the image, takes only some types of fonts, and wants the parts of a video. The playlist of a
+    # stream holds its key itself.
     wanted = {"id": 21, "node_id": 14, "accept": "", "max_bytes": 32 * MIB, "known_version": None, "range": None}
     add_bundle("resource_requests", "ResourceRequest", WireEncoder.write_resource_request, [
         {**wanted, "kind": 0, "kind_name": "image", "url": "../a.png", "known_version": "If-None-Match https://cdn.example/a.png 1"},
@@ -1487,6 +1488,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         {**wanted, "kind": 2, "kind_name": "model", "url": "/chair.usdz"},
         {**wanted, "kind": 3, "kind_name": "video", "url": "/film.mp4", "max_bytes": None, "range": {"offset": 5 * 1024 * MIB, "length": 2}},
         {**wanted, "kind": 3, "kind_name": "video", "url": "/film.mp4", "max_bytes": None, "range": {"offset": 0, "length": None}},
+        {**wanted, "kind": 4, "kind_name": "part", "url": "data:application/octet-stream;base64,MDEyMzQ1Njc4OWFiY2RlZg=="},
     ])
 
     def definition(tag_name: str, **fields: Any) -> dict[str, Any]:
@@ -1791,9 +1793,9 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
     add_invalid(
         "invalid_resource_kind",
         "ResourceRequest",
-        encode(WireEncoder.write_resource_request, {**wanted, "kind": 4, "url": "/a"}),
+        encode(WireEncoder.write_resource_request, {**wanted, "kind": 5, "url": "/a"}),
         ["InvalidTag"],
-        "The kind 4 of a file is unknown; only 0 (image) to 3 (video) are valid.",
+        "The kind 5 of a file is unknown; only 0 (image) to 4 (part) are valid.",
     )
 
     add_invalid(
@@ -7833,7 +7835,7 @@ def cff_table(program: bytes) -> bytes:
 def generate_resources_suite(out_dir: Path) -> dict[str, Any]:
     app, cdn, other = "https://app.example", "https://cdn.example", "https://other.example"
     names = {"image": "a.png", "font": "a.ttf", "model": "a.usdz", "video": "a.mp4"}
-    media_types = {"image": "image/png", "font": "font/ttf", "model": "model/vnd.usdz+zip", "video": "video/mp4"}
+    media_types = {"image": "image/png", "font": "font/ttf", "model": "model/vnd.usdz+zip", "video": "video/mp4", "part": "video/mp2t"}
     anybody = {"Access-Control-Allow-Origin": "*"}
     scenarios: list[dict[str, Any]] = []
 
@@ -7943,6 +7945,8 @@ def generate_resources_suite(out_dir: Path) -> dict[str, Any]:
         policy(f"{kind}__nothing", f"default-src *; {directive} 'none'", kind, own, False, "`'none'` forbids everything.")
         others = "; ".join(f"{one} 'none'" for one in ("script-src", "style-src", "object-src", "form-action", *directives.values()) if one != directive)
         policy(f"{kind}__other_directives", others, kind, own, True, "What counts for other things does not count here.")
+    policy("part__own_site", "media-src 'self'", "part", "/1.ts", True, "What a playlist names follows the rules of a video.", in_a_browser=False)
+    policy("part__another_site", "media-src 'self'", "part", f"{cdn}/1.ts", False, "The server allows the playlist, but not this part.", in_a_browser=False)
     image = f"{cdn}/images/a.png"
     for name, text, url, is_allowed, description in (
         ("folder", f"img-src {cdn}/images/", image, True, "An address in a folder that is allowed"),
@@ -7989,8 +7993,12 @@ def generate_resources_suite(out_dir: Path) -> dict[str, Any]:
     data("not_an_image", "image", "data:text/html,<b>Hi</b>", "This is no image.", *refused)
     data("image_as_a_font", "font", pixel, "This is no font.", *refused)
     data("broken", "image", "data:image/png;base64,a", "One character of Base64 is not even a byte.", *refused)
-    data("video", "video", "data:video/mp4,mp4", "Only an image and a font can be in their address.", *refused)
+    data("video", "video", "data:video/mp4,mp4", "The address of a video itself always leads to a server.", *refused)
     data("model", "model", "data:model/vnd.usdz+zip,usdz", "The same goes for a 3D model.", *refused)
+    data("part", "part", "data:video/mp2t;base64,R0c=", "A playlist can hold a part itself. Nothing goes over the network for it, so the policy does not count.",
+        answer("", "video/mp2t", size=2), content("GG"), end, policy="media-src 'none'")  # fmt: skip
+    data("key", "part", "data:;base64,MDEyMzQ1Njc4OWFiY2RlZg==", "Any type is fine. A key often has none.", answer("", "text/plain", size=16), content("0123456789abcdef"), end)
+    data("broken_part", "part", "data:video/mp2t;base64,a", "Nobody can read this.", *refused)
 
     # ---- Redirects
 
@@ -8071,7 +8079,7 @@ def generate_resources_suite(out_dir: Path) -> dict[str, Any]:
 
     # ---- The player loads the parts of a stream itself
 
-    def asks(urls: dict[str, bool], messages: int = 0, base: str = f"{cdn}/films/list.m3u8", element: str | None = "image", kind: str = "video") -> dict[str, Any]:
+    def asks(urls: dict[str, bool], messages: int = 0, base: str = f"{cdn}/films/list.m3u8", element: str | None = "image", kind: str = "part") -> dict[str, Any]:
         """The client only wants to know whether the page may load them."""
         action = {"client": "asks", "element": element, "kind": kind, "base": base, "urls": list(urls), "allowed": list(urls.values())}
         return step(action, *[console] * messages)
@@ -8089,9 +8097,14 @@ def generate_resources_suite(out_dir: Path) -> dict[str, Any]:
     stream("own_site_only", "media-src 'self'", "This server allows no other website.", of_two, 1, base=own_film)
     stream("default_src", "default-src 'self'", "Without `media-src`, `default-src` counts.", of_two, 1, base=own_film)
     stream("other_directives", f"media-src {cdn}; connect-src 'none'; img-src 'none'", "What counts for other things does not count here.", {"1.ts": True})
+    held = ("data:video/mp2t;base64,R0c=", "data:text/plain,GG", "data:application/octet-stream;base64,MDEyMzQ1Njc4OWFiY2RlZg==", "data:application/vnd.apple.mpegurl,%23EXTM3U")
+    stream("data", "media-src 'self'", "The playlist holds two parts, a key and another playlist itself. Nothing goes over the network for them, so the policy does not count.",
+        dict.fromkeys(held, True), base=own_film)  # fmt: skip
+    add("ask__playlist_in_its_address", "Nothing can be relative to such an address.", asks({"1.ts": False, "/1.ts": False, f"{app}/1.ts": True}, 1, base=held[-1]))
+    add("ask__video_in_its_address", "The address of a video itself always leads to a server.", asks({"data:video/mp4,mp4": False}, 1, base="", kind="video"))
     add("ask__http", "The page comes from `https:`, so nobody on the way can see or change what it loads.", asks({**http_part, "http://app.example/1.ts": False, "https://app.example/1.ts": True}, 2))
     for name, url, description in (
-        ("data", "data:video/mp2t;base64,R0c=", "Only an image and a font can be in their address."),
+        ("broken_data", "data:video/mp2t;base64,a", "Nobody can read this."),
         ("blob", "blob:https://app.example/1", "This one only means something in the page that has made it."),
         ("password", "https://ada:secret@cdn.example/1.ts", "No address can have a user name."),
         ("network_of_the_user", "https://192.168.0.1/1.ts", "A page must not load anything from there."),

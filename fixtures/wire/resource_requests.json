@@ -3,7 +3,7 @@
   "wire_version": 2,
   "record_kind": "ResourceRequestBundle",
   "framing": "u32_count_plus_u32_len_prefixed_frames",
-  "count": 5,
+  "count": 6,
   "records": [
     {
       "id": 21,
@@ -75,8 +75,21 @@
       "url": "/film.mp4",
       "byte_length": 46,
       "hex": "15000000000000000e0000000000000003090000002f66696c6d2e6d703400000000000001000000000000000000"
+    },
+    {
+      "id": 21,
+      "node_id": 14,
+      "accept": "",
+      "max_bytes": 33554432,
+      "known_version": null,
+      "range": null,
+      "kind": 4,
+      "kind_name": "part",
+      "url": "data:application/octet-stream;base64,MDEyMzQ1Njc4OWFiY2RlZg==",
+      "byte_length": 97,
+      "hex": "15000000000000000e00000000000000043d000000646174613a6170706c69636174696f6e2f6f637465742d73747265616d3b6261736536342c4d4445794d7a51314e6a63344f5746695932526c5a673d3d000000000100000002000000000000"
     }
   ],
-  "byte_length": 339,
-  "sha256": "f2825c9f68cb39fce0b3360a810dd1bfe7efa1a30597208eb12324ba06b58a70"
+  "byte_length": 440,
+  "sha256": "3e8f070acfe666e9b8b78624d767bc18d7a2cff24c533bae1b86ab82eb217e5b"
 }

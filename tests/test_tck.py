@@ -561,7 +561,7 @@ class IndependentWireDecoder:
         request = {
             "id": self.u64(),
             "node_id": self.u64(),
-            "kind": self.choice("ResourceKind", 3),
+            "kind": self.choice("ResourceKind", 4),
             "url": self.utf8_str(),
             "accept": self.utf8_str(),
             "max_bytes": self.opt_u64(),
@@ -2841,7 +2841,7 @@ def fits_source(source: str, page: str, address: str, has_redirect: bool) -> boo
 
 def allows_file(policies: list[str], kind: str, page: str, address: str, has_redirect: bool) -> bool:
     """What `Content-Security-Policy` says about a file. Every policy has to allow it."""
-    own = {"image": "img-src", "font": "font-src", "video": "media-src", "model": "connect-src"}[kind]
+    own = {"image": "img-src", "font": "font-src", "video": "media-src", "part": "media-src", "model": "connect-src"}[kind]
     for policy in ",".join(policies).split(","):
         directives: dict[str, list[str]] = {}
         for text in filter(None, map(str.strip, policy.split(";"))):
@@ -2971,6 +2971,18 @@ def tables_that_go_on(file: bytes) -> list[str]:
     return sorted(names, key=str.encode)
 
 
+def read_data(url: str) -> tuple[str, bytes] | None:
+    """The type and the bytes in a `data:` address, or None if nobody can read it"""
+    about, _, text = url.partition(":")[2].partition(",")
+    content = unquote_to_bytes(text)
+    if about.endswith(";base64"):
+        try:
+            content = base64.b64decode(content, validate=True)
+        except binascii.Error:
+            return None
+    return about.split(";")[0].lower() or "text/plain", content
+
+
 class PageFiles:
     """The images, fonts, 3D models and videos of a page (8.2): what the servers are asked for, and what the client hears."""
 
@@ -3087,6 +3099,9 @@ class PageFiles:
             is_data = urlsplit(url).scheme == "data"
         except ValueError:
             return None, "address"
+        if is_data and kind == "part" and not has_redirect:
+            # The playlist holds it itself, so no policy counts.
+            return url, None if read_data(url) else "address"
         is_allowed = is_address_allowed({"used_for": "font" if kind == "font" else "image", "page": page, "address": url}, url)
         if not is_allowed or (is_data and (has_redirect or kind in ("model", "video"))):
             return url, "address"
@@ -3126,17 +3141,14 @@ class PageFiles:
             self.take(load, load["answers"].pop(0))
 
     def read(self, load: dict[str, Any], url: str) -> None:
-        kind, _, text = url.partition(":")[2].partition(",")
-        content = unquote_to_bytes(text)
-        if kind.endswith(";base64"):
-            try:
-                content = base64.b64decode(content, validate=True)
-            except binascii.Error:
-                return self.refuse(load)
+        found = read_data(url)
+        if found is None:
+            return self.refuse(load)
+        media_type, content = found
         if load["kind"] == "font":
             load["answer"] = {"url": "", "status": 200, "offset": 0, "has_version": False, "can_be_kept": True}
             return self.check_font(load, content)
-        self.tell(load, 0, url="", status=200, type=kind.split(";")[0].lower(), size=len(content), offset=0, has_version=False, can_be_kept=True)
+        self.tell(load, 0, url="", status=200, type=media_type, size=len(content), offset=0, has_version=False, can_be_kept=True)
         self.tell(load, 1, bytes=content.decode())
         self.finish(load)
 
@@ -4122,7 +4134,7 @@ class TestWireNegativeFixtures(unittest.TestCase):
         decode_record("NavigationAborted", bytes(aborted))
 
         for name, kind, place, wrong, valid in (
-            ("invalid_resource_kind", "ResourceRequest", 16, 4, 3),
+            ("invalid_resource_kind", "ResourceRequest", 16, 5, 4),
             ("invalid_resource_part", "ResourceEvent", 16, 4, 2),
             ("invalid_resource_failure", "ResourceEvent", 17, 4, 3),
         ):
@@ -5291,18 +5303,18 @@ class TestPageFiles(unittest.TestCase):
         wanted = [(scenario, step) for scenario in self.scenarios for step in scenario["steps"] if step.get("client") == "wants"]
         ends = {(step["kind"], entry["client_gets"].get("reason")) for _, step in wanted for entry in step["expected"][-1:] if "client_gets" in entry}
         # Each kind loads and is refused. Nobody answers, and a file is too large.
-        self.assertLessEqual({(kind, reason) for kind in ("image", "font", "model", "video") for reason in (None, 1)}, ends)
+        self.assertLessEqual({(kind, reason) for kind in ("image", "font", "model", "video", "part") for reason in (None, 1)}, ends)
         self.assertLessEqual({0, 2}, {reason for _, reason in ends})
         # Each kind has its own directive.
         named = {(step["kind"], word) for scenario, step in wanted for _, value in scenario["headers"] for word in value.split() if word.endswith("-src")}
-        self.assertLessEqual({("image", "img-src"), ("font", "font-src"), ("video", "media-src"), ("model", "connect-src")}, named)
+        self.assertLessEqual({("image", "img-src"), ("font", "font-src"), ("video", "media-src"), ("part", "media-src"), ("model", "connect-src")}, named)
 
     def test_a_browser_can_do_the_same(self) -> None:
         in_browsers = [scenario for scenario in self.scenarios if scenario["in_a_browser"]]
         for scenario in in_browsers:
             with self.subTest(scenario["id"]):
                 (step,) = scenario["steps"]
-                self.assertIn(step["kind"], ("image", "font", "video"))
+                self.assertIn(step["kind"], ("part",) if step["client"] == "asks" else ("image", "font", "video"))
                 self.assertEqual(step["element"], "image")
                 # A website of a case is a port of this computer. So names and schemes cannot be compared.
                 for _, value in scenario["headers"]:

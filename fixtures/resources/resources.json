@@ -1565,6 +1565,107 @@
       ]
     },
     {
+      "id": "part__own_site",
+      "description": "What a playlist names follows the rules of a video.",
+      "in_a_browser": false,
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "media-src 'self'"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "wants",
+          "id": 1,
+          "element": "image",
+          "kind": "part",
+          "url": "/1.ts",
+          "answers": [
+            {
+              "status": 200,
+              "headers": {
+                "Content-Type": "video/mp2t",
+                "Access-Control-Allow-Origin": "*"
+              },
+              "body": "part"
+            }
+          ],
+          "expected": [
+            {
+              "server_gets": {
+                "url": "https://app.example/1.ts"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 0,
+                "url": "https://app.example/1.ts",
+                "status": 200,
+                "type": "video/mp2t",
+                "offset": 0,
+                "has_version": false,
+                "can_be_kept": true
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 1,
+                "bytes": "part"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 2
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "part__another_site",
+      "description": "The server allows the playlist, but not this part.",
+      "in_a_browser": false,
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "media-src 'self'"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "wants",
+          "id": 1,
+          "element": "image",
+          "kind": "part",
+          "url": "https://cdn.example/1.ts",
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 3,
+                "reason": 1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "image__folder",
       "description": "An address in a folder that is allowed",
       "in_a_browser": true,
@@ -2919,7 +3020,7 @@
     },
     {
       "id": "data__video",
-      "description": "Only an image and a font can be in their address.",
+      "description": "The address of a video itself always leads to a server.",
       "in_a_browser": false,
       "headers": [],
       "steps": [
@@ -2960,6 +3061,136 @@
           "element": "image",
           "kind": "model",
           "url": "data:model/vnd.usdz+zip,usdz",
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 3,
+                "reason": 1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "data__part",
+      "description": "A playlist can hold a part itself. Nothing goes over the network for it, so the policy does not count.",
+      "in_a_browser": false,
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "media-src 'none'"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "wants",
+          "id": 1,
+          "element": "image",
+          "kind": "part",
+          "url": "data:video/mp2t;base64,R0c=",
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 0,
+                "url": "",
+                "status": 200,
+                "type": "video/mp2t",
+                "size": 2,
+                "offset": 0,
+                "has_version": false,
+                "can_be_kept": true
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 1,
+                "bytes": "GG"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 2
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "data__key",
+      "description": "Any type is fine. A key often has none.",
+      "in_a_browser": false,
+      "headers": [],
+      "steps": [
+        {
+          "client": "wants",
+          "id": 1,
+          "element": "image",
+          "kind": "part",
+          "url": "data:;base64,MDEyMzQ1Njc4OWFiY2RlZg==",
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 0,
+                "url": "",
+                "status": 200,
+                "type": "text/plain",
+                "size": 16,
+                "offset": 0,
+                "has_version": false,
+                "can_be_kept": true
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 1,
+                "bytes": "0123456789abcdef"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 21,
+                "id": 1,
+                "part": 2
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "data__broken_part",
+      "description": "Nobody can read this.",
+      "in_a_browser": false,
+      "headers": [],
+      "steps": [
+        {
+          "client": "wants",
+          "id": 1,
+          "element": "image",
+          "kind": "part",
+          "url": "data:video/mp2t;base64,a",
           "answers": [],
           "expected": [
             {
@@ -5512,7 +5743,7 @@
         {
           "client": "asks",
           "element": "image",
-          "kind": "video",
+          "kind": "part",
           "base": "https://cdn.example/films/list.m3u8",
           "urls": [
             "1.ts",
@@ -5564,7 +5795,7 @@
         {
           "client": "asks",
           "element": "image",
-          "kind": "video",
+          "kind": "part",
           "base": "https://cdn.example/films/list.m3u8",
           "urls": [
             "1.ts",
@@ -5596,7 +5827,7 @@
         {
           "client": "asks",
           "element": "image",
-          "kind": "video",
+          "kind": "part",
           "base": "https://app.example/films/list.m3u8",
           "urls": [
             "1.ts",
@@ -5634,7 +5865,7 @@
         {
           "client": "asks",
           "element": "image",
-          "kind": "video",
+          "kind": "part",
           "base": "https://app.example/films/list.m3u8",
           "urls": [
             "1.ts",
@@ -5672,7 +5903,7 @@
         {
           "client": "asks",
           "element": "image",
-          "kind": "video",
+          "kind": "part",
           "base": "https://cdn.example/films/list.m3u8",
           "urls": [
             "1.ts"
@@ -5686,6 +5917,102 @@
       ]
     },
     {
+      "id": "ask__data",
+      "description": "The playlist holds two parts, a key and another playlist itself. Nothing goes over the network for them, so the policy does not count.",
+      "in_a_browser": true,
+      "differs_in": {
+        "Firefox": "This one plays no streams."
+      },
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "media-src 'self'"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "asks",
+          "element": "image",
+          "kind": "part",
+          "base": "https://app.example/films/list.m3u8",
+          "urls": [
+            "data:video/mp2t;base64,R0c=",
+            "data:text/plain,GG",
+            "data:application/octet-stream;base64,MDEyMzQ1Njc4OWFiY2RlZg==",
+            "data:application/vnd.apple.mpegurl,%23EXTM3U"
+          ],
+          "allowed": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "answers": [],
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "ask__playlist_in_its_address",
+      "description": "Nothing can be relative to such an address.",
+      "in_a_browser": false,
+      "headers": [],
+      "steps": [
+        {
+          "client": "asks",
+          "element": "image",
+          "kind": "part",
+          "base": "data:application/vnd.apple.mpegurl,%23EXTM3U",
+          "urls": [
+            "1.ts",
+            "/1.ts",
+            "https://app.example/1.ts"
+          ],
+          "allowed": [
+            false,
+            false,
+            true
+          ],
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ask__video_in_its_address",
+      "description": "The address of a video itself always leads to a server.",
+      "in_a_browser": false,
+      "headers": [],
+      "steps": [
+        {
+          "client": "asks",
+          "element": "image",
+          "kind": "video",
+          "base": "",
+          "urls": [
+            "data:video/mp4,mp4"
+          ],
+          "allowed": [
+            false
+          ],
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "ask__http",
       "description": "The page comes from `https:`, so nobody on the way can see or change what it loads.",
       "in_a_browser": false,
@@ -5694,7 +6021,7 @@
         {
           "client": "asks",
           "element": "image",
-          "kind": "video",
+          "kind": "part",
           "base": "https://cdn.example/films/list.m3u8",
           "urls": [
             "http://cdn.example/1.ts",
@@ -5723,18 +6050,18 @@
       ]
     },
     {
-      "id": "ask__data",
-      "description": "Only an image and a font can be in their address.",
+      "id": "ask__broken_data",
+      "description": "Nobody can read this.",
       "in_a_browser": false,
       "headers": [],
       "steps": [
         {
           "client": "asks",
           "element": "image",
-          "kind": "video",
+          "kind": "part",
           "base": "https://cdn.example/films/list.m3u8",
           "urls": [
-            "data:video/mp2t;base64,R0c="
+            "data:video/mp2t;base64,a"
           ],
           "allowed": [
             false
@@ -5759,7 +6086,7 @@
         {
           "client": "asks",
           "element": "image",
-          "kind": "video",
+          "kind": "part",
           "base": "https://cdn.example/films/list.m3u8",
           "urls": [
             "blob:https://app.example/1"
@@ -5787,7 +6114,7 @@
         {
           "client": "asks",
           "element": "image",
-          "kind": "video",
+          "kind": "part",
           "base": "https://cdn.example/films/list.m3u8",
           "urls": [
             "https://ada:secret@cdn.example/1.ts"
@@ -5815,7 +6142,7 @@
         {
           "client": "asks",
           "element": "image",
-          "kind": "video",
+          "kind": "part",
           "base": "https://cdn.example/films/list.m3u8",
           "urls": [
             "https://192.168.0.1/1.ts"
@@ -5843,7 +6170,7 @@
         {
           "client": "asks",
           "element": "image",
-          "kind": "video",
+          "kind": "part",
           "base": "https://cdn.example/films/list.m3u8",
           "urls": [
             "https://["
@@ -5876,7 +6203,7 @@
         {
           "client": "asks",
           "element": "image",
-          "kind": "video",
+          "kind": "part",
           "base": "",
           "urls": [
             "1.ts",
@@ -5911,7 +6238,7 @@
         {
           "client": "asks",
           "element": "image",
-          "kind": "video",
+          "kind": "part",
           "base": "films/list.m3u8",
           "urls": [
             "1.ts",
@@ -6044,7 +6371,7 @@
         {
           "client": "asks",
           "element": "image",
-          "kind": "video",
+          "kind": "part",
           "base": "https://cdn.example/films/list.m3u8",
           "urls": [
             "https://other.example/1.ts",
@@ -6066,7 +6393,7 @@
         {
           "client": "asks",
           "element": "image",
-          "kind": "video",
+          "kind": "part",
           "base": "https://cdn.example/films/list.m3u8",
           "urls": [
             "https://other.example/2.ts",
@@ -6082,7 +6409,7 @@
         {
           "client": "asks",
           "element": "image",
-          "kind": "video",
+          "kind": "part",
           "base": "https://cdn.example/films/list.m3u8",
           "urls": [
             "https://other.example/3.ts",
@@ -6125,7 +6452,7 @@
         {
           "client": "asks",
           "element": "image of the page before",
-          "kind": "video",
+          "kind": "part",
           "base": "https://cdn.example/films/list.m3u8",
           "urls": [
             "https://other.example/1.ts"
@@ -6145,7 +6472,7 @@
         {
           "client": "asks",
           "element": "image",
-          "kind": "video",
+          "kind": "part",
           "base": "https://cdn.example/films/list.m3u8",
           "urls": [
             "https://other.example/1.ts"
@@ -6172,7 +6499,7 @@
         {
           "client": "asks",
           "element": "image",
-          "kind": "video",
+          "kind": "part",
           "base": "https://cdn.example/films/list.m3u8",
           "urls": [
             "https://other.example/1.ts"
@@ -6205,7 +6532,7 @@
         {
           "client": "asks",
           "element": "image",
-          "kind": "video",
+          "kind": "part",
           "base": "https://cdn.example/films/list.m3u8",
           "urls": [
             "https://other.example/1.ts"
@@ -6238,7 +6565,7 @@
         {
           "client": "asks",
           "element": null,
-          "kind": "video",
+          "kind": "part",
           "base": "https://cdn.example/films/list.m3u8",
           "urls": [
             "https://other.example/1.ts"
@@ -6266,7 +6593,7 @@
         {
           "client": "asks",
           "element": "nobody",
-          "kind": "video",
+          "kind": "part",
           "base": "https://cdn.example/films/list.m3u8",
           "urls": [
             "1.ts"
@@ -6296,7 +6623,7 @@
         {
           "client": "asks",
           "element": "image of the page before",
-          "kind": "video",
+          "kind": "part",
           "base": "https://cdn.example/films/list.m3u8",
           "urls": [
             "1.ts"
@@ -6318,7 +6645,7 @@
         {
           "client": "asks",
           "element": "image",
-          "kind": "video",
+          "kind": "part",
           "base": "https://cdn.example/films/list.m3u8",
           "urls": [],
           "allowed": [],
@@ -6341,7 +6668,7 @@
         {
           "client": "asks",
           "element": "image",
-          "kind": "video",
+          "kind": "part",
           "base": "https://cdn.example/films/list.m3u8",
           "urls": [
             "https://other.example/0.ts",
@@ -6612,7 +6939,7 @@
         {
           "client": "asks",
           "element": "image",
-          "kind": "video",
+          "kind": "part",
           "base": "https://cdn.example/films/list.m3u8",
           "urls": [
             "https://0.example/1.ts",
@@ -7373,7 +7700,7 @@
         {
           "client": "asks",
           "element": "image",
-          "kind": "video",
+          "kind": "part",
           "base": "",
           "urls": [
             "/a.mp4"

@@ -1,0 +1,898 @@
+{
+  "schema_version": 1,
+  "spec_version": "2.0.0",
+  "description": "How long a spinner stays after the user has pulled a view down: `event.waitUntil(promise)` of `refresh`, and `CRANE_EVENT_REFRESHED` (VML 6.2, SPEC.md Section 4.2).",
+  "url": "https://app.example/mail",
+  "vml": "<vml><body><VStack><List id=\"mails\" style=\"refreshable()\"><Text id=\"mail\">A row</Text></List><List id=\"news\" style=\"refreshable()\"><Text id=\"headline\">A row</Text></List><Text id=\"clock\">12:00</Text><Button id=\"button\">A button</Button></VStack></body></vml>",
+  "scenarios_description": "Each one is about one tab, which shows `url`. The user `pulls` the view `id` down, and the client sends `refresh` as a `custom_event`. `calls` is what a script of the page does while it hears this event, the `click`, or the answer to its dialog. `event.waitUntil` is a call for the last `refresh` of the element `id`, with a `promise` that has a name here, and `throws` is the exception, or null. `promise.settled` says that this promise has ended: it has worked, or not. With `setAttribute`, a script changes something that the user can see. The client gets that as a commit, and `changes` names the element. `expected` lists what happens after each step, one after the other. In CRANE_EVENT_REFRESHED (`event_kind` 23), `id` is that of the element that `node_id` names. `spins` is for a client: these views have a spinner after the step. A tap on a button also has an end (CRANE_EVENT_ACTIVATED), which is not in here.",
+  "scenarios": [
+    {
+      "id": "one_promise",
+      "description": "The spinner stays until it has ended, whatever changes on the page, and however long that takes.",
+      "steps": [
+        {
+          "user": "pulls",
+          "id": "mails",
+          "calls": [
+            {
+              "script": "event.waitUntil",
+              "id": "mails",
+              "promise": "a",
+              "throws": null
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "refresh",
+              "id": "mails"
+            }
+          ],
+          "spins": [
+            "mails"
+          ]
+        },
+        {
+          "script": "setAttribute",
+          "id": "mail",
+          "name": "title",
+          "value": "New",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "changes": "mail"
+              }
+            }
+          ],
+          "spins": [
+            "mails"
+          ]
+        },
+        {
+          "script": "setAttribute",
+          "id": "clock",
+          "name": "title",
+          "value": "New",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "changes": "clock"
+              }
+            }
+          ],
+          "spins": [
+            "mails"
+          ]
+        },
+        {
+          "time_passes_ms": 60000,
+          "expected": [],
+          "spins": [
+            "mails"
+          ]
+        },
+        {
+          "script": "promise.settled",
+          "promise": "a",
+          "has_worked": true,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 23,
+                "id": "mails",
+                "has_waited": true
+              }
+            }
+          ],
+          "spins": []
+        }
+      ]
+    },
+    {
+      "id": "a_promise_that_fails",
+      "description": "It has ended, too.",
+      "steps": [
+        {
+          "user": "pulls",
+          "id": "mails",
+          "calls": [
+            {
+              "script": "event.waitUntil",
+              "id": "mails",
+              "promise": "a",
+              "throws": null
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "refresh",
+              "id": "mails"
+            }
+          ],
+          "spins": [
+            "mails"
+          ]
+        },
+        {
+          "script": "promise.settled",
+          "promise": "a",
+          "has_worked": false,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 23,
+                "id": "mails",
+                "has_waited": true
+              }
+            }
+          ],
+          "spins": []
+        }
+      ]
+    },
+    {
+      "id": "a_promise_that_has_ended",
+      "description": "The page already had everything.",
+      "steps": [
+        {
+          "user": "pulls",
+          "id": "mails",
+          "calls": [
+            {
+              "script": "event.waitUntil",
+              "id": "mails",
+              "promise": "a",
+              "throws": null
+            },
+            {
+              "script": "promise.settled",
+              "promise": "a",
+              "has_worked": true
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "refresh",
+              "id": "mails"
+            },
+            {
+              "client_gets": {
+                "event_kind": 23,
+                "id": "mails",
+                "has_waited": true
+              }
+            }
+          ],
+          "spins": []
+        }
+      ]
+    },
+    {
+      "id": "several_promises",
+      "description": "The last one counts. As long as one of them runs, a script can call `waitUntil` again.",
+      "steps": [
+        {
+          "user": "pulls",
+          "id": "mails",
+          "calls": [
+            {
+              "script": "event.waitUntil",
+              "id": "mails",
+              "promise": "a",
+              "throws": null
+            },
+            {
+              "script": "event.waitUntil",
+              "id": "mails",
+              "promise": "b",
+              "throws": null
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "refresh",
+              "id": "mails"
+            }
+          ],
+          "spins": [
+            "mails"
+          ]
+        },
+        {
+          "script": "promise.settled",
+          "promise": "a",
+          "has_worked": true,
+          "expected": [],
+          "spins": [
+            "mails"
+          ]
+        },
+        {
+          "script": "event.waitUntil",
+          "id": "mails",
+          "promise": "c",
+          "throws": null,
+          "expected": [],
+          "spins": [
+            "mails"
+          ]
+        },
+        {
+          "script": "promise.settled",
+          "promise": "b",
+          "has_worked": true,
+          "expected": [],
+          "spins": [
+            "mails"
+          ]
+        },
+        {
+          "script": "promise.settled",
+          "promise": "c",
+          "has_worked": true,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 23,
+                "id": "mails",
+                "has_waited": true
+              }
+            }
+          ],
+          "spins": []
+        }
+      ]
+    },
+    {
+      "id": "after_the_last_promise",
+      "description": "The event is over, so nobody can wait for it any more.",
+      "steps": [
+        {
+          "user": "pulls",
+          "id": "mails",
+          "calls": [
+            {
+              "script": "event.waitUntil",
+              "id": "mails",
+              "promise": "a",
+              "throws": null
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "refresh",
+              "id": "mails"
+            }
+          ],
+          "spins": [
+            "mails"
+          ]
+        },
+        {
+          "script": "promise.settled",
+          "promise": "a",
+          "has_worked": true,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 23,
+                "id": "mails",
+                "has_waited": true
+              }
+            }
+          ],
+          "spins": []
+        },
+        {
+          "script": "event.waitUntil",
+          "id": "mails",
+          "promise": "b",
+          "throws": "InvalidStateError",
+          "expected": [],
+          "spins": []
+        }
+      ]
+    },
+    {
+      "id": "a_second_time",
+      "description": "Each event has its own promises.",
+      "steps": [
+        {
+          "user": "pulls",
+          "id": "mails",
+          "calls": [
+            {
+              "script": "event.waitUntil",
+              "id": "mails",
+              "promise": "a",
+              "throws": null
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "refresh",
+              "id": "mails"
+            }
+          ],
+          "spins": [
+            "mails"
+          ]
+        },
+        {
+          "script": "promise.settled",
+          "promise": "a",
+          "has_worked": true,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 23,
+                "id": "mails",
+                "has_waited": true
+              }
+            }
+          ],
+          "spins": []
+        },
+        {
+          "user": "pulls",
+          "id": "mails",
+          "calls": [
+            {
+              "script": "event.waitUntil",
+              "id": "mails",
+              "promise": "b",
+              "throws": null
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "refresh",
+              "id": "mails"
+            }
+          ],
+          "spins": [
+            "mails"
+          ]
+        },
+        {
+          "script": "promise.settled",
+          "promise": "b",
+          "has_worked": true,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 23,
+                "id": "mails",
+                "has_waited": true
+              }
+            }
+          ],
+          "spins": []
+        }
+      ]
+    },
+    {
+      "id": "two_lists",
+      "description": "Each of them has its own spinner.",
+      "steps": [
+        {
+          "user": "pulls",
+          "id": "mails",
+          "calls": [
+            {
+              "script": "event.waitUntil",
+              "id": "mails",
+              "promise": "a",
+              "throws": null
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "refresh",
+              "id": "mails"
+            }
+          ],
+          "spins": [
+            "mails"
+          ]
+        },
+        {
+          "user": "pulls",
+          "id": "news",
+          "calls": [
+            {
+              "script": "event.waitUntil",
+              "id": "news",
+              "promise": "b",
+              "throws": null
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "refresh",
+              "id": "news"
+            }
+          ],
+          "spins": [
+            "mails",
+            "news"
+          ]
+        },
+        {
+          "script": "promise.settled",
+          "promise": "a",
+          "has_worked": true,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 23,
+                "id": "mails",
+                "has_waited": true
+              }
+            }
+          ],
+          "spins": [
+            "news"
+          ]
+        },
+        {
+          "script": "event.waitUntil",
+          "id": "mails",
+          "promise": "c",
+          "throws": "InvalidStateError",
+          "expected": [],
+          "spins": [
+            "news"
+          ]
+        },
+        {
+          "script": "promise.settled",
+          "promise": "b",
+          "has_worked": true,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 23,
+                "id": "news",
+                "has_waited": true
+              }
+            }
+          ],
+          "spins": []
+        }
+      ]
+    },
+    {
+      "id": "the_last_change",
+      "description": "The script shows the new mails when it has them. That comes first.",
+      "steps": [
+        {
+          "user": "pulls",
+          "id": "mails",
+          "calls": [
+            {
+              "script": "event.waitUntil",
+              "id": "mails",
+              "promise": "a",
+              "throws": null
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "refresh",
+              "id": "mails"
+            }
+          ],
+          "spins": [
+            "mails"
+          ]
+        },
+        {
+          "user": "taps",
+          "id": "button",
+          "calls": [
+            {
+              "script": "promise.settled",
+              "promise": "a",
+              "has_worked": true
+            },
+            {
+              "script": "setAttribute",
+              "id": "mail",
+              "name": "title",
+              "value": "New"
+            }
+          ],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "changes": "mail"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 23,
+                "id": "mails",
+                "has_waited": true
+              }
+            }
+          ],
+          "spins": []
+        }
+      ]
+    },
+    {
+      "id": "nobody_waits",
+      "description": "The client hears that at once. The spinner goes when something in the list changes, and not with another change of the page.",
+      "steps": [
+        {
+          "user": "pulls",
+          "id": "mails",
+          "expected": [
+            {
+              "page_hears": "refresh",
+              "id": "mails"
+            },
+            {
+              "client_gets": {
+                "event_kind": 23,
+                "id": "mails",
+                "has_waited": false
+              }
+            }
+          ],
+          "spins": [
+            "mails"
+          ]
+        },
+        {
+          "script": "setAttribute",
+          "id": "clock",
+          "name": "title",
+          "value": "New",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "changes": "clock"
+              }
+            }
+          ],
+          "spins": [
+            "mails"
+          ]
+        },
+        {
+          "script": "setAttribute",
+          "id": "mail",
+          "name": "title",
+          "value": "New",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "changes": "mail"
+              }
+            }
+          ],
+          "spins": []
+        }
+      ]
+    },
+    {
+      "id": "nothing_changes",
+      "description": "The spinner goes 1.5 seconds after the user has let go.",
+      "steps": [
+        {
+          "user": "pulls",
+          "id": "mails",
+          "expected": [
+            {
+              "page_hears": "refresh",
+              "id": "mails"
+            },
+            {
+              "client_gets": {
+                "event_kind": 23,
+                "id": "mails",
+                "has_waited": false
+              }
+            }
+          ],
+          "spins": [
+            "mails"
+          ]
+        },
+        {
+          "time_passes_ms": 1400,
+          "expected": [],
+          "spins": [
+            "mails"
+          ]
+        },
+        {
+          "time_passes_ms": 100,
+          "expected": [],
+          "spins": []
+        }
+      ]
+    },
+    {
+      "id": "a_change_during_the_event",
+      "description": "The list has changed already when the client hears that nobody waits.",
+      "steps": [
+        {
+          "user": "pulls",
+          "id": "mails",
+          "calls": [
+            {
+              "script": "setAttribute",
+              "id": "mail",
+              "name": "title",
+              "value": "New"
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "refresh",
+              "id": "mails"
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "changes": "mail"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 23,
+                "id": "mails",
+                "has_waited": false
+              }
+            }
+          ],
+          "spins": []
+        }
+      ]
+    },
+    {
+      "id": "too_late",
+      "description": "A script has to call `waitUntil` while it hears the event.",
+      "steps": [
+        {
+          "user": "pulls",
+          "id": "mails",
+          "expected": [
+            {
+              "page_hears": "refresh",
+              "id": "mails"
+            },
+            {
+              "client_gets": {
+                "event_kind": 23,
+                "id": "mails",
+                "has_waited": false
+              }
+            }
+          ],
+          "spins": [
+            "mails"
+          ]
+        },
+        {
+          "script": "event.waitUntil",
+          "id": "mails",
+          "promise": "a",
+          "throws": "InvalidStateError",
+          "expected": [],
+          "spins": [
+            "mails"
+          ]
+        },
+        {
+          "script": "setAttribute",
+          "id": "mail",
+          "name": "title",
+          "value": "New",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "changes": "mail"
+              }
+            }
+          ],
+          "spins": []
+        }
+      ]
+    },
+    {
+      "id": "a_dialog",
+      "description": "The script goes on after the answer, and can still call `waitUntil`.",
+      "steps": [
+        {
+          "user": "pulls",
+          "id": "mails",
+          "calls": [
+            {
+              "script": "confirm"
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "refresh",
+              "id": "mails"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 1,
+                "origin": "https://app.example",
+                "message": "Really?",
+                "default_text": ""
+              }
+            }
+          ],
+          "spins": [
+            "mails"
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": true,
+          "calls": [
+            {
+              "script": "event.waitUntil",
+              "id": "mails",
+              "promise": "a",
+              "throws": null
+            }
+          ],
+          "expected": [],
+          "spins": [
+            "mails"
+          ]
+        },
+        {
+          "script": "promise.settled",
+          "promise": "a",
+          "has_worked": true,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 23,
+                "id": "mails",
+                "has_waited": true
+              }
+            }
+          ],
+          "spins": []
+        }
+      ]
+    },
+    {
+      "id": "another_page",
+      "description": "Nobody waits any more. The user can come back later, and then nothing spins.",
+      "steps": [
+        {
+          "user": "pulls",
+          "id": "mails",
+          "calls": [
+            {
+              "script": "event.waitUntil",
+              "id": "mails",
+              "promise": "a",
+              "throws": null
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "refresh",
+              "id": "mails"
+            }
+          ],
+          "spins": [
+            "mails"
+          ]
+        },
+        {
+          "app": "opens",
+          "url": "https://app.example/next",
+          "presentation_hint": 0,
+          "expected": [
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/next"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/next",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 23,
+                "id": "mails",
+                "has_waited": true
+              }
+            }
+          ],
+          "spins": []
+        },
+        {
+          "user": "goes_back",
+          "by": 1,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/mail",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": true,
+                "source": null
+              }
+            }
+          ],
+          "spins": []
+        },
+        {
+          "script": "promise.settled",
+          "promise": "a",
+          "has_worked": true,
+          "expected": [],
+          "spins": []
+        }
+      ]
+    },
+    {
+      "id": "the_window_closes",
+      "description": "Nothing comes after the end of the tab.",
+      "steps": [
+        {
+          "user": "pulls",
+          "id": "mails",
+          "calls": [
+            {
+              "script": "event.waitUntil",
+              "id": "mails",
+              "promise": "a",
+              "throws": null
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "refresh",
+              "id": "mails"
+            }
+          ],
+          "spins": [
+            "mails"
+          ]
+        },
+        {
+          "client": "closes_the_window",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 16
+              }
+            }
+          ],
+          "spins": []
+        }
+      ]
+    }
+  ]
+}

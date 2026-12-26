@@ -515,6 +515,9 @@ class IndependentWireDecoder:
     def activated(self) -> dict[str, Any]:
         return {"tab_id": self.u64(), "node_id": self.u64()}
 
+    def refreshed(self) -> dict[str, Any]:
+        return {"tab_id": self.u64(), "node_id": self.u64(), "has_waited": self.flag()}
+
     def file_offer(self) -> dict[str, Any]:
         return {
             "id": self.u64(),
@@ -719,6 +722,7 @@ RECORD_READERS = {
     "BeforeUnload": IndependentWireDecoder.before_unload,
     "TabDestroyed": IndependentWireDecoder.tab_destroyed,
     "Activated": IndependentWireDecoder.activated,
+    "Refreshed": IndependentWireDecoder.refreshed,
     "FileOffer": IndependentWireDecoder.file_offer,
     "FileProgress": IndependentWireDecoder.file_progress,
     "ResourceEvent": IndependentWireDecoder.resource_event,
@@ -3746,6 +3750,88 @@ class OpenRequests:
         return {"dialog_shown": self.dialogs[0] if self.dialogs else None, "open_calls": self.calls, "sends": sends}
 
 
+class Refreshes:
+    """How long a spinner stays after the user has pulled a view down (4.2, VML 6.2): what the engine says, and what a client makes of it."""
+
+    PATIENCE_MS = 1500
+
+    def __init__(self, url: str, vml: str) -> None:
+        # Everything in each list
+        self.inside = {view.get("id"): {one.get("id") for one in view.iter()} for view in ElementTree.fromstring(vml).iter("List")}
+        self.url, self.now, self.has_dialog = url, 0, False
+        # The events that are not over, with the promises that still run
+        self.open: list[dict[str, Any]] = []
+        # When the spinner has begun, whether the list has changed since, and whether the client decides by itself
+        self.spinners: dict[str, dict[str, Any]] = {}
+
+    def client_gets(self, event: dict[str, Any]) -> dict[str, Any]:
+        if event["event_kind"] == 1:
+            for name in self.spinners:
+                self.spinners[name]["has_changed"] |= event["changes"] in self.inside[name]
+        if event["event_kind"] == 23 and event["id"] in self.spinners:
+            self.spinners[event["id"]]["is_over"] = event["has_waited"]
+            self.spinners[event["id"]]["decides"] = not event["has_waited"]
+        return {"client_gets": event}
+
+    def looks(self) -> list[str]:
+        """The spinners that are still there"""
+        for name, one in list(self.spinners.items()):
+            if one["is_over"] or (one["decides"] and (one["has_changed"] or self.now - one["since"] >= self.PATIENCE_MS)):
+                del self.spinners[name]
+        return list(self.spinners)
+
+    def ends(self, is_page_gone: bool = False) -> list[dict[str, Any]]:
+        """No script is busy any more."""
+        over = [one for one in self.open if is_page_gone or (not self.has_dialog and not one["promises"])]
+        self.open = [one for one in self.open if one not in over]
+        return [self.client_gets({"event_kind": 23, "id": one["id"], "has_waited": one["has_waited"]}) for one in over]
+
+    def calls(self, step: dict[str, Any]) -> list[dict[str, Any]]:
+        match step["script"]:
+            case "event.waitUntil":
+                event = next((one for one in reversed(self.open) if one["id"] == step["id"]), None)
+                assert (step["throws"] == "InvalidStateError") == (event is None)
+                if event:
+                    event["promises"].add(step["promise"])
+                    event["has_waited"] = True
+            case "promise.settled":
+                for one in self.open:
+                    one["promises"].discard(step["promise"])
+            case "setAttribute":
+                return [self.client_gets({"event_kind": 1, "changes": step["id"]})]
+            case "confirm":
+                self.has_dialog = True
+                dialog = {"kind": 1, "origin": "https://app.example", "message": "Really?", "default_text": ""}
+                return [self.client_gets({"event_kind": 3, **dialog})]
+        return []
+
+    def shows(self, url: str, entry: int, is_restored: bool) -> dict[str, Any]:
+        event = {"event_kind": 2, "kind": 0, "url": url, "entry_index": entry, "presentation_hint": 0}
+        return self.client_gets({**event, "is_restored": is_restored, "source": None})
+
+    def run(self, step: dict[str, Any]) -> list[dict[str, Any]]:
+        self.now += step.get("time_passes_ms", 0)
+        events = self.calls(step) if "script" in step else []
+        match step.get("user") or step.get("app") or step.get("client"):
+            case "pulls":
+                events = [{"page_hears": "refresh", "id": step["id"]}]
+                self.open.append({"id": step["id"], "promises": set(), "has_waited": False})
+                self.spinners[step["id"]] = {"since": self.now, "has_changed": False, "decides": False, "is_over": False}
+            case "answers":
+                self.has_dialog = False
+            case "opens":
+                asks = {"server_gets": {"method": "GET", "url": step["url"]}}
+                return [asks, self.shows(step["url"], 1, is_restored=False), *self.ends(is_page_gone=True)]
+            case "goes_back":
+                return [self.shows(self.url, 0, is_restored=True)]
+            case "closes_the_window":
+                self.open, self.spinners = [], {}
+                return [self.client_gets({"event_kind": 16})]
+        for call in step.get("calls", []):
+            events += self.calls(call)
+        return [*events, *self.ends()]
+
+
 class PreparedElements:
     """For which modifiers a client has prepared each element (3.4 and 4.2)."""
 
@@ -3860,7 +3946,7 @@ class TestWireGoldenFixtures(unittest.TestCase):
         kinds = {entry["record_kind"].removesuffix("Bundle") for entry in valid}
         self.assertEqual(kinds, set(RECORD_READERS))
         event_kinds = {entry["event_kind"] for entry in valid if "event_kind" in entry}
-        self.assertEqual(event_kinds, set(range(1, 23)))
+        self.assertEqual(event_kinds, set(range(1, 24)))
 
     def test_the_root_of_every_page_is_its_body(self) -> None:
         def roots(value: Any) -> list[str]:
@@ -4338,6 +4424,32 @@ class TestFonts(unittest.TestCase):
         self.assertEqual({sent["event_name"] for step in steps for sent in step["expected"]["sends"]}, {"load", "error"})
         ops = [[op["op"] for event in step["receives"] for op in event.get("ops", [])] for step in steps]
         self.assertEqual([step["expected"]["fonts"] for step, names in zip(steps, ops) if names == ["remove_node"]], [{}])
+
+
+class TestRefreshes(unittest.TestCase):
+    def setUp(self) -> None:
+        self.doc = load_json("events", "refresh.json")
+
+    def test_scenarios_follow_the_rules(self) -> None:
+        for scenario in self.doc["scenarios"]:
+            with self.subTest(scenario["id"]):
+                model = Refreshes(self.doc["url"], self.doc["vml"])
+                for number, step in enumerate(scenario["steps"], 1):
+                    self.assertEqual(model.run(step), step["expected"], f"step {number}")
+                    self.assertEqual(model.looks(), step["spins"], f"step {number}")
+
+    def test_every_pull_has_one_end(self) -> None:
+        for scenario in self.doc["scenarios"]:
+            with self.subTest(scenario["id"]):
+                events = [entry["client_gets"] for step in scenario["steps"] for entry in step["expected"] if "client_gets" in entry]
+                ends = [event["id"] for event in events if event["event_kind"] == 23]
+                is_closed = events[-1]["event_kind"] == 16
+                self.assertEqual(ends, [] if is_closed else [step["id"] for step in scenario["steps"] if step.get("user") == "pulls"])
+                self.assertEqual(scenario["steps"][-1]["spins"], [])
+
+    def test_the_readme_has_the_right_number(self) -> None:
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f"{len(self.doc['scenarios'])} for the end of a pull", readme)
 
 
 class TestMarkup(unittest.TestCase):

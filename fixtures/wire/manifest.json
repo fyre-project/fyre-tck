@@ -326,6 +326,15 @@
       "sha256": "18fe5daec3f6c0f781e385211ceaa41bb1de27ae0ca2fdb3bb45206781126997"
     },
     {
+      "name": "host_event_refreshed",
+      "bin": "host_event_refreshed.bin",
+      "json": "host_event_refreshed.json",
+      "record_kind": "RefreshedBundle",
+      "event_kind": 23,
+      "byte_length": 46,
+      "sha256": "3e958edfc99f97eff64f10afd93034483bb48c917ecd0d0130d2c1f8a8437734"
+    },
+    {
       "name": "client_profile",
       "bin": "client_profile.bin",
       "json": "client_profile.json",

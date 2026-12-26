@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "spec_version": "2.0.0",
-  "description": "What happens when a page has several entries in the history, and when a link leads to a place on a page (SPEC.md Sections 9.1 and 10.4): what the scripts hear, where the page scrolls to, what gets the focus, and which native pages a client shows.",
-  "scenarios_description": "Each one is about one tab, which opens `url`. The server answers every request with `vml`. Its scroll view `main` fills the window, and each heading and each text field in it is 2,000 points high. The client reports where the scroll view is as soon as a page is there, and after each step. When the user `follows_a_link`, `presentation_hint` says whether it is one for a push (1) or one in place (0). The user `goes_back` with the back button of the native stack, and the app `goes_through_the_history` by a number of entries. `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Of the commits, only those are here that have `commands` for scrolling or for the focus. None of them is animated, and `id` names the element, or is `body` for the root. A command that comes before the navigation event is in the commit with `reset_document`. After the step, the page on the screen has `scrolled_to` this many points, this field has the `focus`, and `:target` finds the element `target`, which is bold then. Null: none. `stack` has the address that each native page shows, from the bottom to the top. `html` is the same page for a browser, which cannot run the scenarios with a step of the `client`. `differs_in` names the browsers that do something else than the standard.",
+  "description": "What happens when a page has several entries in the history, and when a link leads to a place on a page (SPEC.md Sections 9.1 and 10.4): what the scripts hear, where the page scrolls to, what gets the focus, also with `autofocus`, and which native pages a client shows.",
+  "scenarios_description": "Each one is about one tab, which opens `url`. The server answers every request with `vml`. Its scroll view `main` fills the window, and each heading and each text field in it is 2,000 points high. The client reports where the scroll view is as soon as a page is there, and after each step. When the user `follows_a_link`, `presentation_hint` says whether it is one for a push (1) or one in place (0). The user `goes_back` with the back button of the native stack, and the app `goes_through_the_history` by a number of entries. `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Of the commits, only those are here that have `commands` for scrolling or for the focus. None of them is animated, and `id` names the element, or is `body` for the root. A command that comes before the navigation event is in the commit with `reset_document`. After the step, the page on the screen has `scrolled_to` this many points, or it is null if that depends on the height of the window, which is less than 2,000 points. Then the field with the focus is in sight. This field has the `focus`, and `:target` finds the element `target`, which is bold then. Null: none. `stack` has the address that each native page shows, from the bottom to the top. `html` is the same page for a browser, which cannot run the scenarios with a step of the `client`. `differs_in` names the browsers that do something else than the standard.",
   "scenarios": [
     {
       "id": "back_to_the_first_of_two_entries",
@@ -1256,7 +1256,7 @@
       "id": "a_link_to_a_place",
       "description": "The heading is at the top of the screen then. \"Back\" leads to where the user was.",
       "url": "https://app.example/article",
-      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><TextField id=\"email\" style=\"frame(height: 2000, alignment: .top)\"/><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
+      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\"/></VStack><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" style=\"display: block; margin: 0\"/></div><h2 id=\"contact\" style=\"height: 2000px; margin: 0\">A heading</h2>",
       "differs_in": {},
       "steps": [
@@ -1487,7 +1487,7 @@
       "id": "back_to_a_place_where_the_user_has_scrolled_on",
       "description": "The page goes back to where the user was, and not to the place in the address.",
       "url": "https://app.example/article",
-      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><TextField id=\"email\" style=\"frame(height: 2000, alignment: .top)\"/><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
+      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\"/></VStack><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" style=\"display: block; margin: 0\"/></div><h2 id=\"contact\" style=\"height: 2000px; margin: 0\">A heading</h2>",
       "differs_in": {
         "Chrome": "It goes to the place in the address"
@@ -1640,7 +1640,7 @@
       "id": "the_same_link_again",
       "description": "It scrolls there again, but it is no new entry, and `hashchange` does not come.",
       "url": "https://app.example/article",
-      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><TextField id=\"email\" style=\"frame(height: 2000, alignment: .top)\"/><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
+      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\"/></VStack><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" style=\"display: block; margin: 0\"/></div><h2 id=\"contact\" style=\"height: 2000px; margin: 0\">A heading</h2>",
       "differs_in": {},
       "steps": [
@@ -1799,7 +1799,7 @@
       "id": "the_top_of_the_page",
       "description": "`top` in any letters, and an empty fragment.",
       "url": "https://app.example/article",
-      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><TextField id=\"email\" style=\"frame(height: 2000, alignment: .top)\"/><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
+      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\"/></VStack><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" style=\"display: block; margin: 0\"/></div><h2 id=\"contact\" style=\"height: 2000px; margin: 0\">A heading</h2>",
       "differs_in": {},
       "steps": [
@@ -2113,7 +2113,7 @@
       "id": "an_id_that_nothing_has",
       "description": "Only the address changes. Capital letters count.",
       "url": "https://app.example/article",
-      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><TextField id=\"email\" style=\"frame(height: 2000, alignment: .top)\"/><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
+      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\"/></VStack><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" style=\"display: block; margin: 0\"/></div><h2 id=\"contact\" style=\"height: 2000px; margin: 0\">A heading</h2>",
       "differs_in": {},
       "steps": [
@@ -2392,7 +2392,7 @@
       "id": "the_focus_goes_along",
       "description": "A field gets the focus. A heading cannot have it, but the field loses it, and the client moves the cursor of a screen reader to the heading. Without a heading, the field keeps the focus.",
       "url": "https://app.example/article",
-      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><TextField id=\"email\" style=\"frame(height: 2000, alignment: .top)\"/><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
+      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\"/></VStack><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" style=\"display: block; margin: 0\"/></div><h2 id=\"contact\" style=\"height: 2000px; margin: 0\">A heading</h2>",
       "differs_in": {},
       "steps": [
@@ -2607,7 +2607,7 @@
       "id": "location_hash",
       "description": "It leads to a place, too, but not a second time to the same one. An empty one also does nothing if the address has no fragment. There, the standard wants a new entry, but no browser makes one.",
       "url": "https://app.example/article",
-      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><TextField id=\"email\" style=\"frame(height: 2000, alignment: .top)\"/><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
+      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\"/></VStack><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" style=\"display: block; margin: 0\"/></div><h2 id=\"contact\" style=\"height: 2000px; margin: 0\">A heading</h2>",
       "differs_in": {},
       "steps": [
@@ -2778,7 +2778,7 @@
       "id": "location_replace_with_a_place",
       "description": "The page scrolls there, but the history does not get longer.",
       "url": "https://app.example/article",
-      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><TextField id=\"email\" style=\"frame(height: 2000, alignment: .top)\"/><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
+      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\"/></VStack><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" style=\"display: block; margin: 0\"/></div><h2 id=\"contact\" style=\"height: 2000px; margin: 0\">A heading</h2>",
       "differs_in": {},
       "steps": [
@@ -2832,7 +2832,7 @@
       "id": "push_state_with_a_place",
       "description": "A script only changes the address, so nothing scrolls, and `:target` finds nothing.",
       "url": "https://app.example/article",
-      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><TextField id=\"email\" style=\"frame(height: 2000, alignment: .top)\"/><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
+      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\"/></VStack><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" style=\"display: block; margin: 0\"/></div><h2 id=\"contact\" style=\"height: 2000px; margin: 0\">A heading</h2>",
       "differs_in": {},
       "steps": [
@@ -2928,7 +2928,7 @@
       "id": "a_new_page_with_a_place",
       "description": "It opens there, and a field gets the focus. The scripts hear nothing of it.",
       "url": "https://app.example/article",
-      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><TextField id=\"email\" style=\"frame(height: 2000, alignment: .top)\"/><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
+      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\"/></VStack><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" style=\"display: block; margin: 0\"/></div><h2 id=\"contact\" style=\"height: 2000px; margin: 0\">A heading</h2>",
       "differs_in": {},
       "steps": [
@@ -3037,7 +3037,7 @@
       "id": "a_reload_at_a_place",
       "description": "The page stays where it was, and does not go to the place again.",
       "url": "https://app.example/article#prices",
-      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><TextField id=\"email\" style=\"frame(height: 2000, alignment: .top)\"/><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
+      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\"/></VStack><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" style=\"display: block; margin: 0\"/></div><h2 id=\"contact\" style=\"height: 2000px; margin: 0\">A heading</h2>",
       "differs_in": {},
       "steps": [
@@ -3100,7 +3100,7 @@
       "id": "back_to_a_place_on_a_page_that_is_gone",
       "description": "The same after \"back\", if the engine builds the page again.",
       "url": "https://app.example/article#prices",
-      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><TextField id=\"email\" style=\"frame(height: 2000, alignment: .top)\"/><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
+      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\"/></VStack><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" style=\"display: block; margin: 0\"/></div><h2 id=\"contact\" style=\"height: 2000px; margin: 0\">A heading</h2>",
       "differs_in": {},
       "steps": [
@@ -3202,7 +3202,7 @@
       "id": "the_address_without_its_place",
       "description": "That is no place on the page, so the page is loaded.",
       "url": "https://app.example/article#prices",
-      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><TextField id=\"email\" style=\"frame(height: 2000, alignment: .top)\"/><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
+      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\"/></VStack><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" style=\"display: block; margin: 0\"/></div><h2 id=\"contact\" style=\"height: 2000px; margin: 0\">A heading</h2>",
       "differs_in": {},
       "steps": [
@@ -3245,7 +3245,7 @@
       "id": "a_script_that_scrolls_by_itself",
       "description": "With `history.scrollRestoration = \"manual\"`, a link still leads to its place, but \"back\" and a reload scroll nowhere.",
       "url": "https://app.example/article#prices",
-      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><TextField id=\"email\" style=\"frame(height: 2000, alignment: .top)\"/><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
+      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\"/></VStack><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" style=\"display: block; margin: 0\"/></div><h2 id=\"contact\" style=\"height: 2000px; margin: 0\">A heading</h2>",
       "differs_in": {
         "WebKit": "`:target` still finds the element from before after \"back\", and a reload leads to the place in the address"
@@ -3363,6 +3363,591 @@
           "target": "prices",
           "stack": [
             "https://app.example/article#prices"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "autofocus",
+      "description": "As soon as a page is there, the first field with `autofocus` has the focus. A page that has waited is as the user has left it.",
+      "url": "https://app.example/article",
+      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"search\" autofocus=\"true\"/></VStack><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\" autofocus=\"true\"/></VStack></VStack></ScrollView></body></vml>",
+      "html": "<div style=\"height: 2000px\"><input id=\"search\" autofocus=\"true\" style=\"display: block; margin: 0\"/></div><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" autofocus=\"true\" style=\"display: block; margin: 0\"/></div>",
+      "differs_in": {},
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/article#prices",
+          "presentation_hint": 0,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/article#prices",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            },
+            {
+              "page_hears": "popstate"
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_into_view",
+                    "id": "prices",
+                    "anchor": 0
+                  },
+                  {
+                    "op": "set_focus",
+                    "id": "prices"
+                  }
+                ]
+              }
+            },
+            {
+              "page_hears": "hashchange"
+            }
+          ],
+          "scrolled_to": 2000,
+          "focus": null,
+          "target": "prices",
+          "stack": [
+            "https://app.example/article#prices"
+          ]
+        },
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/other",
+          "presentation_hint": 1,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/other"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/other",
+                "entry_index": 2,
+                "presentation_hint": 1,
+                "is_restored": false
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_into_view",
+                    "id": "search",
+                    "anchor": 5
+                  },
+                  {
+                    "op": "set_focus",
+                    "id": "search"
+                  }
+                ]
+              }
+            }
+          ],
+          "scrolled_to": 0,
+          "focus": "search",
+          "target": null,
+          "stack": [
+            "https://app.example/article#prices",
+            "https://app.example/other"
+          ]
+        },
+        {
+          "app": "goes_through_the_history",
+          "by": -1,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 2000
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/article#prices",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": true
+              }
+            }
+          ],
+          "scrolled_to": 2000,
+          "focus": null,
+          "target": "prices",
+          "stack": [
+            "https://app.example/article#prices"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "autofocus_and_a_place",
+      "description": "If the address names a place that is on the page, nothing gets the focus by itself. The top of the page is no such place.",
+      "url": "https://app.example/article",
+      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"search\" autofocus=\"true\"/></VStack><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\" autofocus=\"true\"/></VStack></VStack></ScrollView></body></vml>",
+      "html": "<div style=\"height: 2000px\"><input id=\"search\" autofocus=\"true\" style=\"display: block; margin: 0\"/></div><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" autofocus=\"true\" style=\"display: block; margin: 0\"/></div>",
+      "differs_in": {},
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/other#prices",
+          "presentation_hint": 1,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/other"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/other#prices",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_into_view",
+                    "id": "prices",
+                    "anchor": 0
+                  },
+                  {
+                    "op": "set_focus",
+                    "id": "prices"
+                  }
+                ]
+              }
+            }
+          ],
+          "scrolled_to": 2000,
+          "focus": null,
+          "target": "prices",
+          "stack": [
+            "https://app.example/article",
+            "https://app.example/other#prices"
+          ]
+        },
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/article?page=2#nothing",
+          "presentation_hint": 1,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/article?page=2"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/article?page=2#nothing",
+                "entry_index": 2,
+                "presentation_hint": 1,
+                "is_restored": false
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_into_view",
+                    "id": "search",
+                    "anchor": 5
+                  },
+                  {
+                    "op": "set_focus",
+                    "id": "search"
+                  }
+                ]
+              }
+            }
+          ],
+          "scrolled_to": 0,
+          "focus": "search",
+          "target": null,
+          "stack": [
+            "https://app.example/article",
+            "https://app.example/other#prices",
+            "https://app.example/article?page=2#nothing"
+          ]
+        },
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/other?page=3#top",
+          "presentation_hint": 1,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/other?page=3"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/other?page=3#top",
+                "entry_index": 3,
+                "presentation_hint": 1,
+                "is_restored": false
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "body",
+                    "y": 0
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_into_view",
+                    "id": "search",
+                    "anchor": 5
+                  },
+                  {
+                    "op": "set_focus",
+                    "id": "search"
+                  }
+                ]
+              }
+            }
+          ],
+          "scrolled_to": 0,
+          "focus": "search",
+          "target": null,
+          "stack": [
+            "https://app.example/article",
+            "https://app.example/other#prices",
+            "https://app.example/article?page=2#nothing",
+            "https://app.example/other?page=3#top"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "autofocus_further_down",
+      "description": "The page scrolls until the field is in sight.",
+      "url": "https://app.example/article",
+      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"search\" autofocus=\"true\"/></VStack></VStack></ScrollView></body></vml>",
+      "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"search\" autofocus=\"true\" style=\"display: block; margin: 0\"/></div>",
+      "differs_in": {},
+      "steps": [
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/other",
+          "presentation_hint": 1,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/other"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/other",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_into_view",
+                    "id": "search",
+                    "anchor": 5
+                  },
+                  {
+                    "op": "set_focus",
+                    "id": "search"
+                  }
+                ]
+              }
+            }
+          ],
+          "scrolled_to": null,
+          "focus": "search",
+          "target": null,
+          "stack": [
+            "https://app.example/article",
+            "https://app.example/other"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "autofocus_after_a_reload",
+      "description": "The page starts anew, so it counts again, and more than the place where the user was.",
+      "url": "https://app.example/article",
+      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"search\" autofocus=\"true\"/></VStack><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\" autofocus=\"true\"/></VStack></VStack></ScrollView></body></vml>",
+      "html": "<div style=\"height: 2000px\"><input id=\"search\" autofocus=\"true\" style=\"display: block; margin: 0\"/></div><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" autofocus=\"true\" style=\"display: block; margin: 0\"/></div>",
+      "differs_in": {},
+      "steps": [
+        {
+          "user": "scrolls",
+          "to": 2500,
+          "expected": [],
+          "scrolled_to": 2500,
+          "focus": "search",
+          "target": null,
+          "stack": [
+            "https://app.example/article"
+          ]
+        },
+        {
+          "user": "reloads",
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/article"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 2500
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/article",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_into_view",
+                    "id": "search",
+                    "anchor": 5
+                  },
+                  {
+                    "op": "set_focus",
+                    "id": "search"
+                  }
+                ]
+              }
+            }
+          ],
+          "scrolled_to": 0,
+          "focus": "search",
+          "target": null,
+          "stack": [
+            "https://app.example/article"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "autofocus_on_a_page_that_is_built_again",
+      "description": "That is a new page, too, as in Chrome and Firefox.",
+      "url": "https://app.example/article",
+      "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"search\" autofocus=\"true\"/></VStack><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\" autofocus=\"true\"/></VStack></VStack></ScrollView></body></vml>",
+      "html": "<div style=\"height: 2000px\"><input id=\"search\" autofocus=\"true\" style=\"display: block; margin: 0\"/></div><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" autofocus=\"true\" style=\"display: block; margin: 0\"/></div>",
+      "differs_in": {},
+      "steps": [
+        {
+          "user": "scrolls",
+          "to": 2500,
+          "expected": [],
+          "scrolled_to": 2500,
+          "focus": "search",
+          "target": null,
+          "stack": [
+            "https://app.example/article"
+          ]
+        },
+        {
+          "user": "follows_a_link",
+          "url": "https://app.example/other",
+          "presentation_hint": 1,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/other"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/other",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_into_view",
+                    "id": "search",
+                    "anchor": 5
+                  },
+                  {
+                    "op": "set_focus",
+                    "id": "search"
+                  }
+                ]
+              }
+            }
+          ],
+          "scrolled_to": 0,
+          "focus": "search",
+          "target": null,
+          "stack": [
+            "https://app.example/article",
+            "https://app.example/other"
+          ]
+        },
+        {
+          "client": "says_that_memory_is_critical",
+          "expected": [],
+          "scrolled_to": 0,
+          "focus": "search",
+          "target": null,
+          "stack": [
+            "https://app.example/article",
+            "https://app.example/other"
+          ]
+        },
+        {
+          "user": "goes_back",
+          "by": 1,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 2500
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/article",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": false
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_into_view",
+                    "id": "search",
+                    "anchor": 5
+                  },
+                  {
+                    "op": "set_focus",
+                    "id": "search"
+                  }
+                ]
+              }
+            }
+          ],
+          "scrolled_to": 0,
+          "focus": "search",
+          "target": null,
+          "stack": [
+            "https://app.example/article"
           ]
         }
       ]

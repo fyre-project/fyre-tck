@@ -5404,6 +5404,24 @@ class TestWithinAPage(unittest.TestCase):
                     found = {"scrolled_to": model.entry["y"], **page, "stack": model.native_stack()}
                     self.assertEqual(found, {name: step[name] for name in found}, f"step {number}")
 
+    def test_the_other_page_shows_something_else(self) -> None:
+        """Otherwise, a client is right not to scroll when it comes in place (9.1)."""
+
+        def places_and_words(vml: str) -> tuple[list[str], list[str]]:
+            views = list(ElementTree.fromstring(vml).iter())
+            return [view.get("id") for view in views if view.get("id")], [view.text for view in views if view.tag == "Text"]
+
+        for scenario in self.doc["scenarios"]:
+            with self.subTest(scenario["id"]):
+                goes_there = any(urlsplit(step.get("url", "")).path == "/other" for step in scenario["steps"])
+                self.assertEqual(scenario["other"] is not None, goes_there)
+                if goes_there:
+                    places, words = places_and_words(scenario["vml"])
+                    other_places, other_words = places_and_words(scenario["other"]["vml"])
+                    self.assertEqual(places, other_places)
+                    self.assertTrue(words)
+                    self.assertFalse(set(words) & set(other_words))
+
     def test_the_readme_has_the_right_number(self) -> None:
         readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn(f"{len(self.doc['scenarios'])} scenarios within one page", readme)

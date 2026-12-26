@@ -1007,9 +1007,16 @@ def take_steps(browser: Browser, site: Site, scenario: dict[str, Any]) -> list[s
     """What the page hears of each step, and what is on the screen then."""
     browser.new_page()
     site.expect(None)
-    content = f"<!doctype html><title>A page</title><style>body {{ margin: 0 }}</style><script>{STEP_RECORDER}</script>{scenario['html']}"
-    # The browser may keep the page, but it has to ask for a new one.
-    site.any_other = Response(content.encode(), {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache"})
+    def page(html: str) -> Response:
+        content = f"<!doctype html><title>A page</title><style>body {{ margin: 0 }}</style><script>{STEP_RECORDER}</script>{html}"
+        # The browser may keep the page, but it has to ask for a new one.
+        return Response(content.encode(), {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache"})
+
+    site.any_other = page(scenario["html"])
+    for step in scenario["steps"]:
+        path = step.get("url", "").removeprefix(APP).partition("#")[0]
+        if path.startswith("/other"):
+            site.pages[path] = page(scenario["other"]["html"])
     browser.open(scenario["url"].replace(APP, site.origin))
     wait_for("the page", lambda: try_to_ask(browser, STEP_RESULT))
     lines, url = [], scenario["url"]

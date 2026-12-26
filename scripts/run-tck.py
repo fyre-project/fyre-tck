@@ -2011,6 +2011,8 @@ const App = struct {
     form_of_new_page: ?[]const u8 = null,
     /// What the server answers without `answers`, and which events of the page count
     page: []const u8 = some_page,
+    /// What it has at `/other`, if that is something else
+    other_page: ?[]const u8 = null,
     events: []const []const u8 = &.{"beforeunload"},
     /// What the client tells the engine about its elements
     elements: []const types.ElementDefinitionSpec = &.{
@@ -2143,7 +2145,8 @@ const App = struct {
             if (next.ending == .more_follows or next.ending == .later) self.request = request.id;
             capi.crane_mock_host_advance_clock(self.host, next.needs_ms);
         }
-        const bytes = try self.encode(known_answer);
+        const is_other = std.mem.startsWith(u8, request.url, site ++ "/other");
+        const bytes = try self.encode(known_answer, if (is_other) self.other_page orelse self.page else self.page);
         const copy = capi.crane_alloc_bytes(bytes.len);
         @memcpy(copy.ptr.?[0..copy.len], bytes);
         return copy;
@@ -2157,8 +2160,8 @@ const App = struct {
         return self.answers[0];
     }
 
-    /// Without an answer, the server sends the page.
-    fn encode(self: *App, known_answer: ?Answer) ![]const u8 {
+    /// Without an answer, the server sends `page`.
+    fn encode(self: *App, known_answer: ?Answer, page: []const u8) ![]const u8 {
         var enc = wire.Encoder.init(self.arena);
         if (known_answer) |next| {
             var headers: std.ArrayList(types.KeyValue) = .empty;
@@ -2172,7 +2175,7 @@ const App = struct {
                 .body = bytes,
                 .ending = next.ending,
             });
-        } else try enc.writeRouteResponse(&.{ .body = self.page });
+        } else try enc.writeRouteResponse(&.{ .body = page });
         return enc.buf.items;
     }
 
@@ -2573,7 +2576,7 @@ const App = struct {
             return self.run(0, name, if (step.url.len > 0) &.{step.url} else &.{});
         }
         if (step.server != null and self.answers_later) {
-            const result = capi.crane_mock_host_send_answer(host, self.request, .fromSlice(try self.encode(step.answer)));
+            const result = capi.crane_mock_host_send_answer(host, self.request, .fromSlice(try self.encode(step.answer, self.page)));
             return std.testing.expectEqual(.sent, result);
         }
         if (step.server != null) {
@@ -2792,11 +2795,12 @@ test "fyre-tck steps and jumps within a page" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const Scenario = struct { id: []const u8, url: []const u8, vml: []const u8, steps: []const Step };
+    const Scenario = struct { id: []const u8, url: []const u8, vml: []const u8, other: ?struct { vml: []const u8 }, steps: []const Step };
     const suite = try parse(struct { scenarios: []const Scenario }, arena, "within_a_page.json");
     var failures: usize = 0;
     for (suite.scenarios) |scenario| {
         var app = App{ .arena = arena, .page = scenario.vml, .events = &.{ "beforeunload", "popstate", "hashchange" }, .geometry = capi.crane_geometry_create() };
+        if (scenario.other) |other| app.other_page = other.vml;
         defer capi.crane_geometry_destroy(app.geometry);
         try app.start(&.{site});
         defer capi.crane_mock_host_destroy(app.host);

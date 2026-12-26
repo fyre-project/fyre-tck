@@ -6768,7 +6768,11 @@ def generate_within_a_page_suite(out_dir: Path) -> dict[str, Any]:
     article, other = f"{app}/article", f"{app}/other"
     scenarios: list[dict[str, Any]] = []
 
-    def page(*names: str) -> dict[str, str]:
+    def page(*names: str) -> dict[str, dict[str, str]]:
+        """What the server has at each address. The other page has the same places, but shows something else."""
+        return {article: page_with("A heading", *names), other: page_with("Another heading", *names)}
+
+    def page_with(heading: str, *names: str) -> dict[str, str]:
         """A heading for each name, which is its ID, or a box with a text field after `field:`, which can also have attributes, as in
         `field autofocus:`. Each one is 2,000 points high, so that everybody knows where the next one is."""
         views, html = "", ""
@@ -6779,8 +6783,8 @@ def generate_within_a_page_suite(out_dir: Path) -> dict[str, Any]:
                 views += tag("VStack", {"style": style}, tag("TextField", {"id": name, **switches}))
                 html += tag("div", {"style": "height: 2000px"}, tag("input", {"id": name, **switches, "style": "display: block; margin: 0"}))
             else:
-                views += tag("Text", {"id": name, "style": style}, "A heading")
-                html += tag("h2", {"id": name, "style": "height: 2000px; margin: 0"}, "A heading")
+                views += tag("Text", {"id": name, "style": style}, heading)
+                html += tag("h2", {"id": name, "style": "height: 2000px; margin: 0"}, heading)
         head = "<head><style>:target { bold(); }</style></head>"
         views = tag("ScrollView", {"id": "main"}, tag("VStack", {"spacing": "0"}, views))
         return {"vml": f"<vml>{head}<body>{views}</body></vml>", "html": html}
@@ -6837,9 +6841,11 @@ def generate_within_a_page_suite(out_dir: Path) -> dict[str, Any]:
 
     top = client(1, commands=[{"op": "scroll_to", "id": "body", "y": 0}])
 
-    def add(name: str, description: str, content: dict[str, str], *steps: dict[str, Any], url: str = article, **differs_in: str) -> None:
+    def add(name: str, description: str, content: dict[str, dict[str, str]], *steps: dict[str, Any], url: str = article, **differs_in: str) -> None:
         written = [{**step, "stack": stack} for step, stack in zip(steps, native_stacks(url, list(steps)), strict=True)]
-        scenarios.append({"id": name, "description": description, "url": url, **content, "differs_in": differs_in, "steps": written})
+        goes_to_other = any(step.get("url", "").startswith(other) for step in steps)
+        pages = {**content[article], "other": content[other] if goes_to_other else None}
+        scenarios.append({"id": name, "description": description, "url": url, **pages, "differs_in": differs_in, "steps": written})
 
     # A page with several entries, over which another page has been
     starts_again = "It builds a new page for the entry"
@@ -6963,7 +6969,7 @@ def generate_within_a_page_suite(out_dir: Path) -> dict[str, Any]:
         "schema_version": 1,
         "spec_version": CLIENT_SPEC_VERSION,
         "description": "What happens when a page has several entries in the history, and when a link leads to a place on a page (SPEC.md Sections 9.1 and 10.4): what the scripts hear, where the page scrolls to, what gets the focus, also with `autofocus`, and which native pages a client shows.",
-        "scenarios_description": "Each one is about one tab, which opens `url`. The server answers every request with `vml`. Its scroll view `main` fills the window, and each heading and each text field in it is 2,000 points high. The client reports where the scroll view is as soon as a page is there, and after each step. When the user `follows_a_link`, `presentation_hint` says whether it is one for a push (1) or one in place (0). The user `goes_back` with the back button of the native stack, and the app `goes_through_the_history` by a number of entries. `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Of the commits, only those are here that have `commands` for scrolling or for the focus. None of them is animated, and `id` names the element, or is `body` for the root. A command that comes before the navigation event is in the commit with `reset_document`. After the step, the page on the screen has `scrolled_to` this many points, or it is null if that depends on the height of the window, which is less than 2,000 points. Then the field with the focus is in sight. This field has the `focus`, and `:target` finds the element `target`, which is bold then. Null: none. `stack` has the address that each native page shows, from the bottom to the top. `html` is the same page for a browser, which cannot run the scenarios with a step of the `client`. `differs_in` names the browsers that do something else than the standard.",
+        "scenarios_description": "Each one is about one tab, which opens `url`. The server answers every request with `vml`, except at `/other`. There it has the `vml` of `other`, which is null if the scenario never goes there. That page has the same elements with other words, because one that comes in place and shows the same as the one before stays where it is. The scroll view `main` fills the window, and each heading and each text field in it is 2,000 points high. The client reports where the scroll view is as soon as a page is there, and after each step. When the user `follows_a_link`, `presentation_hint` says whether it is one for a push (1) or one in place (0). The user `goes_back` with the back button of the native stack, and the app `goes_through_the_history` by a number of entries. `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Of the commits, only those are here that have `commands` for scrolling or for the focus. None of them is animated, and `id` names the element, or is `body` for the root. A command that comes before the navigation event is in the commit with `reset_document`. After the step, the page on the screen has `scrolled_to` this many points, or it is null if that depends on the height of the window, which is less than 2,000 points. Then the field with the focus is in sight. This field has the `focus`, and `:target` finds the element `target`, which is bold then. Null: none. `stack` has the address that each native page shows, from the bottom to the top. Each `html` is the same page for a browser, which cannot run the scenarios with a step of the `client`. `differs_in` names the browsers that do something else than the standard.",
         "scenarios": scenarios,
     }
     write_json(out_dir / "navigation" / "within_a_page.json", doc)

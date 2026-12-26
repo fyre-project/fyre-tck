@@ -2,7 +2,7 @@
   "schema_version": 1,
   "spec_version": "2.0.0",
   "description": "What happens when a page has several entries in the history, and when a link leads to a place on a page (SPEC.md Sections 9.1 and 10.4): what the scripts hear, where the page scrolls to, what gets the focus, also with `autofocus`, and which native pages a client shows.",
-  "scenarios_description": "Each one is about one tab, which opens `url`. The server answers every request with `vml`. Its scroll view `main` fills the window, and each heading and each text field in it is 2,000 points high. The client reports where the scroll view is as soon as a page is there, and after each step. When the user `follows_a_link`, `presentation_hint` says whether it is one for a push (1) or one in place (0). The user `goes_back` with the back button of the native stack, and the app `goes_through_the_history` by a number of entries. `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Of the commits, only those are here that have `commands` for scrolling or for the focus. None of them is animated, and `id` names the element, or is `body` for the root. A command that comes before the navigation event is in the commit with `reset_document`. After the step, the page on the screen has `scrolled_to` this many points, or it is null if that depends on the height of the window, which is less than 2,000 points. Then the field with the focus is in sight. This field has the `focus`, and `:target` finds the element `target`, which is bold then. Null: none. `stack` has the address that each native page shows, from the bottom to the top. `html` is the same page for a browser, which cannot run the scenarios with a step of the `client`. `differs_in` names the browsers that do something else than the standard.",
+  "scenarios_description": "Each one is about one tab, which opens `url`. The server answers every request with `vml`, except at `/other`. There it has the `vml` of `other`, which is null if the scenario never goes there. That page has the same elements with other words, because one that comes in place and shows the same as the one before stays where it is. The scroll view `main` fills the window, and each heading and each text field in it is 2,000 points high. The client reports where the scroll view is as soon as a page is there, and after each step. When the user `follows_a_link`, `presentation_hint` says whether it is one for a push (1) or one in place (0). The user `goes_back` with the back button of the native stack, and the app `goes_through_the_history` by a number of entries. `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Of the commits, only those are here that have `commands` for scrolling or for the focus. None of them is animated, and `id` names the element, or is `body` for the root. A command that comes before the navigation event is in the commit with `reset_document`. After the step, the page on the screen has `scrolled_to` this many points, or it is null if that depends on the height of the window, which is less than 2,000 points. Then the field with the focus is in sight. This field has the `focus`, and `:target` finds the element `target`, which is bold then. Null: none. `stack` has the address that each native page shows, from the bottom to the top. Each `html` is the same page for a browser, which cannot run the scenarios with a step of the `client`. `differs_in` names the browsers that do something else than the standard.",
   "scenarios": [
     {
       "id": "back_to_the_first_of_two_entries",
@@ -10,6 +10,10 @@
       "url": "https://app.example/article",
       "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"end\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"end\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "other": {
+        "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">Another heading</Text><Text id=\"end\" style=\"frame(height: 2000, alignment: .top)\">Another heading</Text></VStack></ScrollView></body></vml>",
+        "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">Another heading</h2><h2 id=\"end\" style=\"height: 2000px; margin: 0\">Another heading</h2>"
+      },
       "differs_in": {
         "Chrome": "It builds a new page for the entry",
         "Firefox": "It shows the page at the entry at which it was",
@@ -216,6 +220,10 @@
       "url": "https://app.example/article",
       "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"end\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"end\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "other": {
+        "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">Another heading</Text><Text id=\"end\" style=\"frame(height: 2000, alignment: .top)\">Another heading</Text></VStack></ScrollView></body></vml>",
+        "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">Another heading</h2><h2 id=\"end\" style=\"height: 2000px; margin: 0\">Another heading</h2>"
+      },
       "differs_in": {
         "Chrome": "It builds a new page for the entry",
         "Firefox": "It shows the page at the entry at which it was",
@@ -417,6 +425,10 @@
       "url": "https://app.example/article",
       "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"end\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"end\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "other": {
+        "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">Another heading</Text><Text id=\"end\" style=\"frame(height: 2000, alignment: .top)\">Another heading</Text></VStack></ScrollView></body></vml>",
+        "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">Another heading</h2><h2 id=\"end\" style=\"height: 2000px; margin: 0\">Another heading</h2>"
+      },
       "differs_in": {},
       "steps": [
         {
@@ -541,6 +553,10 @@
       "url": "https://app.example/article",
       "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"end\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"end\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "other": {
+        "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">Another heading</Text><Text id=\"end\" style=\"frame(height: 2000, alignment: .top)\">Another heading</Text></VStack></ScrollView></body></vml>",
+        "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">Another heading</h2><h2 id=\"end\" style=\"height: 2000px; margin: 0\">Another heading</h2>"
+      },
       "differs_in": {
         "Chrome": "It builds a new page for the entry",
         "Firefox": "It shows the page at the entry at which it was",
@@ -715,6 +731,10 @@
       "url": "https://app.example/article",
       "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"end\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"end\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "other": {
+        "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">Another heading</Text><Text id=\"end\" style=\"frame(height: 2000, alignment: .top)\">Another heading</Text></VStack></ScrollView></body></vml>",
+        "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">Another heading</h2><h2 id=\"end\" style=\"height: 2000px; margin: 0\">Another heading</h2>"
+      },
       "differs_in": {
         "Chrome": "It builds a new page for the entry",
         "Firefox": "It shows the page at the entry at which it was",
@@ -844,6 +864,10 @@
       "url": "https://app.example/article",
       "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"end\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"end\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "other": {
+        "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">Another heading</Text><Text id=\"end\" style=\"frame(height: 2000, alignment: .top)\">Another heading</Text></VStack></ScrollView></body></vml>",
+        "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">Another heading</h2><h2 id=\"end\" style=\"height: 2000px; margin: 0\">Another heading</h2>"
+      },
       "differs_in": {},
       "steps": [
         {
@@ -979,6 +1003,10 @@
       "url": "https://app.example/article",
       "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"end\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"end\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "other": {
+        "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">Another heading</Text><Text id=\"end\" style=\"frame(height: 2000, alignment: .top)\">Another heading</Text></VStack></ScrollView></body></vml>",
+        "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">Another heading</h2><h2 id=\"end\" style=\"height: 2000px; margin: 0\">Another heading</h2>"
+      },
       "differs_in": {},
       "steps": [
         {
@@ -1131,6 +1159,10 @@
       "url": "https://app.example/article",
       "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"end\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"end\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "other": {
+        "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">Another heading</Text><Text id=\"end\" style=\"frame(height: 2000, alignment: .top)\">Another heading</Text></VStack></ScrollView></body></vml>",
+        "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">Another heading</h2><h2 id=\"end\" style=\"height: 2000px; margin: 0\">Another heading</h2>"
+      },
       "differs_in": {},
       "steps": [
         {
@@ -1258,6 +1290,7 @@
       "url": "https://app.example/article",
       "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\"/></VStack><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" style=\"display: block; margin: 0\"/></div><h2 id=\"contact\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "other": null,
       "differs_in": {},
       "steps": [
         {
@@ -1489,6 +1522,7 @@
       "url": "https://app.example/article",
       "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\"/></VStack><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" style=\"display: block; margin: 0\"/></div><h2 id=\"contact\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "other": null,
       "differs_in": {
         "Chrome": "It goes to the place in the address"
       },
@@ -1642,6 +1676,7 @@
       "url": "https://app.example/article",
       "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\"/></VStack><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" style=\"display: block; margin: 0\"/></div><h2 id=\"contact\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "other": null,
       "differs_in": {},
       "steps": [
         {
@@ -1801,6 +1836,7 @@
       "url": "https://app.example/article",
       "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\"/></VStack><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" style=\"display: block; margin: 0\"/></div><h2 id=\"contact\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "other": null,
       "differs_in": {},
       "steps": [
         {
@@ -2019,6 +2055,7 @@
       "url": "https://app.example/article",
       "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"top\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"top\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "other": null,
       "differs_in": {},
       "steps": [
         {
@@ -2115,6 +2152,7 @@
       "url": "https://app.example/article",
       "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\"/></VStack><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" style=\"display: block; margin: 0\"/></div><h2 id=\"contact\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "other": null,
       "differs_in": {},
       "steps": [
         {
@@ -2194,6 +2232,7 @@
       "url": "https://app.example/article",
       "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"café one\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"a%20b\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"a b\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"100%\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"café one\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"a%20b\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"a b\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"100%\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "other": null,
       "differs_in": {},
       "steps": [
         {
@@ -2339,6 +2378,7 @@
       "url": "https://app.example/article",
       "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"twice\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"twice\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"twice\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"twice\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "other": null,
       "differs_in": {},
       "steps": [
         {
@@ -2394,6 +2434,7 @@
       "url": "https://app.example/article",
       "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\"/></VStack><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" style=\"display: block; margin: 0\"/></div><h2 id=\"contact\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "other": null,
       "differs_in": {},
       "steps": [
         {
@@ -2609,6 +2650,7 @@
       "url": "https://app.example/article",
       "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\"/></VStack><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" style=\"display: block; margin: 0\"/></div><h2 id=\"contact\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "other": null,
       "differs_in": {},
       "steps": [
         {
@@ -2780,6 +2822,7 @@
       "url": "https://app.example/article",
       "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\"/></VStack><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" style=\"display: block; margin: 0\"/></div><h2 id=\"contact\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "other": null,
       "differs_in": {},
       "steps": [
         {
@@ -2834,6 +2877,7 @@
       "url": "https://app.example/article",
       "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\"/></VStack><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" style=\"display: block; margin: 0\"/></div><h2 id=\"contact\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "other": null,
       "differs_in": {},
       "steps": [
         {
@@ -2930,6 +2974,10 @@
       "url": "https://app.example/article",
       "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\"/></VStack><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" style=\"display: block; margin: 0\"/></div><h2 id=\"contact\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "other": {
+        "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">Another heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">Another heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\"/></VStack><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">Another heading</Text></VStack></ScrollView></body></vml>",
+        "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">Another heading</h2><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">Another heading</h2><div style=\"height: 2000px\"><input id=\"email\" style=\"display: block; margin: 0\"/></div><h2 id=\"contact\" style=\"height: 2000px; margin: 0\">Another heading</h2>"
+      },
       "differs_in": {},
       "steps": [
         {
@@ -3039,6 +3087,7 @@
       "url": "https://app.example/article#prices",
       "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\"/></VStack><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" style=\"display: block; margin: 0\"/></div><h2 id=\"contact\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "other": null,
       "differs_in": {},
       "steps": [
         {
@@ -3102,6 +3151,10 @@
       "url": "https://app.example/article#prices",
       "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\"/></VStack><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" style=\"display: block; margin: 0\"/></div><h2 id=\"contact\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "other": {
+        "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">Another heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">Another heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\"/></VStack><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">Another heading</Text></VStack></ScrollView></body></vml>",
+        "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">Another heading</h2><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">Another heading</h2><div style=\"height: 2000px\"><input id=\"email\" style=\"display: block; margin: 0\"/></div><h2 id=\"contact\" style=\"height: 2000px; margin: 0\">Another heading</h2>"
+      },
       "differs_in": {},
       "steps": [
         {
@@ -3204,6 +3257,7 @@
       "url": "https://app.example/article#prices",
       "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\"/></VStack><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" style=\"display: block; margin: 0\"/></div><h2 id=\"contact\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "other": null,
       "differs_in": {},
       "steps": [
         {
@@ -3247,6 +3301,7 @@
       "url": "https://app.example/article#prices",
       "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\"/></VStack><Text id=\"contact\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" style=\"display: block; margin: 0\"/></div><h2 id=\"contact\" style=\"height: 2000px; margin: 0\">A heading</h2>",
+      "other": null,
       "differs_in": {
         "WebKit": "`:target` still finds the element from before after \"back\", and a reload leads to the place in the address"
       },
@@ -3373,6 +3428,10 @@
       "url": "https://app.example/article",
       "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"search\" autofocus=\"true\"/></VStack><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\" autofocus=\"true\"/></VStack></VStack></ScrollView></body></vml>",
       "html": "<div style=\"height: 2000px\"><input id=\"search\" autofocus=\"true\" style=\"display: block; margin: 0\"/></div><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" autofocus=\"true\" style=\"display: block; margin: 0\"/></div>",
+      "other": {
+        "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"search\" autofocus=\"true\"/></VStack><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">Another heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\" autofocus=\"true\"/></VStack></VStack></ScrollView></body></vml>",
+        "html": "<div style=\"height: 2000px\"><input id=\"search\" autofocus=\"true\" style=\"display: block; margin: 0\"/></div><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">Another heading</h2><div style=\"height: 2000px\"><input id=\"email\" autofocus=\"true\" style=\"display: block; margin: 0\"/></div>"
+      },
       "differs_in": {},
       "steps": [
         {
@@ -3514,6 +3573,10 @@
       "url": "https://app.example/article",
       "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"search\" autofocus=\"true\"/></VStack><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\" autofocus=\"true\"/></VStack></VStack></ScrollView></body></vml>",
       "html": "<div style=\"height: 2000px\"><input id=\"search\" autofocus=\"true\" style=\"display: block; margin: 0\"/></div><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" autofocus=\"true\" style=\"display: block; margin: 0\"/></div>",
+      "other": {
+        "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"search\" autofocus=\"true\"/></VStack><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">Another heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\" autofocus=\"true\"/></VStack></VStack></ScrollView></body></vml>",
+        "html": "<div style=\"height: 2000px\"><input id=\"search\" autofocus=\"true\" style=\"display: block; margin: 0\"/></div><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">Another heading</h2><div style=\"height: 2000px\"><input id=\"email\" autofocus=\"true\" style=\"display: block; margin: 0\"/></div>"
+      },
       "differs_in": {},
       "steps": [
         {
@@ -3686,6 +3749,10 @@
       "url": "https://app.example/article",
       "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"search\" autofocus=\"true\"/></VStack></VStack></ScrollView></body></vml>",
       "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"search\" autofocus=\"true\" style=\"display: block; margin: 0\"/></div>",
+      "other": {
+        "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><Text id=\"start\" style=\"frame(height: 2000, alignment: .top)\">Another heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"search\" autofocus=\"true\"/></VStack></VStack></ScrollView></body></vml>",
+        "html": "<h2 id=\"start\" style=\"height: 2000px; margin: 0\">Another heading</h2><div style=\"height: 2000px\"><input id=\"search\" autofocus=\"true\" style=\"display: block; margin: 0\"/></div>"
+      },
       "differs_in": {},
       "steps": [
         {
@@ -3745,6 +3812,7 @@
       "url": "https://app.example/article",
       "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"search\" autofocus=\"true\"/></VStack><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\" autofocus=\"true\"/></VStack></VStack></ScrollView></body></vml>",
       "html": "<div style=\"height: 2000px\"><input id=\"search\" autofocus=\"true\" style=\"display: block; margin: 0\"/></div><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" autofocus=\"true\" style=\"display: block; margin: 0\"/></div>",
+      "other": null,
       "differs_in": {},
       "steps": [
         {
@@ -3824,6 +3892,10 @@
       "url": "https://app.example/article",
       "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"search\" autofocus=\"true\"/></VStack><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">A heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\" autofocus=\"true\"/></VStack></VStack></ScrollView></body></vml>",
       "html": "<div style=\"height: 2000px\"><input id=\"search\" autofocus=\"true\" style=\"display: block; margin: 0\"/></div><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">A heading</h2><div style=\"height: 2000px\"><input id=\"email\" autofocus=\"true\" style=\"display: block; margin: 0\"/></div>",
+      "other": {
+        "vml": "<vml><head><style>:target { bold(); }</style></head><body><ScrollView id=\"main\"><VStack spacing=\"0\"><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"search\" autofocus=\"true\"/></VStack><Text id=\"prices\" style=\"frame(height: 2000, alignment: .top)\">Another heading</Text><VStack style=\"frame(height: 2000, alignment: .top)\"><TextField id=\"email\" autofocus=\"true\"/></VStack></VStack></ScrollView></body></vml>",
+        "html": "<div style=\"height: 2000px\"><input id=\"search\" autofocus=\"true\" style=\"display: block; margin: 0\"/></div><h2 id=\"prices\" style=\"height: 2000px; margin: 0\">Another heading</h2><div style=\"height: 2000px\"><input id=\"email\" autofocus=\"true\" style=\"display: block; margin: 0\"/></div>"
+      },
       "differs_in": {},
       "steps": [
         {

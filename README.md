@@ -117,7 +117,7 @@ A scenario is a list of steps. Each one says what somebody does, and `expected` 
 | `page_hears` | The page hears `beforeunload` |
 | `client_gets` | The client gets a message of the engine, with its `event_kind` |
 
-`within_a_page.json` has such scenarios for a page with several entries in the history, and for links to a place on a page. There, `page_hears` also stands for `popstate` and `hashchange`, and `client_gets` also for the commits with commands for scrolling and for the focus. After each step, it also has:
+`within_a_page.json` has such scenarios for a page with several entries in the history, and for links to a place on a page. The server has `vml` at every address, but at `/other` it has the page in `other`, which shows something else. There, `page_hears` also stands for `popstate` and `hashchange`, and `client_gets` also for the commits with commands for scrolling and for the focus. After each step, it also has:
 
 | Field | What it says |
 |---|---|

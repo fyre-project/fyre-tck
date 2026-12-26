@@ -1,0 +1,1066 @@
+{
+  "schema_version": 1,
+  "spec_version": "2.0.0",
+  "description": "When a click is over: `CRANE_EVENT_ACTIVATED` after each `activate` of the client, whatever has come of it (SPEC.md Section 4.2).",
+  "elements_description": "What the client has told the engine about its elements. `HyperlinkButton` is a link in place, `NavigationLink` one for a push, and `Link` one for the browser.",
+  "elements": [
+    {
+      "tag_name": "NavigationLink",
+      "link_attributes": [
+        "destination"
+      ],
+      "link_opens": 1
+    },
+    {
+      "tag_name": "Link",
+      "link_attributes": [
+        "destination",
+        "href"
+      ],
+      "link_opens": 2
+    },
+    {
+      "tag_name": "HyperlinkButton",
+      "link_attributes": [
+        "NavigateUri"
+      ],
+      "link_opens": 0
+    },
+    {
+      "tag_name": "WebForm",
+      "form_role": 1
+    },
+    {
+      "tag_name": "Button",
+      "form_role": 3
+    }
+  ],
+  "url": "https://app.example/mail",
+  "vml_description": "The page that the server sends for every address",
+  "vml": "<vml><body><VStack><NavigationLink id=\"orders\" destination=\"/orders\">A link</NavigationLink><HyperlinkButton id=\"help\" NavigateUri=\"/help\">A link in place</HyperlinkButton><HyperlinkButton id=\"jump\" NavigateUri=\"#there\">A link in place</HyperlinkButton><Link id=\"news\" destination=\"https://news.example/today\">A link</Link><NavigationLink id=\"order\" value=\"5\">A link</NavigationLink><Link id=\"other app\" destination=\"exampleapp://orders\">A link</Link><NavigationLink id=\"old orders\" destination=\"/orders\" disabled=\"\">A link</NavigationLink><WebForm id=\"form\" action=\"/search\" method=\"post\"><Button id=\"search\" type=\"submit\">Go</Button></WebForm><Button id=\"menu\">A button</Button><Text id=\"there\">A heading</Text></VStack></body></vml>",
+  "scenarios_description": "Each one is about one tab, which shows `url`. A script can close it. `expected` lists what happens after each step, one after the other, as in `links.json` and `loading.json`. In CRANE_EVENT_ACTIVATED (`event_kind` 22), `id` is that of the element that `node_id` names. The server only answers when a step says so, with `answer` or with the page. `stopped` says that a script of the page calls `preventDefault()` during the `click`, and `calls` is what it does then. With `confirm`, it opens a dialog and waits. When the user `answers`, `calls` is what the script does after that. An address that it opens only loads when the script is done. With `remove`, it takes an element out of the page, and with `setAttribute`, it changes something that the user can see. The client gets that as a commit, and `changes` names the element.",
+  "scenarios": [
+    {
+      "id": "another_page",
+      "description": "The server needs its time, and the click is over long before the page comes. But the client has heard which link leads there.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "orders",
+          "stopped": false,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "orders"
+            },
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/orders",
+                "entry_index": null,
+                "presentation_hint": 1,
+                "source": "orders"
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/orders"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 22,
+                "id": "orders"
+              }
+            }
+          ]
+        },
+        {
+          "server": "answers",
+          "url": "https://app.example/orders",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": "orders"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "no_page",
+      "description": "The server answers with `204`.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "orders",
+          "stopped": false,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "orders"
+            },
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/orders",
+                "entry_index": null,
+                "presentation_hint": 1,
+                "source": "orders"
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/orders"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 22,
+                "id": "orders"
+              }
+            }
+          ]
+        },
+        {
+          "server": "answers",
+          "url": "https://app.example/orders",
+          "answer": {
+            "status": 204,
+            "headers": {},
+            "body": ""
+          },
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 20,
+                "reason": 2
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_form",
+      "description": "The same with the button of a form.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "search",
+          "stopped": false,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "search"
+            },
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/search",
+                "entry_index": null,
+                "presentation_hint": 0,
+                "source": "search"
+              }
+            },
+            {
+              "server_gets": {
+                "method": "POST",
+                "url": "https://app.example/search"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 22,
+                "id": "search"
+              }
+            }
+          ]
+        },
+        {
+          "server": "answers",
+          "url": "https://app.example/search",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/search",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": "search"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_place_on_the_page",
+      "description": "The page is already there, so this is all over at once.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "jump",
+          "stopped": false,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "jump"
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/mail#there",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": "jump"
+              }
+            },
+            {
+              "page_hears": "popstate"
+            },
+            {
+              "page_hears": "hashchange"
+            },
+            {
+              "client_gets": {
+                "event_kind": 22,
+                "id": "jump"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "another_website",
+      "description": "The browser opens, and the page stays.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "news",
+          "stopped": false,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "news"
+            },
+            {
+              "client_gets": {
+                "event_kind": 8,
+                "url": "https://news.example/today",
+                "target": 0,
+                "has_user_activation": true,
+                "window_name": null
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 22,
+                "id": "news"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_link_without_an_address",
+      "description": "Only a script could know where it leads.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "order",
+          "stopped": false,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "order"
+            },
+            {
+              "client_gets": {
+                "event_kind": 22,
+                "id": "order"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "an_address_that_nobody_opens",
+      "description": "The console says why.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "other app",
+          "stopped": false,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "other app"
+            },
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 22,
+                "id": "other app"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_disabled_link",
+      "description": "The page does not even hear the tap.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "old orders",
+          "stopped": false,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 22,
+                "id": "old orders"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "an_element_that_is_gone",
+      "description": "The user taps it before the client has heard that a script has taken it away.",
+      "steps": [
+        {
+          "script": "remove",
+          "id": "orders",
+          "expected": []
+        },
+        {
+          "user": "taps",
+          "id": "orders",
+          "stopped": false,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 22,
+                "id": "orders"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_button",
+      "description": "Nobody listens to it.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "menu",
+          "stopped": false,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "menu"
+            },
+            {
+              "client_gets": {
+                "event_kind": 22,
+                "id": "menu"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_stopped_click",
+      "description": "A script does something else instead. That comes first.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "orders",
+          "stopped": true,
+          "calls": [
+            {
+              "script": "setAttribute",
+              "id": "there",
+              "name": "title",
+              "value": "New"
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "orders"
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "changes": "there"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 22,
+                "id": "orders"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_router",
+      "description": "A script makes the entry by itself.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "orders",
+          "stopped": true,
+          "calls": [
+            {
+              "script": "history.pushState",
+              "url": "https://app.example/orders"
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "orders"
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": "orders"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 22,
+                "id": "orders"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_router_that_loads_first",
+      "description": "It only makes the entry when it has everything for the next page. The click is over, so a client needs another sign that this takes a while, such as one of the page itself.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "orders",
+          "stopped": true,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "orders"
+            },
+            {
+              "client_gets": {
+                "event_kind": 22,
+                "id": "orders"
+              }
+            }
+          ]
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": "orders"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_script_opens_a_page",
+      "description": "The next page belongs to no link.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "menu",
+          "stopped": false,
+          "calls": [
+            {
+              "script": "location.assign",
+              "url": "https://app.example/orders"
+            },
+            {
+              "script": "setAttribute",
+              "id": "there",
+              "name": "title",
+              "value": "New"
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "menu"
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "changes": "there"
+              }
+            },
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/orders",
+                "entry_index": null,
+                "presentation_hint": 0,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/orders"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 22,
+                "id": "menu"
+              }
+            }
+          ]
+        },
+        {
+          "server": "answers",
+          "url": "https://app.example/orders",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_script_clicks_a_link",
+      "description": "That belongs to the tap of the user. If a script does it alone, nobody waits for the end of the click.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "menu",
+          "stopped": false,
+          "calls": [
+            {
+              "script": "click",
+              "id": "news"
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "menu"
+            },
+            {
+              "page_hears": "click",
+              "id": "news"
+            },
+            {
+              "client_gets": {
+                "event_kind": 8,
+                "url": "https://news.example/today",
+                "target": 0,
+                "has_user_activation": true,
+                "window_name": null
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 22,
+                "id": "menu"
+              }
+            }
+          ]
+        },
+        {
+          "script": "click",
+          "id": "news",
+          "stopped": false,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "news"
+            },
+            {
+              "client_gets": {
+                "event_kind": 8,
+                "url": "https://news.example/today",
+                "target": 0,
+                "has_user_activation": false,
+                "window_name": null
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_window_that_closes",
+      "description": "Nothing comes after the end of the tab.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "menu",
+          "stopped": false,
+          "calls": [
+            {
+              "script": "window.close"
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "menu"
+            },
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 16
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_dialog",
+      "description": "The script waits for the answer, and then it goes on. That is still the same click.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "menu",
+          "stopped": false,
+          "calls": [
+            {
+              "script": "confirm"
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "menu"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 1,
+                "origin": "https://app.example",
+                "message": "Really?",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": true,
+          "calls": [
+            {
+              "script": "location.assign",
+              "url": "https://app.example/orders"
+            },
+            {
+              "script": "setAttribute",
+              "id": "there",
+              "name": "title",
+              "value": "New"
+            }
+          ],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "changes": "there"
+              }
+            },
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/orders",
+                "entry_index": null,
+                "presentation_hint": 0,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/orders"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 22,
+                "id": "menu"
+              }
+            }
+          ]
+        },
+        {
+          "server": "answers",
+          "url": "https://app.example/orders",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "two_dialogs",
+      "description": "The script asks once more.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "menu",
+          "stopped": false,
+          "calls": [
+            {
+              "script": "confirm"
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "menu"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 1,
+                "origin": "https://app.example",
+                "message": "Really?",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": true,
+          "calls": [
+            {
+              "script": "confirm"
+            }
+          ],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 1,
+                "origin": "https://app.example",
+                "message": "Really?",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": false,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 22,
+                "id": "menu"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "another_page_during_the_dialog",
+      "description": "For example, the user has opened a deep link. Nobody waits for the answer any more, so the click is over, too.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "menu",
+          "stopped": false,
+          "calls": [
+            {
+              "script": "confirm"
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "menu"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 1,
+                "origin": "https://app.example",
+                "message": "Really?",
+                "default_text": ""
+              }
+            }
+          ]
+        },
+        {
+          "app": "opens",
+          "url": "https://app.example/orders",
+          "presentation_hint": 0,
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/orders",
+                "entry_index": null,
+                "presentation_hint": 0,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/orders"
+              }
+            }
+          ]
+        },
+        {
+          "server": "answers",
+          "url": "https://app.example/orders",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 11,
+                "kind": 0
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 22,
+                "id": "menu"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_page_that_can_ask",
+      "description": "This question comes from the engine and not from a script. The click is over, whatever the user says.",
+      "steps": [
+        {
+          "script": "addEventListener",
+          "listener": "cancels",
+          "answers_after_ms": 0,
+          "expected": []
+        },
+        {
+          "user": "types",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 15,
+                "entry_index": 0
+              }
+            }
+          ]
+        },
+        {
+          "user": "taps",
+          "id": "help",
+          "stopped": false,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "help"
+            },
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 3,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 22,
+                "id": "help"
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": false,
+          "expected": []
+        },
+        {
+          "user": "taps",
+          "id": "help",
+          "stopped": false,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "help"
+            },
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 3,
+                "kind": 3,
+                "origin": "https://app.example",
+                "message": "",
+                "default_text": ""
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 22,
+                "id": "help"
+              }
+            }
+          ]
+        },
+        {
+          "user": "answers",
+          "accepted": true,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/help",
+                "entry_index": null,
+                "presentation_hint": 0,
+                "source": "help"
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/help"
+              }
+            }
+          ]
+        },
+        {
+          "server": "answers",
+          "url": "https://app.example/help",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/help",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": "help"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 15,
+                "entry_index": -1
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

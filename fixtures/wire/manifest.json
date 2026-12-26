@@ -317,6 +317,15 @@
       "sha256": "811a3b8e90ef669591eb29dd2d48c8b236044809fb92e3b5cddcc3fae1601333"
     },
     {
+      "name": "host_event_activated",
+      "bin": "host_event_activated.bin",
+      "json": "host_event_activated.json",
+      "record_kind": "Activated",
+      "event_kind": 22,
+      "byte_length": 16,
+      "sha256": "18fe5daec3f6c0f781e385211ceaa41bb1de27ae0ca2fdb3bb45206781126997"
+    },
+    {
       "name": "client_profile",
       "bin": "client_profile.bin",
       "json": "client_profile.json",

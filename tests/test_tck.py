@@ -7,6 +7,7 @@ Run via:
 
 from __future__ import annotations
 
+import ast
 import base64
 import binascii
 import contextlib
@@ -511,6 +512,9 @@ class IndependentWireDecoder:
     def tab_destroyed(self) -> dict[str, Any]:
         return {"tab_id": self.u64()}
 
+    def activated(self) -> dict[str, Any]:
+        return {"tab_id": self.u64(), "node_id": self.u64()}
+
     def file_offer(self) -> dict[str, Any]:
         return {
             "id": self.u64(),
@@ -714,6 +718,7 @@ RECORD_READERS = {
     "Dismiss": IndependentWireDecoder.dismiss,
     "BeforeUnload": IndependentWireDecoder.before_unload,
     "TabDestroyed": IndependentWireDecoder.tab_destroyed,
+    "Activated": IndependentWireDecoder.activated,
     "FileOffer": IndependentWireDecoder.file_offer,
     "FileProgress": IndependentWireDecoder.file_progress,
     "ResourceEvent": IndependentWireDecoder.resource_event,
@@ -2728,6 +2733,84 @@ class Links:
         return []
 
 
+class Taps(Links):
+    """The same if the server takes its time, and also when a click of the user is over (4.2)."""
+
+    def __init__(self, url: str, vml: str, elements: list[dict[str, Any]]) -> None:
+        super().__init__(url, vml, elements)
+        self.gone: set[str] = set()
+        # What the server is asked for, and what still happens before that if the user agrees
+        self.next_page: tuple[Any, ...] = ()
+        self.asks_first: list[dict[str, Any]] | None = None
+        self.listens = self.can_ask = self.is_closed = False
+        # Whether a script waits for an answer, and the taps that are not over until then
+        self.has_dialog = False
+        self.waiting: list[str] = []
+
+    def opens_dialog(self, kind: int, message: str) -> dict[str, Any]:
+        return {"client_gets": {"event_kind": 3, "kind": kind, "origin": self.SITE, "message": message, "default_text": ""}}
+
+    def opens(self, url: str, hint: int, source: str | None, method: str = "GET", is_from_page: bool = True) -> list[dict[str, Any]]:
+        if self.is_on_the_page(url) and method == "GET":
+            return super().opens(url, hint, source, method, is_from_page)
+        self.next_page = (url, hint, source, method, is_from_page)
+        begins = {"event_kind": 19, "url": url, "entry_index": None, "presentation_hint": hint, "source": source}
+        asks = [{"client_gets": begins}, {"server_gets": {"method": method, "url": url}}]
+        if self.can_ask:
+            self.asks_first, asks = asks, [self.opens_dialog(3, "")]
+        return [{"page_hears": "beforeunload"}, *asks]
+
+    def ends(self) -> list[dict[str, Any]]:
+        """The clicks that are over, if no script waits for an answer"""
+        if self.is_closed or self.has_dialog:
+            return []
+        names, self.waiting = self.waiting, []
+        return [{"client_gets": {"event_kind": 22, "id": name}} for name in names]
+
+    def server_answers(self, step: dict[str, Any]) -> list[dict[str, Any]]:
+        if "answer" in step:
+            return [{"client_gets": {"event_kind": 20, "reason": 2}}] if step["answer"]["status"] == 204 else []
+        cancelled = [{"client_gets": {"event_kind": 11, "kind": 0}}] if self.has_dialog else []
+        nobody_asks = [{"client_gets": {"event_kind": 15, "entry_index": -1}}] if self.can_ask else []
+        self.has_dialog = self.listens = self.can_ask = False
+        # The page has agreed already, and the server has the request.
+        return [*cancelled, *super().opens(*self.next_page)[2:], *self.ends(), *nobody_asks]
+
+    def user_answers(self, step: dict[str, Any]) -> list[dict[str, Any]]:
+        if self.asks_first is not None:
+            asks, self.asks_first = self.asks_first, None
+            return asks if step["accepted"] else []
+        self.has_dialog = False
+        return [*self.runs_all(step.get("calls", [])), *self.ends()]
+
+    def run(self, step: dict[str, Any]) -> list[dict[str, Any]]:
+        if "server" in step:
+            return self.server_answers(step)
+        match step.get("user") or step.get("script"):
+            case "taps":
+                events = [] if step["id"] in self.gone else super().run(step)
+                self.waiting.append(step["id"])
+                return [*events, *self.ends()]
+            case "types" if self.listens:
+                self.can_ask = True
+                return [{"client_gets": {"event_kind": 15, "entry_index": self.index}}]
+            case "answers":
+                return self.user_answers(step)
+            case "confirm":
+                self.has_dialog = True
+                return [self.opens_dialog(1, "Really?")]
+            case "window.close":
+                self.is_closed = True
+                return [{"page_hears": "beforeunload"}, {"client_gets": {"event_kind": 16}}]
+            case "remove":
+                self.gone.add(step["id"])
+                return []
+            case "addEventListener":
+                self.listens = True
+                return []
+        return super().run(step)
+
+
 def origin_of(address: str) -> tuple[str, str | None, int | None]:
     parts = urlsplit(address)
     return parts.scheme, parts.hostname, parts.port or {"https": 443, "http": 80}.get(parts.scheme)
@@ -3765,7 +3848,7 @@ class TestWireGoldenFixtures(unittest.TestCase):
         kinds = {entry["record_kind"].removesuffix("Bundle") for entry in valid}
         self.assertEqual(kinds, set(RECORD_READERS))
         event_kinds = {entry["event_kind"] for entry in valid if "event_kind" in entry}
-        self.assertEqual(event_kinds, set(range(1, 22)))
+        self.assertEqual(event_kinds, set(range(1, 23)))
 
     def test_the_root_of_every_page_is_its_body(self) -> None:
         def roots(value: Any) -> list[str]:
@@ -5109,6 +5192,41 @@ class TestLoading(unittest.TestCase):
         self.assertIn(f"{len(self.doc['scenarios'])} scenarios for pages that load, and {len(self.doc['browser_cases'])} cases for a browser", readme)
 
 
+class TestTaps(unittest.TestCase):
+    def setUp(self) -> None:
+        self.doc = load_json("navigation", "taps.json")
+
+    def test_scenarios_follow_the_rules(self) -> None:
+        for scenario in self.doc["scenarios"]:
+            with self.subTest(scenario["id"]):
+                model = Taps(self.doc["url"], self.doc["vml"], self.doc["elements"])
+                for number, step in enumerate(scenario["steps"], 1):
+                    self.assertEqual(model.run(step), step["expected"], f"step {number}")
+
+    def test_every_tap_has_one_end(self) -> None:
+        for scenario in self.doc["scenarios"]:
+            with self.subTest(scenario["id"]):
+                events = [entry["client_gets"] for step in scenario["steps"] for entry in step["expected"] if "client_gets" in entry]
+                ends = [event["id"] for event in events if event["event_kind"] == 22]
+                is_closed = events[-1]["event_kind"] == 16
+                self.assertEqual(ends, [] if is_closed else [step["id"] for step in scenario["steps"] if step.get("user") == "taps"])
+
+    def test_everything_is_covered(self) -> None:
+        # What the client gets last before the end of a click
+        before = set()
+        for step in (step for scenario in self.doc["scenarios"] for step in scenario["steps"]):
+            kinds = [entry["client_gets"]["event_kind"] for entry in step["expected"] if "client_gets" in entry]
+            if 22 in kinds:
+                before.add(None if kinds[0] == 22 else kinds[kinds.index(22) - 1])
+        self.assertEqual(before, {None, 1, 2, 3, 4, 8, 19})
+        names = {spec["tag_name"] for spec in self.doc["elements"]}
+        self.assertEqual({view.tag for view in ElementTree.fromstring(self.doc["vml"]).iter() if view.tag in names}, names)
+
+    def test_the_readme_has_the_right_number(self) -> None:
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f"{len(self.doc['scenarios'])} scenarios for the end of a click", readme)
+
+
 class TestViewTransitions(unittest.TestCase):
     def setUp(self) -> None:
         self.doc = load_json("navigation", "view_transitions.json")
@@ -5372,6 +5490,15 @@ class TestSuitesAndRunner(unittest.TestCase):
             "input_event_tag = 7",
         ):
             self.assertTrue(any(rx.search(sample) for rx in compiled), f"Banned sample not matched: {sample}")
+
+    def test_no_function_takes_the_place_of_another_one(self) -> None:
+        """If two have the same name, the first one is gone, and Python says nothing."""
+        for script in (*REPO_ROOT.glob("scripts/*.py"), *REPO_ROOT.glob("generator/*.py"), Path(__file__)):
+            with self.subTest(script.name):
+                for scope in ast.walk(ast.parse(script.read_text(encoding="utf-8"))):
+                    if isinstance(scope, (ast.Module, ast.ClassDef)):
+                        names = [node.name for node in scope.body if isinstance(node, (ast.FunctionDef, ast.ClassDef))]
+                        self.assertEqual(len(names), len(set(names)), sorted(name for name in names if names.count(name) > 1))
 
     def test_the_comparison_with_browsers_starts(self) -> None:
         script = REPO_ROOT / "scripts" / "compare-with-browsers.py"

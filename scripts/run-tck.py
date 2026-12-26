@@ -3049,7 +3049,7 @@ const Answer = struct {
 };
 /// What somebody does, and what comes out of it
 const Step = struct {
-    client: ?enum { wants, cancels, opens, closes_the_tab, loses_the_network } = null,
+    client: ?enum { wants, asks, cancels, opens, closes_the_tab, loses_the_network } = null,
     server: ?enum { answers, sends } = null,
     id: u64 = 0,
     element: ?[]const u8 = null,
@@ -3060,6 +3060,9 @@ const Step = struct {
     range: ?types.ByteRange = null,
     knows_it: bool = false,
     cancels_after_part: ?u8 = null,
+    base: []const u8 = "",
+    urls: []const []const u8 = &.{},
+    allowed: []const bool = &.{},
     headers: []const [2][]const u8 = &.{},
     presentation_hint: u8 = 0,
     answer: ?Answer = null,
@@ -3268,6 +3271,21 @@ const App = struct {
         try std.testing.expectEqual(.ok, capi.crane_mock_host_load_resource(self.host, self.tab_id, .fromSlice(enc.buf.items)));
     }
 
+    fn asks(self: *App, step: *const Step) !void {
+        var enc = wire.Encoder.init(self.arena);
+        try enc.writeStrList(step.urls);
+        const node_id = if (step.element) |element| try self.idOf(element) else 0;
+        var answers: capi.COwnedBytes = undefined;
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_check_resources(self.host, self.tab_id, node_id, @intFromEnum(step.kind), .fromSlice(step.base), .fromSlice(enc.buf.items), &answers));
+        defer capi.crane_bytes_free(answers);
+        try std.testing.expectEqual(step.urls.len, answers.len);
+        for (step.urls, step.allowed, 0..) |url, is_allowed, i| {
+            if (answers.ptr.?[i] == @intFromBool(is_allowed)) continue;
+            std.debug.print("the answer for {s} is {d}\n", .{ url, answers.ptr.?[i] });
+            return error.AnotherAnswer;
+        }
+    }
+
     fn act(self: *App, step: *const Step) !void {
         self.answers = step.answers;
         self.cancels_after_part = step.cancels_after_part;
@@ -3281,6 +3299,7 @@ const App = struct {
             try std.testing.expectEqualStrings(step.result, @tagName(result));
         } else switch (step.client.?) {
             .wants => try self.wants(step),
+            .asks => try self.asks(step),
             .cancels => capi.crane_mock_host_cancel_resource(self.host, step.id),
             .opens => {
                 self.image_before = try self.image();

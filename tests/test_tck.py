@@ -2508,10 +2508,14 @@ class Links:
     def __init__(self, url: str, vml: str, elements: list[dict[str, Any]]) -> None:
         self.elements = {spec["tag_name"]: spec for spec in elements}
         self.views = {view.get("id"): view for view in ElementTree.fromstring(vml).iter() if view.get("id")}
-        # The address of each entry, and the number of its page. A page can have several entries.
-        self.entries = [(url, 0)]
+        # The address of each entry, the number of its page, and the hint of the sheet or the cover in which it is. A page can have several
+        # entries.
+        self.entries = [(url, 0, 0)]
         self.index = self.last_page = 0
         self.has_tapped = False
+        # The transitions that still have their hint, and whether a script has just made the entry in front in place
+        self.transitions: list[dict[str, Any]] = []
+        self.is_fresh = False
         # The link that waits for the next entry of a script: its ID, its address, and whether only this address still counts
         self.waits: tuple[str, str | None, bool] | None = None
 
@@ -2527,6 +2531,32 @@ class Links:
         self.has_tapped = True
         if self.waits:
             self.waits = (*self.waits[:2], True)
+        self.leaves_the_front_alone()
+
+    def leaves_the_front_alone(self) -> None:
+        """The entry in front stays as it came."""
+        self.is_fresh = False
+        for transition in self.transitions:
+            transition["is_for_the_front"] = False
+
+    def takes_hint(self, fits: Any = lambda transition: True) -> int:
+        """What the last transition says for which this is true. It only says it once."""
+        names = {"push": 1, "sheet": 3, "fullScreenCover": 4, "popToRoot": 5}
+        for transition in reversed(self.transitions):
+            hint = next((names[name] for name in transition["types"] if name in names), 0)
+            if hint and fits(transition):
+                self.transitions.remove(transition)
+                return hint
+        return 0
+
+    def opens_the_front(self, fits: Any) -> list[dict[str, Any]]:
+        """A script says only now how the entry in front opens."""
+        hint = self.takes_hint(lambda transition: transition["is_for_the_front"] and fits(transition))
+        if hint == 5:
+            self.entries, self.index = [self.entries[self.index]], 0
+        elif hint in (3, 4):
+            self.entries[self.index] = (*self.entries[self.index][:2], hint)
+        return [self.says(2, hint)] if hint else []
 
     def is_on_the_page(self, url: str) -> bool:
         """Whether the address only has another fragment than the page, or the same one"""
@@ -2544,21 +2574,30 @@ class Links:
         self.waits = None
         return 1, name
 
-    def adds(self, url: str, page: int, replaces: bool = False) -> None:
-        self.entries[self.index + (not replaces) : self.index + 1 if replaces else None] = [(url, page)]
+    def adds(self, url: str, page: int, replaces: bool = False, hint: int = 0) -> None:
+        if hint == 5:
+            self.entries, self.index = [(url, page, 0)], 0
+            return
+        sheet = hint if hint in (3, 4) else self.entries[self.index][2]
+        self.entries[self.index + (not replaces) : self.index + 1 if replaces else None] = [(url, page, sheet)]
         self.index += not replaces
 
-    def opens(self, url: str, hint: int, source: str | None, method: str = "GET") -> list[dict[str, Any]]:
+    def opens(self, url: str, hint: int, source: str | None, method: str = "GET", is_from_page: bool = True) -> list[dict[str, Any]]:
         if self.is_on_the_page(url) and method == "GET":
             is_new = url != self.url and hint != 2
+            hint = self.takes_hint() or hint if is_new and is_from_page else hint
             hint = 0 if self.names_a_place(url) or not is_new else hint
-            self.adds(url, self.entries[self.index][1], replaces=not is_new)
+            self.adds(url, self.entries[self.index][1], replaces=not is_new, hint=hint)
             moved = [{"page_hears": "hashchange"}] if is_new else []
             return [self.says(1 if is_new else 2, hint, source), {"page_hears": "popstate"}, *moved]
-        hint = 2 if url == self.url else hint
+        if url == self.url:
+            hint = 2
+        elif is_from_page:
+            hint = self.takes_hint() or hint
         self.waits = None
+        self.transitions, self.is_fresh = [], False
         self.last_page += 1
-        self.adds(url, self.last_page, replaces=hint == 2)
+        self.adds(url, self.last_page, replaces=hint == 2, hint=hint)
         asks = [{"page_hears": "beforeunload"}, {"server_gets": {"method": method, "url": url.partition("#")[0]}}]
         return [*asks, self.says(0, hint, source)]
 
@@ -2593,13 +2632,25 @@ class Links:
         return [hears, *self.opens(url, way, name)]
 
     def goes(self, by: int) -> list[dict[str, Any]]:
-        old_url, old_page = self.entries[self.index]
+        old_url, old_page, _ = self.entries[self.index]
         self.index += by
         self.waits = None
-        if self.entries[self.index][1] != old_page:
-            return [{"page_hears": "beforeunload"}, self.says(0, is_restored=True)]
+        self.leaves_the_front_alone()
+        _, page, sheet = self.entries[self.index]
+        if page != old_page:
+            return [{"page_hears": "beforeunload"}, self.says(0, sheet, is_restored=True)]
         is_other_place = old_url.partition("#")[1:] != self.url.partition("#")[1:]
-        return [self.says(3), {"page_hears": "popstate"}, *([{"page_hears": "hashchange"}] if is_other_place else [])]
+        return [self.says(3, sheet), {"page_hears": "popstate"}, *([{"page_hears": "hashchange"}] if is_other_place else [])]
+
+    def runs_all(self, calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """What a script does in one go. An address only opens at the end, but what it is counts from the start."""
+        events, planned = [], None
+        for call in calls:
+            if call["script"] == "location.assign":
+                planned = (call["url"], self.takes_hint())
+            else:
+                events += self.run(call)
+        return events if planned is None else [*events, *self.opens(*planned, None, is_from_page=False)]
 
     def run(self, step: dict[str, Any]) -> list[dict[str, Any]]:
         if "time_passes_ms" in step:
@@ -2609,25 +2660,47 @@ class Links:
             case "taps":
                 if self.views[step["id"]].get("disabled") is None:
                     self.touches()
-                return self.clicks(step["id"], step.get("stopped", False))
+                return [*self.clicks(step["id"], step.get("stopped", False)), *self.runs_all(step.get("calls", []))]
             case "click":
                 return self.clicks(step["id"], step.get("stopped", False))
+            case "submit":
+                form = self.views[step["id"]]
+                return self.opens(urljoin(self.url, form.get("action")), 0, None, form.get("method", "get").upper())
             case "types":
                 self.touches()
             case "goes_back":
                 return self.goes(-step["by"])
+            case "goes_through_the_history":
+                return self.goes(step["by"])
             case "history.replaceState":
                 self.adds(step["url"], self.entries[self.index][1], replaces=True)
                 return [self.says(2)]
             case "history.pushState":
                 hint, source = self.shown_for_a_script(step["url"])
-                hint = 0 if self.names_a_place(step["url"]) else hint
-                self.adds(step["url"], self.entries[self.index][1])
+                hint = self.takes_hint() or hint
+                is_place = self.names_a_place(step["url"])
+                hint = 0 if is_place else hint
+                self.adds(step["url"], self.entries[self.index][1], hint=hint)
+                self.is_fresh = not hint and not is_place
                 return [self.says(1, hint, source)]
             case "location.assign":
                 return self.opens(step["url"], *self.shown_for_a_script(step["url"]))
             case "opens":
-                return self.opens(step["url"], step["presentation_hint"], None)
+                return self.opens(step["url"], step["presentation_hint"], None, is_from_page=False)
+            case "document.startViewTransition":
+                self.transitions.append({"name": step["transition"], "types": step["types"], "is_for_the_front": self.is_fresh})
+                self.is_fresh = False
+            case "transition.types":
+                next(one for one in self.transitions if one["name"] == step["transition"])["types"] = step["types"]
+            case "transition.updateCallbackDone":
+                events = self.opens_the_front(lambda one: one["name"] == step["transition"])
+                self.transitions = [one for one in self.transitions if one["name"] != step["transition"]]
+                return events
+            case "setAttribute":
+                events = self.opens_the_front(lambda one: True)
+                for one in self.transitions:
+                    one["is_for_the_front"] = False
+                return [*events, {"client_gets": {"event_kind": 1, "changes": step["id"]}}]
         return []
 
 
@@ -4842,6 +4915,28 @@ class TestLoading(unittest.TestCase):
     def test_the_readme_has_the_right_number(self) -> None:
         readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn(f"{len(self.doc['scenarios'])} scenarios for pages that load, and {len(self.doc['browser_cases'])} cases for a browser", readme)
+
+
+class TestViewTransitions(unittest.TestCase):
+    def setUp(self) -> None:
+        self.doc = load_json("navigation", "view_transitions.json")
+
+    def test_scenarios_follow_the_rules(self) -> None:
+        for scenario in self.doc["scenarios"]:
+            with self.subTest(scenario["id"]):
+                model = Links(self.doc["url"], self.doc["vml"], self.doc["elements"])
+                for number, step in enumerate(scenario["steps"], 1):
+                    self.assertEqual(model.run(step), step["expected"], f"step {number}")
+
+    def test_every_hint_comes_with_a_new_entry_and_with_one_that_is_there(self) -> None:
+        events = [entry["client_gets"] for scenario in self.doc["scenarios"] for step in scenario["steps"] for entry in step["expected"] if "client_gets" in entry]
+        found = {(event["kind"], event["presentation_hint"]) for event in events if event["event_kind"] == 2}
+        self.assertLessEqual({(1, 1), (1, 3), (1, 4), (1, 5), (0, 1), (0, 3), (2, 1), (2, 3), (2, 5), (3, 3), (3, 4)}, found)
+
+    def test_the_readme_has_the_right_number(self) -> None:
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f"{len(self.doc['scenarios'])} scenarios for what a script says", readme)
+        self.assertIn(f"and {len(self.doc['browser_cases'])} cases for a browser (`view_transitions.json`)", readme)
 
 
 class TestPageFiles(unittest.TestCase):

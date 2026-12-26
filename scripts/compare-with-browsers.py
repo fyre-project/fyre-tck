@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Runs cases in Chrome, Firefox and WebKit, and says where one of them does something else: the ones for forms, for leaving a
-page, for steps and jumps within a page, for pages that load, for files from a server, for images, fonts and videos of a page, and
-for the styles that a server allows.
+page, for steps and jumps within a page, for pages that load, for view transitions, for files from a server, for images, fonts and
+videos of a page, and for the styles that a server allows.
 
 Usage:
   scripts/compare-with-browsers.py                         # all cases, in all three browsers
   scripts/compare-with-browsers.py --suite files           # only the cases for files. The others are forms, leaving, within_a_page,
-                                                           # loading, resources and policies
+                                                           # loading, view_transitions, resources and policies
   scripts/compare-with-browsers.py --browser firefox       # only one browser
   scripts/compare-with-browsers.py --case TEXT             # only the cases with this text in their name
 
@@ -42,7 +42,7 @@ from typing import Any, NamedTuple
 from urllib.parse import unquote
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
-SUITES = ("forms", "leaving", "within_a_page", "loading", "files", "resources", "policies")
+SUITES = ("forms", "leaving", "within_a_page", "loading", "view_transitions", "files", "resources", "policies")
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 FIREFOX = "/Applications/Firefox.app/Contents/MacOS/firefox"
 APP = "https://app.example"  # The site of every page in the cases. Here, the server below takes its place.
@@ -1130,6 +1130,33 @@ def show_the_last(browser: Browser, site: Site, case: dict[str, Any]) -> str:
     return last or "nothing"
 
 
+def begin_transition(browser: Browser, site: Site, case: dict[str, Any]) -> list[str]:
+    """What a page hears of its view transition, and where it is then."""
+    browser.new_page()
+    site.expect(None)
+    page = f"{LISTENING_PAGE}<script>{case['page_script']}</script>"
+    site.any_other = Response(page.encode(), {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache"})
+    browser.open(f"{site.origin}/start")
+    wait_for_page(browser, "/start")
+    browser.evaluate(later(case["script"]))
+    # Nobody sees the page in the window of WebKit.
+    is_hidden = browser.ask("document.hidden")
+    expected = [line for line in case["heard"] if not is_hidden or not line.endswith(("ready", "finished"))]
+    last, since, end = None, time.monotonic(), time.monotonic() + PATIENCE
+    while time.monotonic() < end:
+        found = try_to_ask(browser, "[location.pathname + location.hash, JSON.parse(sessionStorage.heard ?? '[]')]")
+        if found != last:
+            last, since = found, time.monotonic()
+        # Something else can still come.
+        elif time.monotonic() - since > (0.5 if found and found[0] == case["shows"] and set(expected) <= set(found[1]) else SOON):
+            break
+        time.sleep(0.02)
+    shows, heard = last or ("nothing", [])
+    heard = [line for line in heard if line in expected]
+    lines = [] if shows == case["shows"] else [f"shows {shows}, and {case['shows']} in the case"]
+    return lines if heard == expected else [*lines, f"heard {heard}, and {expected} in the case"]
+
+
 def response_of(answer: dict[str, Any]) -> Response:
     body = bytes.fromhex(answer["body_hex"]) if "body_hex" in answer else answer["body"].encode()
     return Response(body, answer["headers"], answer["status"])
@@ -1299,6 +1326,10 @@ def loading_case(case: dict[str, Any]) -> Case:
     return Case(case["id"], "7.4.2.2", case["differs_in"], compare_with)
 
 
+def transition_case(case: dict[str, Any]) -> Case:
+    return Case(case["id"], "CSS View Transitions, Level 2", {}, lambda *place: begin_transition(*place, case))
+
+
 def answer_case(case: dict[str, Any]) -> Case:
     def compare_with(browser: Browser, site: Site) -> list[str]:
         expects_nothing = case["in_a_browser"] == "changes_nothing" or browser.name in case["differs_in"]
@@ -1343,6 +1374,8 @@ def load_cases(suite: str) -> list[Case]:
         return [leaving_case(case) for case in document["browser_cases"]]
     if suite == "loading":
         return [loading_case(case) for case in document["browser_cases"]]
+    if suite == "view_transitions":
+        return [transition_case({**case, "page_script": document["browser_script"]}) for case in document["browser_cases"]]
     if suite == "within_a_page":
         return [step_case(scenario) for scenario in document["scenarios"] if not any("client" in step for step in scenario["steps"])]
     answers = [answer_case(case) for case in document["answer_cases"] if case["in_a_browser"] is not None]

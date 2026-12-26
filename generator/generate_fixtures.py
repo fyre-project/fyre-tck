@@ -7279,6 +7279,213 @@ def generate_loading_suite(out_dir: Path) -> dict[str, Any]:
     return doc
 
 
+def generate_view_transitions_suite(out_dir: Path) -> dict[str, Any]:
+    app = "https://app.example"
+    scenarios: list[dict[str, Any]] = []
+
+    views = [
+        tag("NavigationLink", {"id": "order", "destination": "/orders/5"}, "A link"),
+        tag("HyperlinkButton", {"id": "next", "NavigateUri": "/orders/43"}, "A link in place"),
+        tag("HyperlinkButton", {"id": "page of a router", "NavigateUri": "#/orders/7"}, "A link in place"),
+        tag("WebForm", {"id": "form", "action": "/search", "method": "post"}),
+        tag("Button", {"id": "button"}, "A button"), tag("TextField", {"id": "note"}), tag("Text", {"id": "status"}, "A heading"),
+    ]  # fmt: skip
+    vml = f"<vml><body>{tag('VStack', {}, ''.join(views))}</body></vml>"
+    a_push, a_sheet, a_cover, to_root = 1, 3, 4, 5
+
+    # What a step leads to, one after the other
+    def shows(path: str, entry: int, hint: int = 0, source: str | None = None, kind: int = 1, is_restored: bool = False) -> dict[str, Any]:
+        place = {"kind": kind, "url": app + path, "entry_index": entry}
+        return {"client_gets": {"event_kind": 2, **place, "presentation_hint": hint, "is_restored": is_restored, "source": source}}
+
+    def loads(path: str, entry: int, hint: int = 0, source: str | None = None, method: str = "GET") -> list[dict[str, Any]]:
+        asks = [{"page_hears": "beforeunload"}, {"server_gets": {"method": method, "url": app + path}}]
+        return [*asks, shows(path, entry, hint, source, kind=0)]
+
+    # What somebody does
+    def begins(name: str, *types: str) -> dict[str, Any]:
+        """`document.startViewTransition()` has called `update`."""
+        return {"script": "document.startViewTransition", "transition": name, "types": list(types), "expected": []}
+
+    def sets_types(name: str, *types: str) -> dict[str, Any]:
+        return {"script": "transition.types", "transition": name, "types": list(types), "expected": []}
+
+    def ends(name: str, *expected: dict[str, Any]) -> dict[str, Any]:
+        """The promise of `update` has settled."""
+        return {"script": "transition.updateCallbackDone", "transition": name, "expected": list(expected)}
+
+    def push(path: str, entry: int, hint: int = 0, source: str | None = None) -> dict[str, Any]:
+        return {"script": "history.pushState", "url": app + path, "expected": [shows(path, entry, hint, source)]}
+
+    def replace(path: str, entry: int) -> dict[str, Any]:
+        return {"script": "history.replaceState", "url": app + path, "expected": [shows(path, entry, kind=2)]}
+
+    def assign(path: str, entry: int, hint: int = 0) -> dict[str, Any]:
+        return {"script": "location.assign", "url": app + path, "expected": loads(path, entry, hint)}
+
+    def changes(*expected: dict[str, Any]) -> dict[str, Any]:
+        """The script changes something that the user can see."""
+        changed = {"client_gets": {"event_kind": 1, "changes": "status"}}
+        return {"script": "setAttribute", "id": "status", "name": "title", "value": "New", "expected": [*expected, changed]}
+
+    def taps(name: str, *expected: dict[str, Any], stopped: bool = False) -> dict[str, Any]:
+        return {"user": "taps", "id": name, "stopped": stopped, "expected": [{"page_hears": "click", "id": name}, *expected]}
+
+    types_in_the_field = {"user": "types", "id": "note", "text": "A", "expected": []}
+
+    def step(by: int, *expected: dict[str, Any]) -> dict[str, Any]:
+        return {"app": "goes_through_the_history", "by": by, "expected": [*expected, {"page_hears": "popstate"}]}
+
+    def add(name: str, description: str, *steps: dict[str, Any]) -> None:
+        scenarios.append({"id": name, "description": description, "steps": list(steps)})
+
+    tap = taps("button")
+
+    # The entry comes while `update` runs
+    add("a_push", "\"New order\" opens another screen, and \"Next\" shows another order on this one. Only the first one says so.",
+        tap, begins("new", "push"), push("/orders/new", 1, a_push), ends("new"), tap, push("/orders/43", 2))  # fmt: skip
+    add("a_sheet", "A later step to this entry has the hint again, because the client has to open the sheet again.",
+        begins("filter", "sheet"), push("/filter", 1, a_sheet), ends("filter"), step(-1, shows("/orders", 0, kind=3)), step(1, shows("/filter", 1, a_sheet, kind=3)))  # fmt: skip
+    add("a_cover", "The same with a cover. What a script opens in it is in place, and stays in the cover.",
+        begins("photo", "fullScreenCover"), push("/photo", 1, a_cover), ends("photo"), push("/photo/2", 2),
+        step(-2, shows("/orders", 0, kind=3)), step(2, shows("/photo/2", 2, a_cover, kind=3)))  # fmt: skip
+    add("back_to_the_start", "All other entries go. The new one is the first, also for the client.",
+        push("/orders/new", 1), assign("/thanks", 2), push("/thanks?again", 3), begins("done", "popToRoot"), push("/", 0, to_root), ends("done"), push("/orders", 1))  # fmt: skip
+    add("types_of_the_page", "Only four names mean something to a client, and the first one of them counts. A page can use all others in its stylesheet.",
+        begins("a", "forwards", "sheet", "push"), push("/a", 1, a_sheet), ends("a"), begins("b", "Push", "replace", "pop_to_root"), push("/b", 2), ends("b"),
+        begins("c"), push("/c", 3), ends("c"))  # fmt: skip
+    add("types_that_change", "They count as they are when the entry is made.",
+        begins("a"), sets_types("a", "forwards", "push"), push("/a", 1, a_push), ends("a"), begins("b", "push"), sets_types("b"), push("/b", 2), ends("b"))  # fmt: skip
+    add("a_router_that_loads_first", "`update` waits until the server has sent what the next page needs.",
+        tap, begins("new", "push"), {"time_passes_ms": 20_000, "expected": []}, push("/orders/new", 1, a_push), changes(), ends("new"))  # fmt: skip
+    add("an_address", "Here, the page itself comes from the server. It is a push, however long that takes.", begins("new", "push"), assign("/orders/new", 1, a_push))
+    calls = [begins("new", "push"), {"script": "location.assign", "url": f"{app}/orders/new"}, ends("new")]
+    add("an_address_that_loads_after_the_end", "The promise of `update` settles before the server gets the request.",
+        {**taps("button", *loads("/orders/new", 1, a_push)), "calls": [{key: value for key, value in call.items() if key != "expected"} for call in calls]})  # fmt: skip
+    add("a_form", "Its answer comes on a sheet.", begins("search", "sheet"), {"script": "submit", "id": "form", "expected": loads("/search", 1, a_sheet, method="POST")})
+    add("a_link", "The user taps a link in place while `update` still runs. That is a new entry of this page like any other.",
+        begins("next", "push"), taps("next", *loads("/orders/43", 1, a_push, "next")))  # fmt: skip
+    add("after_the_end", "`update` is over, so the entry comes in place.", begins("new", "push"), ends("new"), push("/orders/new", 1))
+    add("what_is_no_new_entry", "The hint waits for the next one. After `pushState`, `replaceState` only changes the address, and the entry stays a push.",
+        push("/a", 1), begins("new", "push"), replace("/a?at=300", 1), step(-1, shows("/orders", 0, kind=3)), push("/orders/new", 1, a_push), replace("/orders/44", 1), ends("new"))  # fmt: skip
+    add("a_place_on_the_page", "This is never a push, whatever a script says, because the page is already there.",
+        begins("jump", "push"), push("/orders#status", 1), push("/orders/new", 2), ends("jump"))  # fmt: skip
+    add("a_second_transition", "It skips the first one. But the first `update` still runs, so its entry is a push.",
+        begins("new", "push"), begins("menu"), ends("menu"), push("/orders/new", 1, a_push), ends("new"))  # fmt: skip
+    add("two_transitions_with_a_hint", "Both still run, so nobody knows which one makes the entry. The last one counts first.",
+        begins("new", "push"), begins("filter", "sheet"), push("/filter", 1, a_sheet), ends("filter"), push("/orders/new", 2, a_push), ends("new"))  # fmt: skip
+
+    # Together with a link for a push, whose `click` a router stops
+    add("more_than_the_link", "The script has said it for this one entry. The hint of the link is used up, too. The event still names the link.",
+        taps("order", stopped=True), begins("order", "sheet"), push("/orders/5", 1, a_sheet, "order"), ends("order"), push("/orders/6", 2))  # fmt: skip
+    add("a_link_and_no_hint", "Many routers start a transition for each page. If it says nothing, the link still counts.",
+        taps("order", stopped=True), begins("order"), push("/orders/5", 1, a_push, "order"), ends("order"))  # fmt: skip
+
+    # Some routers make the entry first, and start the transition when they have loaded the page
+    first = push("/orders/new", 1)
+    now_a_push = shows("/orders/new", 1, a_push, kind=2)
+    waits = {"time_passes_ms": 3_000, "expected": []}
+    add("the_entry_comes_first", "The client shows the entry in place. Before anything else changes, it hears that this is a push.",
+        tap, first, waits, begins("new", "push"), changes(now_a_push), changes(), ends("new"))  # fmt: skip
+    add("the_entry_comes_first_and_nothing_changes", "Then the client hears it when `update` is over.", tap, first, begins("new", "push"), ends("new", now_a_push), changes())
+    add("the_entry_comes_first_and_the_page_shows_that_it_loads", "What changes before `update` runs does not count.",
+        tap, first, changes(), begins("new", "push"), changes(now_a_push), ends("new"))  # fmt: skip
+    add("the_entry_comes_first_and_gets_another_address", "It is still the same entry.",
+        tap, first, replace("/orders/44", 1), begins("new", "push"), ends("new", shows("/orders/44", 1, a_push, kind=2)))  # fmt: skip
+    add("the_entry_comes_first_on_a_sheet", "A later step to it has the hint, too.", first, begins("new", "sheet"), ends("new", shows("/orders/new", 1, a_sheet, kind=2)),
+        step(-1, shows("/orders", 0, kind=3)), step(1, shows("/orders/new", 1, a_sheet, kind=3)))  # fmt: skip
+    add("the_entry_comes_first_at_the_start", "All other entries go.",
+        push("/a", 1), assign("/b", 2), push("/", 3), begins("done", "popToRoot"), changes(shows("/", 0, to_root, kind=2)), ends("done"), push("/orders", 1))  # fmt: skip
+    add("the_user_does_something_first", "The entry stays in place, because the transition can be for something else.",
+        tap, first, types_in_the_field, begins("new", "push"), changes(), ends("new"))  # fmt: skip
+    add("the_user_does_something_in_between", "The same while `update` waits.", tap, first, begins("new", "push"), types_in_the_field, changes(), ends("new"))
+    add("another_transition_comes_first", "That one was for this entry, and it has said nothing.",
+        tap, first, begins("new"), ends("new"), begins("menu", "push"), changes(), ends("menu"))  # fmt: skip
+    add("another_entry_comes_first", "Only the new one is a push. The first one stays in place.",
+        tap, first, begins("other", "push"), push("/orders/45", 2, a_push), changes(), ends("other"))  # fmt: skip
+    add("back_comes_first", "The entry in front is an old one.", tap, first, step(-1, shows("/orders", 0, kind=3)), begins("new", "push"), changes(), ends("new"))
+    add("a_link_has_made_the_entry", "No script has made it. It comes in place, as the link says.",
+        taps("page of a router", shows("/orders#/orders/7", 1, 0, "page of a router"), {"page_hears": "popstate"}, {"page_hears": "hashchange"}),
+        begins("new", "push"), changes(), ends("new"))  # fmt: skip
+    add("the_link_has_said_it_already", "The client has already opened a native page for the entry. So this one stays.",
+        taps("order", stopped=True), push("/orders/5", 1, a_push, "order"), begins("order", "sheet"), changes(), ends("order"))  # fmt: skip
+    add("a_place_comes_first", "The page is already there.", push("/orders#status", 1), begins("jump", "push"), changes(), ends("jump"))
+    add("a_page_from_the_server_comes_first", "The whole page is new, so nothing can show how it was before.", assign("/orders/new", 1), begins("new", "push"), changes(), ends("new"))
+
+    # When `update` runs, and when the promises of a transition settle
+    browser_script = """const heard = JSON.parse(sessionStorage.heard ?? "[]");
+const note = text => { heard.push(text); sessionStorage.heard = JSON.stringify(heard); };
+const sleep = time => new Promise(done => setTimeout(done, time));
+for (const name of ["popstate", "hashchange"]) addEventListener(name, () => note(name));
+const watch = transition => {
+  for (const [name, word] of [["updateCallbackDone", "done"], ["ready", "ready"], ["finished", "finished"]])
+    transition[name].then(() => note(word), error => note(`not ${word}: ${error.name}`));
+  return transition;
+};
+const begin = (types, update) => watch(document.startViewTransition({ types, update }));
+const push = path => { history.pushState(null, "", path); note("pushed"); };"""
+    browser_cases: list[dict[str, Any]] = []
+
+    def in_a_browser(name: str, description: str, script: str, *heard: str, shows: str = "/start") -> None:
+        browser_cases.append({"id": name, "description": description, "script": script, "heard": list(heard), "shows": shows})
+
+    in_a_browser("the_order", "`update` comes a moment after the call, when the script and its promises are done.",
+        """begin(["push"], () => { note("update"); push("/new"); }); note("called"); Promise.resolve().then(() => note("promise"));""",
+        "called", "promise", "update", "pushed", "done", "ready", "finished", shows="/new")  # fmt: skip
+    in_a_browser("an_update_that_waits", "The transition is over when the promise of `update` says so.", """begin(["push"], async () => { note("update"); await sleep(100); push("/new"); await sleep(100); note("last"); });""",
+        "update", "pushed", "last", "done", "ready", "finished", shows="/new")  # fmt: skip
+    in_a_browser("no_update", "The promises settle all the same.", """watch(document.startViewTransition()); note("called");""", "called", "done", "ready", "finished")
+    in_a_browser("a_step_back", "The step comes after `update`, unless that one waits for it.",
+        """push("/new"); begin([], () => { note("update"); history.back(); note("asked"); });""", "pushed", "update", "asked", "done", "popstate")  # fmt: skip
+    in_a_browser("a_step_back_that_update_waits_for", "The event comes while `update` waits.",
+        """push("/new"); begin([], () => { note("update"); history.back(); return new Promise(done => addEventListener("popstate", done)); });""",
+        "pushed", "update", "popstate", "done")  # fmt: skip
+    in_a_browser("a_place_on_the_page", "`popstate` comes at once, and `hashchange` later.",
+        """begin(["push"], () => { note("update"); location.hash = "there"; note("set"); });""", "update", "popstate", "set", "done", "hashchange", shows="/start#there")  # fmt: skip
+    in_a_browser("an_address", "The page loads at once, although the promise of `update` never settles.",
+        """begin(["push"], () => { note("update"); location.href = "/new"; note("set"); return new Promise(() => {}); });""", "update", "set", shows="/new")  # fmt: skip
+    in_a_browser("skipped_before_update", "`update` comes all the same.",
+        """begin(["push"], () => { note("update"); push("/new"); }).skipTransition(); note("skipped");""", "skipped", "update", "pushed", "done", "finished", shows="/new")  # fmt: skip
+    in_a_browser("skipped_while_update_waits", "`update` goes on.",
+        """const transition = begin(["push"], async () => { note("update"); await sleep(300); push("/new"); }); setTimeout(() => { transition.skipTransition(); note("skipped"); }, 150);""",
+        "update", "skipped", "pushed", "done", "finished", shows="/new")  # fmt: skip
+    in_a_browser("a_second_transition", "It skips the first one, but both `update` run at the same time.",
+        """begin(["push"], async () => { note("first"); await sleep(400); push("/new"); }); setTimeout(() => document.startViewTransition(async () => { note("second"); await sleep(50); note("second is over"); }), 150);""",
+        "first", "second", "second is over", "pushed", "done", shows="/new")  # fmt: skip
+    in_a_browser("types", "A script can change them while `update` runs.",
+        """const transition = begin(["push", "forwards", "push"], async () => { note([...transition.types].join()); await sleep(50); transition.types.delete("push"); transition.types.add("sheet"); note([...transition.types].join()); });""",
+        "push,forwards", "forwards,sheet", "done")  # fmt: skip
+    in_a_browser("a_mistake_in_update", "What it has done until then stays.",
+        """begin(["push"], () => { note("update"); push("/new"); throw new RangeError(); });""", "update", "pushed", "not done: RangeError", "not finished: RangeError", shows="/new")  # fmt: skip
+    in_a_browser("what_a_router_looks_for", "Without the second one, it leaves the types out.",
+        """note(typeof document.startViewTransition); note(String(CSS.supports("selector(:active-view-transition-type(a))")));""", "function", "true")  # fmt: skip
+
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "How a script says that its next page is a push, a sheet, a cover or the new start: with `document.startViewTransition({ types, update })` (SPEC.md Sections 9.1 and 9.2).",
+        "url": f"{app}/orders",
+        "elements_description": "What the client has told the engine about its elements. `HyperlinkButton` is a link in place, and `NavigationLink` one for a push.",
+        "elements": [
+            {"tag_name": "NavigationLink", "link_attributes": ["destination"], "link_opens": 1},
+            {"tag_name": "HyperlinkButton", "link_attributes": ["NavigateUri"], "link_opens": 0},
+            {"tag_name": "WebForm", "form_role": 1},
+            {"tag_name": "Button", "form_role": 3},
+            {"tag_name": "TextField", "form_role": 2, "control_state_schema": 1, "value_attributes": ["value"]},
+        ],
+        "vml_description": "The page that the server sends for every address",
+        "vml": vml,
+        "scenarios_description": "Each one is about one tab, which opens `url`. `expected` lists what happens after each step, one after the other, as in `links.json`. A script calls `document.startViewTransition()` with `types`, and its `update` runs from this step on, until `transition.updateCallbackDone` settles. `transition` is the name of this transition here. `transition.types` are all types that it has from then on. With `setAttribute`, the script changes something that the user can see, and the client gets that as a commit: `changes` names the element. `calls` is what a script of the page does during the `click`. If CRANE_EVENT_NAVIGATION has `kind` 2 and a `presentation_hint`, a script says only now how the entry in front opens. The client has shown it in place until then.",
+        "scenarios": scenarios,
+        "browser_script_description": "What the page of each browser case has in a `<script>`. `heard` is the list of everything that `note` has written down.",
+        "browser_script": browser_script,
+        "browser_cases_description": "When a browser calls `update`, and when the promises of a transition settle. The page is at `/start` and runs `script`. After that, `heard` lists what it has noted, one after the other, and `shows` is the address. A case leaves out what differs between browsers: anything that `heard` does not name can come, too. If nobody can see the page, `ready` fails at once with `InvalidStateError`, and `finished` comes right after `done`. So these two do not count then.",
+        "browser_cases": browser_cases,
+    }
+    write_json(out_dir / "navigation" / "view_transitions.json", doc)
+    return doc
+
+
 def generate_resources_suite(out_dir: Path) -> dict[str, Any]:
     app, cdn, other = "https://app.example", "https://cdn.example", "https://other.example"
     names = {"image": "a.png", "font": "a.ttf", "model": "a.usdz", "video": "a.mp4"}
@@ -14096,6 +14303,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
     within_a_page_doc = generate_within_a_page_suite(out_dir)
     links_doc = generate_links_suite(out_dir)
     loading_doc = generate_loading_suite(out_dir)
+    view_transitions_doc = generate_view_transitions_suite(out_dir)
     resources_doc = generate_resources_suite(out_dir)
     page_calls_doc = generate_page_calls_suite(out_dir)
     cancelled_requests_doc = generate_cancelled_requests_suite(out_dir)
@@ -14132,6 +14340,8 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "link_scenarios": len(links_doc["scenarios"]),
         "loading_scenarios": len(loading_doc["scenarios"]),
         "loading_browser_cases": len(loading_doc["browser_cases"]),
+        "view_transition_scenarios": len(view_transitions_doc["scenarios"]),
+        "view_transition_browser_cases": len(view_transitions_doc["browser_cases"]),
         "resource_scenarios": len(resources_doc["scenarios"]),
         "resource_browser_cases": sum(scenario["in_a_browser"] for scenario in resources_doc["scenarios"]),
         "page_call_cases": len(page_calls_doc["cases"]),

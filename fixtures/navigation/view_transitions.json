@@ -1,0 +1,2536 @@
+{
+  "schema_version": 1,
+  "spec_version": "2.0.0",
+  "description": "How a script says that its next page is a push, a sheet, a cover or the new start: with `document.startViewTransition({ types, update })` (SPEC.md Sections 9.1 and 9.2).",
+  "url": "https://app.example/orders",
+  "elements_description": "What the client has told the engine about its elements. `HyperlinkButton` is a link in place, and `NavigationLink` one for a push.",
+  "elements": [
+    {
+      "tag_name": "NavigationLink",
+      "link_attributes": [
+        "destination"
+      ],
+      "link_opens": 1
+    },
+    {
+      "tag_name": "HyperlinkButton",
+      "link_attributes": [
+        "NavigateUri"
+      ],
+      "link_opens": 0
+    },
+    {
+      "tag_name": "WebForm",
+      "form_role": 1
+    },
+    {
+      "tag_name": "Button",
+      "form_role": 3
+    },
+    {
+      "tag_name": "TextField",
+      "form_role": 2,
+      "control_state_schema": 1,
+      "value_attributes": [
+        "value"
+      ]
+    }
+  ],
+  "vml_description": "The page that the server sends for every address",
+  "vml": "<vml><body><VStack><NavigationLink id=\"order\" destination=\"/orders/5\">A link</NavigationLink><HyperlinkButton id=\"next\" NavigateUri=\"/orders/43\">A link in place</HyperlinkButton><HyperlinkButton id=\"page of a router\" NavigateUri=\"#/orders/7\">A link in place</HyperlinkButton><WebForm id=\"form\" action=\"/search\" method=\"post\"/><Button id=\"button\">A button</Button><TextField id=\"note\"/><Text id=\"status\">A heading</Text></VStack></body></vml>",
+  "scenarios_description": "Each one is about one tab, which opens `url`. `expected` lists what happens after each step, one after the other, as in `links.json`. A script calls `document.startViewTransition()` with `types`, and its `update` runs from this step on, until `transition.updateCallbackDone` settles. `transition` is the name of this transition here. `transition.types` are all types that it has from then on. With `setAttribute`, the script changes something that the user can see, and the client gets that as a commit: `changes` names the element. `calls` is what a script of the page does during the `click`. If CRANE_EVENT_NAVIGATION has `kind` 2 and a `presentation_hint`, a script says only now how the entry in front opens. The client has shown it in place until then.",
+  "scenarios": [
+    {
+      "id": "a_push",
+      "description": "\"New order\" opens another screen, and \"Next\" shows another order on this one. Only the first one says so.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "button",
+          "stopped": false,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "button"
+            }
+          ]
+        },
+        {
+          "script": "document.startViewTransition",
+          "transition": "new",
+          "types": [
+            "push"
+          ],
+          "expected": []
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders/new",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders/new",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "new",
+          "expected": []
+        },
+        {
+          "user": "taps",
+          "id": "button",
+          "stopped": false,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "button"
+            }
+          ]
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders/43",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders/43",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_sheet",
+      "description": "A later step to this entry has the hint again, because the client has to open the sheet again.",
+      "steps": [
+        {
+          "script": "document.startViewTransition",
+          "transition": "filter",
+          "types": [
+            "sheet"
+          ],
+          "expected": []
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/filter",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/filter",
+                "entry_index": 1,
+                "presentation_hint": 3,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "filter",
+          "expected": []
+        },
+        {
+          "app": "goes_through_the_history",
+          "by": -1,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 3,
+                "url": "https://app.example/orders",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            },
+            {
+              "page_hears": "popstate"
+            }
+          ]
+        },
+        {
+          "app": "goes_through_the_history",
+          "by": 1,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 3,
+                "url": "https://app.example/filter",
+                "entry_index": 1,
+                "presentation_hint": 3,
+                "is_restored": false,
+                "source": null
+              }
+            },
+            {
+              "page_hears": "popstate"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_cover",
+      "description": "The same with a cover. What a script opens in it is in place, and stays in the cover.",
+      "steps": [
+        {
+          "script": "document.startViewTransition",
+          "transition": "photo",
+          "types": [
+            "fullScreenCover"
+          ],
+          "expected": []
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/photo",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/photo",
+                "entry_index": 1,
+                "presentation_hint": 4,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "photo",
+          "expected": []
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/photo/2",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/photo/2",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "app": "goes_through_the_history",
+          "by": -2,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 3,
+                "url": "https://app.example/orders",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            },
+            {
+              "page_hears": "popstate"
+            }
+          ]
+        },
+        {
+          "app": "goes_through_the_history",
+          "by": 2,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 3,
+                "url": "https://app.example/photo/2",
+                "entry_index": 2,
+                "presentation_hint": 4,
+                "is_restored": false,
+                "source": null
+              }
+            },
+            {
+              "page_hears": "popstate"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "back_to_the_start",
+      "description": "All other entries go. The new one is the first, also for the client.",
+      "steps": [
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders/new",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders/new",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "location.assign",
+          "url": "https://app.example/thanks",
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/thanks"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/thanks",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/thanks?again",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/thanks?again",
+                "entry_index": 3,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "document.startViewTransition",
+          "transition": "done",
+          "types": [
+            "popToRoot"
+          ],
+          "expected": []
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/",
+                "entry_index": 0,
+                "presentation_hint": 5,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "done",
+          "expected": []
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "types_of_the_page",
+      "description": "Only four names mean something to a client, and the first one of them counts. A page can use all others in its stylesheet.",
+      "steps": [
+        {
+          "script": "document.startViewTransition",
+          "transition": "a",
+          "types": [
+            "forwards",
+            "sheet",
+            "push"
+          ],
+          "expected": []
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/a",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/a",
+                "entry_index": 1,
+                "presentation_hint": 3,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "a",
+          "expected": []
+        },
+        {
+          "script": "document.startViewTransition",
+          "transition": "b",
+          "types": [
+            "Push",
+            "replace",
+            "pop_to_root"
+          ],
+          "expected": []
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/b",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/b",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "b",
+          "expected": []
+        },
+        {
+          "script": "document.startViewTransition",
+          "transition": "c",
+          "types": [],
+          "expected": []
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/c",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/c",
+                "entry_index": 3,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "c",
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "types_that_change",
+      "description": "They count as they are when the entry is made.",
+      "steps": [
+        {
+          "script": "document.startViewTransition",
+          "transition": "a",
+          "types": [],
+          "expected": []
+        },
+        {
+          "script": "transition.types",
+          "transition": "a",
+          "types": [
+            "forwards",
+            "push"
+          ],
+          "expected": []
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/a",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/a",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "a",
+          "expected": []
+        },
+        {
+          "script": "document.startViewTransition",
+          "transition": "b",
+          "types": [
+            "push"
+          ],
+          "expected": []
+        },
+        {
+          "script": "transition.types",
+          "transition": "b",
+          "types": [],
+          "expected": []
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/b",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/b",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "b",
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "a_router_that_loads_first",
+      "description": "`update` waits until the server has sent what the next page needs.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "button",
+          "stopped": false,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "button"
+            }
+          ]
+        },
+        {
+          "script": "document.startViewTransition",
+          "transition": "new",
+          "types": [
+            "push"
+          ],
+          "expected": []
+        },
+        {
+          "time_passes_ms": 20000,
+          "expected": []
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders/new",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders/new",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "setAttribute",
+          "id": "status",
+          "name": "title",
+          "value": "New",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "changes": "status"
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "new",
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "an_address",
+      "description": "Here, the page itself comes from the server. It is a push, however long that takes.",
+      "steps": [
+        {
+          "script": "document.startViewTransition",
+          "transition": "new",
+          "types": [
+            "push"
+          ],
+          "expected": []
+        },
+        {
+          "script": "location.assign",
+          "url": "https://app.example/orders/new",
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/orders/new"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/orders/new",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "an_address_that_loads_after_the_end",
+      "description": "The promise of `update` settles before the server gets the request.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "button",
+          "stopped": false,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "button"
+            },
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/orders/new"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/orders/new",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "calls": [
+            {
+              "script": "document.startViewTransition",
+              "transition": "new",
+              "types": [
+                "push"
+              ]
+            },
+            {
+              "script": "location.assign",
+              "url": "https://app.example/orders/new"
+            },
+            {
+              "script": "transition.updateCallbackDone",
+              "transition": "new"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_form",
+      "description": "Its answer comes on a sheet.",
+      "steps": [
+        {
+          "script": "document.startViewTransition",
+          "transition": "search",
+          "types": [
+            "sheet"
+          ],
+          "expected": []
+        },
+        {
+          "script": "submit",
+          "id": "form",
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "server_gets": {
+                "method": "POST",
+                "url": "https://app.example/search"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/search",
+                "entry_index": 1,
+                "presentation_hint": 3,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_link",
+      "description": "The user taps a link in place while `update` still runs. That is a new entry of this page like any other.",
+      "steps": [
+        {
+          "script": "document.startViewTransition",
+          "transition": "next",
+          "types": [
+            "push"
+          ],
+          "expected": []
+        },
+        {
+          "user": "taps",
+          "id": "next",
+          "stopped": false,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "next"
+            },
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/orders/43"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/orders/43",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": "next"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "after_the_end",
+      "description": "`update` is over, so the entry comes in place.",
+      "steps": [
+        {
+          "script": "document.startViewTransition",
+          "transition": "new",
+          "types": [
+            "push"
+          ],
+          "expected": []
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "new",
+          "expected": []
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders/new",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders/new",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "what_is_no_new_entry",
+      "description": "The hint waits for the next one. After `pushState`, `replaceState` only changes the address, and the entry stays a push.",
+      "steps": [
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/a",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/a",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "document.startViewTransition",
+          "transition": "new",
+          "types": [
+            "push"
+          ],
+          "expected": []
+        },
+        {
+          "script": "history.replaceState",
+          "url": "https://app.example/a?at=300",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 2,
+                "url": "https://app.example/a?at=300",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "app": "goes_through_the_history",
+          "by": -1,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 3,
+                "url": "https://app.example/orders",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            },
+            {
+              "page_hears": "popstate"
+            }
+          ]
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders/new",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders/new",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "history.replaceState",
+          "url": "https://app.example/orders/44",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 2,
+                "url": "https://app.example/orders/44",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "new",
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "a_place_on_the_page",
+      "description": "This is never a push, whatever a script says, because the page is already there.",
+      "steps": [
+        {
+          "script": "document.startViewTransition",
+          "transition": "jump",
+          "types": [
+            "push"
+          ],
+          "expected": []
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders#status",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders#status",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders/new",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders/new",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "jump",
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "a_second_transition",
+      "description": "It skips the first one. But the first `update` still runs, so its entry is a push.",
+      "steps": [
+        {
+          "script": "document.startViewTransition",
+          "transition": "new",
+          "types": [
+            "push"
+          ],
+          "expected": []
+        },
+        {
+          "script": "document.startViewTransition",
+          "transition": "menu",
+          "types": [],
+          "expected": []
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "menu",
+          "expected": []
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders/new",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders/new",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "new",
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "two_transitions_with_a_hint",
+      "description": "Both still run, so nobody knows which one makes the entry. The last one counts first.",
+      "steps": [
+        {
+          "script": "document.startViewTransition",
+          "transition": "new",
+          "types": [
+            "push"
+          ],
+          "expected": []
+        },
+        {
+          "script": "document.startViewTransition",
+          "transition": "filter",
+          "types": [
+            "sheet"
+          ],
+          "expected": []
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/filter",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/filter",
+                "entry_index": 1,
+                "presentation_hint": 3,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "filter",
+          "expected": []
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders/new",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders/new",
+                "entry_index": 2,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "new",
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "more_than_the_link",
+      "description": "The script has said it for this one entry. The hint of the link is used up, too. The event still names the link.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "order",
+          "stopped": true,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "order"
+            }
+          ]
+        },
+        {
+          "script": "document.startViewTransition",
+          "transition": "order",
+          "types": [
+            "sheet"
+          ],
+          "expected": []
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders/5",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders/5",
+                "entry_index": 1,
+                "presentation_hint": 3,
+                "is_restored": false,
+                "source": "order"
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "order",
+          "expected": []
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders/6",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders/6",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_link_and_no_hint",
+      "description": "Many routers start a transition for each page. If it says nothing, the link still counts.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "order",
+          "stopped": true,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "order"
+            }
+          ]
+        },
+        {
+          "script": "document.startViewTransition",
+          "transition": "order",
+          "types": [],
+          "expected": []
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders/5",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders/5",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": "order"
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "order",
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "the_entry_comes_first",
+      "description": "The client shows the entry in place. Before anything else changes, it hears that this is a push.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "button",
+          "stopped": false,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "button"
+            }
+          ]
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders/new",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders/new",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "time_passes_ms": 3000,
+          "expected": []
+        },
+        {
+          "script": "document.startViewTransition",
+          "transition": "new",
+          "types": [
+            "push"
+          ],
+          "expected": []
+        },
+        {
+          "script": "setAttribute",
+          "id": "status",
+          "name": "title",
+          "value": "New",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 2,
+                "url": "https://app.example/orders/new",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": null
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "changes": "status"
+              }
+            }
+          ]
+        },
+        {
+          "script": "setAttribute",
+          "id": "status",
+          "name": "title",
+          "value": "New",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "changes": "status"
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "new",
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "the_entry_comes_first_and_nothing_changes",
+      "description": "Then the client hears it when `update` is over.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "button",
+          "stopped": false,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "button"
+            }
+          ]
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders/new",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders/new",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "document.startViewTransition",
+          "transition": "new",
+          "types": [
+            "push"
+          ],
+          "expected": []
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "new",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 2,
+                "url": "https://app.example/orders/new",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "setAttribute",
+          "id": "status",
+          "name": "title",
+          "value": "New",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "changes": "status"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "the_entry_comes_first_and_the_page_shows_that_it_loads",
+      "description": "What changes before `update` runs does not count.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "button",
+          "stopped": false,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "button"
+            }
+          ]
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders/new",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders/new",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "setAttribute",
+          "id": "status",
+          "name": "title",
+          "value": "New",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "changes": "status"
+              }
+            }
+          ]
+        },
+        {
+          "script": "document.startViewTransition",
+          "transition": "new",
+          "types": [
+            "push"
+          ],
+          "expected": []
+        },
+        {
+          "script": "setAttribute",
+          "id": "status",
+          "name": "title",
+          "value": "New",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 2,
+                "url": "https://app.example/orders/new",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": null
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "changes": "status"
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "new",
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "the_entry_comes_first_and_gets_another_address",
+      "description": "It is still the same entry.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "button",
+          "stopped": false,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "button"
+            }
+          ]
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders/new",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders/new",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "history.replaceState",
+          "url": "https://app.example/orders/44",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 2,
+                "url": "https://app.example/orders/44",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "document.startViewTransition",
+          "transition": "new",
+          "types": [
+            "push"
+          ],
+          "expected": []
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "new",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 2,
+                "url": "https://app.example/orders/44",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "the_entry_comes_first_on_a_sheet",
+      "description": "A later step to it has the hint, too.",
+      "steps": [
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders/new",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders/new",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "document.startViewTransition",
+          "transition": "new",
+          "types": [
+            "sheet"
+          ],
+          "expected": []
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "new",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 2,
+                "url": "https://app.example/orders/new",
+                "entry_index": 1,
+                "presentation_hint": 3,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "app": "goes_through_the_history",
+          "by": -1,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 3,
+                "url": "https://app.example/orders",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            },
+            {
+              "page_hears": "popstate"
+            }
+          ]
+        },
+        {
+          "app": "goes_through_the_history",
+          "by": 1,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 3,
+                "url": "https://app.example/orders/new",
+                "entry_index": 1,
+                "presentation_hint": 3,
+                "is_restored": false,
+                "source": null
+              }
+            },
+            {
+              "page_hears": "popstate"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "the_entry_comes_first_at_the_start",
+      "description": "All other entries go.",
+      "steps": [
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/a",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/a",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "location.assign",
+          "url": "https://app.example/b",
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/b"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/b",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/",
+                "entry_index": 3,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "document.startViewTransition",
+          "transition": "done",
+          "types": [
+            "popToRoot"
+          ],
+          "expected": []
+        },
+        {
+          "script": "setAttribute",
+          "id": "status",
+          "name": "title",
+          "value": "New",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 2,
+                "url": "https://app.example/",
+                "entry_index": 0,
+                "presentation_hint": 5,
+                "is_restored": false,
+                "source": null
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "changes": "status"
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "done",
+          "expected": []
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "the_user_does_something_first",
+      "description": "The entry stays in place, because the transition can be for something else.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "button",
+          "stopped": false,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "button"
+            }
+          ]
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders/new",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders/new",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "user": "types",
+          "id": "note",
+          "text": "A",
+          "expected": []
+        },
+        {
+          "script": "document.startViewTransition",
+          "transition": "new",
+          "types": [
+            "push"
+          ],
+          "expected": []
+        },
+        {
+          "script": "setAttribute",
+          "id": "status",
+          "name": "title",
+          "value": "New",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "changes": "status"
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "new",
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "the_user_does_something_in_between",
+      "description": "The same while `update` waits.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "button",
+          "stopped": false,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "button"
+            }
+          ]
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders/new",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders/new",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "document.startViewTransition",
+          "transition": "new",
+          "types": [
+            "push"
+          ],
+          "expected": []
+        },
+        {
+          "user": "types",
+          "id": "note",
+          "text": "A",
+          "expected": []
+        },
+        {
+          "script": "setAttribute",
+          "id": "status",
+          "name": "title",
+          "value": "New",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "changes": "status"
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "new",
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "another_transition_comes_first",
+      "description": "That one was for this entry, and it has said nothing.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "button",
+          "stopped": false,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "button"
+            }
+          ]
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders/new",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders/new",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "document.startViewTransition",
+          "transition": "new",
+          "types": [],
+          "expected": []
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "new",
+          "expected": []
+        },
+        {
+          "script": "document.startViewTransition",
+          "transition": "menu",
+          "types": [
+            "push"
+          ],
+          "expected": []
+        },
+        {
+          "script": "setAttribute",
+          "id": "status",
+          "name": "title",
+          "value": "New",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "changes": "status"
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "menu",
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "another_entry_comes_first",
+      "description": "Only the new one is a push. The first one stays in place.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "button",
+          "stopped": false,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "button"
+            }
+          ]
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders/new",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders/new",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "document.startViewTransition",
+          "transition": "other",
+          "types": [
+            "push"
+          ],
+          "expected": []
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders/45",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders/45",
+                "entry_index": 2,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "setAttribute",
+          "id": "status",
+          "name": "title",
+          "value": "New",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "changes": "status"
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "other",
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "back_comes_first",
+      "description": "The entry in front is an old one.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "button",
+          "stopped": false,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "button"
+            }
+          ]
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders/new",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders/new",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "app": "goes_through_the_history",
+          "by": -1,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 3,
+                "url": "https://app.example/orders",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            },
+            {
+              "page_hears": "popstate"
+            }
+          ]
+        },
+        {
+          "script": "document.startViewTransition",
+          "transition": "new",
+          "types": [
+            "push"
+          ],
+          "expected": []
+        },
+        {
+          "script": "setAttribute",
+          "id": "status",
+          "name": "title",
+          "value": "New",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "changes": "status"
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "new",
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "a_link_has_made_the_entry",
+      "description": "No script has made it. It comes in place, as the link says.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "page of a router",
+          "stopped": false,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "page of a router"
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders#/orders/7",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": "page of a router"
+              }
+            },
+            {
+              "page_hears": "popstate"
+            },
+            {
+              "page_hears": "hashchange"
+            }
+          ]
+        },
+        {
+          "script": "document.startViewTransition",
+          "transition": "new",
+          "types": [
+            "push"
+          ],
+          "expected": []
+        },
+        {
+          "script": "setAttribute",
+          "id": "status",
+          "name": "title",
+          "value": "New",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "changes": "status"
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "new",
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "the_link_has_said_it_already",
+      "description": "The client has already opened a native page for the entry. So this one stays.",
+      "steps": [
+        {
+          "user": "taps",
+          "id": "order",
+          "stopped": true,
+          "expected": [
+            {
+              "page_hears": "click",
+              "id": "order"
+            }
+          ]
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders/5",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders/5",
+                "entry_index": 1,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": "order"
+              }
+            }
+          ]
+        },
+        {
+          "script": "document.startViewTransition",
+          "transition": "order",
+          "types": [
+            "sheet"
+          ],
+          "expected": []
+        },
+        {
+          "script": "setAttribute",
+          "id": "status",
+          "name": "title",
+          "value": "New",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "changes": "status"
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "order",
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "a_place_comes_first",
+      "description": "The page is already there.",
+      "steps": [
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders#status",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders#status",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "document.startViewTransition",
+          "transition": "jump",
+          "types": [
+            "push"
+          ],
+          "expected": []
+        },
+        {
+          "script": "setAttribute",
+          "id": "status",
+          "name": "title",
+          "value": "New",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "changes": "status"
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "jump",
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "a_page_from_the_server_comes_first",
+      "description": "The whole page is new, so nothing can show how it was before.",
+      "steps": [
+        {
+          "script": "location.assign",
+          "url": "https://app.example/orders/new",
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/orders/new"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/orders/new",
+                "entry_index": 1,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "document.startViewTransition",
+          "transition": "new",
+          "types": [
+            "push"
+          ],
+          "expected": []
+        },
+        {
+          "script": "setAttribute",
+          "id": "status",
+          "name": "title",
+          "value": "New",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "changes": "status"
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "new",
+          "expected": []
+        }
+      ]
+    }
+  ],
+  "browser_script_description": "What the page of each browser case has in a `<script>`. `heard` is the list of everything that `note` has written down.",
+  "browser_script": "const heard = JSON.parse(sessionStorage.heard ?? \"[]\");\nconst note = text => { heard.push(text); sessionStorage.heard = JSON.stringify(heard); };\nconst sleep = time => new Promise(done => setTimeout(done, time));\nfor (const name of [\"popstate\", \"hashchange\"]) addEventListener(name, () => note(name));\nconst watch = transition => {\n  for (const [name, word] of [[\"updateCallbackDone\", \"done\"], [\"ready\", \"ready\"], [\"finished\", \"finished\"]])\n    transition[name].then(() => note(word), error => note(`not ${word}: ${error.name}`));\n  return transition;\n};\nconst begin = (types, update) => watch(document.startViewTransition({ types, update }));\nconst push = path => { history.pushState(null, \"\", path); note(\"pushed\"); };",
+  "browser_cases_description": "When a browser calls `update`, and when the promises of a transition settle. The page is at `/start` and runs `script`. After that, `heard` lists what it has noted, one after the other, and `shows` is the address. A case leaves out what differs between browsers: anything that `heard` does not name can come, too. If nobody can see the page, `ready` fails at once with `InvalidStateError`, and `finished` comes right after `done`. So these two do not count then.",
+  "browser_cases": [
+    {
+      "id": "the_order",
+      "description": "`update` comes a moment after the call, when the script and its promises are done.",
+      "script": "begin([\"push\"], () => { note(\"update\"); push(\"/new\"); }); note(\"called\"); Promise.resolve().then(() => note(\"promise\"));",
+      "heard": [
+        "called",
+        "promise",
+        "update",
+        "pushed",
+        "done",
+        "ready",
+        "finished"
+      ],
+      "shows": "/new"
+    },
+    {
+      "id": "an_update_that_waits",
+      "description": "The transition is over when the promise of `update` says so.",
+      "script": "begin([\"push\"], async () => { note(\"update\"); await sleep(100); push(\"/new\"); await sleep(100); note(\"last\"); });",
+      "heard": [
+        "update",
+        "pushed",
+        "last",
+        "done",
+        "ready",
+        "finished"
+      ],
+      "shows": "/new"
+    },
+    {
+      "id": "no_update",
+      "description": "The promises settle all the same.",
+      "script": "watch(document.startViewTransition()); note(\"called\");",
+      "heard": [
+        "called",
+        "done",
+        "ready",
+        "finished"
+      ],
+      "shows": "/start"
+    },
+    {
+      "id": "a_step_back",
+      "description": "The step comes after `update`, unless that one waits for it.",
+      "script": "push(\"/new\"); begin([], () => { note(\"update\"); history.back(); note(\"asked\"); });",
+      "heard": [
+        "pushed",
+        "update",
+        "asked",
+        "done",
+        "popstate"
+      ],
+      "shows": "/start"
+    },
+    {
+      "id": "a_step_back_that_update_waits_for",
+      "description": "The event comes while `update` waits.",
+      "script": "push(\"/new\"); begin([], () => { note(\"update\"); history.back(); return new Promise(done => addEventListener(\"popstate\", done)); });",
+      "heard": [
+        "pushed",
+        "update",
+        "popstate",
+        "done"
+      ],
+      "shows": "/start"
+    },
+    {
+      "id": "a_place_on_the_page",
+      "description": "`popstate` comes at once, and `hashchange` later.",
+      "script": "begin([\"push\"], () => { note(\"update\"); location.hash = \"there\"; note(\"set\"); });",
+      "heard": [
+        "update",
+        "popstate",
+        "set",
+        "done",
+        "hashchange"
+      ],
+      "shows": "/start#there"
+    },
+    {
+      "id": "an_address",
+      "description": "The page loads at once, although the promise of `update` never settles.",
+      "script": "begin([\"push\"], () => { note(\"update\"); location.href = \"/new\"; note(\"set\"); return new Promise(() => {}); });",
+      "heard": [
+        "update",
+        "set"
+      ],
+      "shows": "/new"
+    },
+    {
+      "id": "skipped_before_update",
+      "description": "`update` comes all the same.",
+      "script": "begin([\"push\"], () => { note(\"update\"); push(\"/new\"); }).skipTransition(); note(\"skipped\");",
+      "heard": [
+        "skipped",
+        "update",
+        "pushed",
+        "done",
+        "finished"
+      ],
+      "shows": "/new"
+    },
+    {
+      "id": "skipped_while_update_waits",
+      "description": "`update` goes on.",
+      "script": "const transition = begin([\"push\"], async () => { note(\"update\"); await sleep(300); push(\"/new\"); }); setTimeout(() => { transition.skipTransition(); note(\"skipped\"); }, 150);",
+      "heard": [
+        "update",
+        "skipped",
+        "pushed",
+        "done",
+        "finished"
+      ],
+      "shows": "/new"
+    },
+    {
+      "id": "a_second_transition",
+      "description": "It skips the first one, but both `update` run at the same time.",
+      "script": "begin([\"push\"], async () => { note(\"first\"); await sleep(400); push(\"/new\"); }); setTimeout(() => document.startViewTransition(async () => { note(\"second\"); await sleep(50); note(\"second is over\"); }), 150);",
+      "heard": [
+        "first",
+        "second",
+        "second is over",
+        "pushed",
+        "done"
+      ],
+      "shows": "/new"
+    },
+    {
+      "id": "types",
+      "description": "A script can change them while `update` runs.",
+      "script": "const transition = begin([\"push\", \"forwards\", \"push\"], async () => { note([...transition.types].join()); await sleep(50); transition.types.delete(\"push\"); transition.types.add(\"sheet\"); note([...transition.types].join()); });",
+      "heard": [
+        "push,forwards",
+        "forwards,sheet",
+        "done"
+      ],
+      "shows": "/start"
+    },
+    {
+      "id": "a_mistake_in_update",
+      "description": "What it has done until then stays.",
+      "script": "begin([\"push\"], () => { note(\"update\"); push(\"/new\"); throw new RangeError(); });",
+      "heard": [
+        "update",
+        "pushed",
+        "not done: RangeError",
+        "not finished: RangeError"
+      ],
+      "shows": "/new"
+    },
+    {
+      "id": "what_a_router_looks_for",
+      "description": "Without the second one, it leaves the types out.",
+      "script": "note(typeof document.startViewTransition); note(String(CSS.supports(\"selector(:active-view-transition-type(a))\")));",
+      "heard": [
+        "function",
+        "true"
+      ],
+      "shows": "/start"
+    }
+  ]
+}

@@ -1880,6 +1880,9 @@ const Step = struct {
     history: struct { urls: []const []const u8 = &.{}, index: i32 = 0 } = .{},
     stacks: std.json.ArrayHashMap([]const []const u8) = .{},
     while_it_loads: ?struct { url: []const u8 } = null,
+    /// The name of a view transition, and its types
+    transition: []const u8 = "",
+    types: []const []const u8 = &.{},
     // Only with a scroll view
     value: ?[]const u8 = null,
     scrolled_to: ?f64 = null,
@@ -1929,6 +1932,10 @@ const App = struct {
     is_wrong: bool = false,
     /// With `steps`, the client also notes when a page begins to load, and at which entry. This is the last index of each key.
     places: std.StringHashMapUnmanaged(i32) = .empty,
+    /// The number that the engine has given to each view transition
+    transitions: std.StringHashMapUnmanaged([]const u8) = .empty,
+    /// The client also writes down which element gets another attribute.
+    shows_changes: bool = false,
     /// The IDs of the elements that were clicked. If there are any, a navigation event also has the one that has led there.
     clicked: ?std.AutoHashMapUnmanaged(u64, []const u8) = null,
     /// Where the scroll view `main` is. Without `geometry`, the page has none.
@@ -2052,7 +2059,11 @@ const App = struct {
     fn hear(self: *App, kind: u32, payload: []const u8) !void {
         var dec = wire.Decoder.init(payload);
         switch (kind) {
-            1 => if (self.geometry != null) {
+            1 => if (self.shows_changes) {
+                for ((try dec.readRenderCommit(self.arena)).ops) |op| if (op == .set_attribute) {
+                    self.note(.{ .client_gets = .{ .event_kind = kind, .changes = try self.nameOf(op.set_attribute.node_id) } });
+                };
+            } else if (self.geometry != null) {
                 var commands: std.ArrayList(Command) = .empty;
                 for ((try dec.readRenderCommit(self.arena)).ops) |op| switch (op) {
                     .reset_document => self.position = 0,
@@ -2166,6 +2177,20 @@ const App = struct {
 
     fn run(self: *App, node_id: u64, name: []const u8, arguments: []const []const u8) !void {
         try std.testing.expectEqual(.ok, capi.crane_mock_host_run_script(self.host, self.tab_id, node_id, .fromSlice(name), .fromSlice(try self.list(arguments)), null));
+    }
+
+    /// Begins a view transition, changes its types, or ends its `update`.
+    fn move(self: *App, step: *const Step, name: []const u8) !void {
+        var arguments: std.ArrayList([]const u8) = .empty;
+        if (self.transitions.get(step.transition)) |number| try arguments.append(self.arena, number);
+        try arguments.appendSlice(self.arena, step.types);
+        var response: capi.COwnedBytes = undefined;
+        const status = capi.crane_mock_host_run_script(self.host, self.tab_id, 0, .fromSlice(name), .fromSlice(try self.list(arguments.items)), &response);
+        try std.testing.expectEqual(.ok, status);
+        defer capi.crane_bytes_free(response);
+        if (self.transitions.contains(step.transition)) return;
+        var dec = wire.Decoder.init(response.ptr.?[0..response.len]);
+        try self.transitions.put(self.arena, step.transition, (try dec.readCallResponse(self.arena)).value);
     }
 
     fn listen(self: *App, listener: ?[]const u8, answers_after_ms: u64) !void {
@@ -2303,6 +2328,8 @@ const App = struct {
                 return self.run(try self.withId(step.id.?), name, &.{});
             }
             if (std.mem.eql(u8, name, "submit")) return self.run(try self.withId(step.id.?), name, &.{});
+            if (std.mem.eql(u8, name, "setAttribute")) return self.setAttribute(try self.withId(step.id.?), "title", "New");
+            if (step.transition.len > 0) return self.move(step, name);
             if (std.mem.eql(u8, name, "form.submit")) return self.run((try self.formTo(step.url)).id, "submit", &.{});
             if (std.mem.eql(u8, name, "history.go")) return self.run(0, name, &.{try std.fmt.allocPrint(self.arena, "{d}", .{step.by})});
             if (step.value) |value| return self.run(0, name, &.{value});
@@ -2589,6 +2616,28 @@ test "fyre-tck what a client hears while a page loads" {
         if (!app.is_wrong) continue;
         failures += 1;
         std.debug.print("in {s}\n", .{scenario.id});
+    }
+    try std.testing.expectEqual(0, failures);
+}
+
+test "fyre-tck what a script says about its next page" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const Scenario = struct { id: []const u8, steps: []const Step };
+    const suite = try parse(struct { url: []const u8, elements: []const types.ElementDefinitionSpec, vml: []const u8, scenarios: []const Scenario }, arena, "view_transitions.json");
+    var failures: usize = 0;
+    for (suite.scenarios) |scenario| {
+        errdefer std.debug.print("in {s}\n", .{scenario.id});
+        var app = App{ .arena = arena, .page = suite.vml, .events = &.{ "click", "beforeunload", "popstate", "hashchange" }, .elements = suite.elements, .clicked = .empty, .shows_changes = true };
+        try app.start(&.{site});
+        defer capi.crane_mock_host_destroy(app.host);
+        for ([_][]const u8{ "/orders", "/orders/new", "/orders/5", "/orders/43", "/search", "/thanks", "/b" }) |path| try app.serve(path);
+        try app.openPages(&.{.{ .url = suite.url }}, false);
+        app.play(scenario.steps) catch {
+            failures += 1;
+            std.debug.print("in {s}\n", .{scenario.id});
+        };
     }
     try std.testing.expectEqual(0, failures);
 }
@@ -3341,7 +3390,7 @@ def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str
             shutil.copy2(bin_file, tmp_path / bin_file.name)
         control_values = repo_root / "fixtures" / "vml" / "control_values.json"
         shutil.copy2(control_values, tmp_path)
-        names = ("own_sites", "leaving", "stacks", "within_a_page", "links", "loading", "files")
+        names = ("own_sites", "leaving", "stacks", "within_a_page", "links", "loading", "view_transitions", "files")
         others = ("vss/vss_conformance.json", "vss/policies.json", "security/url_and_injection.json", "resources/resources.json")
         for file in (*others, *(f"navigation/{name}.json" for name in names)):
             shutil.copy2(repo_root / "fixtures" / file, tmp_path)
@@ -3398,6 +3447,7 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
         "navigation/within_a_page.json",
         "navigation/links.json",
         "navigation/loading.json",
+        "navigation/view_transitions.json",
         "resources/resources.json",
         "calls/page_calls.json",
         "calls/cancelled_requests.json",

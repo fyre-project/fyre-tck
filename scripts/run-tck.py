@@ -601,6 +601,25 @@ class StrictWireDecoder:
     def read_file_response(self) -> dict[str, Any]:
         return {"path": self.read_opt_str()}
 
+    def read_devtools_options(self) -> dict[str, Any]:
+        return {
+            "enabled": self.read_bool(),
+            "host": self.read_str(),
+            "port": self.read_u16(),
+            "enable_mcp": self.read_bool(),
+            "mcp_port": self.read_u16(),
+        }
+
+    def read_devtools_info(self) -> dict[str, Any]:
+        return {
+            "active": self.read_bool(),
+            "inspector_url": self.read_str(),
+            "frontend_url": self.read_str(),
+            "mcp_url": self.read_str(),
+            "bearer_token": self.read_str(),
+            "port": self.read_u16(),
+        }
+
     def read_resource_request(self) -> dict[str, Any]:
         request = {
             "id": self.read_u64(),
@@ -799,6 +818,8 @@ RECORD_READERS = {
     "DialogResponse": StrictWireDecoder.read_dialog_response,
     "CallResponse": StrictWireDecoder.read_call_response,
     "FileResponse": StrictWireDecoder.read_file_response,
+    "DevToolsOptions": StrictWireDecoder.read_devtools_options,
+    "DevToolsInfo": StrictWireDecoder.read_devtools_info,
     "DialectManifest": StrictWireDecoder.read_dialect_manifest,
 }
 
@@ -998,6 +1019,19 @@ test "fyre-tck fields arrive where crane-mock expects them" {
         try expectEqualStrings("write", call.method);
     }
     {
+        var bundle = wire.Decoder.init(@embedFile("devtools_infos.bin"));
+        for (0..try bundle.readU32()) |i| {
+            var dec = wire.Decoder.init(try bundle.readBytesBorrowed());
+            var info = try read("DevToolsInfo", &dec);
+            defer deinit("DevToolsInfo", &info);
+            if (i != 1) continue;
+            try expectEqualStrings("ws://127.0.0.1:9222/devtools/page/1", info.inspector_url);
+            try expectEqualStrings("http://127.0.0.1:9222/", info.frontend_url);
+            try expectEqualStrings("http://127.0.0.1:9333/mcp", info.mcp_url);
+            try expectEqualStrings("0123456789abcdef" ** 4, info.bearer_token);
+        }
+    }
+    {
         var dec = wire.Decoder.init(@embedFile("dialect_manifest_basic.bin"));
         var manifest = try read("DialectManifest", &dec);
         defer deinit("DialectManifest", &manifest);
@@ -1124,6 +1158,44 @@ test "fyre-tck addresses lead where crane_resolve_url says" {
         const has_at = std.mem.indexOfScalar(u8, expected, '@') != null and !std.mem.startsWith(u8, expected, "mailto:");
         try std.testing.expectEqual(has_at, try dec.readBool());
         try dec.expectEnd();
+    }
+}
+"""
+
+
+ZIG_DEBUG_SERVER_VERIFY = r"""
+const std = @import("std");
+const capi = @import("capi.zig");
+const wire = @import("wire.zig");
+
+test "fyre-tck who can reach the servers of a debug build" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const Suite = struct { host_cases: []const struct { id: []const u8, host: []const u8, in_address: ?[]const u8 } };
+    const suite = try std.json.parseFromSliceLeaky(Suite, arena, @embedFile("debug_server.json"), .{ .ignore_unknown_fields = true });
+    for (suite.host_cases) |case| {
+        errdefer std.debug.print("in {s}\n", .{case.id});
+        const host = capi.crane_mock_host_create(&.{ .struct_size = @sizeOf(capi.MockHostOptions), .mode = 0, .dialect = .fromSlice("swiftui"), .on_event = null, .event_ctx = null });
+        defer capi.crane_mock_host_destroy(host);
+        _ = capi.crane_mock_host_start(host);
+        var enc = wire.Encoder.init(arena);
+        try enc.writeDevToolsOptions(&.{ .host = case.host, .port = 9222, .enable_mcp = true, .mcp_port = 9333 });
+        var out: capi.COwnedBytes = .{};
+        const status = capi.crane_mock_host_start_devtools(host, .fromSlice(enc.buf.items), &out);
+        defer capi.crane_bytes_free(out);
+        const in_address = case.in_address orelse {
+            try std.testing.expectEqual(capi.Status.invalid_argument, status);
+            try std.testing.expectEqual(0, out.len);
+            continue;
+        };
+        try std.testing.expectEqual(capi.Status.ok, status);
+        var dec = wire.Decoder.init(out.ptr.?[0..out.len]);
+        const info = try dec.readDevToolsInfo(arena);
+        try std.testing.expect(info.active);
+        for ([_][]const u8{ "ws://{s}:9222/devtools/page/1", "http://{s}:9222/", "http://{s}:9333/mcp" }, [_][]const u8{ info.inspector_url, info.frontend_url, info.mcp_url }) |expected, found| {
+            try std.testing.expectEqualStrings(try std.mem.replaceOwned(u8, arena, expected, "{s}", in_address), found);
+        }
     }
 }
 """
@@ -3391,7 +3463,7 @@ def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str
         control_values = repo_root / "fixtures" / "vml" / "control_values.json"
         shutil.copy2(control_values, tmp_path)
         names = ("own_sites", "leaving", "stacks", "within_a_page", "links", "loading", "view_transitions", "files")
-        others = ("vss/vss_conformance.json", "vss/policies.json", "security/url_and_injection.json", "resources/resources.json")
+        others = ("vss/vss_conformance.json", "vss/policies.json", "security/url_and_injection.json", "security/debug_server.json", "resources/resources.json")
         for file in (*others, *(f"navigation/{name}.json" for name in names)):
             shutil.copy2(repo_root / "fixtures" / file, tmp_path)
         for forms_file in (repo_root / "fixtures" / "forms").glob("*.json"):
@@ -3401,6 +3473,7 @@ def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str
         checks = {
             "tck_verify.zig": zig_wire_verify_source(manifest),
             "tck_addresses.zig": zig_address_verify_source(security["address_cases"]),
+            "tck_debug_server.zig": ZIG_DEBUG_SERVER_VERIFY,
             "tck_forms.zig": ZIG_FORMS_VERIFY,
             "tck_navigation.zig": ZIG_NAVIGATION_VERIFY,
             "tck_styles.zig": ZIG_STYLES_VERIFY,
@@ -3470,6 +3543,7 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
         "vss/prepared_modifiers.json",
         "vss/policies.json",
         "security/url_and_injection.json",
+        "security/debug_server.json",
         "capabilities/schemas.json",
         "unidirectional/banned_patterns.json",
     ]

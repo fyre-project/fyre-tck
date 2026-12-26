@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Runs cases in Chrome, Firefox and WebKit, and says where one of them does something else: the ones for forms, for leaving a
 page, for steps and jumps within a page, for pages that load, for view transitions, for files from a server, for images, fonts and
-videos of a page, and for the styles that a server allows.
+videos of a page, for the styles that a server allows, and for the server that the DevTools of Chrome connect to.
 
 Usage:
   scripts/compare-with-browsers.py                         # all cases, in all three browsers
   scripts/compare-with-browsers.py --suite files           # only the cases for files. The others are forms, leaving, within_a_page,
-                                                           # loading, view_transitions, resources and policies
+                                                           # loading, view_transitions, resources, policies and debug_server
   scripts/compare-with-browsers.py --browser firefox       # only one browser
   scripts/compare-with-browsers.py --case TEXT             # only the cases with this text in their name
 
@@ -23,6 +23,7 @@ import argparse
 import base64
 import gzip
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -42,7 +43,7 @@ from typing import Any, NamedTuple
 from urllib.parse import unquote
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
-SUITES = ("forms", "leaving", "within_a_page", "loading", "view_transitions", "files", "resources", "policies")
+SUITES = ("forms", "leaving", "within_a_page", "loading", "view_transitions", "files", "resources", "policies", "debug_server")
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 FIREFOX = "/Applications/Firefox.app/Contents/MacOS/firefox"
 APP = "https://app.example"  # The site of every page in the cases. Here, the server below takes its place.
@@ -482,7 +483,8 @@ class Chrome(Browser):
         self.start([CHROME, *flags, "about:blank"])
         file = self.folder / "DevToolsActivePort"
         port, path = wait_for("Chrome", lambda: file.exists() and re.findall(r"^\d+$|^/.+$", file.read_text(), re.MULTILINE))
-        self.socket = WebSocket(int(port), path)
+        self.port = int(port)
+        self.socket = WebSocket(self.port, path)
         self.version = self.socket.call("Browser.getVersion", {})["product"].split("/")[1]
         self.socket.call("Browser.setDownloadBehavior", {"behavior": "deny", "eventsEnabled": True})
         self.target = ""
@@ -1297,6 +1299,7 @@ class Case(NamedTuple):
     differs_in: dict[str, str]
     differences: Callable[[Browser, Site], list[str]]
     opens_a_window: bool = False
+    only_in: str | None = None
 
 
 def form_case(case: dict[str, Any]) -> Case:
@@ -1328,6 +1331,29 @@ def loading_case(case: dict[str, Any]) -> Case:
 
 def transition_case(case: dict[str, Any]) -> Case:
     return Case(case["id"], "CSS View Transitions, Level 2", {}, lambda *place: begin_transition(*place, case))
+
+
+def ask_debug_server(browser: Chrome, case: dict[str, Any]) -> list[str]:
+    """Sends a request to the server that this program also uses."""
+    path = "/json/list"
+    # In the cases, the server always has the same port.
+    headers = {name: value.replace(":9222", f":{browser.port}") for name, value in case["headers"].items()}
+    if case["opens_a_web_socket"]:
+        path = f"/devtools/page/{browser.target}"
+        key = {"Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==", "Sec-WebSocket-Version": "13"}
+        headers = {**headers, "Upgrade": "websocket", "Connection": "Upgrade", **key}
+    lines = [f"GET {path} HTTP/1.1", *(f"{name}: {value}" for name, value in headers.items()), "", ""]
+    with socket.create_connection(("127.0.0.1", browser.port), timeout=PATIENCE) as connection:
+        connection.sendall("\r\n".join(lines).encode())
+        answer = connection.makefile("rb")
+        status = int(answer.readline().split()[1])
+        allowed = http.client.parse_headers(answer)["Access-Control-Allow-Origin"]
+    found = [] if status == case["status"] else [f"status {status}, and {case['status']} in the case"]
+    return found if allowed is None else [*found, f"it allows {allowed} to read the answer"]
+
+
+def debug_case(case: dict[str, Any]) -> Case:
+    return Case(case["id"], "DevTools protocol", case["differs_in"], lambda browser, _: ask_debug_server(browser, case), only_in="Chrome")
 
 
 def answer_case(case: dict[str, Any]) -> Case:
@@ -1364,12 +1390,14 @@ def load_cases(suite: str) -> list[Case]:
     if suite == "forms":
         documents = [json.loads(path.read_text(encoding="utf-8")) for path in sorted((FIXTURES / "forms").glob("*.json"))]
         return [form_case(case) for document in documents for case in document["cases"] if case["html"] is not None]
-    folder = {"resources": "resources", "policies": "vss"}.get(suite, "navigation")
+    folder = {"resources": "resources", "policies": "vss", "debug_server": "security"}.get(suite, "navigation")
     document = json.loads((FIXTURES / folder / f"{suite}.json").read_text(encoding="utf-8"))
     if suite == "resources":
         return [resource_case(scenario) for scenario in document["scenarios"] if scenario["in_a_browser"]]
     if suite == "policies":
         return [policy_case(case) for case in document["cases"]]
+    if suite == "debug_server":
+        return [debug_case(case) for case in document["request_cases"] if case["server"] == "devtools"]
     if suite == "leaving":
         return [leaving_case(case) for case in document["browser_cases"]]
     if suite == "loading":
@@ -1384,10 +1412,12 @@ def load_cases(suite: str) -> list[Case]:
 
 def compare(kind: type[Browser], cases: list[Case]) -> bool:
     """Runs all cases in one browser and prints what it does. True if it does nothing that the cases do not say."""
+    cases = [case for case in cases if case.only_in in (None, kind.name) and (kind.opens_windows or not case.opens_a_window)]
+    if not cases:
+        print(f"{kind.name}: none of these cases is for it")
+        return True
     folder = Path(tempfile.mkdtemp(prefix="fyre-tck-browser-"))
     site, browser = Site(), kind(folder)
-    if not kind.opens_windows:
-        cases = [case for case in cases if not case.opens_a_window]
     known: list[str] = []
     problems: list[str] = []
     try:

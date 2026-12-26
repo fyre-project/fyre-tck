@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "DevToolsOptionsBundle",
+  "framing": "u32_count_plus_u32_len_prefixed_frames",
+  "count": 3,
+  "records": [
+    {
+      "enabled": true,
+      "host": "127.0.0.1",
+      "port": 9222,
+      "enable_mcp": false,
+      "mcp_port": 0,
+      "byte_length": 19,
+      "hex": "01090000003132372e302e302e310624000000"
+    },
+    {
+      "enabled": true,
+      "host": "::1",
+      "port": 0,
+      "enable_mcp": true,
+      "mcp_port": 9333,
+      "byte_length": 13,
+      "hex": "01030000003a3a310000017524"
+    },
+    {
+      "enabled": false,
+      "host": "",
+      "port": 0,
+      "enable_mcp": false,
+      "mcp_port": 0,
+      "byte_length": 10,
+      "hex": "00000000000000000000"
+    }
+  ],
+  "byte_length": 58,
+  "sha256": "c9c649659c4a29465abdd0a24cf73e3a5f0090504d731a21d47e228b4c0354cf"
+}

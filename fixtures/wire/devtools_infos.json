@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "DevToolsInfoBundle",
+  "framing": "u32_count_plus_u32_len_prefixed_frames",
+  "count": 3,
+  "records": [
+    {
+      "active": true,
+      "inspector_url": "ws://127.0.0.1:9222/devtools/page/1",
+      "frontend_url": "http://127.0.0.1:9222/",
+      "port": 9222,
+      "mcp_url": "",
+      "bearer_token": "",
+      "byte_length": 76,
+      "hex": "012300000077733a2f2f3132372e302e302e313a393232322f646576746f6f6c732f706167652f3116000000687474703a2f2f3132372e302e302e313a393232322f00000000000000000624"
+    },
+    {
+      "active": true,
+      "inspector_url": "ws://127.0.0.1:9222/devtools/page/1",
+      "frontend_url": "http://127.0.0.1:9222/",
+      "port": 9222,
+      "mcp_url": "http://127.0.0.1:9333/mcp",
+      "bearer_token": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "byte_length": 165,
+      "hex": "012300000077733a2f2f3132372e302e302e313a393232322f646576746f6f6c732f706167652f3116000000687474703a2f2f3132372e302e302e313a393232322f19000000687474703a2f2f3132372e302e302e313a393333332f6d637040000000303132333435363738396162636465663031323334353637383961626364656630313233343536373839616263646566303132333435363738396162636465660624"
+    },
+    {
+      "active": false,
+      "inspector_url": "",
+      "frontend_url": "",
+      "mcp_url": "",
+      "bearer_token": "",
+      "port": 0,
+      "byte_length": 19,
+      "hex": "00000000000000000000000000000000000000"
+    }
+  ],
+  "byte_length": 276,
+  "sha256": "6b0a4af409d8d4da0c267815cb11ebd15c0c5a93400b7de606b7f3e8e9eca3b2"
+}

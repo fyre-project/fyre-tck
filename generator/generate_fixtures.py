@@ -426,6 +426,36 @@ class WireEncoder:
     def write_file_response(self, response: dict[str, Any]) -> None:
         self.write_opt_str(response["path"])
 
+    def write_resource_request(self, request: dict[str, Any]) -> None:
+        self.write_u64(request["id"])
+        self.write_u64(request["node_id"])
+        self.write_u8(request["kind"])
+        self.write_str(request["url"])
+        self.write_str(request["accept"])
+        self.write_opt_u64(request["max_bytes"])
+        self.write_opt_str(request["known_version"])
+        self.write_bool(request["range"] is not None)
+        if request["range"]:
+            self.write_u64(request["range"]["offset"])
+            self.write_opt_u64(request["range"]["length"])
+
+    def write_resource_event(self, event: dict[str, Any]) -> None:
+        self.write_u64(event["id"])
+        self.write_u64(event["tab_id"])
+        self.write_u8(event["part"])
+        if event["part_name"] == "answer":
+            self.write_str(event["url"])
+            self.write_u16(event["status"])
+            self.write_str(event["type"])
+            self.write_opt_u64(event["size"])
+            self.write_u64(event["offset"])
+            self.write_opt_str(event["version"])
+            self.write_bool(event["can_be_kept"])
+        elif event["part_name"] == "bytes":
+            self.write_bytes(bytes.fromhex(event["bytes_hex"]))
+        elif event["part_name"] == "failure":
+            self.write_u8(event["reason"])
+
     def write_client_profile(self, profile: dict[str, Any]) -> None:
         self.write_str(profile["dialect"])
         self.write_str(profile["media_type"])
@@ -1322,6 +1352,20 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         event_kind=20,
     )
 
+    # An image from its first byte to its last one, the answer to a request for a part of a video, and each way to get no file
+    about = {"id": 21, "tab_id": 1}
+    image = {"url": "https://cdn.example/a.png", "status": 200, "type": "image/png", "size": 3, "offset": 0}
+    part = {"url": "https://cdn.example/film.mp4", "status": 206, "type": "video/mp4", "size": 5 * 1024 * MIB, "offset": 65536}
+    parts = [
+        {**about, "part": 0, "part_name": "answer", **image, "version": "If-None-Match https://cdn.example/a.png 1", "can_be_kept": True},
+        {**about, "part": 1, "part_name": "bytes", "bytes_hex": "00fffe"},
+        {**about, "part": 2, "part_name": "end"},
+        {**about, "id": 22, "part": 0, "part_name": "answer", **part, "version": None, "can_be_kept": False},
+    ]
+    failures = ("no answer", "not allowed", "too large")
+    parts += [{**about, "part": 3, "part_name": "failure", "reason": i, "reason_name": name} for i, name in enumerate(failures)]
+    add_bundle("host_event_resource", "ResourceEvent", WireEncoder.write_resource_event, parts, event_kind=21)
+
     # -----------------------------------------------------------------------
     # Everything else that a client sends
     # -----------------------------------------------------------------------
@@ -1396,6 +1440,16 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
     # Where the engine writes the file, and that the client does not want it
     paths = ("/private/var/tmp/files/14/file", None)
     add_bundle("file_responses", "FileResponse", WireEncoder.write_file_response, [{"path": path} for path in paths])
+
+    # One of each kind. The client still has the image, takes only some types of fonts, and wants the parts of a video.
+    wanted = {"id": 21, "node_id": 14, "accept": "", "max_bytes": 32 * MIB, "known_version": None, "range": None}
+    add_bundle("resource_requests", "ResourceRequest", WireEncoder.write_resource_request, [
+        {**wanted, "kind": 0, "kind_name": "image", "url": "../a.png", "known_version": "If-None-Match https://cdn.example/a.png 1"},
+        {**wanted, "kind": 1, "kind_name": "font", "url": "https://cdn.example/a.ttf", "node_id": 0, "accept": "font/ttf, font/otf"},
+        {**wanted, "kind": 2, "kind_name": "model", "url": "/chair.usdz"},
+        {**wanted, "kind": 3, "kind_name": "video", "url": "/film.mp4", "max_bytes": None, "range": {"offset": 5 * 1024 * MIB, "length": 2}},
+        {**wanted, "kind": 3, "kind_name": "video", "url": "/film.mp4", "max_bytes": None, "range": {"offset": 0, "length": None}},
+    ])
 
     def definition(tag_name: str, **fields: Any) -> dict[str, Any]:
         return {
@@ -1694,6 +1748,30 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         encode(WireEncoder.write_navigation_aborted, {"tab_id": 1, "reason": 6}),
         ["InvalidTag"],
         "The reason 6 is unknown; only 0 (superseded) to 5 (other website) are valid.",
+    )
+
+    add_invalid(
+        "invalid_resource_kind",
+        "ResourceRequest",
+        encode(WireEncoder.write_resource_request, {**wanted, "kind": 4, "url": "/a"}),
+        ["InvalidTag"],
+        "The kind 4 of a file is unknown; only 0 (image) to 3 (video) are valid.",
+    )
+
+    add_invalid(
+        "invalid_resource_part",
+        "ResourceEvent",
+        encode(WireEncoder.write_resource_event, {**about, "part": 4, "part_name": "unknown"}),
+        ["InvalidTag"],
+        "The part 4 of a file is unknown; only 0 (answer) to 3 (failure) are valid.",
+    )
+
+    add_invalid(
+        "invalid_resource_failure",
+        "ResourceEvent",
+        encode(WireEncoder.write_resource_event, {**about, "part": 3, "part_name": "failure", "reason": 3}),
+        ["InvalidTag"],
+        "The reason 3 is unknown; only 0 (no answer) to 2 (too large) are valid.",
     )
 
     unknown_state = {**state_attribute("placeholder", "PlaceholderText"), "state": 11}
@@ -7126,6 +7204,324 @@ def generate_loading_suite(out_dir: Path) -> dict[str, Any]:
         "browser_cases": browser_cases,
     }
     write_json(out_dir / "navigation" / "loading.json", doc)
+    return doc
+
+
+def generate_resources_suite(out_dir: Path) -> dict[str, Any]:
+    app, cdn, other = "https://app.example", "https://cdn.example", "https://other.example"
+    names = {"image": "a.png", "font": "a.ttf", "model": "a.usdz", "video": "a.mp4"}
+    media_types = {"image": "image/png", "font": "font/ttf", "model": "model/vnd.usdz+zip", "video": "video/mp4"}
+    anybody = {"Access-Control-Allow-Origin": "*"}
+    scenarios: list[dict[str, Any]] = []
+
+    # What happens, one after the other
+    def server_gets(url: str, **headers: str) -> dict[str, Any]:
+        return {"server_gets": {"url": url, **headers}}
+
+    def client(part: int, id: int = 1, **fields: Any) -> dict[str, Any]:
+        return {"client_gets": {"event_kind": 21, "id": id, "part": part, **fields}}
+
+    def answer(url: str, type: str, status: int = 200, id: int = 1, size: int | None = None, offset: int = 0, has_version: bool = False, can_be_kept: bool = True) -> dict[str, Any]:
+        sizes = {} if size is None else {"size": size}
+        return client(0, id, url=url, status=status, type=type, **sizes, offset=offset, has_version=has_version, can_be_kept=can_be_kept)
+
+    def content(text: str, id: int = 1) -> dict[str, Any]:
+        return client(1, id, bytes=text)
+
+    end = client(2)
+    console = {"client_gets": {"event_kind": 4}}
+    refused = [console, client(3, reason=1)]
+    silence = client(3, reason=0)
+
+    # What somebody does
+    def file(kind: str, body: str | None = None, status: int = 200, **more: Any) -> dict[str, Any]:
+        headers = {"Content-Type": media_types[kind], **more.pop("headers", {})}
+        return {"status": status, "headers": headers, "body": kind if body is None else body, **more}
+
+    def redirect(location: str, status: int = 302, headers: dict[str, str] | None = None) -> dict[str, Any]:
+        return {"status": status, "headers": {"Location": location, **(headers or {})}, "body": ""}
+
+    def wants(kind: str, url: str, *expected: dict[str, Any], answers: list[dict[str, Any]] | None = None, element: str | None = "image", id: int = 1, **more: Any) -> dict[str, Any]:
+        given = [file(kind, headers=anybody)] if answers is None else answers
+        # A server that is not asked does not answer.
+        asked = sum("server_gets" in line for line in expected)
+        return {"client": "wants", "id": id, "element": element, "kind": kind, "url": url, **more, "answers": given[:asked], "expected": list(expected)}
+
+    def comes(kind: str, url: str, id: int = 1, **headers: str) -> list[dict[str, Any]]:
+        """Everything that happens if the file loads"""
+        return [server_gets(url, **headers), answer(url, media_types[kind], id=id), content(kind, id), client(2, id)]
+
+    def step(action: dict[str, Any], *expected: dict[str, Any]) -> dict[str, Any]:
+        return {**action, "answers": [], "expected": list(expected)}
+
+    def add(name: str, description: str, *steps: dict[str, Any], policy: str | list[str] = "", in_a_browser: bool = False, headers: list[list[str]] | None = None, **differs: str) -> None:
+        policies = [policy] if isinstance(policy, str) else policy
+        of_page = [["Content-Security-Policy", text] for text in policies if text] if headers is None else headers
+        asked = [line["server_gets"] for line in steps[0]["expected"] if "server_gets" in line]
+        if in_a_browser and steps[0]["kind"] == "font" and asked:
+            if any("origin" in request for request in asked):
+                differs["WebKit"] = "This one asks no website for a permission."
+            else:
+                differs["Chrome"] = "This one also tells the own website for which page the font is."
+        differs_in = {"differs_in": differs} if in_a_browser else {}
+        scenarios.append({"id": name, "description": description, "in_a_browser": in_a_browser, **differs_in, "headers": of_page, "steps": list(steps)})
+
+    # ---- What the server of the page allows
+
+    def policy(name: str, text: str | list[str], kind: str, url: str, is_allowed: bool, description: str, in_a_browser: bool = True) -> None:
+        full = f"{app}{url}" if url.startswith("/") else url
+        asks = {"origin": app} if kind in ("font", "model") and not full.startswith(app) else {}
+        expected = comes(kind, full, **asks) if is_allowed else refused
+        add(name, description, wants(kind, url, *expected), policy=text, in_a_browser=in_a_browser and kind != "model")
+
+    directives = {"image": "img-src", "font": "font-src", "video": "media-src", "model": "connect-src"}
+    for kind, directive in directives.items():
+        own, foreign = f"/{names[kind]}", f"{cdn}/{names[kind]}"
+        article = "An image" if kind == "image" else "A 3D model" if kind == "model" else f"A {kind}"
+        policy(f"{kind}__no_policy", "", kind, foreign, True, "Without a policy, everything loads from everywhere.")
+        policy(f"{kind}__own_site", f"{directive} 'self'", kind, own, True, f"{article} from the website of the page")
+        policy(f"{kind}__another_site", f"{directive} 'self'", kind, foreign, False, f"{article} from another website. The server does not even get a request.")
+        policy(f"{kind}__default_src", "default-src 'self'", kind, foreign, False, f"Without `{directive}`, `default-src` counts.")
+        policy(f"{kind}__named_site", f"default-src 'self'; {directive} {cdn}", kind, foreign, True, f"With `{directive}`, `default-src` does not count.")
+        policy(f"{kind}__nothing", f"default-src *; {directive} 'none'", kind, own, False, "`'none'` forbids everything.")
+        others = "; ".join(f"{one} 'none'" for one in ("script-src", "style-src", "object-src", "form-action", *directives.values()) if one != directive)
+        policy(f"{kind}__other_directives", others, kind, own, True, "What counts for other things does not count here.")
+    image = f"{cdn}/images/a.png"
+    for name, text, url, is_allowed, description in (
+        ("folder", f"img-src {cdn}/images/", image, True, "An address in a folder that is allowed"),
+        ("another_folder", f"img-src {cdn}/images/", f"{cdn}/a.png", False, "An address outside of the folder"),
+        ("one_file", f"img-src {cdn}/a.png", f"{cdn}/a.png?size=2", True, "The query does not count."),
+        ("another_port", f"img-src {cdn}:8443", f"{cdn}/a.png", False, "The port counts."),
+        ("any_port", f"img-src {cdn}:*", f"{cdn}/a.png", True, "`*` stands for any port."),
+        ("everything", "img-src *", f"{cdn}/a.png", True, "`*` stands for every website."),
+        ("two_policies_in_one_header", "img-src *, img-src 'self'", f"{cdn}/a.png", False, "Every policy counts."),
+        ("two_headers", ["img-src *", "img-src 'self'"], f"{cdn}/a.png", False, "Every header counts."),
+        ("twice", f"img-src {cdn}; img-src 'none'", f"{cdn}/a.png", True, "If a policy has the same directive twice, the first one counts."),
+        ("capital_letters", "IMG-SRC 'SELF'", "/a.png", True, "Upper and lower case do not matter."),
+        ("empty", "img-src", "/a.png", False, "A directive without anything allows nothing."),
+    ):  # fmt: skip
+        policy(f"image__{name}", text, "image", url, is_allowed, description)
+    for name, text, url, is_allowed, description in (
+        ("subdomain", "img-src https://*.example", f"{cdn}/a.png", True, "`*.` stands for every name below."),
+        ("not_a_subdomain", "img-src https://*.cdn.example", f"{cdn}/a.png", False, "The name itself is not below itself."),
+        ("scheme", "img-src https:", f"{cdn}/a.png", True, "A scheme stands for every website with it."),
+        ("scheme_that_is_less_safe", "img-src http:", f"{cdn}/a.png", True, "`http:` also stands for `https:`."),
+        ("host_without_a_scheme", "img-src cdn.example", f"{cdn}/a.png", True, "Without a scheme, it is the one of the page."),
+    ):  # fmt: skip
+        policy(f"image__{name}", text, "image", url, is_allowed, description, in_a_browser=False)
+    add(
+        "report_only", "A policy that only reports forbids nothing.", wants("image", f"{cdn}/a.png", *comes("image", f"{cdn}/a.png")),
+        headers=[["Content-Security-Policy-Report-Only", "img-src 'none'"]], in_a_browser=True,
+    )  # fmt: skip
+
+    # ---- An address that holds the file itself
+
+    def data(name: str, kind: str, url: str, description: str, *expected: dict[str, Any], policy: str = "", in_a_browser: bool = False, **differs: str) -> None:
+        add(f"data__{name}", description, wants(kind, url, *expected, answers=[]), policy=policy, in_a_browser=in_a_browser, **differs)
+
+    pixel = "data:image/png;base64,YmxhY2s="
+    pixel_comes = [answer("", "image/png", size=5), content("black"), end]
+    data("image", "image", pixel, "An image in its address. `url` is empty then.", *pixel_comes, in_a_browser=True)
+    data("image_as_text", "image", "DATA:Image/GIF;a=b,GIF89a%3F?", "It does not have to be Base64.", answer("", "image/gif", size=8), content("GIF89a??"), end)
+    data("font", "font", "data:font/ttf;base64,dHRm", "A font in its address", answer("", "font/ttf", size=3), content("ttf"), end)
+    data("allowed", "image", pixel, "`data:` has to be in the policy.", *pixel_comes, policy="img-src 'self' data:", in_a_browser=True)
+    data("forbidden", "image", pixel, "`'self'` does not stand for it.", *refused, policy="img-src 'self'", in_a_browser=True)
+    data("not_everything", "image", pixel, "Neither does `*`.", *refused, policy="img-src *", in_a_browser=True, WebKit="Here, `*` also stands for `data:`.")
+    data("svg", "image", "data:image/svg+xml,<svg/>", "An image that is not made of pixels", *refused)
+    data("not_an_image", "image", "data:text/html,<b>Hi</b>", "This is no image.", *refused)
+    data("image_as_a_font", "font", pixel, "This is no font.", *refused)
+    data("broken", "image", "data:image/png;base64,a", "One character of Base64 is not even a byte.", *refused)
+    data("video", "video", "data:video/mp4,mp4", "Only an image and a font can be in their address.", *refused)
+    data("model", "model", "data:model/vnd.usdz+zip,usdz", "The same goes for a 3D model.", *refused)
+
+    # ---- Redirects
+
+    first = server_gets(f"{app}/a.png")
+    def leads(name: str, location: str, is_followed: bool, description: str, policy: str = "", in_a_browser: bool = False) -> None:
+        target = f"{app}{location}" if location.startswith("/") else location
+        rest = comes("image", target) if is_followed else refused
+        add(f"redirect__{name}", description, wants("image", "/a.png", first, *rest, answers=[redirect(location), file("image")]), policy=policy, in_a_browser=in_a_browser)
+
+    leads("own_site", "/b.png", True, "An address without a host is on the same website.", policy="img-src 'self'", in_a_browser=True)
+    leads("another_site", f"{cdn}/b.png", True, "Another website, and nobody forbids it.", in_a_browser=True)
+    leads("forbidden_site", f"{cdn}/b.png", False, "The policy counts for each address.", policy="img-src 'self'", in_a_browser=True)
+    leads("path", f"{cdn}/b.png", True, "After a redirect, the path in a policy does not count. Otherwise a page could find out where a redirect leads.",
+          policy=f"img-src 'self' {cdn}/images/", in_a_browser=True)  # fmt: skip
+    leads("http", "http://cdn.example/b.png", False, "Everybody on the way could change this one.")
+    leads("data", pixel, False, "No redirect leads to an address that holds the file itself.")
+    leads("password", "https://ada:secret@cdn.example/b.png", False, "No address can have a user name.")
+    leads("network_of_the_user", "https://192.168.0.1/b.png", False, "A server must not lead a page into the network of the user.")
+    leads("not_valid", "https://[", False, "Nobody can read this address.")
+    follows = [server_gets(f"{app}/b.png")]
+    loop = redirect("/b.png", 307)
+    add("redirect__twenty", "There can be 20 redirects.", wants("image", "/a.png", first, *follows * 19, *comes("image", f"{app}/b.png"), answers=[loop] * 20 + [file("image")]))
+    add("redirect__one_too_many", "There can be 20 redirects.", wants("image", "/a.png", first, *follows * 20, *refused, answers=[loop] * 21))
+    add("redirect__without_an_address", "Without `Location`, it is an answer like any other one.",
+        wants("image", "/a.png", first, answer(f"{app}/a.png", "text/plain", 302), end, answers=[{"status": 302, "headers": {}, "body": ""}]))  # fmt: skip
+
+    # ---- What another website allows (CORS)
+
+    def permission(name: str, kind: str, allows: str | None, is_allowed: bool, description: str) -> None:
+        url = f"{cdn}/{names[kind]}"
+        needs_it = kind in ("font", "model")
+        headers = {} if allows is None else {"Access-Control-Allow-Origin": allows}
+        asks = server_gets(url, **({"origin": app} if needs_it else {}))
+        rest = [answer(url, media_types[kind]), content(kind), end] if is_allowed else refused
+        add(f"permission__{name}", description, wants(kind, url, asks, *rest, answers=[file(kind, headers=headers)]), in_a_browser=kind != "model")
+
+    permission("font", "font", None, False, "A font needs the permission of its website.")
+    permission("font_for_everybody", "font", "*", True, "The permission for everybody")
+    permission("font_for_this_page", "font", app, True, "The permission for the website of the page")
+    permission("font_for_another_page", "font", other, False, "The permission is for another website.")
+    permission("font_with_a_slash", "font", f"{app}/", False, "This is not how a website is written.")
+    permission("model", "model", None, False, "A 3D model needs it, too, as in WebKit.")
+    permission("model_for_everybody", "model", "*", True, "The permission for everybody")
+    permission("image", "image", None, True, "An image needs none, because the page cannot read it.")
+    permission("video", "video", None, True, "Neither does a video.")
+    add("permission__own_font", "The website of the page needs no permission.", wants("font", "/a.ttf", *comes("font", f"{app}/a.ttf"), answers=[file("font")]), in_a_browser=True)
+    font_first, for_page, for_nobody = server_gets(f"{cdn}/a.ttf", origin=app), {"Access-Control-Allow-Origin": app}, {"Access-Control-Allow-Origin": "null"}
+    for name, by_redirect, target, by_target, origin, is_allowed, description in (
+        ("missing", None, f"{cdn}/b.ttf", anybody, app, False, "The redirect needs the permission, too."),
+        ("same_site", anybody, f"{cdn}/b.ttf", for_page, app, True, "This is still the same website."),
+        ("third_site", anybody, f"{other}/a.ttf", for_page, "null", False, "A third website does not hear for which page it is."),
+        ("third_site_for_nobody", anybody, f"{other}/a.ttf", for_nobody, "null", True, "So only `null` and `*` allow it."),
+        ("back_home", anybody, f"{app}/a.ttf", {}, "null", False, "This also goes for the website of the page."),
+        ("back_home_for_everybody", anybody, f"{app}/a.ttf", anybody, "null", True, "The permission for everybody"),
+    ):  # fmt: skip
+        asks = [] if by_redirect is None else [server_gets(target, origin=origin)]
+        rest = [answer(target, "font/ttf"), content("font"), end] if is_allowed else refused
+        answers = [redirect(target, headers=by_redirect), file("font", headers=by_target)]
+        add(f"permission__redirect_{name}", description, wants("font", f"{cdn}/a.ttf", font_first, *asks, *rest, answers=answers), in_a_browser=True)
+
+    # ---- Which page wants it
+
+    def opens(path: str, *headers: list[str], hint: int = 1) -> dict[str, Any]:
+        return step({"client": "opens", "url": app + path, "presentation_hint": hint, "headers": list(headers)})
+
+    foreign = f"{cdn}/a.png"
+    own_only = ["Content-Security-Policy", "img-src 'self'"]
+    add("page__covered", "An element belongs to its own page, also while another page covers that one.", opens("/other", own_only),
+        wants("image", foreign, *refused, element="image", answers=[]), wants("image", foreign, *comes("image", foreign), element="image of the page before"))  # fmt: skip
+    add("page__strict_and_covered", "The page in front does not make the one below less strict.", opens("/other"),
+        wants("image", foreign, *refused, element="image of the page before", answers=[]), wants("image", foreign, *comes("image", foreign)), policy="img-src 'self'")  # fmt: skip
+    add("page__screen_of_the_app", "Without an element, the page in front counts.", wants("image", foreign, *refused, element=None, answers=[]), policy="img-src 'self'")
+    add("page__element_that_is_gone", "Nobody shows this file any more.", wants("image", "/a.png", client(3, reason=1), element="nobody", answers=[]))
+    add("page__font_in_the_head", "A `<FontFace>` in the `<head>` belongs to its page, too.", wants("font", foreign, *refused, element="font in the head", answers=[]), policy="font-src 'self'")
+    add("page__goes_away", "What a page has begun to load goes on by its rules when the page goes away.",
+        wants("image", "/a.png", first, answers=[]), opens("/other", hint=2),
+        step({"server": "answers", "answer": redirect(foreign), "result": "sent"}, *refused), policy="img-src 'self'")  # fmt: skip
+
+    # ---- What the server sends
+
+    own = f"{app}/a.png"
+    def one(name: str, description: str, *expected: dict[str, Any], answers: list[dict[str, Any]], **more: Any) -> None:
+        add(f"answer__{name}", description, wants("image", "/a.png", *expected, answers=answers, **more))
+
+    one("not_found", "The client decides what a status means. Browsers show an image that comes with 404.", first, answer(own, "image/png", 404), content("image"), end, answers=[file("image", status=404)])
+    one("no_content", "This server has no file.", first, answer(own, "text/plain", 204), end, answers=[{"status": 204, "headers": {}, "body": ""}])
+    one("without_a_type", "The first bytes say what it is.", first, answer(own, "image/gif"), content("GIF89a"), end, answers=[{"status": 200, "headers": {}, "body": "GIF89a"}])
+    one("wrong_type", "Servers often name the wrong kind of image.", first, answer(own, "image/gif"), content("GIF89a"), end, answers=[file("image", "GIF89a")])
+    one("nothing", "An empty file is complete, too.", first, answer(own, "image/png", size=0), end, answers=[file("image", "", headers={"Content-Length": "0"})])
+    one("large", "A large file comes in several events. How large they are is up to the engine, but no one has more than 256 KB.",
+        first, answer(own, "image/png"), client(1, count=600_000), end, answers=[file("image", "", body_size=600_000)])  # fmt: skip
+    one("size", "The size of the whole file", first, answer(own, "image/png", size=5), content("image"), end, answers=[file("image", headers={"Content-Length": "5"})])
+    one("more_than_the_size", "What comes after the size counts for nothing.", first, answer(own, "image/png", size=3), content("ima"), end, answers=[file("image", headers={"Content-Length": "3"})])
+    one("less_than_the_size", "The connection has broken.", first, answer(own, "image/png", size=9), content("image"), silence, answers=[file("image", headers={"Content-Length": "9"})])
+    one("broken", "The connection breaks, and nobody has said how long the file is.", first, answer(own, "image/png"), content("image"), silence, answers=[file("image", ending="broken")])
+    one("too_large", "The client has said how many bytes it takes.", first, answer(own, "image/png", size=5), client(3, reason=2), answers=[file("image", headers={"Content-Length": "5"})], max_bytes=4)
+    one("too_large_without_a_size", "Nobody knows it before.", first, answer(own, "image/png"), client(3, reason=2), answers=[file("image")], max_bytes=4)
+    one("just_right", "This is not too much.", first, answer(own, "image/png"), content("image"), end, answers=[file("image")], max_bytes=5)
+    one("types", "The client says what it can use.", server_gets(own, accept="image/avif, image/png"), *comes("image", own)[1:], answers=[file("image")], accept="image/avif, image/png")
+    add("answer__nobody", "The server does not answer.", wants("image", "/silent.png", server_gets(f"{app}/silent.png"), silence, answers=[{"ending": "nothing"}]))
+    add("answer__no_server", "There is no server.", wants("image", "https://nowhere.example/a.png", console, silence, answers=[]))
+
+    # ---- The parts of a video
+
+    film, part = f"{app}/a.mp4", {"Content-Range": "bytes 5-7/90", "Content-Length": "3"}
+    def ranges(name: str, description: str, asks: str, offset: int, length: int | None, *expected: dict[str, Any], answers: list[dict[str, Any]]) -> None:
+        wanted = {"range": {"offset": offset, "length": length}}
+        add(f"range__{name}", description, wants("video", "/a.mp4", server_gets(film, range=asks), *expected, answers=answers, **wanted))
+
+    ranges("part", "A part in the middle", "bytes=5-7", 5, 3, answer(film, "video/mp4", 206, size=90, offset=5), content("567"), end, answers=[file("video", "567", 206, headers=part)])
+    ranges("rest", "Everything from there on", "bytes=5-", 5, None, answer(film, "video/mp4", 206, size=90, offset=5), content("567"), end, answers=[file("video", "567", 206, headers=part)])
+    ranges("whole", "This server sends no parts, so the whole file comes.", "bytes=5-7", 5, 3, answer(film, "video/mp4"), content("0123456789"), end, answers=[file("video", "0123456789")])
+    ranges("behind_the_end", "The client hears how large the file is.", "bytes=99-", 99, None, answer(film, "text/plain", 416, size=90), end,
+           answers=[{"status": 416, "headers": {"Content-Range": "bytes */90"}, "body": ""}])  # fmt: skip
+    ranges("another_part", "Nobody can use a part from another place.", "bytes=6-", 6, None, console, silence, answers=[file("video", "567", 206, headers=part)])
+    ranges("unknown_part", "The server does not say which part it is.", "bytes=5-", 5, None, console, silence, answers=[file("video", "567", 206)])
+
+    # ---- The client still has the file
+
+    def again(name: str, description: str, sent: dict[str, str], asks: dict[str, str], has_version: bool = True, can_be_kept: bool = True, then: str = "/a.png") -> None:
+        comes_first = [answer(own, "image/png", has_version=has_version, can_be_kept=can_be_kept), content("image"), end]
+        unchanged = {"status": 304, "headers": {}, "body": ""}
+        same = [answer(own, "", 304, has_version=has_version), end]
+        steps = [wants("image", "/a.png", first, *comes_first, answers=[file("image", headers=sent)])]
+        if then == "/a.png":
+            steps.append(wants("image", then, server_gets(own, **asks), *same, answers=[unchanged], knows_it=True))
+        else:
+            detour = [server_gets(app + then), server_gets(own, **asks), *same]
+            steps.append(wants("image", then, *detour, answers=[redirect("/a.png"), unchanged], knows_it=True))
+        add(f"version__{name}", description, *steps)
+
+    date, etag = "Thu, 24 Dec 2026 18:30:00 GMT", '"1 a"'
+    again("tag", "The server knows the file by its `ETag`.", {"ETag": etag}, {"if_none_match": etag})
+    again("date", "It has only a date.", {"Last-Modified": date}, {"if_modified_since": date})
+    again("tag_and_date", "The tag says more than the date.", {"Last-Modified": date, "ETag": etag}, {"if_none_match": etag})
+    again("behind_a_redirect", "Only the address from which the file has come hears of it.", {"ETag": etag}, {"if_none_match": etag}, then="/b.png")
+    again("not_kept", "Nobody may keep this file.", {"ETag": etag, "Cache-Control": "no-store"}, {}, has_version=False, can_be_kept=False)
+    again("many_files_with_one_date", "With `Vary: *`, the date can belong to another file.", {"Last-Modified": date, "Vary": "*"}, {}, has_version=False)
+    add("version__new_file", "The server has another file now.",
+        wants("image", "/a.png", first, answer(own, "image/png", has_version=True), content("image"), end, answers=[file("image", headers={"ETag": etag})]),
+        wants("image", "/a.png", server_gets(own, if_none_match=etag), answer(own, "image/png"), content("new"), end, answers=[file("image", "new")], knows_it=True))  # fmt: skip
+
+    # ---- Later, never, and from a cache
+
+    def sends(body: str, ending: str, *expected: dict[str, Any], result: str = "sent") -> dict[str, Any]:
+        return step({"server": "sends", "body": body, "ending": ending, "result": result}, *expected)
+
+    def answers_now(given: dict[str, Any], *expected: dict[str, Any], result: str = "sent") -> dict[str, Any]:
+        return step({"server": "answers", "answer": given, "result": result}, *expected)
+
+    cancels = step({"client": "cancels", "id": 1})
+    piece = [first, answer(own, "image/png"), content("ima")]
+    add("later__bit_by_bit", "A server can take its time.", wants("image", "/a.png", *piece, answers=[file("image", "ima", ending="more_follows")]),
+        sends("", "more_follows"), sends("g", "more_follows", content("g")), sends("e", "complete", content("e"), end), sends("!", "complete", result="closed"))  # fmt: skip
+    add("later__everything", "Not even the status is there at once.", wants("image", "/a.png", first, answers=[]), sends("ima", "complete", result="later"),
+        answers_now(redirect("/b.png"), server_gets(f"{app}/b.png")), answers_now(file("image", "ima", ending="more_follows"), answer(f"{app}/b.png", "image/png"), content("ima")),
+        answers_now(file("image"), result="closed"), sends("ge", "complete", content("ge"), end))  # fmt: skip
+    add("later__two_files", "The other file does not wait.", wants("image", "/a.png", first, answers=[]), wants("image", "/b.png", *comes("image", f"{app}/b.png", id=2), id=2, answers=[file("image")]), step({"client": "cancels", "id": 1}))
+    add("cancel__before_the_answer", "From then on, nothing comes about the file. The number is free again.", wants("image", "/a.png", first, answers=[]), cancels,
+        answers_now(file("image"), result="closed"), wants("image", "/b.png", *comes("image", f"{app}/b.png"), answers=[file("image")]))  # fmt: skip
+    add("cancel__in_the_middle", "The user has moved on in a video.", wants("image", "/a.png", *piece, answers=[file("image", "ima", ending="more_follows")]), cancels, sends("ge", "complete", result="closed"))
+    add("cancel__with_the_answer", "The status says enough. Nothing comes any more, although the bytes are there already.",
+        wants("image", "/a.png", first, answer(own, "image/png"), answers=[file("image")], cancels_after_part=0))  # fmt: skip
+    add("cancel__with_the_last_bytes", "Not even the end comes any more.",
+        wants("image", "/a.png", first, answer(own, "image/png"), content("image"), answers=[file("image")], cancels_after_part=1))  # fmt: skip
+    add("cancel__twice", "The second time, there is nothing to cancel.", cancels, wants("image", "/a.png", *comes("image", own), answers=[file("image")]), cancels)
+    add("the_tab_closes", "Then nobody shows the file.", wants("image", "/a.png", first, answers=[]), step({"client": "closes_the_tab"}), answers_now(file("image"), result="closed"))
+    cached = f"{app}/cached.png"
+    add("cache__network", "The server comes first.", wants("image", "/cached.png", *comes("image", cached), answers=[file("image")]))
+    add("cache__no_network", "Without a network, a file from the cache of the page still comes.", step({"client": "loses_the_network"}),
+        wants("image", "/cached.png", answer(cached, "image/png"), content("cached"), end, answers=[]), wants("image", "/a.png", silence, answers=[]))  # fmt: skip
+
+    views = "".join(tag(name, {"id": id, **more}) for name, id, more in (
+        ("AsyncImage", "image", {"url": "/first.png"}), ("NavigationLink", "link", {"destination": "/other"}),
+    ))  # fmt: skip
+    vml = f"<vml><head>{tag('FontFace', {'family': 'In the head', 'src': '/first.ttf'})}</head><body>{tag('VStack', {}, views)}</body></vml>"
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "What becomes of an image, a font, a 3D model or a video that a client loads for a page: `crane_mock_host_load_resource` and `CRANE_EVENT_RESOURCE` (SPEC.md Section 8.2).",
+        "url": f"{app}/news/today",
+        "vml_description": "The page that every scenario begins with. Its server has sent it with `headers`.",
+        "vml": vml,
+        "cached_description": "What the cache of the page has. It answers if there is no network.",
+        "cached": {"url": cached, "answer": file("image", "cached")},
+        "scenarios_description": "`wants` is a call of `load_resource`. `element` is the `id` of the element that shows the file, `font in the head` for the `<FontFace>` there, `nobody` for an ID that no element has, and null for a screen of the app. With `knows_it`, the client gives back the `version` of the file that it has. With `cancels_after_part`, it cancels the file as soon as it gets this `part`, and before it returns from the event. `answers` are what the server sends, one after the other. If there are not enough, the server answers with a later step. `body_size` stands for so many letters `a`, and the ending `nothing` for a server that does not answer. `expected` lists what happens after each step, one after the other. The engine can divide the bytes as it likes. So `bytes` has all that come one after the other, and `count` says how many there are if they are more than 100. `has_version` says whether the client gets a `version`. With `in_a_browser`, Chrome, Firefox and WebKit do the same: they ask the same servers, and they show the file or not. `differs_in` names the browsers that do something else.",
+        "scenarios": scenarios,
+    }
+    write_json(out_dir / "resources" / "resources.json", doc)
     return doc
 
 
@@ -13627,6 +14023,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
     within_a_page_doc = generate_within_a_page_suite(out_dir)
     links_doc = generate_links_suite(out_dir)
     loading_doc = generate_loading_suite(out_dir)
+    resources_doc = generate_resources_suite(out_dir)
     page_calls_doc = generate_page_calls_suite(out_dir)
     cancelled_requests_doc = generate_cancelled_requests_suite(out_dir)
     style_event_names_doc = generate_style_event_names_suite(out_dir)
@@ -13661,6 +14058,8 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "link_scenarios": len(links_doc["scenarios"]),
         "loading_scenarios": len(loading_doc["scenarios"]),
         "loading_browser_cases": len(loading_doc["browser_cases"]),
+        "resource_scenarios": len(resources_doc["scenarios"]),
+        "resource_browser_cases": sum(scenario["in_a_browser"] for scenario in resources_doc["scenarios"]),
         "page_call_cases": len(page_calls_doc["cases"]),
         "cancelled_request_scenarios": len(cancelled_requests_doc["scenarios"]),
         "style_event_name_cases": len(style_event_names_doc["cases"]),

@@ -601,6 +601,35 @@ class StrictWireDecoder:
     def read_file_response(self) -> dict[str, Any]:
         return {"path": self.read_opt_str()}
 
+    def read_resource_request(self) -> dict[str, Any]:
+        request = {
+            "id": self.read_u64(),
+            "node_id": self.read_u64(),
+            "kind": self.read_enum("ResourceKind", 3),
+            "url": self.read_str(),
+            "accept": self.read_str(),
+            "max_bytes": self.read_opt_u64(),
+            "known_version": self.read_opt_str(),
+        }
+        has_range = self.read_bool()
+        return {**request, "range": {"offset": self.read_u64(), "length": self.read_opt_u64()} if has_range else None}
+
+    def read_resource_event(self) -> dict[str, Any]:
+        event = {"id": self.read_u64(), "tab_id": self.read_u64(), "part": self.read_enum("ResourcePart", 3)}
+        if event["part"] == 0:
+            return event | {
+                "url": self.read_str(),
+                "status": self.read_u16(),
+                "type": self.read_str(),
+                "size": self.read_opt_u64(),
+                "offset": self.read_u64(),
+                "version": self.read_opt_str(),
+                "can_be_kept": self.read_bool(),
+            }
+        if event["part"] == 1:
+            return event | {"bytes_hex": self.read_bytes().hex()}
+        return event if event["part"] == 2 else event | {"reason": self.read_enum("ResourceFailure", 2)}
+
     def read_dismiss(self) -> dict[str, Any]:
         return {"tab_id": self.read_u64(), "node_id": self.read_u64(), "return_value": self.read_opt_str()}
 
@@ -761,6 +790,8 @@ RECORD_READERS = {
     "TabDestroyed": StrictWireDecoder.read_tab_destroyed,
     "FileOffer": StrictWireDecoder.read_file_offer,
     "FileProgress": StrictWireDecoder.read_file_progress,
+    "ResourceEvent": StrictWireDecoder.read_resource_event,
+    "ResourceRequest": StrictWireDecoder.read_resource_request,
     "ClientProfile": StrictWireDecoder.read_client_profile,
     "DialectCapabilities": StrictWireDecoder.read_dialect_capabilities,
     "CSSEnv": StrictWireDecoder.read_css_env,
@@ -2881,6 +2912,335 @@ test "fyre-tck the styles of a page, and what loads for it" {
 """
 
 
+ZIG_RESOURCES_VERIFY = r"""
+const std = @import("std");
+const capi = @import("capi.zig");
+const types = @import("types.zig");
+const wire = @import("wire.zig");
+
+const Answer = struct {
+    status: u16 = 200,
+    headers: std.json.ArrayHashMap([]const u8) = .{},
+    body: []const u8 = "",
+    /// So many letters `a`
+    body_size: usize = 0,
+    ending: enum { complete, more_follows, broken, nothing } = .complete,
+};
+/// What somebody does, and what comes out of it
+const Step = struct {
+    client: ?enum { wants, cancels, opens, closes_the_tab, loses_the_network } = null,
+    server: ?enum { answers, sends } = null,
+    id: u64 = 0,
+    element: ?[]const u8 = null,
+    kind: types.ResourceKind = .image,
+    url: []const u8 = "",
+    accept: []const u8 = "",
+    max_bytes: ?u64 = null,
+    range: ?types.ByteRange = null,
+    knows_it: bool = false,
+    cancels_after_part: ?u8 = null,
+    headers: []const [2][]const u8 = &.{},
+    presentation_hint: u8 = 0,
+    answer: ?Answer = null,
+    body: []const u8 = "",
+    ending: types.BodyEnding = .complete,
+    result: []const u8 = "",
+    answers: []const Answer = &.{},
+    expected: []const std.json.Value = &.{},
+};
+const Suite = struct {
+    url: []const u8,
+    vml: []const u8,
+    cached: struct { url: []const u8, answer: Answer },
+    scenarios: []const struct { id: []const u8, headers: []const [2][]const u8, steps: []const Step },
+};
+
+/// A client with one tab, and the servers of all websites. `log` has what they get, as it stands in the scenarios.
+const App = struct {
+    arena: std.mem.Allocator,
+    suite: *const Suite,
+    host: @typeInfo(@TypeOf(capi.crane_mock_host_create)).@"fn".return_type.? = undefined,
+    tab_id: u64 = 0,
+    log: std.ArrayList([]const u8) = .empty,
+    page_headers: []const [2][]const u8 = &.{},
+    answers: []const Answer = &.{},
+    /// The last request
+    request: u64 = 0,
+    /// The bytes that have come since the last other event
+    bytes: std.ArrayList(u8) = .empty,
+    bytes_of: u64 = 0,
+    cancels_after_part: ?u8 = null,
+    version: ?[]const u8 = null,
+    image_before: u64 = 0,
+    font_in_the_head: u64 = 0,
+
+    fn start(self: *App, url: []const u8) !void {
+        const options = capi.MockHostOptions{ .struct_size = @sizeOf(capi.MockHostOptions), .mode = 0, .dialect = .fromSlice("swiftui"), .on_event = onEvent, .event_ctx = self };
+        self.host = capi.crane_mock_host_create(&options);
+        _ = capi.crane_mock_host_start(self.host);
+        try self.serve(url, onPage, false);
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_create_tab(self.host, .fromSlice(url), .{}, false, &self.tab_id));
+    }
+
+    fn serve(self: *App, url: []const u8, handler: @typeInfo(@TypeOf(capi.crane_mock_host_register_dynamic_route)).@"fn".params[2].type.?, is_cached: bool) !void {
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_register_dynamic_route(self.host, .fromSlice(url), handler, self, null, is_cached));
+    }
+
+    // --- What everybody gets
+
+    fn note(self: *App, value: anytype) void {
+        const text = std.json.Stringify.valueAlloc(self.arena, value, .{ .emit_null_optional_fields = false }) catch @panic("out of memory");
+        self.log.append(self.arena, text) catch @panic("out of memory");
+    }
+
+    fn noteBytes(self: *App) void {
+        const count = self.bytes.items.len;
+        if (count == 0) return;
+        const is_long = count > 100;
+        self.note(.{ .client_gets = .{
+            .event_kind = 21,
+            .id = self.bytes_of,
+            .part = 1,
+            .bytes = if (is_long) null else @as(?[]const u8, self.bytes.items),
+            .count = if (is_long) @as(?usize, count) else null,
+        } });
+        self.bytes = .empty;
+    }
+
+    fn onPage(ctx: ?*anyopaque, _: capi.CBytes) callconv(.c) capi.COwnedBytes {
+        const self: *App = @ptrCast(@alignCast(ctx.?));
+        var headers: std.ArrayList(types.KeyValue) = .empty;
+        for (self.page_headers) |header| headers.append(self.arena, .{ .key = header[0], .value = header[1] }) catch @panic("out of memory");
+        return encode(self.arena, &.{ .headers = headers.items, .body = self.suite.vml });
+    }
+
+    fn onCache(ctx: ?*anyopaque, _: capi.CBytes) callconv(.c) capi.COwnedBytes {
+        const self: *App = @ptrCast(@alignCast(ctx.?));
+        return encode(self.arena, &(self.responseOf(&self.suite.cached.answer) catch @panic("out of memory")));
+    }
+
+    fn onRequest(ctx: ?*anyopaque, request_wire: capi.CBytes) callconv(.c) capi.COwnedBytes {
+        const self: *App = @ptrCast(@alignCast(ctx.?));
+        var dec = wire.Decoder.init(request_wire.toSlice().?);
+        const request = dec.readRouteRequest(self.arena) catch @panic("a broken request");
+        self.request = request.id;
+        self.noteBytes();
+        self.note(.{ .server_gets = .{
+            .url = request.url,
+            .origin = request.header("Origin"),
+            .accept = if (std.mem.eql(u8, request.accept, "*/*")) null else @as(?[]const u8, request.accept),
+            .range = request.header("Range"),
+            .if_none_match = request.header("If-None-Match"),
+            .if_modified_since = request.header("If-Modified-Since"),
+        } });
+        if (self.answers.len == 0) return encode(self.arena, &.{ .ending = .later });
+        defer self.answers = self.answers[1..];
+        if (self.answers[0].ending == .nothing) return .{};
+        return encode(self.arena, &(self.responseOf(&self.answers[0]) catch @panic("out of memory")));
+    }
+
+    fn responseOf(self: *App, answer: *const Answer) !types.RouteResponse {
+        var headers: std.ArrayList(types.KeyValue) = .empty;
+        for (answer.headers.map.keys(), answer.headers.map.values()) |key, value| try headers.append(self.arena, .{ .key = key, .value = value });
+        const letters = try self.arena.alloc(u8, answer.body_size);
+        @memset(letters, 'a');
+        return .{
+            .status = answer.status,
+            .content_type = answer.headers.map.get("Content-Type") orelse "",
+            .location = answer.headers.map.get("Location"),
+            .headers = headers.items,
+            .body = if (letters.len > 0) letters else answer.body,
+            .ending = std.meta.stringToEnum(types.BodyEnding, @tagName(answer.ending)).?,
+        };
+    }
+
+    fn encode(arena: std.mem.Allocator, response: *const types.RouteResponse) capi.COwnedBytes {
+        var enc = wire.Encoder.init(arena);
+        enc.writeRouteResponse(response) catch @panic("out of memory");
+        const copy = capi.crane_alloc_bytes(enc.buf.items.len);
+        @memcpy(copy.ptr.?[0..copy.len], enc.buf.items);
+        return copy;
+    }
+
+    fn onEvent(ctx: ?*anyopaque, kind: u32, _: u64, payload: capi.CBytes) callconv(.c) void {
+        const self: *App = @ptrCast(@alignCast(ctx.?));
+        self.hear(kind, payload.toSlice().?) catch @panic("a broken event");
+    }
+
+    fn hear(self: *App, kind: u32, payload: []const u8) !void {
+        var dec = wire.Decoder.init(payload);
+        if (kind == 7) self.font_in_the_head = (try dec.readFontFacePayload(self.arena)).node_id;
+        if (kind == 4) {
+            self.noteBytes();
+            self.note(.{ .client_gets = .{ .event_kind = kind } });
+        }
+        if (kind != 21) return;
+        const event = try dec.readResourceEvent(self.arena);
+        if (event.part != .bytes or self.bytes_of != event.id) self.noteBytes();
+        const part = @intFromEnum(event.part);
+        switch (event.part) {
+            .answer => |answer| {
+                self.version = answer.version;
+                self.note(.{ .client_gets = .{
+                    .event_kind = kind,
+                    .id = event.id,
+                    .part = part,
+                    .url = answer.url,
+                    .status = answer.status,
+                    .type = answer.media_type,
+                    .size = answer.size,
+                    .offset = answer.offset,
+                    .has_version = answer.version != null,
+                    .can_be_kept = answer.can_be_kept,
+                } });
+            },
+            .bytes => |bytes| {
+                try std.testing.expect(bytes.len > 0 and bytes.len <= 256 * 1024);
+                self.bytes_of = event.id;
+                try self.bytes.appendSlice(self.arena, bytes);
+            },
+            .end => self.note(.{ .client_gets = .{ .event_kind = kind, .id = event.id, .part = part } }),
+            .failure => |reason| self.note(.{ .client_gets = .{ .event_kind = kind, .id = event.id, .part = part, .reason = @intFromEnum(reason) } }),
+        }
+        if (self.cancels_after_part == part) capi.crane_mock_host_cancel_resource(self.host, event.id);
+    }
+
+    // --- What somebody does
+
+    fn image(self: *App) !u64 {
+        var found: capi.COwnedBytes = undefined;
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_query(self.host, 3, self.tab_id, &found));
+        defer capi.crane_bytes_free(found);
+        var dec = wire.Decoder.init(found.ptr.?[0..found.len]);
+        const root = try dec.readSubtreeNode(self.arena);
+        return root.children[0].children[0].id;
+    }
+
+    fn idOf(self: *App, element: []const u8) !u64 {
+        const Element = enum { image, @"image of the page before", @"font in the head", nobody };
+        return switch (std.meta.stringToEnum(Element, element).?) {
+            .image => self.image(),
+            .@"image of the page before" => self.image_before,
+            .@"font in the head" => self.font_in_the_head,
+            .nobody => 999_999,
+        };
+    }
+
+    fn wants(self: *App, step: *const Step) !void {
+        var enc = wire.Encoder.init(self.arena);
+        try enc.writeResourceRequest(&.{
+            .id = step.id,
+            .node_id = if (step.element) |element| try self.idOf(element) else 0,
+            .kind = step.kind,
+            .url = step.url,
+            .accept = step.accept,
+            .max_bytes = step.max_bytes,
+            .known_version = if (step.knows_it) self.version else null,
+            .range = step.range,
+        });
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_load_resource(self.host, self.tab_id, .fromSlice(enc.buf.items)));
+    }
+
+    fn act(self: *App, step: *const Step) !void {
+        self.answers = step.answers;
+        self.cancels_after_part = step.cancels_after_part;
+        if (step.server) |action| {
+            var enc = wire.Encoder.init(self.arena);
+            if (action == .answers) try enc.writeRouteResponse(&(try self.responseOf(&step.answer.?)));
+            const result = switch (action) {
+                .answers => capi.crane_mock_host_send_answer(self.host, self.request, .fromSlice(enc.buf.items)),
+                .sends => capi.crane_mock_host_send_body(self.host, self.request, .fromSlice(step.body), @intFromEnum(step.ending)),
+            };
+            try std.testing.expectEqualStrings(step.result, @tagName(result));
+        } else switch (step.client.?) {
+            .wants => try self.wants(step),
+            .cancels => capi.crane_mock_host_cancel_resource(self.host, step.id),
+            .opens => {
+                self.image_before = try self.image();
+                self.page_headers = step.headers;
+                try self.serve(step.url, onPage, false);
+                capi.crane_mock_host_navigate(self.host, self.tab_id, .fromSlice(step.url), step.presentation_hint);
+            },
+            .closes_the_tab => capi.crane_mock_host_close_tab(self.host, self.tab_id, false),
+            .loses_the_network => capi.crane_mock_host_set_simulated_offline(self.host, true),
+        }
+        self.noteBytes();
+        if (self.answers.len > 0) return error.TheServerHasNotBeenAsked;
+    }
+
+    fn play(self: *App, steps: []const Step) !void {
+        for (steps) |step| for (step.expected) |value| if (value.object.get("server_gets")) |request| try self.serve(request.object.get("url").?.string, onRequest, false);
+        try self.serve(self.suite.cached.url, onCache, true);
+        for (steps, 1..) |*step, number| {
+            self.log.clearRetainingCapacity();
+            errdefer {
+                std.debug.print("in step {d}, this has happened:\n", .{number});
+                for (self.log.items) |line| std.debug.print("  {s}\n", .{line});
+            }
+            try self.act(step);
+            var is_same = step.expected.len == self.log.items.len;
+            for (step.expected, 0..) |value, i| {
+                const expected = try std.json.Stringify.valueAlloc(self.arena, value, .{});
+                is_same = is_same and std.mem.eql(u8, expected, self.log.items[i]);
+            }
+            if (!is_same) return error.SomethingElseHasHappened;
+        }
+    }
+};
+
+test "fyre-tck the files of a page" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const suite = try std.json.parseFromSliceLeaky(Suite, arena, @embedFile("resources.json"), .{ .ignore_unknown_fields = true });
+    var failures: usize = 0;
+    for (suite.scenarios) |scenario| {
+        var app = App{ .arena = arena, .suite = &suite, .page_headers = scenario.headers };
+        try app.start(suite.url);
+        defer capi.crane_mock_host_destroy(app.host);
+        app.play(scenario.steps) catch |err| {
+            std.debug.print("{s}: {s}\n", .{ scenario.id, @errorName(err) });
+            failures += 1;
+        };
+    }
+    try std.testing.expectEqual(0, failures);
+}
+
+test "fyre-tck from where a page loads its images and its fonts" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const Case = struct { id: []const u8, page: ?[]const u8, address: []const u8, used_for: []const u8, redirects: []const []const u8, expected: struct { allowed: bool, resolved: []const ?[]const u8 } };
+    const cases = (try std.json.parseFromSliceLeaky(struct { address_cases: []const Case }, arena, @embedFile("url_and_injection.json"), .{ .ignore_unknown_fields = true })).address_cases;
+    const suite = Suite{ .url = "", .vml = "<AsyncImage/>", .cached = undefined, .scenarios = &.{} };
+    var failures: usize = 0;
+    for (cases) |case| {
+        const kind = std.meta.stringToEnum(types.ResourceKind, case.used_for) orelse continue;
+        var app = App{ .arena = arena, .suite = &suite };
+        try app.start(case.page.?);
+        defer capi.crane_mock_host_destroy(app.host);
+        for (case.expected.resolved) |url| if (url) |known| if (!std.mem.startsWith(u8, known, "data:")) try app.serve(known, App.onRequest, false);
+        const answers = try arena.alloc(Answer, case.redirects.len + 1);
+        for (answers, 0..) |*answer, i| {
+            answer.* = .{ .status = if (i < case.redirects.len) 302 else 200 };
+            // Another website lets the page use its fonts.
+            try answer.headers.map.put(arena, "Access-Control-Allow-Origin", "*");
+            if (i < case.redirects.len) try answer.headers.map.put(arena, "Location", case.redirects[i]);
+        }
+        app.answers = answers;
+        try app.wants(&.{ .id = 1, .kind = kind, .url = case.address });
+        const last = app.log.items[app.log.items.len - 1];
+        const loads = std.mem.eql(u8, last, "{\"client_gets\":{\"event_kind\":21,\"id\":1,\"part\":2}}");
+        const is_refused = std.mem.eql(u8, last, "{\"client_gets\":{\"event_kind\":21,\"id\":1,\"part\":3,\"reason\":1}}");
+        if (loads == case.expected.allowed and is_refused != loads) continue;
+        std.debug.print("{s}: {s}\n", .{ case.id, last });
+        failures += 1;
+    }
+    try std.testing.expectEqual(0, failures);
+}
+"""
+
+
 def zig_control_values_source(suite: dict[str, Any]) -> str:
     now = datetime.fromisoformat(suite["now"])
     return ZIG_CONTROL_VALUES_VERIFY.replace("%NOW%", str(int(now.timestamp())))
@@ -2945,7 +3305,8 @@ def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str
         control_values = repo_root / "fixtures" / "vml" / "control_values.json"
         shutil.copy2(control_values, tmp_path)
         names = ("own_sites", "leaving", "stacks", "within_a_page", "links", "loading", "files")
-        for file in ("vss/vss_conformance.json", "security/url_and_injection.json", *(f"navigation/{name}.json" for name in names)):
+        others = ("vss/vss_conformance.json", "security/url_and_injection.json", "resources/resources.json")
+        for file in (*others, *(f"navigation/{name}.json" for name in names)):
             shutil.copy2(repo_root / "fixtures" / file, tmp_path)
         for forms_file in (repo_root / "fixtures" / "forms").glob("*.json"):
             shutil.copy2(forms_file, tmp_path / f"forms_{forms_file.name}")
@@ -2957,6 +3318,7 @@ def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str
             "tck_forms.zig": ZIG_FORMS_VERIFY,
             "tck_navigation.zig": ZIG_NAVIGATION_VERIFY,
             "tck_styles.zig": ZIG_STYLES_VERIFY,
+            "tck_resources.zig": ZIG_RESOURCES_VERIFY,
             "tck_control_values.zig": zig_control_values_source(json.loads(control_values.read_text(encoding="utf-8"))),
         }
         for name, source_text in checks.items():
@@ -2999,6 +3361,7 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
         "navigation/within_a_page.json",
         "navigation/links.json",
         "navigation/loading.json",
+        "resources/resources.json",
         "calls/page_calls.json",
         "calls/cancelled_requests.json",
         "events/style_event_names.json",

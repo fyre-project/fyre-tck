@@ -308,6 +308,15 @@
       "sha256": "1c69afc895dc2fbdc98a0cfaa05a778c6597887c9ad84f02184728f5ccfba4c6"
     },
     {
+      "name": "host_event_resource",
+      "bin": "host_event_resource.bin",
+      "json": "host_event_resource.json",
+      "record_kind": "ResourceEventBundle",
+      "event_kind": 21,
+      "byte_length": 335,
+      "sha256": "056d9ff3a6cecff66eacd79f33f8b6801fde554f50b23230883196a292302b8f"
+    },
+    {
       "name": "client_profile",
       "bin": "client_profile.bin",
       "json": "client_profile.json",
@@ -362,6 +371,14 @@
       "record_kind": "FileResponseBundle",
       "byte_length": 48,
       "sha256": "e6eeee8fd905848a0a4f162c2bbf08ca12cfc3064190eeeb1596247000e2ffed"
+    },
+    {
+      "name": "resource_requests",
+      "bin": "resource_requests.bin",
+      "json": "resource_requests.json",
+      "record_kind": "ResourceRequestBundle",
+      "byte_length": 339,
+      "sha256": "f2825c9f68cb39fce0b3360a810dd1bfe7efa1a30597208eb12324ba06b58a70"
     },
     {
       "name": "dialect_manifest_basic",
@@ -449,6 +466,39 @@
       "reason": "The reason 6 is unknown; only 0 (superseded) to 5 (other website) are valid.",
       "byte_length": 9,
       "sha256": "ee73ad231cd3f80675483544efce76f052fe4eeb6136071b53938cc5290b9607"
+    },
+    {
+      "name": "invalid_resource_kind",
+      "bin": "invalid_resource_kind.bin",
+      "record_kind": "ResourceRequest",
+      "expected_errors": [
+        "InvalidTag"
+      ],
+      "reason": "The kind 4 of a file is unknown; only 0 (image) to 3 (video) are valid.",
+      "byte_length": 38,
+      "sha256": "ad2ad652dd8f349a6706af29a02de601bc8264999f0c96d744165b9bf543fc32"
+    },
+    {
+      "name": "invalid_resource_part",
+      "bin": "invalid_resource_part.bin",
+      "record_kind": "ResourceEvent",
+      "expected_errors": [
+        "InvalidTag"
+      ],
+      "reason": "The part 4 of a file is unknown; only 0 (answer) to 3 (failure) are valid.",
+      "byte_length": 17,
+      "sha256": "def080c67ed509ce243e63839bfe90315a8336cc78b9526f05b2e41abd46b29f"
+    },
+    {
+      "name": "invalid_resource_failure",
+      "bin": "invalid_resource_failure.bin",
+      "record_kind": "ResourceEvent",
+      "expected_errors": [
+        "InvalidTag"
+      ],
+      "reason": "The reason 3 is unknown; only 0 (no answer) to 2 (too large) are valid.",
+      "byte_length": 18,
+      "sha256": "1e560e522e4072e41f228f270685e93eab7d182a39ece29be132c47258d90302"
     },
     {
       "name": "invalid_element_state",

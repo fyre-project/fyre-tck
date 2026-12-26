@@ -414,6 +414,11 @@ class WireEncoder:
         self.write_u64(activated["tab_id"])
         self.write_u64(activated["node_id"])
 
+    def write_refreshed(self, refreshed: dict[str, Any]) -> None:
+        self.write_u64(refreshed["tab_id"])
+        self.write_u64(refreshed["node_id"])
+        self.write_bool(refreshed["has_waited"])
+
     def write_file_offer(self, file: dict[str, Any]) -> None:
         self.write_u64(file["id"])
         self.write_u64(file["tab_id"])
@@ -1389,6 +1394,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
     add_bundle("host_event_resource", "ResourceEvent", WireEncoder.write_resource_event, parts, event_kind=21)
     activated = {"tab_id": 1, "node_id": 21}
     add_valid("host_event_activated", "Activated", encode(WireEncoder.write_activated, activated), activated, event_kind=22)
+    add_bundle("host_event_refreshed", "Refreshed", WireEncoder.write_refreshed, [{**activated, "has_waited": has_waited} for has_waited in (True, False)], event_kind=23)
 
     # -----------------------------------------------------------------------
     # Everything else that a client sends
@@ -8801,6 +8807,98 @@ def generate_hover_suite(out_dir: Path) -> dict[str, Any]:
     return doc
 
 
+def generate_refresh_suite(out_dir: Path) -> dict[str, Any]:
+    app = "https://app.example"
+    scenarios: list[dict[str, Any]] = []
+
+    def pulled_down(name: str, row: str) -> str:
+        return tag("List", {"id": name, "style": "refreshable()"}, tag("Text", {"id": row}, "A row"))
+
+    views = pulled_down("mails", "mail") + pulled_down("news", "headline") + tag("Text", {"id": "clock"}, "12:00") + tag("Button", {"id": "button"}, "A button")
+    vml = f"<vml><body>{tag('VStack', {}, views)}</body></vml>"
+
+    # What happens, one after the other
+    def client(event_kind: int, **fields: Any) -> dict[str, Any]:
+        return {"client_gets": {"event_kind": event_kind, **fields}}
+
+    def is_done(name: str = "mails", has_waited: bool = True) -> dict[str, Any]:
+        return client(23, id=name, has_waited=has_waited)
+
+    nobody_waits = is_done(has_waited=False)
+    new_mail, new_time = client(1, changes="mail"), client(1, changes="clock")
+
+    # What somebody does. After that, `spins` has a spinner.
+    def step(action: dict[str, Any], *expected: dict[str, Any], spins: tuple[str, ...] = ()) -> dict[str, Any]:
+        return {**action, "expected": list(expected), "spins": list(spins)}
+
+    def waits(promise: str, name: str = "mails", throws: str | None = None) -> dict[str, Any]:
+        return {"script": "event.waitUntil", "id": name, "promise": promise, "throws": throws}
+
+    def settles(promise: str, has_worked: bool = True) -> dict[str, Any]:
+        return {"script": "promise.settled", "promise": promise, "has_worked": has_worked}
+
+    def pulls(name: str, *expected: dict[str, Any], calls: tuple[dict[str, Any], ...] = (), spins: tuple[str, ...] = ("mails",)) -> dict[str, Any]:
+        action = {"user": "pulls", "id": name, **({"calls": list(calls)} if calls else {})}
+        return step(action, {"page_hears": "refresh", "id": name}, *expected, spins=spins)
+
+    def add(name: str, description: str, *steps: dict[str, Any]) -> None:
+        scenarios.append({"id": name, "description": description, "steps": list(steps)})
+
+    change_mail, change_time = ({"script": "setAttribute", "id": name, "name": "title", "value": "New"} for name in ("mail", "clock"))
+    spinning, both, ended = ("mails",), ("mails", "news"), "InvalidStateError"
+
+    # A script calls `waitUntil`
+    add("one_promise", "The spinner stays until it has ended, whatever changes on the page, and however long that takes.",
+        pulls("mails", calls=(waits("a"),)), step(change_mail, new_mail, spins=spinning), step(change_time, new_time, spins=spinning),
+        step({"time_passes_ms": 60_000}, spins=spinning), step(settles("a"), is_done()))  # fmt: skip
+    add("a_promise_that_fails", "It has ended, too.", pulls("mails", calls=(waits("a"),)), step(settles("a", has_worked=False), is_done()))
+    add("a_promise_that_has_ended", "The page already had everything.", pulls("mails", is_done(), calls=(waits("a"), settles("a")), spins=()))
+    add("several_promises", "The last one counts. As long as one of them runs, a script can call `waitUntil` again.",
+        pulls("mails", calls=(waits("a"), waits("b"))), step(settles("a"), spins=spinning), step(waits("c"), spins=spinning),
+        step(settles("b"), spins=spinning), step(settles("c"), is_done()))  # fmt: skip
+    add("after_the_last_promise", "The event is over, so nobody can wait for it any more.",
+        pulls("mails", calls=(waits("a"),)), step(settles("a"), is_done()), step(waits("b", throws=ended)))  # fmt: skip
+    add("a_second_time", "Each event has its own promises.",
+        pulls("mails", calls=(waits("a"),)), step(settles("a"), is_done()), pulls("mails", calls=(waits("b"),)), step(settles("b"), is_done()))  # fmt: skip
+    add("two_lists", "Each of them has its own spinner.",
+        pulls("mails", calls=(waits("a"),)), pulls("news", calls=(waits("b", "news"),), spins=both), step(settles("a"), is_done(), spins=("news",)),
+        step(waits("c", throws=ended), spins=("news",)), step(settles("b"), is_done("news")))  # fmt: skip
+    add("the_last_change", "The script shows the new mails when it has them. That comes first.",
+        pulls("mails", calls=(waits("a"),)), step({"user": "taps", "id": "button", "calls": [settles("a"), change_mail]}, new_mail, is_done()))  # fmt: skip
+
+    # No script calls it
+    add("nobody_waits", "The client hears that at once. The spinner goes when something in the list changes, and not with another change of the page.",
+        pulls("mails", nobody_waits), step(change_time, new_time, spins=spinning), step(change_mail, new_mail))  # fmt: skip
+    add("nothing_changes", "The spinner goes 1.5 seconds after the user has let go.",
+        pulls("mails", nobody_waits), step({"time_passes_ms": 1400}, spins=spinning), step({"time_passes_ms": 100}))  # fmt: skip
+    add("a_change_during_the_event", "The list has changed already when the client hears that nobody waits.", pulls("mails", new_mail, nobody_waits, calls=(change_mail,), spins=()))
+    add("too_late", "A script has to call `waitUntil` while it hears the event.", pulls("mails", nobody_waits), step(waits("a", throws=ended), spins=spinning), step(change_mail, new_mail))
+
+    # What comes in between
+    asks_user = client(3, kind=1, origin=app, message="Really?", default_text="")
+    add("a_dialog", "The script goes on after the answer, and can still call `waitUntil`.",
+        pulls("mails", asks_user, calls=({"script": "confirm"},)), step({"user": "answers", "accepted": True, "calls": [waits("a")]}, spins=spinning),
+        step(settles("a"), is_done()))  # fmt: skip
+    next_page = client(2, kind=0, url=f"{app}/next", entry_index=1, presentation_hint=0, is_restored=False, source=None)
+    add("another_page", "Nobody waits any more. The user can come back later, and then nothing spins.",
+        pulls("mails", calls=(waits("a"),)),
+        step({"app": "opens", "url": f"{app}/next", "presentation_hint": 0}, {"server_gets": {"method": "GET", "url": f"{app}/next"}}, next_page, is_done()),
+        step({"user": "goes_back", "by": 1}, client(2, kind=0, url=f"{app}/mail", entry_index=0, presentation_hint=0, is_restored=True, source=None)), step(settles("a")))  # fmt: skip
+    add("the_window_closes", "Nothing comes after the end of the tab.", pulls("mails", calls=(waits("a"),)), step({"client": "closes_the_window"}, client(16)))
+
+    doc = {
+        "schema_version": 1,
+        "spec_version": CLIENT_SPEC_VERSION,
+        "description": "How long a spinner stays after the user has pulled a view down: `event.waitUntil(promise)` of `refresh`, and `CRANE_EVENT_REFRESHED` (VML 6.2, SPEC.md Section 4.2).",
+        "url": f"{app}/mail",
+        "vml": vml,
+        "scenarios_description": "Each one is about one tab, which shows `url`. The user `pulls` the view `id` down, and the client sends `refresh` as a `custom_event`. `calls` is what a script of the page does while it hears this event, the `click`, or the answer to its dialog. `event.waitUntil` is a call for the last `refresh` of the element `id`, with a `promise` that has a name here, and `throws` is the exception, or null. `promise.settled` says that this promise has ended: it has worked, or not. With `setAttribute`, a script changes something that the user can see. The client gets that as a commit, and `changes` names the element. `expected` lists what happens after each step, one after the other. In CRANE_EVENT_REFRESHED (`event_kind` 23), `id` is that of the element that `node_id` names. `spins` is for a client: these views have a spinner after the step. A tap on a button also has an end (CRANE_EVENT_ACTIVATED), which is not in here.",
+        "scenarios": scenarios,
+    }
+    write_json(out_dir / "events" / "refresh.json", doc)
+    return doc
+
+
 def generate_fonts_suite(out_dir: Path) -> dict[str, Any]:
     app = "https://app.example/"
     brand, light, wrong = app + "brand.ttf", app + "light.ttf", app + "brand.png"
@@ -14783,6 +14881,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
     style_event_names_doc = generate_style_event_names_suite(out_dir)
     hover_doc = generate_hover_suite(out_dir)
     fonts_doc = generate_fonts_suite(out_dir)
+    refresh_doc = generate_refresh_suite(out_dir)
     vml_docs = generate_vml_suite(out_dir)
     control_values_doc = generate_control_values(out_dir)
     form_docs = generate_forms(out_dir)
@@ -14825,6 +14924,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "style_event_name_cases": len(style_event_names_doc["cases"]),
         "hover_scenarios": len(hover_doc["scenarios"]),
         "font_scenarios": len(fonts_doc["scenarios"]),
+        "refresh_scenarios": len(refresh_doc["scenarios"]),
         "boolean_cases": len(vml_docs["booleans"]),
         "raw_text_cases": len(vml_docs["raw_text"]),
         "page_body_cases": len(vml_docs["pages"]),

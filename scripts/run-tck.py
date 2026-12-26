@@ -581,6 +581,9 @@ class StrictWireDecoder:
     def read_activated(self) -> dict[str, Any]:
         return {"tab_id": self.read_u64(), "node_id": self.read_u64()}
 
+    def read_refreshed(self) -> dict[str, Any]:
+        return {"tab_id": self.read_u64(), "node_id": self.read_u64(), "has_waited": self.read_bool()}
+
     def read_file_offer(self) -> dict[str, Any]:
         return {
             "id": self.read_u64(),
@@ -811,6 +814,7 @@ RECORD_READERS = {
     "BeforeUnload": StrictWireDecoder.read_before_unload,
     "TabDestroyed": StrictWireDecoder.read_tab_destroyed,
     "Activated": StrictWireDecoder.read_activated,
+    "Refreshed": StrictWireDecoder.read_refreshed,
     "FileOffer": StrictWireDecoder.read_file_offer,
     "FileProgress": StrictWireDecoder.read_file_progress,
     "ResourceEvent": StrictWireDecoder.read_resource_event,
@@ -1959,6 +1963,9 @@ const Step = struct {
     /// The name of a view transition, and its types
     transition: []const u8 = "",
     types: []const []const u8 = &.{},
+    /// The name of a promise that a script gives to `waitUntil`, and the exception that it gets instead
+    promise: []const u8 = "",
+    throws: ?[]const u8 = null,
     // Only with a scroll view
     value: ?[]const u8 = null,
     scrolled_to: ?f64 = null,
@@ -2010,8 +2017,9 @@ const App = struct {
     answers_later: bool = false,
     /// With `steps`, the client also notes when a page begins to load, and at which entry. This is the last index of each key.
     places: std.StringHashMapUnmanaged(i32) = .empty,
-    /// The number that the engine has given to each view transition
+    /// The number that the engine has given to each view transition, and to each promise
     transitions: std.StringHashMapUnmanaged([]const u8) = .empty,
+    promises: std.StringHashMapUnmanaged([]const u8) = .empty,
     /// The client also writes down which element gets another attribute.
     shows_changes: bool = false,
     /// The IDs of the elements that were clicked. If there are any, a navigation event also has the one that has led there.
@@ -2137,11 +2145,12 @@ const App = struct {
         };
         const is_click = std.mem.eql(u8, event.name, "click");
         const is_stopped = is_click and self.stops_clicks;
+        const is_about_an_element = is_click or std.mem.eql(u8, event.name, "refresh");
         for (self.events) |name| if (std.mem.eql(u8, event.name, name)) {
-            const id = if (is_click) self.nameOf(event.node_id) catch @panic("an unknown element") else null;
+            const id = if (is_about_an_element) self.nameOf(event.node_id) catch @panic("an unknown element") else null;
             self.noteWith(.{ .emit_null_optional_fields = false }, .{ .page_hears = event.name, .id = id });
         };
-        if (is_click) self.runCalls();
+        if (is_about_an_element) self.runCalls();
         return is_stopped;
     }
 
@@ -2265,6 +2274,10 @@ const App = struct {
             },
             22 => if (self.answers_later) {
                 self.note(.{ .client_gets = .{ .event_kind = kind, .id = self.clicked.?.get((try dec.readActivated()).node_id).? } });
+            },
+            23 => {
+                const refreshed = try dec.readRefreshed();
+                self.note(.{ .client_gets = .{ .event_kind = kind, .id = self.clicked.?.get(refreshed.node_id).?, .has_waited = refreshed.has_waited } });
             },
             else => {},
         }
@@ -2419,6 +2432,18 @@ const App = struct {
         capi.crane_mock_host_emit_dialog(self.host, .fromSlice(enc.buf.items));
     }
 
+    /// A script calls `waitUntil` of the last `refresh` of an element.
+    fn waitUntil(self: *App, step: *const Step) !void {
+        var response: capi.COwnedBytes = undefined;
+        const status = capi.crane_mock_host_run_script(self.host, self.tab_id, try self.withId(step.id.?), .fromSlice("event.waitUntil"), .{}, &response);
+        try std.testing.expectEqual(.ok, status);
+        defer capi.crane_bytes_free(response);
+        var dec = wire.Decoder.init(response.ptr.?[0..response.len]);
+        const result = try dec.readCallResponse(self.arena);
+        if (step.throws) |name| return std.testing.expectEqualStrings(name, result.@"error".name);
+        try self.promises.put(self.arena, step.promise, result.value);
+    }
+
     /// Changes the address of the form, and returns it.
     fn formTo(self: *App, url: []const u8) !types.SubtreeNode {
         const form_node = try self.form();
@@ -2450,6 +2475,8 @@ const App = struct {
             if (std.mem.eql(u8, name, "submit")) return self.run(try self.withId(step.id.?), name, &.{});
             if (std.mem.eql(u8, name, "setAttribute")) return self.setAttribute(try self.withId(step.id.?), "title", "New");
             if (std.mem.eql(u8, name, "confirm")) return self.openDialog();
+            if (std.mem.eql(u8, name, "event.waitUntil")) return self.waitUntil(step);
+            if (std.mem.eql(u8, name, "promise.settled")) return self.run(0, name, &.{self.promises.get(step.promise).?});
             if (std.mem.eql(u8, name, "remove")) {
                 self.removed = try self.withId(step.id.?);
                 return self.change(.{ .remove_node = self.removed });
@@ -2468,7 +2495,7 @@ const App = struct {
             const result = capi.crane_mock_host_send_body(host, self.request, .fromSlice(step.body), @intFromEnum(step.ending));
             return std.testing.expectEqualStrings(step.result, @tagName(result));
         }
-        const Action = enum { taps, types, scrolls, chooses_a_tab, opens, follows_a_link, sends_the_form, goes_back, goes_to_another_stack, reloads, retries, retries_the_file, closes_the_window, goes_through_the_history, answers, opens_a_tab, names_a_place, refuses_the_file, says_that_memory_is_critical, stops };
+        const Action = enum { taps, pulls, types, scrolls, chooses_a_tab, opens, follows_a_link, sends_the_form, goes_back, goes_to_another_stack, reloads, retries, retries_the_file, closes_the_window, goes_through_the_history, answers, opens_a_tab, names_a_place, refuses_the_file, says_that_memory_is_critical, stops };
         switch (std.meta.stringToEnum(Action, step.user orelse step.app orelse step.client.?).?) {
             .types => if (step.text.len > 0) {
                 self.edits += 1;
@@ -2490,6 +2517,10 @@ const App = struct {
             .taps => {
                 self.stops_clicks, self.calls = .{ step.stopped, step.calls };
                 try self.dispatch(.{ .activate = self.withId(step.id.?) catch self.removed });
+            },
+            .pulls => {
+                self.calls = step.calls;
+                try self.dispatch(.{ .custom_event = .{ .node_id = try self.withId(step.id.?), .name = "refresh", .detail_json = null, .is_from_user = true } });
             },
             .sends_the_form => try self.dispatch(.{ .activate = (try self.formTo(step.url)).children[0].id }),
             // With several stacks, the client names the entries.
@@ -2765,6 +2796,27 @@ test "fyre-tck when a click is over" {
         for ([_][]const u8{ "/mail", "/orders", "/help", "/search" }) |path| try app.serve(path);
         try app.openPages(&.{.{ .url = suite.url }}, true);
         app.answers_later = true;
+        app.play(scenario.steps) catch {
+            failures += 1;
+            std.debug.print("in {s}\n", .{scenario.id});
+        };
+    }
+    try std.testing.expectEqual(0, failures);
+}
+
+test "fyre-tck how long a page needs after the user has pulled it down" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const suite = try parse(struct { url: []const u8, vml: []const u8, scenarios: []const struct { id: []const u8, steps: []const Step } }, arena, "refresh.json");
+    var failures: usize = 0;
+    for (suite.scenarios) |scenario| {
+        errdefer std.debug.print("in {s}\n", .{scenario.id});
+        var app = App{ .arena = arena, .page = suite.vml, .events = &.{"refresh"}, .clicked = .empty, .shows_changes = true };
+        try app.start(&.{site});
+        defer capi.crane_mock_host_destroy(app.host);
+        for ([_][]const u8{ "/mail", "/next" }) |path| try app.serve(path);
+        try app.openPages(&.{.{ .url = suite.url }}, false);
         app.play(scenario.steps) catch {
             failures += 1;
             std.debug.print("in {s}\n", .{scenario.id});
@@ -3614,7 +3666,10 @@ def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str
         control_values = repo_root / "fixtures" / "vml" / "control_values.json"
         shutil.copy2(control_values, tmp_path)
         names = ("own_sites", "leaving", "stacks", "within_a_page", "links", "loading", "taps", "view_transitions", "files")
-        others = ("vss/vss_conformance.json", "vss/policies.json", "security/url_and_injection.json", "security/debug_server.json", "resources/resources.json")
+        others = (
+            "vss/vss_conformance.json", "vss/policies.json", "security/url_and_injection.json", "security/debug_server.json",
+            "resources/resources.json", "events/refresh.json",
+        )  # fmt: skip
         for file in (*others, *(f"navigation/{name}.json" for name in names)):
             shutil.copy2(repo_root / "fixtures" / file, tmp_path)
         for forms_file in (repo_root / "fixtures" / "forms").glob("*.json"):
@@ -3679,6 +3734,7 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
         "events/style_event_names.json",
         "events/hover.json",
         "events/fonts.json",
+        "events/refresh.json",
         "vml/boolean_attributes.json",
         "vml/raw_text.json",
         "vml/page_body.json",

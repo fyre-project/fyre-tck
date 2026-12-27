@@ -235,11 +235,11 @@
       "value_is_secret": false,
       "min_attributes": [
         "min",
-        "lowerBound"
+        "Minimum"
       ],
       "max_attributes": [
         "max",
-        "upperBound"
+        "Maximum"
       ],
       "step_attributes": [
         "step"
@@ -740,6 +740,6 @@
       "value": "Use at least {minlength} characters. There are only {length}."
     }
   ],
-  "byte_length": 3280,
-  "sha256": "bc1bbd79fe2292b0e59c926726b57936283ba8b1d273fab172ca94fb0c6d8a2d"
+  "byte_length": 3274,
+  "sha256": "1649dd06d872781033348fabe071b2a966337d3993c410506b1928b35add25ca"
 }

@@ -1606,8 +1606,8 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 control_state_schema=4,
                 value_attributes=["value"],
                 # `in="0...100"` holds both ends
-                min_attributes=["min", "lowerBound"],
-                max_attributes=["max", "upperBound"],
+                min_attributes=["min", "Minimum"],
+                max_attributes=["max", "Maximum"],
                 step_attributes=["step"],
                 # The range without any of them
                 default_min="0",
@@ -9656,8 +9656,8 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
             "tag_name": "Slider",
             "control_state_schema": 4,
             "value_attributes": ["value"],
-            "min_attributes": ["min", "lowerBound"],
-            "max_attributes": ["max", "upperBound"],
+            "min_attributes": ["min", "Minimum"],
+            "max_attributes": ["max", "Maximum"],
             "step_attributes": ["step"],
             "default_min": "0",
             "default_max": "1",
@@ -9785,7 +9785,7 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<Stepper min="2"/>', gives(number(2.0, 2.0))),
         ('<Slider min="-2" max="2" step="0.5"/>', gives(number(-2.0, -2.0, 2.0, 0.5))),
         ('<Slider value="" min="1" max="5"/>', gives(number(1.0, 1.0, 5.0))),
-        ('<Slider value=" 42.5 " lowerBound="1" upperBound="1e2"/>', gives(number(42.5, 1.0, 100.0))),
+        ('<Slider value=" 42.5 " Minimum="1" Maximum="1e2"/>', gives(number(42.5, 1.0, 100.0))),
         ('<Slider value="loud" min="1" max="5"/>', gives(number(1.0, 1.0, 5.0), warning("Slider", "value", "loud", "1"))),
         ('<Stepper value="NaN"/>', gives(number(0.0), warning("Stepper", "value", "NaN", "0"))),
         ('<Stepper value="Infinity"/>', gives(number(0.0), warning("Stepper", "value", "Infinity", "0"))),
@@ -9796,7 +9796,7 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ("<Slider/>", gives(number(0.0, 0.0, 1.0))),
         ('<Slider value="7"/>', gives(number(1.0, 0.0, 1.0))),
         ('<Slider value="7" max="10"/>', gives(number(7.0, 0.0, 10.0))),
-        ('<Slider value="0.5" min="0.25" lowerBound="NaN" max=""/>', gives(number(0.5, 0.25, 1.0))),
+        ('<Slider value="0.5" min="0.25" Minimum="NaN" max=""/>', gives(number(0.5, 0.25, 1.0))),
         ('<Slider value="2" min="3"/>', gives(number(2.0, 1.0, 3.0), warning("Slider", "min", "3"))),
         (
             '<Slider id="volume" value="0.5" min="NaN" max="loud" step="a"/>',
@@ -9816,9 +9816,9 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<Slider value="-1" min="0" max="10"/>', gives(number(0.0, 0.0, 10.0))),
         ('<Slider value="10" min="0" max="10"/>', gives(number(10.0, 0.0, 10.0))),
         ('<Slider value="0.3" min="0" max="1" step="0.25"/>', gives(number(0.3, 0.0, 1.0, 0.25))),
-        ('<Slider lowerBound="2" upperBound="5"/>', gives(number(2.0, 2.0, 5.0))),
-        ('<Slider value="7" lowerBound=" -5.5 " upperBound="5"/>', gives(number(5.0, -5.5, 5.0))),
-        ('<Slider value="7" min="1" lowerBound="0" upperBound="5"/>', gives(number(5.0, 1.0, 5.0))),
+        ('<Slider Minimum="2" Maximum="5"/>', gives(number(2.0, 2.0, 5.0))),
+        ('<Slider value="7" Minimum=" -5.5 " Maximum="5"/>', gives(number(5.0, -5.5, 5.0))),
+        ('<Slider value="7" min="1" Minimum="0" Maximum="5"/>', gives(number(5.0, 1.0, 5.0))),
         ('<Slider value="7" in="0...10"/>', gives(number(1.0, 0.0, 1.0))),
         ('<Slider value="7" max="0...10"/>', gives(number(1.0, 0.0, 1.0), warning("Slider", "max", "0...10"))),
         (
@@ -11161,7 +11161,7 @@ def form_data_cases() -> list[dict[str, Any]]:
             "a_range_with_the_names_of_swiftui",
             "4.10.5.1.13",
             "The two ends can also have the names of SwiftUI.",
-            '<Slider name="a" value="120" lowerBound="0" upperBound="100"/>',
+            '<Slider name="a" value="120" Minimum="0" Maximum="100"/>',
             "a=100",
             html=None,
             note='A browser needs `min="0"` and `max="100"` for it, and then sends the same.',
@@ -15177,7 +15177,7 @@ def form_elements() -> list[dict[str, Any]]:
     def control(tag_name: str, schema: int, *attributes: str, **more: Any) -> dict[str, Any]:
         return {"tag_name": tag_name, "form_role": 2, "control_state_schema": schema, "value_attributes": attributes, **more}
 
-    a_range = {"min_attributes": ["min", "lowerBound"], "max_attributes": ["max", "upperBound"], "step_attributes": ["step"]}
+    a_range = {"min_attributes": ["min", "Minimum"], "max_attributes": ["max", "Maximum"], "step_attributes": ["step"]}
     of_days = {"min_attributes": ["start", "min"], "max_attributes": ["end", "max"]}
     shown = [
         state("day_only", "displayedComponents", "date"),

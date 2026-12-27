@@ -4275,7 +4275,7 @@ class TestWireGoldenFixtures(unittest.TestCase):
         self.assertEqual(
             ranges,
             {
-                "Slider": (["min", "lowerBound"], ["max", "upperBound"], ["step"]),
+                "Slider": (["min", "Minimum"], ["max", "Maximum"], ["step"]),
                 "RatingControl": ([], ["MaxRating"], []),
             },
         )

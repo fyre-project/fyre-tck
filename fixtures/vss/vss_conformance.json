@@ -1648,6 +1648,23 @@
         "expects_diagnostic": true,
         "diagnostic": "FYRE-MOD-003"
       }
+    },
+    {
+      "id": "attribute_names_with_signs",
+      "description": "A selector finds an attribute whose name has signs that an identifier of a stylesheet does not have, written with an escape.",
+      "vml": "<VStack>\n  <Button id=\"b-click\" @click=\"save\">A</Button>\n  <Button id=\"b-more\" x-on:click.prevent #item>B</Button>\n  <Button id=\"b-none\">C</Button>\n</VStack>\n",
+      "vss": "Button[\\@click] { opacity(0.4); }\nButton[x-on\\:click\\.prevent] { opacity(0.6); }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "b-click": [
+            "opacity(0.4)"
+          ],
+          "b-more": [
+            "opacity(0.6)"
+          ],
+          "b-none": []
+        }
+      }
     }
   ]
 }

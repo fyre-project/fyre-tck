@@ -3708,6 +3708,18 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
             expects_diagnostic=True,
             diagnostic="FYRE-MOD-003",
         ),
+        case(
+            "attribute_names_with_signs",
+            "A selector finds an attribute whose name has signs that an identifier of a stylesheet does not have, written "
+            "with an escape.",
+            [
+                '<Button id="b-click" @click="save">A</Button>',
+                '<Button id="b-more" x-on:click.prevent #item>B</Button>',
+                '<Button id="b-none">C</Button>',
+            ],
+            "Button[\\@click] { opacity(0.4); }\nButton[x-on\\:click\\.prevent] { opacity(0.6); }\n",
+            {"b-click": ["opacity(0.4)"], "b-more": ["opacity(0.6)"], "b-none": []},
+        ),
     ]
 
 
@@ -9648,6 +9660,29 @@ def generate_vml_suite(out_dir: Path) -> dict[str, Any]:
             '<Text style="bold()\nitalic().padding\r\n(\t8)"/>',
             ("Text", {"style": "bold() italic().padding ( 8)"}),
         ),
+        attributes(
+            "names_with_signs",
+            "A name can have every character except those that end it: white space, control characters, `\"`, `'`, `<`, "
+            "`>`, `/` and `=` (Section 9).",
+            '<VStack x-data="{ open: false }"><Button @click="open = !open" @keydown.enter.prevent #item :key="k" '
+            '[title]="t" x-on:click.prevent="go" *if="1">Details</Button></VStack>',
+            ("VStack", {"x-data": "{ open: false }"}),
+            (
+                "Button",
+                {
+                    "@click": "open = !open",
+                    "@keydown.enter.prevent": "",
+                    "#item": "",
+                    ":key": "k",
+                    "[title]": "t",
+                    "x-on:click.prevent": "go",
+                    "*if": "1",
+                },
+            ),
+        ),
+        attributes("name_with_signs_twice", "Such a name is also there once.", '<Button @click="a" @click="b"/>'),
+        attributes("sign_that_ends_a_name", "A quote ends a name, and no value comes after it.", '<Button a"b/>'),
+        attributes("element_name_with_a_sign", "The name of an element has no such signs.", "<@Button/>"),
     ]
     write_json(out_dir / "vml" / "attributes.json", {
         "schema_version": 1,
@@ -10425,9 +10460,10 @@ COMES_BACK_LATER = {"user": "comes_back_later"}
 
 
 def script_case(name: str, standard: str, description: str, vml: str, script: str, returns: Any, **more: Any) -> dict[str, Any]:
-    """`script` is JavaScript, the content of an `async` function, and `returns` is its result."""
-    more = {"note": None, "url": f"{APP}/page", "differs_in": {}, **more}
-    html = "".join(map(html_of, ElementTree.fromstring(f"<body>{vml}</body>")))
+    """`script` is JavaScript, the content of an `async` function, and `returns` is its result. `html` is only given
+    for a page that Python cannot read."""
+    more = {"note": None, "url": f"{APP}/page", "differs_in": {}, "html": None, **more}
+    html = more["html"] or "".join(map(html_of, ElementTree.fromstring(f"<body>{vml}</body>")))
     lines = [line.removeprefix(" " * 12) for line in script.strip("\n").splitlines()]
     return {
         "name": name,
@@ -15240,6 +15276,24 @@ def form_script_cases() -> list[dict[str, Any]]:
             return found;
             """,
             [["push", f"{APP}/send", [["q", "cats"], ["do", "save"]], True]],
+        ),
+        script_case(
+            "an_attribute_with_signs_in_its_name",
+            "13.1.2.3",
+            "`getAttribute()`, `setAttribute()` and `matches()` take every name that a page can write, such as `@click`.",
+            '<WebForm id="form" action="/send">'
+            '<Button id="save" type="submit" @click="open = !open" #item>Save</Button></WebForm>',
+            r"""
+            const button = document.getElementById("save");
+            const found = [button.getAttribute("@click"), button.getAttribute("#item"), button.matches("[\\@click]")];
+            button.setAttribute("@keyup.enter", "close");
+            button.removeAttribute("@click");
+            const copy = button.cloneNode();
+            return [...found, button.getAttribute("@keyup.enter"), button.matches("[\\@keyup\\.enter=close]"), button.hasAttribute("@click"), copy.getAttribute("@keyup.enter")];
+            """,
+            ["open = !open", "", True, "close", True, False, "close"],
+            html='<form id="form" action="/send">'
+            '<button id="save" type="submit" @click="open = !open" #item>Save</button></form>',
         ),
     ]
 

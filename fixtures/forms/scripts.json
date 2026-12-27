@@ -802,6 +802,29 @@
         ]
       ],
       "differs_in": {}
+    },
+    {
+      "name": "an_attribute_with_signs_in_its_name",
+      "standard": "13.1.2.3",
+      "description": "`getAttribute()`, `setAttribute()` and `matches()` take every name that a page can write, such as `@click`.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><Button id=\"save\" type=\"submit\" @click=\"open = !open\" #item>Save</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><button id=\"save\" type=\"submit\" @click=\"open = !open\" #item>Save</button></form>",
+      "needs": [
+        "scripts"
+      ],
+      "script": "const button = document.getElementById(\"save\");\nconst found = [button.getAttribute(\"@click\"), button.getAttribute(\"#item\"), button.matches(\"[\\\\@click]\")];\nbutton.setAttribute(\"@keyup.enter\", \"close\");\nbutton.removeAttribute(\"@click\");\nconst copy = button.cloneNode();\nreturn [...found, button.getAttribute(\"@keyup.enter\"), button.matches(\"[\\\\@keyup\\\\.enter=close]\"), button.hasAttribute(\"@click\"), copy.getAttribute(\"@keyup.enter\")];",
+      "returns": [
+        "open = !open",
+        "",
+        true,
+        "close",
+        true,
+        false,
+        "close"
+      ],
+      "differs_in": {}
     }
   ]
 }

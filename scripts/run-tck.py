@@ -3782,11 +3782,32 @@ ZIG_ATTRIBUTES_VERIFY = r"""
 const std = @import("std");
 const types = @import("types.zig");
 const vml_parser = @import("vml_parser.zig");
+const vml_serializer = @import("vml_serializer.zig");
 
 const Element = struct { tag_name: []const u8, attributes: std.json.ArrayHashMap([]const u8) };
 const Case = struct { id: []const u8, vml: []const u8, expected: struct { elements: ?[]const Element = null } };
 
-test "fyre-tck attributes without a value are read as the kit says" {
+/// The elements of the document in its order, with all of their attributes
+fn expectElements(allocator: std.mem.Allocator, document: *const types.SubtreeNode, expected: []const Element) !void {
+    var stack: std.ArrayList(*const types.SubtreeNode) = .empty;
+    try stack.append(allocator, document);
+    var found: usize = 0;
+    while (stack.pop()) |node| {
+        var index = node.children.len;
+        while (index > 0) : (index -= 1) try stack.append(allocator, &node.children[index - 1]);
+        if (node.kind != .element and node.kind != .template) continue;
+        try std.testing.expect(found < expected.len);
+        try std.testing.expectEqualStrings(expected[found].tag_name, node.tag_name);
+        try std.testing.expectEqual(expected[found].attributes.map.count(), node.attributes.len);
+        for (node.attributes) |attribute| {
+            try std.testing.expectEqualStrings(expected[found].attributes.map.get(attribute.key).?, attribute.value);
+        }
+        found += 1;
+    }
+    try std.testing.expectEqual(expected.len, found);
+}
+
+test "fyre-tck attributes are read and written as the kit says" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const allocator = arena.allocator();
@@ -3801,23 +3822,11 @@ test "fyre-tck attributes without a value are read as the kit says" {
             continue;
         };
         const expected = case.expected.elements orelse return error.TheParserTookIt;
-        // In the order of the document
-        var stack: std.ArrayList(*const types.SubtreeNode) = .empty;
-        try stack.append(allocator, &document);
-        var found: usize = 0;
-        while (stack.pop()) |node| {
-            var index = node.children.len;
-            while (index > 0) : (index -= 1) try stack.append(allocator, &node.children[index - 1]);
-            if (node.kind != .element and node.kind != .template) continue;
-            try std.testing.expect(found < expected.len);
-            try std.testing.expectEqualStrings(expected[found].tag_name, node.tag_name);
-            try std.testing.expectEqual(expected[found].attributes.map.count(), node.attributes.len);
-            for (node.attributes) |attribute| {
-                try std.testing.expectEqualStrings(expected[found].attributes.map.get(attribute.key).?, attribute.value);
-            }
-            found += 1;
-        }
-        try std.testing.expectEqual(expected.len, found);
+        try expectElements(allocator, &document, expected);
+        // The engine writes the page so that it says the same.
+        const written = try vml_serializer.serialize(allocator, &document);
+        const again = try vml_parser.parseRaw(allocator, written, null, &next_id);
+        try expectElements(allocator, &again, expected);
     }
 }
 """

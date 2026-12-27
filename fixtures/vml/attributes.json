@@ -223,6 +223,57 @@
           }
         ]
       }
+    },
+    {
+      "id": "names_with_signs",
+      "description": "A name can have every character except those that end it: white space, control characters, `\"`, `'`, `<`, `>`, `/` and `=` (Section 9).",
+      "vml": "<VStack x-data=\"{ open: false }\"><Button @click=\"open = !open\" @keydown.enter.prevent #item :key=\"k\" [title]=\"t\" x-on:click.prevent=\"go\" *if=\"1\">Details</Button></VStack>",
+      "expected": {
+        "elements": [
+          {
+            "tag_name": "VStack",
+            "attributes": {
+              "x-data": "{ open: false }"
+            }
+          },
+          {
+            "tag_name": "Button",
+            "attributes": {
+              "@click": "open = !open",
+              "@keydown.enter.prevent": "",
+              "#item": "",
+              ":key": "k",
+              "[title]": "t",
+              "x-on:click.prevent": "go",
+              "*if": "1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "name_with_signs_twice",
+      "description": "Such a name is also there once.",
+      "vml": "<Button @click=\"a\" @click=\"b\"/>",
+      "expected": {
+        "error": "not well-formed"
+      }
+    },
+    {
+      "id": "sign_that_ends_a_name",
+      "description": "A quote ends a name, and no value comes after it.",
+      "vml": "<Button a\"b/>",
+      "expected": {
+        "error": "not well-formed"
+      }
+    },
+    {
+      "id": "element_name_with_a_sign",
+      "description": "The name of an element has no such signs.",
+      "vml": "<@Button/>",
+      "expected": {
+        "error": "not well-formed"
+      }
     }
   ]
 }

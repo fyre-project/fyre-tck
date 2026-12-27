@@ -1014,7 +1014,7 @@ class StyleModel:
     }
 
     def __init__(self, case: dict[str, Any]) -> None:
-        self.root = ElementTree.fromstring(case["vml"])
+        self.root = read_vml(case["vml"])
         self.parents = {child: element for element in self.root.iter() for child in element}
         device = MediaModel({"profile": {}, "window": None})
         self.vss = case["vss"] or ""
@@ -1196,13 +1196,13 @@ class StyleModel:
         if re.match(r":(?!not\()", conditions):
             return self.matches_pseudo_class(element, conditions[1:])
         for css_class, negation, name, prefix in re.findall(
-            r"""\.([\w-]+)|(:not\()?\[([\w-]+)(?:\^="([^"]*)")?\]\)?""", conditions
+            r"""\.([\w-]+)|(:not\()?\[((?:[\w-]|\\.)+)(?:\^="([^"]*)")?\]\)?""", conditions
         ):
             if css_class:
                 if css_class not in element.get("class", "").split():
                     return False
                 continue
-            value = self.attribute(element, name)
+            value = self.attribute(element, re.sub(r"\\(.)", r"\1", name))
             if (value is not None and value.startswith(prefix)) == bool(negation):
                 return False
         return True
@@ -1433,15 +1433,19 @@ def read_boolean(case: dict[str, Any]) -> tuple[bool, str | None]:
 NAME = r"[A-Za-z_:][\w:.-]*"
 BLANK = r"[ \t\r\n]"
 VALUE = """(?:"[^"<]*"|'[^'<]*')"""
-ATTRIBUTE = re.compile(rf"({NAME})(?:{BLANK}*={BLANK}*({VALUE}))?")
-START_TAG = re.compile(rf"<({NAME})((?:{BLANK}+{NAME}(?:{BLANK}*={BLANK}*{VALUE})?)*){BLANK}*(/?)>")
+# The name of an attribute has every character except those that end it (VML 9).
+ATTRIBUTE_NAME = """[^ \\t\\r\\n"'<>/=\\x00-\\x1f\\x7f-\\x9f]+"""
+ATTRIBUTE = re.compile(rf"({ATTRIBUTE_NAME})(?:{BLANK}*={BLANK}*({VALUE}))?")
+START_TAG = re.compile(rf"<({NAME})((?:{BLANK}+{ATTRIBUTE_NAME}(?:{BLANK}*={BLANK}*{VALUE})?)*){BLANK}*(/?)>")
 
 
 def read_vml(vml: str) -> ElementTree.Element:
-    """The elements of a document. Two things of VML are unknown to Python, so they are written anew first: an attribute
-    can have no value (VML 9), which gets the empty one, and a value keeps its line breaks and tabs (VML 3.3), which get
-    the entity. In a `style` they are white space like any other (VML 11.1). Everything else that the grammar refuses stays
-    as it is, and Python refuses it, too."""
+    """The elements of a document. Some things of VML are unknown to Python, so they are written anew first: an attribute
+    can have no value (VML 9), which gets the empty one, a value keeps its line breaks and tabs (VML 3.3), which get the
+    entity, and a name of an attribute can have signs such as `@`, so it is written with letters until Python has read it.
+    In a `style`, line breaks and tabs are white space like any other (VML 11.1). Everything else that the grammar refuses
+    stays as it is, and Python refuses it, too."""
+    plain, prefix = re.compile(r"[A-Za-z_][\w.-]*"), "written-"
 
     def written_anew(name: str, value: str) -> str:
         lines = value.replace("\r\n", "\n").replace("\r", "\n")
@@ -1450,10 +1454,20 @@ def read_vml(vml: str) -> ElementTree.Element:
         return lines.replace("\n", "&#10;").replace("\t", "&#9;")
 
     def with_values(tag: re.Match[str]) -> str:
-        attributes = "".join(f" {name}={written_anew(name, value) or repr('')}" for name, value in ATTRIBUTE.findall(tag[2]))
+        attributes = ""
+        for name, value in ATTRIBUTE.findall(tag[2]):
+            # The same name is written the same way, so Python still refuses a second one.
+            known = name if plain.fullmatch(name) else prefix + name.encode().hex()
+            attributes += f" {known}={written_anew(name, value) or repr('')}"
         return f"<{tag[1]}{attributes}{tag[3]}>"
 
-    return ElementTree.fromstring(START_TAG.sub(with_values, re.sub(r"^<!doctype [^>]*>", "", vml)))
+    root = ElementTree.fromstring(START_TAG.sub(with_values, re.sub(r"^<!doctype [^>]*>", "", vml)))
+    for element in root.iter():
+        element.attrib = {
+            bytes.fromhex(name.removeprefix(prefix)).decode() if name.startswith(prefix) else name: value
+            for name, value in element.attrib.items()
+        }
+    return root
 
 
 def read_text_list(text: str) -> list[str] | None:
@@ -4882,7 +4896,7 @@ class TestForms(unittest.TestCase):
                 self.assertRegex(case["script"], r"(?m)^return ")
                 # The page is VML, so no script may count on an element of HTML.
                 self.assertNotRegex(case["script"], r"HTMLFormElement|HTMLInputElement|innerHTML|tagName")
-                ids = {element.get("id") for element in ElementTree.fromstring(f"<body>{case['vml']}</body>").iter()}
+                ids = {element.get("id") for element in read_vml(f"<body>{case['vml']}</body>").iter()}
                 self.assertLessEqual(set(re.findall(r'getElementById\("(\w+)"\)', case["script"])), ids)
 
     def test_the_results_fit_together(self) -> None:

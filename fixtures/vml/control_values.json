@@ -49,6 +49,12 @@
           "state_name": "multiple",
           "name": "multiple",
           "value": null
+        },
+        {
+          "state": 5,
+          "state_name": "multiple",
+          "name": "allowsMultipleSelection",
+          "value": "true"
         }
       ]
     },
@@ -60,13 +66,11 @@
       ],
       "min_attributes": [
         "min",
-        "lowerBound",
-        "in"
+        "Minimum"
       ],
       "max_attributes": [
         "max",
-        "upperBound",
-        "in"
+        "Maximum"
       ],
       "step_attributes": [
         "step"
@@ -268,23 +272,23 @@
       }
     },
     {
+      "vml": "<Toggle isOn/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": true
+        },
+        "warnings": []
+      }
+    },
+    {
       "vml": "<Toggle isOn=\"\"/>",
       "expected": {
         "control_state": {
           "kind": "checked",
-          "value": false
+          "value": true
         },
-        "warnings": [
-          {
-            "contains": [
-              "Toggle",
-              "isOn",
-              "",
-              "false"
-            ],
-            "hides": []
-          }
-        ]
+        "warnings": []
       }
     },
     {
@@ -359,6 +363,16 @@
       }
     },
     {
+      "vml": "<Toggle checked/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": true
+        },
+        "warnings": []
+      }
+    },
+    {
       "vml": "<Toggle checked=\"checked\"/>",
       "expected": {
         "control_state": {
@@ -409,23 +423,23 @@
       }
     },
     {
+      "vml": "<CheckBox IsChecked/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": true
+        },
+        "warnings": []
+      }
+    },
+    {
       "vml": "<CheckBox IsChecked=\"\"/>",
       "expected": {
         "control_state": {
           "kind": "checked",
-          "value": false
+          "value": true
         },
-        "warnings": [
-          {
-            "contains": [
-              "CheckBox",
-              "IsChecked",
-              "",
-              "false"
-            ],
-            "hides": []
-          }
-        ]
+        "warnings": []
       }
     },
     {
@@ -499,27 +513,39 @@
       }
     },
     {
+      "vml": "<Section isExpanded/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": true
+        },
+        "warnings": []
+      }
+    },
+    {
       "vml": "<Section isExpanded=\"\"/>",
       "expected": {
         "control_state": {
           "kind": "checked",
           "value": true
         },
-        "warnings": [
-          {
-            "contains": [
-              "Section",
-              "isExpanded",
-              "",
-              "true"
-            ],
-            "hides": []
-          }
-        ]
+        "warnings": []
       }
     },
     {
       "vml": "<TextField/>",
+      "expected": {
+        "control_state": {
+          "kind": "text",
+          "value": "",
+          "selection_start": null,
+          "selection_end": null
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<TextField value/>",
       "expected": {
         "control_state": {
           "kind": "text",
@@ -624,6 +650,19 @@
     },
     {
       "vml": "<List selection=\"inbox, archive\" multiple=\"\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "selection",
+          "values": [
+            "inbox",
+            "archive"
+          ]
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<List selection=\"inbox, archive\" allowsMultipleSelection/>",
       "expected": {
         "control_state": {
           "kind": "selection",
@@ -819,7 +858,7 @@
       }
     },
     {
-      "vml": "<Slider value=\" 42.5 \" lowerBound=\"1\" upperBound=\"1e2\"/>",
+      "vml": "<Slider value=\" 42.5 \" Minimum=\"1\" Maximum=\"1e2\"/>",
       "expected": {
         "control_state": {
           "kind": "numeric",
@@ -1009,7 +1048,7 @@
       }
     },
     {
-      "vml": "<Slider value=\"0.5\" min=\"0.25\" lowerBound=\"NaN\" max=\"\"/>",
+      "vml": "<Slider value=\"0.5\" min=\"0.25\" Minimum=\"NaN\" max=\"\"/>",
       "expected": {
         "control_state": {
           "kind": "numeric",
@@ -1186,7 +1225,7 @@
       }
     },
     {
-      "vml": "<Slider in=\"2...5\"/>",
+      "vml": "<Slider Minimum=\"2\" Maximum=\"5\"/>",
       "expected": {
         "control_state": {
           "kind": "numeric",
@@ -1199,7 +1238,7 @@
       }
     },
     {
-      "vml": "<Slider value=\"7\" in=\" -5.5 ... 5 \"/>",
+      "vml": "<Slider value=\"7\" Minimum=\" -5.5 \" Maximum=\"5\"/>",
       "expected": {
         "control_state": {
           "kind": "numeric",
@@ -1212,7 +1251,7 @@
       }
     },
     {
-      "vml": "<Slider value=\"7\" min=\"1\" in=\"0...5\"/>",
+      "vml": "<Slider value=\"7\" min=\"1\" Minimum=\"0\" Maximum=\"5\"/>",
       "expected": {
         "control_state": {
           "kind": "numeric",
@@ -1225,7 +1264,20 @@
       }
     },
     {
-      "vml": "<Slider value=\"7\" in=\"loud\"/>",
+      "vml": "<Slider value=\"7\" in=\"0...10\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "numeric",
+          "value": 1.0,
+          "min": 0.0,
+          "max": 1.0,
+          "step": null
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Slider value=\"7\" max=\"0...10\"/>",
       "expected": {
         "control_state": {
           "kind": "numeric",
@@ -1238,8 +1290,8 @@
           {
             "contains": [
               "Slider",
-              "in",
-              "loud"
+              "max",
+              "0...10"
             ],
             "hides": []
           }

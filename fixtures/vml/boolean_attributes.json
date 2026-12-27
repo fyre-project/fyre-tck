@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "vml_spec_version": "2.2.0",
-  "description": "Boolean attributes (VML SPEC.md Section 3.4). The client reports a wrong value, unless the attribute holds the value of a control: the engine reports that one (see control_values.json). `value` is null if the attribute is missing. `default` is the value that the element has without an attribute of the kind `explicit`.",
+  "description": "Boolean attributes (VML SPEC.md Section 3.4). The client reports a wrong value, unless the attribute holds the value of a control: the engine reports that one (see control_values.json). `value` is null if the attribute is missing, and an empty text if it has no value. `default` is the value that the element has without an attribute of the kind `explicit`.",
   "cases": [
     {
       "attribute": "disabled",
@@ -278,8 +278,8 @@
       "attribute": "isOn",
       "kind": "explicit",
       "value": "",
-      "expected": false,
-      "diagnostic": "FYRE-ATTR-001",
+      "expected": true,
+      "diagnostic": null,
       "default": false
     },
     {
@@ -407,7 +407,7 @@
       "kind": "explicit",
       "value": "",
       "expected": true,
-      "diagnostic": "FYRE-ATTR-001",
+      "diagnostic": null,
       "default": true
     },
     {
@@ -510,8 +510,8 @@
       "attribute": "isPresented",
       "kind": "explicit",
       "value": "",
-      "expected": false,
-      "diagnostic": "FYRE-ATTR-001",
+      "expected": true,
+      "diagnostic": null,
       "default": false
     },
     {
@@ -534,8 +534,8 @@
       "attribute": "isExpanded",
       "kind": "explicit",
       "value": "",
-      "expected": false,
-      "diagnostic": "FYRE-ATTR-001",
+      "expected": true,
+      "diagnostic": null,
       "default": false
     },
     {
@@ -559,7 +559,7 @@
       "kind": "explicit",
       "value": "",
       "expected": false,
-      "diagnostic": "FYRE-ATTR-001",
+      "diagnostic": null,
       "default": false
     },
     {
@@ -583,7 +583,7 @@
       "kind": "explicit",
       "value": "",
       "expected": false,
-      "diagnostic": "FYRE-ATTR-001",
+      "diagnostic": null,
       "default": false
     },
     {
@@ -607,7 +607,7 @@
       "kind": "explicit",
       "value": "",
       "expected": false,
-      "diagnostic": "FYRE-ATTR-001",
+      "diagnostic": null,
       "default": false
     },
     {
@@ -631,7 +631,7 @@
       "kind": "explicit",
       "value": "",
       "expected": false,
-      "diagnostic": "FYRE-ATTR-001",
+      "diagnostic": null,
       "default": false
     },
     {
@@ -647,7 +647,7 @@
       "kind": "explicit",
       "value": "",
       "expected": true,
-      "diagnostic": "FYRE-ATTR-001",
+      "diagnostic": null,
       "default": true
     }
   ]

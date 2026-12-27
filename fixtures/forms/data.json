@@ -130,13 +130,11 @@
       ],
       "min_attributes": [
         "min",
-        "lowerBound",
-        "in"
+        "Minimum"
       ],
       "max_attributes": [
         "max",
-        "upperBound",
-        "in"
+        "Maximum"
       ],
       "step_attributes": [
         "step"
@@ -153,13 +151,11 @@
       ],
       "min_attributes": [
         "min",
-        "lowerBound",
-        "in"
+        "Minimum"
       ],
       "max_attributes": [
         "max",
-        "upperBound",
-        "in"
+        "Maximum"
       ],
       "step_attributes": [
         "step"
@@ -4211,12 +4207,12 @@
       "differs_in": {}
     },
     {
-      "name": "a_range_in_one_attribute",
+      "name": "a_range_with_the_names_of_swiftui",
       "standard": "4.10.5.1.13",
-      "description": "`in` has both ends of the range.",
+      "description": "The two ends can also have the names of SwiftUI.",
       "note": "A browser needs `min=\"0\"` and `max=\"100\"` for it, and then sends the same.",
       "url": "https://app.example/page",
-      "vml": "<WebForm id=\"form\" action=\"/send\"><Slider name=\"a\" value=\"120\" in=\"0...100\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><Slider name=\"a\" value=\"120\" Minimum=\"0\" Maximum=\"100\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
       "html": null,
       "listeners": [],
       "steps": [

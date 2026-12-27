@@ -130,13 +130,11 @@
       ],
       "min_attributes": [
         "min",
-        "lowerBound",
-        "in"
+        "Minimum"
       ],
       "max_attributes": [
         "max",
-        "upperBound",
-        "in"
+        "Maximum"
       ],
       "step_attributes": [
         "step"
@@ -153,13 +151,11 @@
       ],
       "min_attributes": [
         "min",
-        "lowerBound",
-        "in"
+        "Minimum"
       ],
       "max_attributes": [
         "max",
-        "upperBound",
-        "in"
+        "Maximum"
       ],
       "step_attributes": [
         "step"

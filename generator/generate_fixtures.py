@@ -1606,8 +1606,8 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 control_state_schema=4,
                 value_attributes=["value"],
                 # `in="0...100"` holds both ends
-                min_attributes=["min", "lowerBound", "in"],
-                max_attributes=["max", "upperBound", "in"],
+                min_attributes=["min", "Minimum"],
+                max_attributes=["max", "Maximum"],
                 step_attributes=["step"],
                 # The range without any of them
                 default_min="0",
@@ -2929,7 +2929,7 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
         {"tag_name": "Button", "form_role": 3},
     ]
 
-    # The value of the attribute as XML, and what `attr()` inserts without a type
+    # The value of the attribute as VML writes it, and what `attr()` inserts without a type
     without_type = {
         "whole": ("14", "14"),
         "negative": ("-3", "-3"),
@@ -2959,8 +2959,17 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
         "length": ("16", "16"),
         "string": ("14", '"14"'),
         "color": ("#FF3B30", "#FF3B30"),
-        "ident": ("leading", "leading"),
         "angle": ("45deg", "45deg"),
+    }
+    # A name, and values with code of SwiftUI
+    words = {
+        "color_name": "teal",
+        "color_function": "rgb(255 0 0 / 50%)",
+        "word": "leading",
+        "member": ".teal",
+        "call": ".teal.opacity(0.5)",
+        "color_of_swift": "Color.teal",
+        "list": "[.teal]",
     }
     # The value, and what type(number), type(integer) and type(length) insert. 7 is the fallback.
     numbers = {
@@ -3071,28 +3080,45 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
         case(
             "attr_types",
             "A type can stand in angle brackets, as in CSS, or without them. A bare number is a length.",
-            [f'<Text id="{name}" class="{name}" data-value="{value}">A</Text>' for name, (value, _) in typed.items()]
-            + ['<Text id="any" class="any" data-value=".leading">A</Text>'],
+            [f'<Text id="{name}" class="{name}" data-value="{value}">A</Text>' for name, (value, _) in typed.items()],
             "".join(
                 f".{name} {{ tag(attr(data-value type(<{name}>))); tag(attr(data-value type({name}))); }}\n"
                 for name in typed
-            )
-            + ".any { tag(attr(data-value type(*))); }\n",
-            {name: [f"tag({inserted})"] * 2 for name, (_, inserted) in typed.items()} | {"any": ["tag(.leading)"]},
+            ),
+            {name: [f"tag({inserted})"] * 2 for name, (_, inserted) in typed.items()},
         ),
+        {
+            **case(
+                "attr_with_a_word",
+                "An attribute holds data and no code. A color is one of CSS. The engine writes a word as the dialect writes a value with this name, in SwiftUI with a dot. There is no type for everything else.",
+                [f'<Text id="{name}" data-value="{value}">A</Text>' for name, value in words.items()],
+                "Text { color(attr(data-value type(<color>))); word(attr(data-value type(<ident>))); any(attr(data-value type(*))); opacity(0.5); }\n",
+                {
+                    "color_name": ["color(teal)", "word(.teal)", "opacity(0.5)"],
+                    "color_function": ["color(rgb(255 0 0 / 50%))", "opacity(0.5)"],
+                    "word": ["word(.leading)", "opacity(0.5)"],
+                    "member": ["opacity(0.5)"],
+                    "call": ["opacity(0.5)"],
+                    "color_of_swift": ["opacity(0.5)"],
+                    "list": ["opacity(0.5)"],
+                },
+                expects_diagnostic=True,
+            ),
+            "dialect": "swiftui",
+        },
         case(
             "attr_numbers_are_written_out",
-            "An integer has only digits and a sign. Any other number is inserted without an exponent and with a digit before the point.",
+            "An integer has only digits and a sign. Any other number is inserted without an exponent and with a digit before the point. As an angle, a number is one of degrees.",
             [f'<Text id="{name}" data-value="{value}">A</Text>' for name, (value, *_) in numbers.items()],
-            "Text { number(attr(data-value type(<number>), 7)); integer(attr(data-value type(<integer>), 7)); length(attr(data-value type(<length>), 7)); }\n",
+            "Text { number(attr(data-value type(<number>), 7)); integer(attr(data-value type(<integer>), 7)); length(attr(data-value type(<length>), 7)); angle(attr(data-value type(<angle>), 7)); }\n",
             {
-                name: [f"number({number})", f"integer({integer})", f"length({length})"]
+                name: [f"number({number})", f"integer({integer})", f"length({length})", "angle(7)" if number == "7" else f"angle({number}deg)"]
                 for name, (_, number, integer, length) in numbers.items()
             },
         ),
         case(
             "attr_types_in_a_style_attribute",
-            "XML allows no `<` in an attribute, so the type stands without angle brackets there.",
+            "An attribute holds no `<`, so the type stands without angle brackets there.",
             [
                 f'<Text id="{name}" data-value="{value}" style="tag(attr(data-value type({name})))">A</Text>'
                 for name, (value, _) in typed.items()
@@ -3530,7 +3556,7 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
         ),
         case(
             "checked_follows_the_value",
-            "`:checked` matches a control whose value is true. The manifest says which value counts without an attribute, and instead of one that cannot be read. It also says that `checked` only has to be there.",
+            "`:checked` matches a control whose value is true. The manifest says which value counts without an attribute, and instead of one that cannot be read. It also says that `checked` only has to be there. Without a value, a boolean is true (VML 3.4).",
             [
                 '<Section id="open"/>',
                 '<Section id="closed" isExpanded="false"/>',
@@ -3547,7 +3573,7 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
                 "unknown_value": ["opacity(0.2)"],
                 "off": [],
                 "on": ["opacity(0.2)"],
-                "empty": [],
+                "empty": ["opacity(0.2)"],
                 "present": ["opacity(0.2)"],
             },
             elements=[
@@ -9419,7 +9445,7 @@ def generate_vml_suite(out_dir: Path) -> dict[str, Any]:
             explicit(name, "1", default, True),
             explicit(name, "false", default, False),
             explicit(name, "0", default, False),
-            explicit(name, "", default, default, warning),
+            explicit(name, "", default, True),
             explicit(name, name, default, default, warning),
         ]
         booleans += [explicit(name, value, default, default, warning) for value in unknown_values]
@@ -9427,13 +9453,14 @@ def generate_vml_suite(out_dir: Path) -> dict[str, Any]:
         booleans += [
             explicit(name, "true", False, True),
             explicit(name, "false", False, False),
-            explicit(name, "", False, False, warning),
+            # Only an `aria-` attribute has its default without a value, as WAI-ARIA says.
+            explicit(name, "", False, not name.startswith("aria-")),
         ]
-    booleans += [explicit("animate", "false", True, False), explicit("animate", "", True, True, warning)]
+    booleans += [explicit("animate", "false", True, False), explicit("animate", "", True, True)]
     write_json(out_dir / "vml" / "boolean_attributes.json", {
         "schema_version": 1,
         "vml_spec_version": VML_SPEC_VERSION,
-        "description": "Boolean attributes (VML SPEC.md Section 3.4). The client reports a wrong value, unless the attribute holds the value of a control: the engine reports that one (see control_values.json). `value` is null if the attribute is missing. `default` is the value that the element has without an attribute of the kind `explicit`.",
+        "description": "Boolean attributes (VML SPEC.md Section 3.4). The client reports a wrong value, unless the attribute holds the value of a control: the engine reports that one (see control_values.json). `value` is null if the attribute is missing, and an empty text if it has no value. `default` is the value that the element has without an attribute of the kind `explicit`.",
         "cases": booleans,
     })
 
@@ -9551,6 +9578,66 @@ def generate_vml_suite(out_dir: Path) -> dict[str, Any]:
         "cases": raw_cases,
     })
 
+    def attributes(case_id: str, description: str, vml: str, *elements: tuple[str, dict[str, str]]) -> dict[str, Any]:
+        """Without `elements`, the parser must refuse the document."""
+        found = [{"tag_name": tag_name, "attributes": given} for tag_name, given in elements]
+        return {
+            "id": case_id,
+            "description": description,
+            "vml": vml,
+            "expected": {"elements": found} if elements else {"error": "not well-formed"},
+        }
+
+    email = {"name": "email", "required": ""}
+    attribute_cases = [
+        attributes("at_the_end_of_a_tag", "Its value is an empty text.", '<TextField name="email" required/>', ("TextField", email)),
+        attributes(
+            "before_the_content",
+            "The element has content as always.",
+            '<Toggle name="news" isOn>Send me the news</Toggle>',
+            ("Toggle", {"name": "news", "isOn": ""}),
+        ),
+        attributes(
+            "between_others",
+            "The next name comes after white space.",
+            '<Toggle isOn name="news" disabled/>',
+            ("Toggle", {"isOn": "", "name": "news", "disabled": ""}),
+        ),
+        attributes(
+            "white_space_and_line_breaks",
+            "They can stand before and after every name, and around `=`.",
+            '<TextField\n  required\r\n  name = "email"\tautofocus\n></TextField>',
+            ("TextField", {**email, "autofocus": ""}),
+        ),
+        attributes("empty_value", '`required=""` says the same.', '<TextField name="email" required=""/>', ("TextField", email)),
+        attributes(
+            "a_whole_page",
+            "Also in the elements of the envelope and in the templates of <head>.",
+            '<!doctype swiftui+vml>\n<vml><head><VStack template="launch" hidden><ProgressView/></VStack>'
+            '<script defer src="/app.js"></script></head><body class><WebForm novalidate><TextField name="email" required/>'
+            "</WebForm></body></vml>",
+            ("vml", {}),
+            ("head", {}),
+            ("VStack", {"template": "launch", "hidden": ""}),
+            ("ProgressView", {}),
+            ("script", {"defer": "", "src": "/app.js"}),
+            ("body", {"class": ""}),
+            ("WebForm", {"novalidate": ""}),
+            ("TextField", email),
+        ),
+        attributes("name_twice", "A name is there once.", "<Toggle isOn isOn/>"),
+        attributes("name_twice_once_with_a_value", "Also if one of them has no value.", '<Toggle isOn="false" isOn/>'),
+        attributes("value_without_quotes", "A value is in quotes.", "<TextField name=email/>"),
+        attributes("sign_without_a_value", "After `=` comes a value.", "<TextField required=/>"),
+        attributes("no_white_space", "White space stands before each name.", '<TextField name="email"required/>'),
+    ]
+    write_json(out_dir / "vml" / "attributes.json", {
+        "schema_version": 1,
+        "vml_spec_version": VML_SPEC_VERSION,
+        "description": "An attribute can have no value, and then it is an empty text (VML SPEC.md Sections 3.4 and 9). `elements` lists every element in the order of the document with all of its attributes.",
+        "cases": attribute_cases,
+    })
+
     def page(
         case_id: str,
         description: str,
@@ -9606,7 +9693,7 @@ def generate_vml_suite(out_dir: Path) -> dict[str, Any]:
         "description": "The root of every page is its <body> (client SPEC.md Section 4.2). A client shows only what is in it. `root` is the one in reset_document, and `ops` follow in the next commit. `shown` lists the elements at the top of the page.",
         "cases": pages,
     })
-    return {"booleans": booleans, "raw_text": raw_cases, "pages": pages}
+    return {"booleans": booleans, "raw_text": raw_cases, "attributes": attribute_cases, "pages": pages}
 
 
 def generate_control_values(out_dir: Path) -> dict[str, Any]:
@@ -9624,14 +9711,14 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
             "tag_name": "List",
             "control_state_schema": 3,
             "value_attributes": ["selection"],
-            "state_attributes": [state_attribute("multiple", "multiple")],
+            "state_attributes": [state_attribute("multiple", "multiple"), state_attribute("multiple", "allowsMultipleSelection", "true")],
         },
         {
             "tag_name": "Slider",
             "control_state_schema": 4,
             "value_attributes": ["value"],
-            "min_attributes": ["min", "lowerBound", "in"],
-            "max_attributes": ["max", "upperBound", "in"],
+            "min_attributes": ["min", "Minimum"],
+            "max_attributes": ["max", "Maximum"],
             "step_attributes": ["step"],
             "default_min": "0",
             "default_max": "1",
@@ -9712,16 +9799,20 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<Toggle isOn="false"/>', gives(off)),
         ('<Toggle isOn="0"/>', gives(off)),
         ('<Toggle isOn="False"/>', gives(off)),
-        ('<Toggle isOn=""/>', gives(off, warning("Toggle", "isOn", "", "false"))),
+        # Without a value, it is true, and nobody is warned.
+        ("<Toggle isOn/>", gives(on)),
+        ('<Toggle isOn=""/>', gives(on)),
         ('<Toggle isOn="isOn"/>', gives(off, warning("Toggle", "isOn", "isOn", "false"))),
         ('<Toggle isOn="TRUE"/>', gives(off, warning("Toggle", "isOn", "TRUE", "false"))),
         ('<Toggle id="wifi" isOn="yes"/>', gives(off, warning("Toggle", "wifi", "isOn", "yes", "false"))),
         ('<Toggle checked=""/>', gives(on)),
+        ("<Toggle checked/>", gives(on)),
         ('<Toggle checked="checked"/>', gives(on)),
         ('<Toggle checked="true"/>', gives(on)),
         ('<Toggle checked="false"/>', gives(off)),
         ('<Toggle checked="yes"/>', gives(off, warning("Toggle", "checked", "yes", "false"))),
-        ('<CheckBox IsChecked=""/>', gives(off, warning("CheckBox", "IsChecked", "", "false"))),
+        ("<CheckBox IsChecked/>", gives(on)),
+        ('<CheckBox IsChecked=""/>', gives(on)),
         # The first attribute counts, also if it cannot be read.
         ('<Toggle isOn="false" checked=""/>', gives(off)),
         ('<Toggle isOn="yes" checked=""/>', gives(off, warning("Toggle", "isOn", "yes", "false"))),
@@ -9729,9 +9820,11 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ("<Section/>", gives(on)),
         ('<Section isExpanded="false"/>', gives(off)),
         ('<Section isExpanded="no"/>', gives(on, warning("Section", "isExpanded", "no", "true"))),
-        ('<Section isExpanded=""/>', gives(on, warning("Section", "isExpanded", "", "true"))),
+        ("<Section isExpanded/>", gives(on)),
+        ('<Section isExpanded=""/>', gives(on)),
         # Everything can be a text.
         ("<TextField/>", gives(typed(""))),
+        ("<TextField value/>", gives(typed(""))),
         ('<TextField text="Ada"/>', gives(typed("Ada"))),
         ('<TextField value="" text="Ada"/>', gives(typed(""))),
         ('<TextField value=" NaN "/>', gives(typed(" NaN "))),
@@ -9742,6 +9835,7 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<List selection="inbox"/>', gives(chosen("inbox"))),
         ('<List selection="inbox, archive"/>', gives(chosen("inbox, archive"))),
         ('<List selection="inbox, archive" multiple=""/>', gives(chosen("inbox", "archive"))),
+        ('<List selection="inbox, archive" allowsMultipleSelection/>', gives(chosen("inbox", "archive"))),
         ("<List selection='[\"inbox\", \"archive\"]'/>", gives(chosen("inbox", "archive"))),
         ("<List selection=' [\"a, b\", \"\"] ' multiple=\"\"/>", gives(chosen("a, b", ""))),
         ('<List selection="[]"/>', gives(chosen())),
@@ -9759,7 +9853,7 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<Stepper min="2"/>', gives(number(2.0, 2.0))),
         ('<Slider min="-2" max="2" step="0.5"/>', gives(number(-2.0, -2.0, 2.0, 0.5))),
         ('<Slider value="" min="1" max="5"/>', gives(number(1.0, 1.0, 5.0))),
-        ('<Slider value=" 42.5 " lowerBound="1" upperBound="1e2"/>', gives(number(42.5, 1.0, 100.0))),
+        ('<Slider value=" 42.5 " Minimum="1" Maximum="1e2"/>', gives(number(42.5, 1.0, 100.0))),
         ('<Slider value="loud" min="1" max="5"/>', gives(number(1.0, 1.0, 5.0), warning("Slider", "value", "loud", "1"))),
         ('<Stepper value="NaN"/>', gives(number(0.0), warning("Stepper", "value", "NaN", "0"))),
         ('<Stepper value="Infinity"/>', gives(number(0.0), warning("Stepper", "value", "Infinity", "0"))),
@@ -9770,7 +9864,7 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ("<Slider/>", gives(number(0.0, 0.0, 1.0))),
         ('<Slider value="7"/>', gives(number(1.0, 0.0, 1.0))),
         ('<Slider value="7" max="10"/>', gives(number(7.0, 0.0, 10.0))),
-        ('<Slider value="0.5" min="0.25" lowerBound="NaN" max=""/>', gives(number(0.5, 0.25, 1.0))),
+        ('<Slider value="0.5" min="0.25" Minimum="NaN" max=""/>', gives(number(0.5, 0.25, 1.0))),
         ('<Slider value="2" min="3"/>', gives(number(2.0, 1.0, 3.0), warning("Slider", "min", "3"))),
         (
             '<Slider id="volume" value="0.5" min="NaN" max="loud" step="a"/>',
@@ -9785,15 +9879,16 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<RatingControl Value="0"/>', gives(number(0.0))),
         ('<RatingControl Value="good"/>', gives(number(3.0), warning("RatingControl", "Value", "good", "3"))),
         # A date is a day, with or without a time.
-        # A number is never outside of its range. `in` has both ends of it.
+        # A number is never outside of its range. No attribute holds both ends of it, because that would be code of a language.
         ('<Slider value="12" min="0" max="10"/>', gives(number(10.0, 0.0, 10.0))),
         ('<Slider value="-1" min="0" max="10"/>', gives(number(0.0, 0.0, 10.0))),
         ('<Slider value="10" min="0" max="10"/>', gives(number(10.0, 0.0, 10.0))),
         ('<Slider value="0.3" min="0" max="1" step="0.25"/>', gives(number(0.3, 0.0, 1.0, 0.25))),
-        ('<Slider in="2...5"/>', gives(number(2.0, 2.0, 5.0))),
-        ('<Slider value="7" in=" -5.5 ... 5 "/>', gives(number(5.0, -5.5, 5.0))),
-        ('<Slider value="7" min="1" in="0...5"/>', gives(number(5.0, 1.0, 5.0))),
-        ('<Slider value="7" in="loud"/>', gives(number(1.0, 0.0, 1.0), warning("Slider", "in", "loud"))),
+        ('<Slider Minimum="2" Maximum="5"/>', gives(number(2.0, 2.0, 5.0))),
+        ('<Slider value="7" Minimum=" -5.5 " Maximum="5"/>', gives(number(5.0, -5.5, 5.0))),
+        ('<Slider value="7" min="1" Minimum="0" Maximum="5"/>', gives(number(5.0, 1.0, 5.0))),
+        ('<Slider value="7" in="0...10"/>', gives(number(1.0, 0.0, 1.0))),
+        ('<Slider value="7" max="0...10"/>', gives(number(1.0, 0.0, 1.0), warning("Slider", "max", "0...10"))),
         (
             '<Slider value="12" min="10" max="0"/>',
             gives(number(10.0, 0.0, 10.0), warning("Slider", "min", "10", "max", "0")),
@@ -10126,7 +10221,7 @@ SAME_PAGE = "the page that html_of() makes"
 
 
 def tag(name: str, attributes: dict[str, str], content: str | None = None) -> str:
-    """An element as text that an HTML parser and an XML parser read in the same way."""
+    """An element as text that the engine and a browser read in the same way."""
     entities = {'"': "&quot;", "\t": "&#9;", "\n": "&#10;", "\r": "&#13;"}
     written = "".join(f' {key}="{escape(value, entities)}"' for key, value in attributes.items())
     return f"<{name}{written}/>" if content is None else f"<{name}{written}>{content}</{name}>"
@@ -11131,10 +11226,10 @@ def form_data_cases() -> list[dict[str, Any]]:
             note="In a browser, a slider goes from 0 to 100.",
         ),
         sends(
-            "a_range_in_one_attribute",
+            "a_range_with_the_names_of_swiftui",
             "4.10.5.1.13",
-            "`in` has both ends of the range.",
-            '<Slider name="a" value="120" in="0...100"/>',
+            "The two ends can also have the names of SwiftUI.",
+            '<Slider name="a" value="120" Minimum="0" Maximum="100"/>',
             "a=100",
             html=None,
             note='A browser needs `min="0"` and `max="100"` for it, and then sends the same.',
@@ -11388,8 +11483,8 @@ def form_request_cases() -> list[dict[str, Any]]:
     end = "--BOUNDARY--\r\n"
     signs = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
     encoded_signs = "%21%22%23%24%25%26%27%28%29*%2B%2C-.%2F%3A%3B%3C%3D%3E%3F%40%5B%5C%5D%5E_%60%7B%7C%7D%7E"
-    in_xml = {'"': "&quot;", "\n": "&#10;"}
-    of_signs = f'<TextField name="{escape(signs, in_xml)}" value="{escape(signs, in_xml)}"/><TextField name="a b" value="1 2 "/>'
+    in_vml = {'"': "&quot;", "\n": "&#10;"}
+    of_signs = f'<TextField name="{escape(signs, in_vml)}" value="{escape(signs, in_vml)}"/><TextField name="a b" value="1 2 "/>'
     of_letters = (
         '<TextField name="\u00e9" value="\u00fc"/><TextField name="\u0627\u0633\u0645" value="\u0645\u0631\u062d\u0628\u0627"/>'
         '<TextField name="\U0001f600" value="\U0001f44d\U0001f3fd"/>'
@@ -15150,7 +15245,7 @@ def form_elements() -> list[dict[str, Any]]:
     def control(tag_name: str, schema: int, *attributes: str, **more: Any) -> dict[str, Any]:
         return {"tag_name": tag_name, "form_role": 2, "control_state_schema": schema, "value_attributes": attributes, **more}
 
-    a_range = {"min_attributes": ["min", "lowerBound", "in"], "max_attributes": ["max", "upperBound", "in"], "step_attributes": ["step"]}
+    a_range = {"min_attributes": ["min", "Minimum"], "max_attributes": ["max", "Maximum"], "step_attributes": ["step"]}
     of_days = {"min_attributes": ["start", "min"], "max_attributes": ["end", "max"]}
     shown = [
         state("day_only", "displayedComponents", "date"),
@@ -15355,6 +15450,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "refresh_scenarios": len(refresh_doc["scenarios"]),
         "boolean_cases": len(vml_docs["booleans"]),
         "raw_text_cases": len(vml_docs["raw_text"]),
+        "attribute_cases": len(vml_docs["attributes"]),
         "page_body_cases": len(vml_docs["pages"]),
         "control_value_cases": len(control_values_doc["cases"]),
         "control_value_scenarios": len(control_values_doc["scenarios"]),

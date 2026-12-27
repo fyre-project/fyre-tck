@@ -184,7 +184,8 @@
                 "url": "https://app.example/help",
                 "target": 0,
                 "has_user_activation": true,
-                "window_name": null
+                "window_name": null,
+                "window_features": ""
               }
             }
           ]
@@ -204,7 +205,8 @@
                 "url": "https://news.example/today",
                 "target": 0,
                 "has_user_activation": true,
-                "window_name": null
+                "window_name": null,
+                "window_features": ""
               }
             }
           ]
@@ -232,7 +234,8 @@
                 "url": "https://news.example/today",
                 "target": 0,
                 "has_user_activation": true,
-                "window_name": null
+                "window_name": null,
+                "window_features": ""
               }
             }
           ]
@@ -252,7 +255,8 @@
                 "url": "mailto:help@app.example",
                 "target": 0,
                 "has_user_activation": true,
-                "window_name": null
+                "window_name": null,
+                "window_features": ""
               }
             }
           ]
@@ -272,7 +276,8 @@
                 "url": "tel:+15551234567",
                 "target": 0,
                 "has_user_activation": true,
-                "window_name": null
+                "window_name": null,
+                "window_features": ""
               }
             }
           ]
@@ -459,7 +464,8 @@
                 "url": "https://app.example/privacy",
                 "target": 0,
                 "has_user_activation": true,
-                "window_name": null
+                "window_name": null,
+                "window_features": ""
               }
             }
           ]
@@ -479,7 +485,8 @@
                 "url": "https://app.example/rules",
                 "target": 0,
                 "has_user_activation": true,
-                "window_name": null
+                "window_name": null,
+                "window_features": ""
               }
             }
           ]
@@ -507,7 +514,8 @@
                 "url": "https://app.example/help",
                 "target": 0,
                 "has_user_activation": true,
-                "window_name": null
+                "window_name": null,
+                "window_features": ""
               }
             }
           ]
@@ -667,7 +675,8 @@
                 "url": "https://app.example/help",
                 "target": 0,
                 "has_user_activation": false,
-                "window_name": null
+                "window_name": null,
+                "window_features": ""
               }
             }
           ]
@@ -693,7 +702,8 @@
                 "url": "https://app.example/help",
                 "target": 0,
                 "has_user_activation": true,
-                "window_name": null
+                "window_name": null,
+                "window_features": ""
               }
             }
           ]
@@ -752,7 +762,8 @@
                 "url": "https://app.example/help",
                 "target": 0,
                 "has_user_activation": true,
-                "window_name": null
+                "window_name": null,
+                "window_features": ""
               }
             }
           ]
@@ -772,7 +783,8 @@
                 "url": "https://news.example/today",
                 "target": 0,
                 "has_user_activation": false,
-                "window_name": null
+                "window_name": null,
+                "window_features": ""
               }
             }
           ]
@@ -798,7 +810,8 @@
                 "url": "https://news.example/today",
                 "target": 0,
                 "has_user_activation": true,
-                "window_name": null
+                "window_name": null,
+                "window_features": ""
               }
             }
           ]
@@ -818,7 +831,8 @@
                 "url": "https://app.example/help",
                 "target": 0,
                 "has_user_activation": false,
-                "window_name": null
+                "window_name": null,
+                "window_features": ""
               }
             }
           ]

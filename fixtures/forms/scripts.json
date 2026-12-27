@@ -195,6 +195,18 @@
           "state_name": "time_only",
           "name": "displayedComponents",
           "value": "hourAndMinute"
+        },
+        {
+          "state": 9,
+          "state_name": "time_only",
+          "name": "displayedComponents",
+          "value": "hourMinuteAndSecond"
+        },
+        {
+          "state": 11,
+          "state_name": "seconds",
+          "name": "displayedComponents",
+          "value": "hourMinuteAndSecond"
         }
       ]
     },

@@ -9,6 +9,7 @@
   "target_name": "browser",
   "has_user_activation": true,
   "window_name": null,
-  "byte_length": 41,
-  "sha256": "b3f602ee832c009565f3e7adbd2f48b163eb39d3b9a616fadd9bb46ce0213852"
+  "window_features": "",
+  "byte_length": 45,
+  "sha256": "9171687a34653b190a8d2a2272e594553b3881342f59851cb70053a49f479406"
 }

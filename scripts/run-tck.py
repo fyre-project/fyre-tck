@@ -539,6 +539,7 @@ class StrictWireDecoder:
             "target": self.read_enum("OpenURLTarget", 1),
             "has_user_activation": self.read_bool(),
             "window_name": self.read_opt_str(),
+            "window_features": self.read_str(),
         }
 
     def read_call(self) -> dict[str, Any]:
@@ -717,7 +718,7 @@ class StrictWireDecoder:
         state_count = self.read_u32()
         self.check_list_prealloc(state_count, MAX_LIST_ITEMS, 6)
         state_attributes = [
-            {"state": self.read_enum("ElementState", 10), "name": self.read_str(), "value": self.read_opt_str()}
+            {"state": self.read_enum("ElementState", 11), "name": self.read_str(), "value": self.read_opt_str()}
             for _ in range(state_count)
         ]
         link_attributes = self.read_str_list()
@@ -2011,6 +2012,8 @@ const App = struct {
     form_of_new_page: ?[]const u8 = null,
     /// What the server answers without `answers`, and which events of the page count
     page: []const u8 = some_page,
+    /// What it has at `/other`, if that is something else
+    other_page: ?[]const u8 = null,
     events: []const []const u8 = &.{"beforeunload"},
     /// What the client tells the engine about its elements
     elements: []const types.ElementDefinitionSpec = &.{
@@ -2143,7 +2146,8 @@ const App = struct {
             if (next.ending == .more_follows or next.ending == .later) self.request = request.id;
             capi.crane_mock_host_advance_clock(self.host, next.needs_ms);
         }
-        const bytes = try self.encode(known_answer);
+        const is_other = std.mem.startsWith(u8, request.url, site ++ "/other");
+        const bytes = try self.encode(known_answer, if (is_other) self.other_page orelse self.page else self.page);
         const copy = capi.crane_alloc_bytes(bytes.len);
         @memcpy(copy.ptr.?[0..copy.len], bytes);
         return copy;
@@ -2157,8 +2161,8 @@ const App = struct {
         return self.answers[0];
     }
 
-    /// Without an answer, the server sends the page.
-    fn encode(self: *App, known_answer: ?Answer) ![]const u8 {
+    /// Without an answer, the server sends `page`.
+    fn encode(self: *App, known_answer: ?Answer, page: []const u8) ![]const u8 {
         var enc = wire.Encoder.init(self.arena);
         if (known_answer) |next| {
             var headers: std.ArrayList(types.KeyValue) = .empty;
@@ -2172,7 +2176,7 @@ const App = struct {
                 .body = bytes,
                 .ending = next.ending,
             });
-        } else try enc.writeRouteResponse(&.{ .body = self.page });
+        } else try enc.writeRouteResponse(&.{ .body = page });
         return enc.buf.items;
     }
 
@@ -2276,6 +2280,7 @@ const App = struct {
                     .target = @intFromEnum(open_url.target),
                     .has_user_activation = open_url.has_user_activation,
                     .window_name = open_url.window_name,
+                    .window_features = open_url.window_features,
                 } });
             },
             11 => self.note(.{ .client_gets = .{ .event_kind = kind, .kind = @intFromEnum((try dec.readRequestCancelled()).kind) } }),
@@ -2573,7 +2578,7 @@ const App = struct {
             return self.run(0, name, if (step.url.len > 0) &.{step.url} else &.{});
         }
         if (step.server != null and self.answers_later) {
-            const result = capi.crane_mock_host_send_answer(host, self.request, .fromSlice(try self.encode(step.answer)));
+            const result = capi.crane_mock_host_send_answer(host, self.request, .fromSlice(try self.encode(step.answer, self.page)));
             return std.testing.expectEqual(.sent, result);
         }
         if (step.server != null) {
@@ -2792,11 +2797,12 @@ test "fyre-tck steps and jumps within a page" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const Scenario = struct { id: []const u8, url: []const u8, vml: []const u8, steps: []const Step };
+    const Scenario = struct { id: []const u8, url: []const u8, vml: []const u8, other: ?struct { vml: []const u8 }, steps: []const Step };
     const suite = try parse(struct { scenarios: []const Scenario }, arena, "within_a_page.json");
     var failures: usize = 0;
     for (suite.scenarios) |scenario| {
         var app = App{ .arena = arena, .page = scenario.vml, .events = &.{ "beforeunload", "popstate", "hashchange" }, .geometry = capi.crane_geometry_create() };
+        if (scenario.other) |other| app.other_page = other.vml;
         defer capi.crane_geometry_destroy(app.geometry);
         try app.start(&.{site});
         defer capi.crane_mock_host_destroy(app.host);
@@ -3004,7 +3010,7 @@ test "fyre-tck which addresses a link can have" {
         const expected = if (!case.expected.allowed)
             "{\"client_gets\":{\"event_kind\":4}}"
         else if (std.mem.eql(u8, case.used_for, "link"))
-            try std.fmt.allocPrint(arena, "{{\"client_gets\":{{\"event_kind\":8,\"url\":\"{s}\",\"target\":0,\"has_user_activation\":true,\"window_name\":null}}}}", .{case.expected.resolved[0].?})
+            try std.fmt.allocPrint(arena, "{{\"client_gets\":{{\"event_kind\":8,\"url\":\"{s}\",\"target\":0,\"has_user_activation\":true,\"window_name\":null,\"window_features\":\"\"}}}}", .{case.expected.resolved[0].?})
         else
             try std.fmt.allocPrint(arena, "{{\"server_gets\":{{\"method\":\"GET\",\"url\":\"{s}\"}}}}", .{case.expected.resolved[0].?});
         // A page of the app hears `beforeunload` first.
@@ -3115,12 +3121,14 @@ test "fyre-tck where an address leads" {
         via: []const u8,
         has_user_activation: bool,
         tab_has_shown_a_document: bool,
+        window_name: ?[]const u8,
+        window_features: []const u8,
         answers: []const Answer = &.{},
         expected: struct { result: []const u8, engine_sends: ?std.json.Value },
     };
     for ((try parse(struct { cases: []const Case }, arena, "own_sites.json")).cases) |case| {
-        // With an address of the app itself, the client decides, and this engine has no `window.open`.
-        const via = std.meta.stringToEnum(enum { link, navigation_link, script, redirect, form_get, form_post }, case.via) orelse continue;
+        // With an address of the app itself, the client decides.
+        const via = std.meta.stringToEnum(enum { link, navigation_link, script, redirect, form_get, form_post, window_open }, case.via) orelse continue;
         errdefer std.debug.print("in {s}\n", .{case.id});
         const end = std.mem.indexOfScalar(u8, case.address, '?') orelse case.address.len;
         const field = if (end < case.address.len) "<TextField name=\"q\" value=\"cats\"/>" else "";
@@ -3155,6 +3163,9 @@ test "fyre-tck where an address leads" {
                 try app.run(2, "submit", &.{});
             } else if (via == .script) {
                 try app.run(0, "location.assign", &.{case.address});
+            } else if (via == .window_open) {
+                const arguments = [_][]const u8{ case.address, case.window_name orelse "_blank", case.window_features };
+                try app.run(0, "window.open", if (case.window_features.len > 0) &arguments else arguments[0..2]);
             } else capi.crane_mock_host_navigate(app.host, app.tab_id, .fromSlice(passing), 0);
         } else try app.openTab(passing, false);
 

@@ -366,6 +366,7 @@ class WireEncoder:
         self.write_u8(request["target"])
         self.write_bool(request["has_user_activation"])
         self.write_opt_str(request["window_name"])
+        self.write_str(request["window_features"])
 
     def write_call(self, call: dict[str, Any]) -> None:
         self.write_u64(call["id"])
@@ -634,6 +635,7 @@ def state_attribute(state: str, name: str, value: str | None = None) -> dict[str
         "day_only",
         "time_only",
         "opaque",
+        "seconds",
     ]
     return {"state": names.index(state), "state_name": state, "name": name, "value": value}
 
@@ -1254,6 +1256,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         "target_name": "browser",
         "has_user_activation": True,
         "window_name": None,
+        "window_features": "",
     }
     add_valid("host_event_open_url", "OpenURL", encode(WireEncoder.write_open_url, open_url), open_url, event_kind=8)
     # The same window shows every address with this name
@@ -1263,6 +1266,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         "target": 1,
         "target_name": "new window",
         "window_name": "print",
+        "window_features": "width=400,height=600",
     }
     raw_window = encode(WireEncoder.write_open_url, in_a_window)
     add_valid("host_event_open_url_in_a_window", "OpenURL", raw_window, in_a_window, event_kind=8)
@@ -1651,6 +1655,8 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                     state_attribute("day_only", "displayedComponents", "date"),
                     state_attribute("day_only", "displayedComponents", ".date"),
                     state_attribute("time_only", "displayedComponents", "hourAndMinute"),
+                    state_attribute("time_only", "displayedComponents", "hourMinuteAndSecond"),
+                    state_attribute("seconds", "displayedComponents", "hourMinuteAndSecond"),
                 ],
             ),
             definition(
@@ -1820,7 +1826,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         "The reason 4 is unknown; only 0 (no answer) to 3 (damaged) are valid.",
     )
 
-    unknown_state = {**state_attribute("placeholder", "PlaceholderText"), "state": 11}
+    unknown_state = {**state_attribute("placeholder", "PlaceholderText"), "state": 12}
     add_invalid(
         "invalid_element_state",
         "DialectManifest",
@@ -1829,7 +1835,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             {**manifest_record, "elements": [definition("TextBox", state_attributes=[unknown_state])]},
         ),
         ["InvalidTag"],
-        "The state 11 of an attribute is unknown; only 0 (disabled) to 10 (opaque) are valid.",
+        "The state 12 of an attribute is unknown; only 0 (disabled) to 11 (seconds) are valid.",
     )
 
     add_invalid(
@@ -4964,11 +4970,12 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
         system_has_browser: bool = True,
         sites: list[str] | None = None,
         window_name: str | None = None,
+        window_features: str = "",
         open_windows: list[str] | None = None,
     ) -> dict[str, Any]:
         """`target` is the one in CRANE_EVENT_OPEN_URL, or None if the engine sends no such event."""
         name = window_name if target == 1 else None
-        event = {"event_kind": 8, "url": address, "target": target, "has_user_activation": tap, "window_name": name}
+        event = {"event_kind": 8, "url": address, "target": target, "has_user_activation": tap, "window_name": name, "window_features": window_features}
         return {
             "id": case_id,
             "sites": sites or [app, shop],
@@ -4978,6 +4985,7 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
             "tab_has_shown_a_document": not first_document,
             "system_has_browser": system_has_browser,
             "window_name": window_name,
+            "window_features": window_features,
             "open_windows": open_windows or [],
             "expected": {
                 "engine_sends": None if target is None else event,
@@ -4998,6 +5006,7 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
 
     no_tap = {"tap": False, "diagnostic": "FYRE-NAV-004"}
     slow_checkout = {"address": f"{app}/checkout", "needs_ms": 6_000, "target": 0}
+    size = "width=400,height=600"
     cases = [
         case("link_to_an_own_site", "link", f"{app}/orders", "open_outside", target=0),
         case("link_to_an_own_site_without_a_tap", "link", f"{app}/orders", "nothing", target=0, **no_tap),
@@ -5073,6 +5082,29 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
         ),
         case("window_open_without_a_name", "window_open", f"{app}/print", "open_window", target=1, open_windows=["print"]),
         case("window_open_of_another_site_with_a_name", "window_open", elsewhere, "open_outside", target=0, window_name="news"),
+        case("window_open_with_a_size", "window_open", f"{app}/print", "open_window", target=1, window_name="print", window_features=size),
+        case("window_open_with_a_size_and_without_a_name", "window_open", f"{app}/print", "open_window", target=1, window_features=size),
+        # The engine changes nothing in the text, not even what makes no sense
+        case(
+            "window_open_with_other_features",
+            "window_open",
+            f"{app}/print",
+            "open_window",
+            target=1,
+            window_name="print",
+            window_features=" Width = 400px ; popup,,noopener=0",
+        ),
+        case(
+            "window_open_with_a_size_for_an_open_window",
+            "window_open",
+            f"{app}/print",
+            "show_in_the_window",
+            target=1,
+            window_name="print",
+            window_features=size,
+            open_windows=["print"],
+        ),
+        case("window_open_of_another_site_with_a_size", "window_open", elsewhere, "open_outside", target=0, window_features=size),
         # The app decides by itself, so nobody has to tap, and the engine never hears of another site
         case("app_opens_an_own_site", "app", f"{app}/orders", "navigate_tab", tap=False),
         case("app_opens_another_site", "app", elsewhere, "open_outside", tap=False),
@@ -5177,7 +5209,7 @@ def generate_own_sites_suite(out_dir: Path) -> dict[str, Any]:
             "nothing": "Nothing opens",
             "fails": "The tab stays where it is, and the client gets CRANE_EVENT_NAVIGATION_FAILURE",
         },
-        "expected_description": "An address with a user name or a password is always refused (SPEC.md Section 5.3): by the client if it sees the address, and otherwise by the engine. engine_sends: the CRANE_EVENT_OPEN_URL for the client, or null. Its has_user_activation is true for five seconds after a tap, and false for the first address of a tab. After a redirect, the moment counts when the navigation began, however long the server has needed since. window_name: the name that the page has written, such as `print`, or null for `_blank`. open_windows: the names of the windows that the app has opened and that are still there. error_screen: the client also shows the lifecycle screen `error`.",
+        "expected_description": "An address with a user name or a password is always refused (SPEC.md Section 5.3): by the client if it sees the address, and otherwise by the engine. engine_sends: the CRANE_EVENT_OPEN_URL for the client, or null. Its has_user_activation is true for five seconds after a tap, and false for the first address of a tab. After a redirect, the moment counts when the navigation began, however long the server has needed since. window_name: the name that the page has written, such as `print`, or null for `_blank`. window_features: the third argument of `window.open` as the page has written it, or an empty text. The client passes it on to the app, which decides how a new window looks. A window that is there already stays as it is. open_windows: the names of the windows that the app has opened and that are still there. error_screen: the client also shows the lifecycle screen `error`.",
         "cases": cases,
     }
     write_json(out_dir / "navigation" / "own_sites.json", doc)
@@ -5358,8 +5390,8 @@ def generate_leaving_suite(out_dir: Path) -> dict[str, Any]:
         "push_state": (script("history.pushState", f"{form}?page=2"), [navigation(f"{form}?page=2", 2, kind=1)]),
         "replace_state": (script("history.replaceState", f"{form}?page=2"), [navigation(f"{form}?page=2", 1, kind=2)]),
         "a_link_within_the_page": (link(f"{form}#top"), [navigation(f"{form}#top", 2, kind=1)]),
-        "another_website": (script("location.assign", news), [client(8, url=news, target=0, has_user_activation=True, window_name=None)]),
-        "another_app": (script("location.assign", mail), [client(8, url=mail, target=0, has_user_activation=True, window_name=None)]),
+        "another_website": (script("location.assign", news), [client(8, url=news, target=0, has_user_activation=True, window_name=None, window_features="")]),
+        "another_app": (script("location.assign", mail), [client(8, url=mail, target=0, has_user_activation=True, window_name=None, window_features="")]),
     }
 
     scenarios: list[dict[str, Any]] = []
@@ -6768,7 +6800,11 @@ def generate_within_a_page_suite(out_dir: Path) -> dict[str, Any]:
     article, other = f"{app}/article", f"{app}/other"
     scenarios: list[dict[str, Any]] = []
 
-    def page(*names: str) -> dict[str, str]:
+    def page(*names: str) -> dict[str, dict[str, str]]:
+        """What the server has at each address. The other page has the same places, but shows something else."""
+        return {article: page_with("A heading", *names), other: page_with("Another heading", *names)}
+
+    def page_with(heading: str, *names: str) -> dict[str, str]:
         """A heading for each name, which is its ID, or a box with a text field after `field:`, which can also have attributes, as in
         `field autofocus:`. Each one is 2,000 points high, so that everybody knows where the next one is."""
         views, html = "", ""
@@ -6779,8 +6815,8 @@ def generate_within_a_page_suite(out_dir: Path) -> dict[str, Any]:
                 views += tag("VStack", {"style": style}, tag("TextField", {"id": name, **switches}))
                 html += tag("div", {"style": "height: 2000px"}, tag("input", {"id": name, **switches, "style": "display: block; margin: 0"}))
             else:
-                views += tag("Text", {"id": name, "style": style}, "A heading")
-                html += tag("h2", {"id": name, "style": "height: 2000px; margin: 0"}, "A heading")
+                views += tag("Text", {"id": name, "style": style}, heading)
+                html += tag("h2", {"id": name, "style": "height: 2000px; margin: 0"}, heading)
         head = "<head><style>:target { bold(); }</style></head>"
         views = tag("ScrollView", {"id": "main"}, tag("VStack", {"spacing": "0"}, views))
         return {"vml": f"<vml>{head}<body>{views}</body></vml>", "html": html}
@@ -6837,9 +6873,11 @@ def generate_within_a_page_suite(out_dir: Path) -> dict[str, Any]:
 
     top = client(1, commands=[{"op": "scroll_to", "id": "body", "y": 0}])
 
-    def add(name: str, description: str, content: dict[str, str], *steps: dict[str, Any], url: str = article, **differs_in: str) -> None:
+    def add(name: str, description: str, content: dict[str, dict[str, str]], *steps: dict[str, Any], url: str = article, **differs_in: str) -> None:
         written = [{**step, "stack": stack} for step, stack in zip(steps, native_stacks(url, list(steps)), strict=True)]
-        scenarios.append({"id": name, "description": description, "url": url, **content, "differs_in": differs_in, "steps": written})
+        goes_to_other = any(step.get("url", "").startswith(other) for step in steps)
+        pages = {**content[article], "other": content[other] if goes_to_other else None}
+        scenarios.append({"id": name, "description": description, "url": url, **pages, "differs_in": differs_in, "steps": written})
 
     # A page with several entries, over which another page has been
     starts_again = "It builds a new page for the entry"
@@ -6963,7 +7001,7 @@ def generate_within_a_page_suite(out_dir: Path) -> dict[str, Any]:
         "schema_version": 1,
         "spec_version": CLIENT_SPEC_VERSION,
         "description": "What happens when a page has several entries in the history, and when a link leads to a place on a page (SPEC.md Sections 9.1 and 10.4): what the scripts hear, where the page scrolls to, what gets the focus, also with `autofocus`, and which native pages a client shows.",
-        "scenarios_description": "Each one is about one tab, which opens `url`. The server answers every request with `vml`. Its scroll view `main` fills the window, and each heading and each text field in it is 2,000 points high. The client reports where the scroll view is as soon as a page is there, and after each step. When the user `follows_a_link`, `presentation_hint` says whether it is one for a push (1) or one in place (0). The user `goes_back` with the back button of the native stack, and the app `goes_through_the_history` by a number of entries. `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Of the commits, only those are here that have `commands` for scrolling or for the focus. None of them is animated, and `id` names the element, or is `body` for the root. A command that comes before the navigation event is in the commit with `reset_document`. After the step, the page on the screen has `scrolled_to` this many points, or it is null if that depends on the height of the window, which is less than 2,000 points. Then the field with the focus is in sight. This field has the `focus`, and `:target` finds the element `target`, which is bold then. Null: none. `stack` has the address that each native page shows, from the bottom to the top. `html` is the same page for a browser, which cannot run the scenarios with a step of the `client`. `differs_in` names the browsers that do something else than the standard.",
+        "scenarios_description": "Each one is about one tab, which opens `url`. The server answers every request with `vml`, except at `/other`. There it has the `vml` of `other`, which is null if the scenario never goes there. That page has the same elements with other words, because one that comes in place and shows the same as the one before stays where it is. The scroll view `main` fills the window, and each heading and each text field in it is 2,000 points high. The client reports where the scroll view is as soon as a page is there, and after each step. When the user `follows_a_link`, `presentation_hint` says whether it is one for a push (1) or one in place (0). The user `goes_back` with the back button of the native stack, and the app `goes_through_the_history` by a number of entries. `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Of the commits, only those are here that have `commands` for scrolling or for the focus. None of them is animated, and `id` names the element, or is `body` for the root. A command that comes before the navigation event is in the commit with `reset_document`. After the step, the page on the screen has `scrolled_to` this many points, or it is null if that depends on the height of the window, which is less than 2,000 points. Then the field with the focus is in sight. This field has the `focus`, and `:target` finds the element `target`, which is bold then. Null: none. `stack` has the address that each native page shows, from the bottom to the top. Each `html` is the same page for a browser, which cannot run the scenarios with a step of the `client`. `differs_in` names the browsers that do something else than the standard.",
         "scenarios": scenarios,
     }
     write_json(out_dir / "navigation" / "within_a_page.json", doc)
@@ -6991,7 +7029,7 @@ def generate_links_suite(out_dir: Path) -> dict[str, Any]:
         return client(2, **fields, is_restored=is_restored, source=source)
 
     def outside(url: str, has_tapped: bool = True) -> dict[str, Any]:
-        return client(8, url=url, target=0, has_user_activation=has_tapped, window_name=None)
+        return client(8, url=url, target=0, has_user_activation=has_tapped, window_name=None, window_features="")
 
     leaves, popstate, hashchange = ({"page_hears": event} for event in ("beforeunload", "popstate", "hashchange"))
 
@@ -7169,7 +7207,7 @@ def generate_loading_suite(out_dir: Path) -> dict[str, Any]:
         return {"server_gets": {"method": method, "url": app + path}}
 
     def outside(url: str, target: int = 0, has_tapped: bool = True) -> dict[str, Any]:
-        return client(8, url=url, target=target, has_user_activation=has_tapped, window_name=None)
+        return client(8, url=url, target=target, has_user_activation=has_tapped, window_name=None, window_features="")
 
     leaves = {"page_hears": "beforeunload"}
     stays = shows("/news", 2, kind=3)
@@ -7496,7 +7534,7 @@ def generate_taps_suite(out_dir: Path) -> dict[str, Any]:
     add("a_form", "The same with the button of a form.",
         taps("search", leaves, *asks_server("/search", 0, "search", "POST"), is_over("search")), server("/search", shows("/search", 1, 0, "search")))  # fmt: skip
     add("a_place_on_the_page", "The page is already there, so this is all over at once.", taps("jump", shows("/mail#there", 1, 0, "jump", kind=1), popstate, hashchange, is_over("jump")))
-    outside = client(8, url=news, target=0, has_user_activation=True, window_name=None)
+    outside = client(8, url=news, target=0, has_user_activation=True, window_name=None, window_features="")
     add("another_website", "The browser opens, and the page stays.", taps("news", outside, is_over("news")))
 
     # What leads nowhere
@@ -7516,7 +7554,7 @@ def generate_taps_suite(out_dir: Path) -> dict[str, Any]:
         taps("menu", changes, leaves, *asks_server("/orders"), is_over("menu"), calls=(assign, change)), server("/orders", shows("/orders", 1)))  # fmt: skip
     add("a_script_clicks_a_link", "That belongs to the tap of the user. If a script does it alone, nobody waits for the end of the click.",
         taps("menu", {"page_hears": "click", "id": "news"}, outside, is_over("menu"), calls=(script("click", id="news"),)),
-        step({**script("click", id="news"), "stopped": False}, {"page_hears": "click", "id": "news"}, client(8, url=news, target=0, has_user_activation=False, window_name=None)))  # fmt: skip
+        step({**script("click", id="news"), "stopped": False}, {"page_hears": "click", "id": "news"}, client(8, url=news, target=0, has_user_activation=False, window_name=None, window_features="")))  # fmt: skip
     add("a_window_that_closes", "Nothing comes after the end of the tab.", taps("menu", leaves, client(16), calls=(script("window.close"),)))
 
     # A dialog
@@ -9528,6 +9566,8 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
             "state_attributes": [
                 {"state": 8, "state_name": "day_only", "name": "displayedComponents", "value": "date"},
                 {"state": 9, "state_name": "time_only", "name": "displayedComponents", "value": "hourAndMinute"},
+                {"state": 9, "state_name": "time_only", "name": "displayedComponents", "value": "hourMinuteAndSecond"},
+                {"state": 11, "state_name": "seconds", "name": "displayedComponents", "value": "hourMinuteAndSecond"},
             ],
         },
         {
@@ -9668,7 +9708,7 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
             '<Slider value="12" min="10" max="0"/>',
             gives(number(10.0, 0.0, 10.0), warning("Slider", "min", "10", "max", "0")),
         ),
-        # A date is written as the control shows it, in the time zone of the user and without seconds.
+        # A date is written as the control shows it, in the time zone of the user. Only a time without a day can have seconds.
         ('<DatePicker selection="2026-12-24T18:30"/>', gives(date("2026-12-24T18:30"))),
         ('<DatePicker selection=" 2026-12-24 18:30:59.5 "/>', gives(date("2026-12-24T18:30"))),
         ('<DatePicker selection="2026-12-24"/>', gives(date("2026-12-24T00:00"))),
@@ -9678,6 +9718,12 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<DatePicker selection="2026-12-24T18:30:15" displayedComponents="hourAndMinute"/>', gives(date("18:30"))),
         ('<DatePicker selection="2026-12-24" displayedComponents="hourAndMinute"/>', gives(date("00:00"))),
         ('<DatePicker selection="2026-12-24T18:30" displayedComponents="date, hourAndMinute"/>', gives(date("2026-12-24T18:30"))),
+        ('<DatePicker selection="18:30:15" displayedComponents="hourMinuteAndSecond"/>', gives(date("18:30:15"))),
+        ('<DatePicker selection="18:30" displayedComponents="hourMinuteAndSecond"/>', gives(date("18:30:00"))),
+        ('<DatePicker selection=" 00:04:31.75 " displayedComponents="hourMinuteAndSecond"/>', gives(date("00:04:31"))),
+        ('<DatePicker selection="2026-12-24T18:30:15" displayedComponents="hourMinuteAndSecond"/>', gives(date("18:30:15"))),
+        ('<DatePicker selection="2026-07-01T17:30:15Z" displayedComponents="hourMinuteAndSecond"/>', gives(date("19:30:15"))),
+        ('<DatePicker selection="2026-12-24" displayedComponents="hourMinuteAndSecond"/>', gives(date("00:00:00"))),
         # Berlin is one hour ahead in winter, and two in summer. So it can be another day there.
         ('<DatePicker selection="2026-12-24T17:30:00Z"/>', gives(date("2026-12-24T18:30"))),
         ('<DatePicker selection="2026-07-01T17:30:00Z"/>', gives(date("2026-07-01T19:30"))),
@@ -9689,6 +9735,11 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<DatePicker selection=""/>', gives(date("2026-12-24T18:30"))),
         ('<DatePicker displayedComponents="date"/>', gives(date("2026-12-24"))),
         ('<DatePicker displayedComponents="hourAndMinute"/>', gives(date("18:30"))),
+        ('<DatePicker displayedComponents="hourMinuteAndSecond"/>', gives(date("18:30:15"))),
+        (
+            '<DatePicker selection="18:30:60" displayedComponents="hourMinuteAndSecond"/>',
+            gives(date("18:30:15"), warning("DatePicker", "selection", "18:30:60")),
+        ),
         ('<DatePicker selection="tomorrow"/>', gives(date("2026-12-24T18:30"), warning("DatePicker", "selection", "tomorrow"))),
         ('<DatePicker selection="24.12.2026"/>', gives(date("2026-12-24T18:30"), warning("DatePicker", "selection", "24.12.2026"))),
         ('<DatePicker selection="18:30"/>', gives(date("2026-12-24T18:30"), warning("DatePicker", "selection", "18:30"))),
@@ -9707,6 +9758,11 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<DatePicker selection="2026-12-24" min="2027-01-01" displayedComponents="date"/>', gives(date("2027-01-01"))),
         ('<DatePicker selection="2026-12-24" max="2026-12-24" displayedComponents="date"/>', gives(date("2026-12-24"))),
         ('<DatePicker selection="18:30" start="08:00" end="12:15" displayedComponents="hourAndMinute"/>', gives(date("12:15"))),
+        ('<DatePicker selection="18:30:40" max="18:30:20" displayedComponents="hourMinuteAndSecond"/>', gives(date("18:30:20"))),
+        ('<DatePicker selection="18:30:10" min="18:30:20" displayedComponents="hourMinuteAndSecond"/>', gives(date("18:30:20"))),
+        ('<DatePicker selection="18:30:20" min="18:30:20" max="18:31" displayedComponents="hourMinuteAndSecond"/>', gives(date("18:30:20"))),
+        # Without seconds, only the minutes count.
+        ('<DatePicker selection="18:30:40" max="18:30:20" displayedComponents="hourAndMinute"/>', gives(date("18:30"))),
         ('<DatePicker min="2027-01-01T09:00"/>', gives(date("2027-01-01T09:00"))),
         (
             '<DatePicker selection="2026-12-24T18:30" min="soon"/>',
@@ -9832,6 +9888,18 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
                 loads('<DatePicker selection="2027-01-01T09:00"/>', gives(date("2027-01-01T09:00"))),
                 page_removes("selection", gives(date("2026-12-24T18:30"))),
                 page_sets("displayedComponents", "date", gives(date("2026-12-24"))),
+            ],
+        },
+        {
+            "id": "a_time_with_seconds",
+            "description": "It always has all three parts, whoever has set it. If the control does not show the seconds any more, they are gone.",
+            "steps": [
+                loads('<DatePicker selection="00:04:31" displayedComponents="hourMinuteAndSecond"/>', gives(date("00:04:31"))),
+                user_changes(date("00:04:29")),
+                {"script_changes": date("00:05"), "expected": gives(date("00:05:00"))},
+                user_changes(date("00:04:27")),
+                page_sets("min", "00:04:28", gives(date("00:04:28"))),
+                page_sets("displayedComponents", "hourAndMinute", gives(date("00:04"))),
             ],
         },
         {
@@ -10014,8 +10082,8 @@ def html_of(element: ElementTree.Element) -> str:
             return tag("input", {"type": "number"} | with_value(step=given.get("step", "any")))
         case "DatePicker":
             shown = given.pop("displayedComponents", "")
-            kind = {"date": "date", "hourAndMinute": "time"}.get(shown, "datetime-local")
-            return tag("input", {"type": kind} | with_value())
+            kind = {"date": "date", "hourAndMinute": "time", "hourMinuteAndSecond": "time"}.get(shown, "datetime-local")
+            return tag("input", {"type": kind} | with_value(step="1" if shown == "hourMinuteAndSecond" else None))
         case "ColorPicker":
             given.pop("supportsOpacity", None)
             return tag("input", {"type": "color"} | with_value())
@@ -10835,6 +10903,22 @@ def form_data_cases() -> list[dict[str, Any]]:
             "A date picker that only shows a time sends only a time.",
             '<DatePicker name="at" selection="18:30" displayedComponents="hourAndMinute"/>',
             "at=18%3A30",
+        ),
+        sends(
+            "a_time_with_seconds",
+            "4.10.5.1.10",
+            "A date picker that also shows seconds sends them, too.",
+            '<DatePicker name="split" selection="00:04:31" displayedComponents="hourMinuteAndSecond"/>',
+            "split=00%3A04%3A31",
+        ),
+        sends(
+            "a_time_whose_seconds_the_page_has_not_written",
+            "4.10.5.1.10",
+            "The user sees three numbers, so all three are sent.",
+            '<DatePicker name="split" selection="18:30" displayedComponents="hourMinuteAndSecond"/>',
+            "split=18%3A30%3A00",
+            html=None,
+            note="A browser sends the text of the page until the user changes it. Chrome then always writes the seconds.",
         ),
         sends(
             "a_day_and_a_time",
@@ -14941,7 +15025,7 @@ def form_script_cases() -> list[dict[str, Any]]:
 
 def form_elements() -> list[dict[str, Any]]:
     """What the manifest of a client for SwiftUI says about the elements in the cases (client-spec 3.4)."""
-    states = {"multiline": 2, "multiple": 5, "day_only": 8, "time_only": 9, "opaque": 10}
+    states = {"multiline": 2, "multiple": 5, "day_only": 8, "time_only": 9, "opaque": 10, "seconds": 11}
 
     def state(name: str, attribute: str, value: str | None = None) -> dict[str, Any]:
         return {"state": states[name], "state_name": name, "name": attribute, "value": value}
@@ -14951,7 +15035,13 @@ def form_elements() -> list[dict[str, Any]]:
 
     a_range = {"min_attributes": ["min", "lowerBound", "in"], "max_attributes": ["max", "upperBound", "in"], "step_attributes": ["step"]}
     of_days = {"min_attributes": ["start", "min"], "max_attributes": ["end", "max"]}
-    shown = [state("day_only", "displayedComponents", "date"), state("time_only", "displayedComponents", "hourAndMinute")]
+    shown = [
+        state("day_only", "displayedComponents", "date"),
+        state("time_only", "displayedComponents", "hourAndMinute"),
+        # Only for a client that can show seconds, such as SwiftUI on Apple Watch
+        state("time_only", "displayedComponents", "hourMinuteAndSecond"),
+        state("seconds", "displayedComponents", "hourMinuteAndSecond"),
+    ]
     # Without one of these attributes, a list only arranges its rows.
     selectable = {
         "form_role_attributes": ["selection", "selectionMode", "allowsMultipleSelection", "multiple"],

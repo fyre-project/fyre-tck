@@ -195,6 +195,18 @@
           "state_name": "time_only",
           "name": "displayedComponents",
           "value": "hourAndMinute"
+        },
+        {
+          "state": 9,
+          "state_name": "time_only",
+          "name": "displayedComponents",
+          "value": "hourMinuteAndSecond"
+        },
+        {
+          "state": 11,
+          "state_name": "seconds",
+          "name": "displayedComponents",
+          "value": "hourMinuteAndSecond"
         }
       ]
     },
@@ -3674,6 +3686,92 @@
       "request": {
         "method": "GET",
         "url": "https://app.example/send?at=18%3A30",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_time_with_seconds",
+      "standard": "4.10.5.1.10",
+      "description": "A date picker that also shows seconds sends them, too.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><DatePicker name=\"split\" selection=\"00:04:31\" displayedComponents=\"hourMinuteAndSecond\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input type=\"time\" name=\"split\" value=\"00:04:31\" step=\"1\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?split=00%3A04%3A31",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_time_whose_seconds_the_page_has_not_written",
+      "standard": "4.10.5.1.10",
+      "description": "The user sees three numbers, so all three are sent.",
+      "note": "A browser sends the text of the page until the user changes it. Chrome then always writes the seconds.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><DatePicker name=\"split\" selection=\"18:30\" displayedComponents=\"hourMinuteAndSecond\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?split=18%3A30%3A00",
         "content_type": null,
         "body": null
       },

@@ -470,6 +470,7 @@ class IndependentWireDecoder:
             "target": self.choice("OpenURLTarget", 1),
             "has_user_activation": self.flag(),
             "window_name": self.opt_str(),
+            "window_features": self.utf8_str(),
         }
 
     def call(self) -> dict[str, Any]:
@@ -630,7 +631,7 @@ class IndependentWireDecoder:
         count = self.u32()
         self._check_prealloc(count, MAX_LIST_ITEMS, 6)
         return [
-            {"state": self.choice("ElementState", 10), "name": self.utf8_str(), "value": self.opt_str()}
+            {"state": self.choice("ElementState", 11), "name": self.utf8_str(), "value": self.opt_str()}
             for _ in range(count)
         ]
 
@@ -1429,7 +1430,7 @@ class ControlModel:
     """What the engine reads as the value of a control, and what it says about one that it cannot read (3.4)."""
 
     KINDS = ["none", "text", "checked", "selection", "numeric", "date", "multi_date", "color"]
-    DAY, TIME = r"(\d{4})-(\d\d)-(\d\d)", r"([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d(?:\.\d+)?)?"
+    DAY, TIME = r"(\d{4})-(\d\d)-(\d\d)", r"([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d)(?:\.\d+)?)?"
     ZONE = r"z|[+-](?:[01]\d|2[0-3]):?[0-5]\d"
     COLOR_NAMES = {"red": "ff0000", "rebeccapurple": "663399"}
 
@@ -1467,16 +1468,19 @@ class ControlModel:
         match = re.fullmatch(f"(?:{self.DAY})?[t ]?(?:{self.TIME}({self.ZONE})?)?", text.strip(), re.IGNORECASE)
         if match is None or (match[1] is None and (match[4] is None or not self.is_in_state("time_only"))):
             return None
-        year, month, day, hour, minute, zone = match.groups()
+        year, month, day, hour, minute, second, zone = match.groups()
         try:
-            moment = datetime.datetime(int(year or 1970), int(month or 1), int(day or 1), int(hour or 0), int(minute or 0))
+            moment = datetime.datetime(int(year or 1970), int(month or 1), int(day or 1), int(hour or 0), int(minute or 0), int(second or 0))
         except ValueError:
             return None
         if zone:
             offset = zone.upper().replace("Z", "+00:00")
             moment = datetime.datetime.fromisoformat(f"{moment.isoformat()}{offset}").astimezone(self.zone)
-        is_day, is_time = self.is_in_state("day_only"), self.is_in_state("time_only")
-        return moment.strftime("%Y-%m-%d" if is_day or self.kind == "multi_date" else "%H:%M" if is_time else "%Y-%m-%dT%H:%M")
+        if self.is_in_state("day_only") or self.kind == "multi_date":
+            return moment.strftime("%Y-%m-%d")
+        if self.is_in_state("time_only"):
+            return moment.strftime("%H:%M:%S" if self.is_in_state("seconds") else "%H:%M")
+        return moment.strftime("%Y-%m-%dT%H:%M")
 
     def color(self, text: str) -> str | None:
         text = text.strip().lower()
@@ -1739,6 +1743,7 @@ def follow_address(case: dict[str, Any]) -> dict[str, Any]:
         "target": target,
         "has_user_activation": case["has_user_activation"],
         "window_name": case["window_name"] if target == 1 else None,
+        "window_features": case["window_features"],
     }
     result["error_screen"] = not case["tab_has_shown_a_document"]
     if not case["has_user_activation"]:
@@ -1941,7 +1946,7 @@ class PagesThatAsk:
             self.touch()
         site = "/".join(self.url.split("/")[:3])
         if not url.startswith(site + "/"):
-            self.client_gets(8, url=url, target=0, has_user_activation=self.front["is_touched"], window_name=None)
+            self.client_gets(8, url=url, target=0, has_user_activation=self.front["is_touched"], window_name=None, window_features="")
             return
         if "#" in url and url.split("#")[0] == self.url.split("#")[0]:
             self.change_address(url, is_new_entry=True)
@@ -2669,7 +2674,7 @@ class Links:
             return [hears, {"client_gets": {"event_kind": 4}}]
         self.waits = None
         if way == 2 or f"{parts.scheme}://{parts.netloc}" != self.SITE:
-            event = {"event_kind": 8, "url": url, "target": 0, "has_user_activation": self.has_tapped, "window_name": None}
+            event = {"event_kind": 8, "url": url, "target": 0, "has_user_activation": self.has_tapped, "window_name": None, "window_features": ""}
             self.has_tapped = False  # The browser uses it up.
             return [hears, {"client_gets": event}]
         return [hears, *self.opens(url, way, name)]
@@ -3517,7 +3522,7 @@ class Loading:
             address = answer["headers"]["Location"]
             if not address.startswith(self.SITE):
                 has_tapped = self.taps > 0 or goal.get("is_retry_of_user", False)
-                return [self.client(8, url=address, target=0, has_user_activation=has_tapped, window_name=None), *self.ends(5)]
+                return [self.client(8, url=address, target=0, has_user_activation=has_tapped, window_name=None, window_features=""), *self.ends(5)]
             self.loads = {**goal, "url": address, "method": "GET"}
             return self.asks(address, "GET")
         if answer["status"] == 200:
@@ -3535,7 +3540,7 @@ class Loading:
             return [self.says(1, source=source)]
         if not url.startswith(self.SITE):
             events = self.ends(0) if self.can_end(by) else []
-            return [*events, self.client(8, url=url, target=0, has_user_activation=self.taps > 0, window_name=None)]
+            return [*events, self.client(8, url=url, target=0, has_user_activation=self.taps > 0, window_name=None, window_features="")]
         return self.wants(self.goal(url, by, 2 if url == here and method == "GET" else hint, source=source, method=method))
 
     def adds(self, url: str) -> None:
@@ -3566,7 +3571,7 @@ class Loading:
         if method == "GET":
             url += "?" + "&".join(fields)
         if form.get("target"):
-            return [self.client(8, url=url, target=1, has_user_activation=self.taps > 0, window_name=None)]
+            return [self.client(8, url=url, target=1, has_user_activation=self.taps > 0, window_name=None, window_features="")]
         return self.opens(url, by, 0, source, method)
 
     def run_script(self, step: dict[str, Any]) -> list[dict[str, Any]]:
@@ -4224,7 +4229,7 @@ class TestWireGoldenFixtures(unittest.TestCase):
         raw, _ = self.load("dialect_manifest_basic")
         elements = {spec["tag_name"]: spec for spec in decode_record("DialectManifest", raw)["elements"]}
         states = [item for spec in elements.values() for item in spec["state_attributes"]]
-        self.assertEqual({item["state"] for item in states}, set(range(11)))
+        self.assertEqual({item["state"] for item in states}, set(range(12)))
         # An empty name: the element is always like that.
         always = [name for name, spec in elements.items() if any(item["name"] == "" for item in spec["state_attributes"])]
         self.assertEqual(always, ["TextEditor"])
@@ -4369,8 +4374,8 @@ class TestWireNegativeFixtures(unittest.TestCase):
         decode_record("RenderCommit", MAGIC_BYTES_LE + v1[4:])
 
         target = bytearray((WIRE_DIR / "invalid_open_url_target.bin").read_bytes())
-        self.assertEqual(target[-3], 2)
-        target[-3] = 1
+        self.assertEqual(target[-7], 2)
+        target[-7] = 1
         decode_record("OpenURL", bytes(target))
 
         cancelled = bytearray((WIRE_DIR / "invalid_request_cancelled_kind.bin").read_bytes())
@@ -5403,6 +5408,24 @@ class TestWithinAPage(unittest.TestCase):
                     page = {"focus": model.page["focus"], "target": model.page["target"]}
                     found = {"scrolled_to": model.entry["y"], **page, "stack": model.native_stack()}
                     self.assertEqual(found, {name: step[name] for name in found}, f"step {number}")
+
+    def test_the_other_page_shows_something_else(self) -> None:
+        """Otherwise, a client is right not to scroll when it comes in place (9.1)."""
+
+        def places_and_words(vml: str) -> tuple[list[str], list[str]]:
+            views = list(ElementTree.fromstring(vml).iter())
+            return [view.get("id") for view in views if view.get("id")], [view.text for view in views if view.tag == "Text"]
+
+        for scenario in self.doc["scenarios"]:
+            with self.subTest(scenario["id"]):
+                goes_there = any(urlsplit(step.get("url", "")).path == "/other" for step in scenario["steps"])
+                self.assertEqual(scenario["other"] is not None, goes_there)
+                if goes_there:
+                    places, words = places_and_words(scenario["vml"])
+                    other_places, other_words = places_and_words(scenario["other"]["vml"])
+                    self.assertEqual(places, other_places)
+                    self.assertTrue(words)
+                    self.assertFalse(set(words) & set(other_words))
 
     def test_the_readme_has_the_right_number(self) -> None:
         readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")

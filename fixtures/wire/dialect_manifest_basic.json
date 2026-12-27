@@ -574,6 +574,18 @@
           "state_name": "time_only",
           "name": "displayedComponents",
           "value": "hourAndMinute"
+        },
+        {
+          "state": 9,
+          "state_name": "time_only",
+          "name": "displayedComponents",
+          "value": "hourMinuteAndSecond"
+        },
+        {
+          "state": 11,
+          "state_name": "seconds",
+          "name": "displayedComponents",
+          "value": "hourMinuteAndSecond"
         }
       ],
       "link_attributes": [],
@@ -730,6 +742,6 @@
       "value": "Use at least {minlength} characters. There are only {length}."
     }
   ],
-  "byte_length": 3196,
-  "sha256": "fcbbeda57f0e1da41fea4411bc1fc68fe376b281af7eda5133361b8c28f66e6a"
+  "byte_length": 3292,
+  "sha256": "cf5bc99809a952463490640a265bff5cc6490807af464965e34b584a2a39a55b"
 }

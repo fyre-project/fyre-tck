@@ -96,7 +96,7 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 0,
@@ -151,7 +151,7 @@
             "https://app.example/orders",
             "https://app.example/orders/42"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 0,
@@ -220,7 +220,7 @@
             "https://app.example/orders",
             "https://app.example/orders/42"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 0,
@@ -285,7 +285,7 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 0,
@@ -336,7 +336,7 @@
             "https://app.example/orders",
             "https://app.example/orders/42"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 0,
@@ -400,7 +400,7 @@
           "stack": [
             "https://app.example/"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 0,
@@ -453,7 +453,7 @@
             "https://app.example/",
             "https://app.example/help"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 0,
@@ -512,7 +512,7 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 0,
@@ -534,7 +534,7 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 300,
@@ -588,7 +588,9 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": "https://app.example/item",
+          "sheets": [
+            "https://app.example/item"
+          ],
           "state": null,
           "typed": {},
           "scrolled_to": 0,
@@ -612,7 +614,9 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": "https://app.example/item",
+          "sheets": [
+            "https://app.example/item"
+          ],
           "state": null,
           "typed": {
             "name": "Ada"
@@ -728,7 +732,9 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": "https://app.example/item",
+          "sheets": [
+            "https://app.example/item"
+          ],
           "state": null,
           "typed": {
             "name": "Ada"
@@ -780,10 +786,446 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 300,
+          "session_storage": {}
+        }
+      ]
+    },
+    {
+      "id": "a_sheet_on_a_sheet",
+      "description": "Both open again, one after the other. So the first one is not empty when the user closes the one in front.",
+      "steps": [
+        {
+          "user": "opens",
+          "url": "https://app.example/item",
+          "presentation_hint": 3,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/item",
+                "entry_index": null,
+                "presentation_hint": 3,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/item"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/item",
+                "entry_index": 1,
+                "presentation_hint": 3,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/item"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/"
+          ],
+          "sheets": [
+            "https://app.example/item"
+          ],
+          "state": null,
+          "typed": {},
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "types",
+          "id": "name",
+          "text": "Ada",
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/item"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/"
+          ],
+          "sheets": [
+            "https://app.example/item"
+          ],
+          "state": null,
+          "typed": {
+            "name": "Ada"
+          },
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "opens",
+          "url": "https://app.example/help",
+          "presentation_hint": 3,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/help",
+                "entry_index": null,
+                "presentation_hint": 3,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/help"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/help",
+                "entry_index": 2,
+                "presentation_hint": 3,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/item",
+              "https://app.example/help"
+            ],
+            "index": 2
+          },
+          "stack": [
+            "https://app.example/"
+          ],
+          "sheets": [
+            "https://app.example/item",
+            "https://app.example/help"
+          ],
+          "state": null,
+          "typed": {},
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "types",
+          "id": "name",
+          "text": "Ben",
+          "client_calls": [],
+          "expected": [],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/item",
+              "https://app.example/help"
+            ],
+            "index": 2
+          },
+          "stack": [
+            "https://app.example/"
+          ],
+          "sheets": [
+            "https://app.example/item",
+            "https://app.example/help"
+          ],
+          "state": null,
+          "typed": {
+            "name": "Ben"
+          },
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "system": "restarts_the_app",
+          "max_bytes": 65536,
+          "client_calls": [
+            {
+              "call": "restoreTab",
+              "url": "https://app.example/",
+              "result": "ok"
+            },
+            {
+              "call": "returnToEntry",
+              "url": "https://app.example/item",
+              "left": []
+            },
+            {
+              "call": "returnToEntry",
+              "url": "https://app.example/help",
+              "left": []
+            }
+          ],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 0
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            },
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/item",
+                "entry_index": 1,
+                "presentation_hint": 3,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/item"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 0
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/item",
+                "entry_index": 1,
+                "presentation_hint": 3,
+                "is_restored": false,
+                "source": null
+              }
+            },
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 19,
+                "url": "https://app.example/help",
+                "entry_index": 2,
+                "presentation_hint": 3,
+                "source": null
+              }
+            },
+            {
+              "server_gets": {
+                "method": "GET",
+                "url": "https://app.example/help"
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 0
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/help",
+                "entry_index": 2,
+                "presentation_hint": 3,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/item",
+              "https://app.example/help"
+            ],
+            "index": 2
+          },
+          "stack": [
+            "https://app.example/"
+          ],
+          "sheets": [
+            "https://app.example/item",
+            "https://app.example/help"
+          ],
+          "state": null,
+          "typed": {
+            "name": "Ben"
+          },
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "goes_back",
+          "by": 1,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 0
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/item",
+                "entry_index": 1,
+                "presentation_hint": 3,
+                "is_restored": true,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/item",
+              "https://app.example/help"
+            ],
+            "index": 1
+          },
+          "stack": [
+            "https://app.example/"
+          ],
+          "sheets": [
+            "https://app.example/item"
+          ],
+          "state": null,
+          "typed": {
+            "name": "Ada"
+          },
+          "scrolled_to": 0,
+          "session_storage": {}
+        },
+        {
+          "user": "goes_back",
+          "by": 1,
+          "client_calls": [],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 1,
+                "commands": [
+                  {
+                    "op": "scroll_to",
+                    "id": "main",
+                    "y": 0
+                  }
+                ]
+              }
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": true,
+                "source": null
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/item",
+              "https://app.example/help"
+            ],
+            "index": 0
+          },
+          "stack": [
+            "https://app.example/"
+          ],
+          "sheets": [],
+          "state": null,
+          "typed": {},
+          "scrolled_to": 0,
           "session_storage": {}
         }
       ]
@@ -807,7 +1249,7 @@
           "stack": [
             "https://app.example/"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {
             "name": "Ada"
@@ -829,7 +1271,7 @@
           "stack": [
             "https://app.example/"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {
             "name": "Ada",
@@ -853,7 +1295,7 @@
           "stack": [
             "https://app.example/"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {
             "name": "Ada",
@@ -878,7 +1320,7 @@
           "stack": [
             "https://app.example/"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {
             "name": "Ada",
@@ -904,7 +1346,7 @@
           "stack": [
             "https://app.example/"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {
             "name": "Ada",
@@ -931,7 +1373,7 @@
           "stack": [
             "https://app.example/"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {
             "name": "Ada",
@@ -991,7 +1433,7 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 0,
@@ -1014,7 +1456,7 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {
             "name": "Ada"
@@ -1038,7 +1480,7 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {
             "name": "Ada",
@@ -1064,7 +1506,7 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {
             "name": "Ada",
@@ -1091,7 +1533,7 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {
             "name": "Ada",
@@ -1119,7 +1561,7 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {
             "name": "Ada",
@@ -1148,7 +1590,7 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {
             "name": "Ada",
@@ -1222,7 +1664,7 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {
             "name": "Ada",
@@ -1288,7 +1730,7 @@
           "stack": [
             "https://app.example/"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {
             "name": "Ada",
@@ -1317,7 +1759,7 @@
           "stack": [
             "https://app.example/"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 300,
@@ -1370,7 +1812,7 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 0,
@@ -1392,7 +1834,7 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 700,
@@ -1459,7 +1901,7 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 700,
@@ -1522,7 +1964,7 @@
           "stack": [
             "https://app.example/"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 300,
@@ -1549,7 +1991,7 @@
           "stack": [
             "https://app.example/"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 0,
@@ -1604,7 +2046,7 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 0,
@@ -1642,7 +2084,7 @@
             "https://app.example/",
             "https://app.example/orders?page=2"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": "{\"page\":2}",
           "typed": {},
           "scrolled_to": 0,
@@ -1712,7 +2154,7 @@
             "https://app.example/",
             "https://app.example/orders?page=2"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": "{\"page\":2}",
           "typed": {},
           "scrolled_to": 0,
@@ -1738,7 +2180,7 @@
             "https://app.example/",
             "https://app.example/orders?page=2"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": "{\"page\":2}",
           "typed": {
             "name": "Ada"
@@ -1792,7 +2234,7 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {
             "name": "Ada"
@@ -1846,7 +2288,7 @@
             "https://app.example/",
             "https://app.example/orders?page=2"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": "{\"page\":2}",
           "typed": {
             "name": "Ada"
@@ -1877,7 +2319,7 @@
           "stack": [
             "https://app.example/"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {
             "name": "Ada"
@@ -1930,7 +2372,7 @@
           "stack": [
             "https://app.example/thanks"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 0,
@@ -1952,7 +2394,7 @@
           "stack": [
             "https://app.example/thanks"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {
             "name": "Grace"
@@ -2020,7 +2462,7 @@
           "stack": [
             "https://app.example/thanks"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 0,
@@ -2083,7 +2525,7 @@
           "stack": [
             "https://app.example/"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {
             "name": "Ada"
@@ -2144,7 +2586,7 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 0,
@@ -2167,7 +2609,7 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {
             "name": "Ada"
@@ -2232,7 +2674,7 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 0,
@@ -2295,7 +2737,7 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 0,
@@ -2355,7 +2797,7 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {
             "name": "Ada"
@@ -2420,7 +2862,7 @@
           "stack": [
             "https://app.example/"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 0,
@@ -2447,7 +2889,7 @@
           "stack": [
             "https://app.example/"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {
             "name": "Ada"
@@ -2469,7 +2911,7 @@
           "stack": [
             "https://app.example/"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {
             "name": "Ada"
@@ -2492,7 +2934,7 @@
           "stack": [
             "https://app.example/"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {
             "name": "Ada"
@@ -2549,7 +2991,7 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 0,
@@ -2618,7 +3060,7 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 0,
@@ -2681,7 +3123,7 @@
           "stack": [
             "https://app.example/"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {
             "name": "Ada"
@@ -2710,7 +3152,7 @@
           "stack": [
             "https://app.example/"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {
             "name": "Ada"
@@ -2733,7 +3175,7 @@
           "stack": [
             "https://app.example/"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {
             "name": "Ada"
@@ -2790,7 +3232,7 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 0,
@@ -2815,7 +3257,7 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {
             "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -2841,7 +3283,7 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {
             "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -2912,7 +3354,7 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 300,
@@ -2977,7 +3419,7 @@
           "stack": [
             "https://app.example/"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {
             "name": "Ada"
@@ -3040,7 +3482,7 @@
             "https://app.example/",
             "https://shop.example/"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 0,
@@ -3069,7 +3511,7 @@
           "stack": [
             "https://app.example/"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 0,
@@ -3128,7 +3570,7 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 0,
@@ -3151,7 +3593,7 @@
             "https://app.example/",
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {
             "name": "Ada"
@@ -3215,7 +3657,7 @@
           "stack": [
             "https://app.example/orders"
           ],
-          "sheet": null,
+          "sheets": [],
           "state": null,
           "typed": {},
           "scrolled_to": 0,

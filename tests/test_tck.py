@@ -2777,23 +2777,25 @@ class Restart:
     def front(self) -> dict[str, Any]:
         return self.entries[self.index]
 
-    @property
-    def is_on_a_sheet(self) -> bool:
-        return self.front["hint"] == 3
-
     def run(self, step: dict[str, Any]) -> dict[str, Any]:
         self.calls = []
         action = next(step[who] for who in ("user", "script", "app", "system") if who in step)
         expected = getattr(self, f"on_{action}".replace(".", "_"))(step) or []
-        # A native page that stands for several entries shows the last one.
-        shown = {entry["native"]: entry["url"] for entry in self.entries[: self.index + (not self.is_on_a_sheet)]}
+        # A native page that stands for several entries shows the last one. A page on the stack closes every sheet.
+        stack: dict[int, str] = {}
+        sheets: list[str] = []
+        for entry in self.entries[: self.index + 1]:
+            if entry["hint"] == 3:
+                sheets.append(entry["url"])
+            else:
+                stack[entry["native"]], sheets = entry["url"], []
         front = self.front if self.front["document"]["is_there"] else self.new_entry("", 0)
         return {
             "client_calls": self.calls,
             "expected": expected,
             "history": {"urls": [entry["url"] for entry in self.entries], "index": self.index},
-            "stack": list(shown.values()),
-            "sheet": self.front["url"] if self.is_on_a_sheet else None,
+            "stack": list(stack.values()),
+            "sheets": sheets,
             "state": front["state"],
             "typed": front["document"]["typed"],
             "scrolled_to": front["y"],
@@ -2881,7 +2883,9 @@ class Restart:
     def on_restarts_the_app(self, step: dict[str, Any]) -> list[dict[str, Any]]:
         status = step.get("answers", [{"status": 200}])[0]["status"]
         self.sites = step.get("sites", self.sites)
-        first = self.index - self.is_on_a_sheet
+        # What is below all sheets loads first, and after that each sheet, one after the other.
+        last = self.index
+        first = max(index for index, entry in enumerate(self.entries[: last + 1]) if entry["hint"] != 3)
         result = "ok"
         if step.get("is_damaged"):
             result = "parse_failed"
@@ -2904,11 +2908,12 @@ class Restart:
             typed = {name: value for name, value in entry["document"]["typed"].items() if name not in self.secrets}
             entry["document"]["typed"] = typed if fits(typed) and not entry.pop("is_by_post", False) else {}
         self.storage = self.storage if fits(self.storage) else {}
-        if first == self.index:
-            return self.loads(status)
-        self.calls.append({"call": "returnToEntry", "url": self.front["url"], "left": []})
         self.index = first
-        return [*self.loads(status), *self.goes(1)]
+        events = self.loads(status)
+        for entry in self.entries[first + 1 : last + 1]:
+            self.calls.append({"call": "returnToEntry", "url": entry["url"], "left": []})
+            events += self.goes(1)
+        return events
 
 
 class Taps(Links):
@@ -5582,8 +5587,8 @@ class TestRestart(unittest.TestCase):
         restarts = [step for step in steps if "system" in step]
         self.assertEqual({call["result"] for step in restarts for call in step["client_calls"] if call["call"] == "restoreTab"},
                          {"ok", "parse_failed", "invalid_argument"})  # fmt: skip
-        self.assertEqual({name for step in restarts for name in ("typed", "scrolled_to", "state", "session_storage", "sheet") if step[name]},
-                         {"typed", "scrolled_to", "state", "session_storage", "sheet"})  # fmt: skip
+        self.assertEqual({name for step in restarts for name in ("typed", "scrolled_to", "state", "session_storage", "sheets") if step[name]},
+                         {"typed", "scrolled_to", "state", "session_storage", "sheets"})  # fmt: skip
         self.assertTrue(all(any("system" in step for step in scenario["steps"]) for scenario in self.doc["scenarios"]))
 
     def test_the_readme_has_the_right_number(self) -> None:

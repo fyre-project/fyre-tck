@@ -285,6 +285,295 @@
       ]
     },
     {
+      "id": "a_sheet_on_a_sheet",
+      "description": "\"Choose a customer\" comes from \"New order\", which stays open below. A step back closes only the one in front, with all that has come in it.",
+      "steps": [
+        {
+          "script": "document.startViewTransition",
+          "transition": "order",
+          "types": [
+            "sheet"
+          ],
+          "expected": []
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders/new",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders/new",
+                "entry_index": 1,
+                "presentation_hint": 3,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "order",
+          "expected": []
+        },
+        {
+          "script": "document.startViewTransition",
+          "transition": "customer",
+          "types": [
+            "sheet"
+          ],
+          "expected": []
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/customers",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/customers",
+                "entry_index": 2,
+                "presentation_hint": 3,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "customer",
+          "expected": []
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/customers?page=2",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/customers?page=2",
+                "entry_index": 3,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "app": "goes_through_the_history",
+          "by": -2,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 3,
+                "url": "https://app.example/orders/new",
+                "entry_index": 1,
+                "presentation_hint": 3,
+                "is_restored": false,
+                "source": null
+              }
+            },
+            {
+              "page_hears": "popstate"
+            }
+          ]
+        },
+        {
+          "app": "goes_through_the_history",
+          "by": 2,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 3,
+                "url": "https://app.example/customers?page=2",
+                "entry_index": 3,
+                "presentation_hint": 3,
+                "is_restored": false,
+                "source": null
+              }
+            },
+            {
+              "page_hears": "popstate"
+            }
+          ]
+        },
+        {
+          "app": "goes_through_the_history",
+          "by": -3,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 3,
+                "url": "https://app.example/orders",
+                "entry_index": 0,
+                "presentation_hint": 0,
+                "is_restored": false,
+                "source": null
+              }
+            },
+            {
+              "page_hears": "popstate"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sheets_and_covers",
+      "description": "A cover can open from a sheet, and a sheet from a cover. A push that finds no stack there closes all of them.",
+      "steps": [
+        {
+          "script": "document.startViewTransition",
+          "transition": "photo",
+          "types": [
+            "sheet"
+          ],
+          "expected": []
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/photo",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/photo",
+                "entry_index": 1,
+                "presentation_hint": 3,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "photo",
+          "expected": []
+        },
+        {
+          "script": "document.startViewTransition",
+          "transition": "camera",
+          "types": [
+            "fullScreenCover"
+          ],
+          "expected": []
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/camera",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/camera",
+                "entry_index": 2,
+                "presentation_hint": 4,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "camera",
+          "expected": []
+        },
+        {
+          "script": "document.startViewTransition",
+          "transition": "filter",
+          "types": [
+            "sheet"
+          ],
+          "expected": []
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/filter",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/filter",
+                "entry_index": 3,
+                "presentation_hint": 3,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "filter",
+          "expected": []
+        },
+        {
+          "app": "goes_through_the_history",
+          "by": -1,
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 3,
+                "url": "https://app.example/camera",
+                "entry_index": 2,
+                "presentation_hint": 4,
+                "is_restored": false,
+                "source": null
+              }
+            },
+            {
+              "page_hears": "popstate"
+            }
+          ]
+        },
+        {
+          "script": "document.startViewTransition",
+          "transition": "new",
+          "types": [
+            "push"
+          ],
+          "expected": []
+        },
+        {
+          "script": "history.pushState",
+          "url": "https://app.example/orders/new",
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 1,
+                "url": "https://app.example/orders/new",
+                "entry_index": 3,
+                "presentation_hint": 1,
+                "is_restored": false,
+                "source": null
+              }
+            }
+          ]
+        },
+        {
+          "script": "transition.updateCallbackDone",
+          "transition": "new",
+          "expected": []
+        }
+      ]
+    },
+    {
       "id": "back_to_the_start",
       "description": "All other entries go. The new one is the first, also for the client.",
       "steps": [

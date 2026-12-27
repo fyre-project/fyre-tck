@@ -7663,6 +7663,15 @@ def generate_view_transitions_suite(out_dir: Path) -> dict[str, Any]:
     add("a_cover", "The same with a cover. What a script opens in it is in place, and stays in the cover.",
         begins("photo", "fullScreenCover"), push("/photo", 1, a_cover), ends("photo"), push("/photo/2", 2),
         step(-2, shows("/orders", 0, kind=3)), step(2, shows("/photo/2", 2, a_cover, kind=3)))  # fmt: skip
+    add("a_sheet_on_a_sheet",
+        "\"Choose a customer\" comes from \"New order\", which stays open below. A step back closes only the one in front, with all that has come in it.",
+        begins("order", "sheet"), push("/orders/new", 1, a_sheet), ends("order"),
+        begins("customer", "sheet"), push("/customers", 2, a_sheet), ends("customer"), push("/customers?page=2", 3),
+        step(-2, shows("/orders/new", 1, a_sheet, kind=3)), step(2, shows("/customers?page=2", 3, a_sheet, kind=3)), step(-3, shows("/orders", 0, kind=3)))  # fmt: skip
+    add("sheets_and_covers", "A cover can open from a sheet, and a sheet from a cover. A push that finds no stack there closes all of them.",
+        begins("photo", "sheet"), push("/photo", 1, a_sheet), ends("photo"), begins("camera", "fullScreenCover"), push("/camera", 2, a_cover), ends("camera"),
+        begins("filter", "sheet"), push("/filter", 3, a_sheet), ends("filter"), step(-1, shows("/camera", 2, a_cover, kind=3)),
+        begins("new", "push"), push("/orders/new", 3, a_push), ends("new"))  # fmt: skip
     add("back_to_the_start", "All other entries go. The new one is the first, also for the client.",
         push("/orders/new", 1), assign("/thanks", 2), push("/thanks?again", 3), begins("done", "popToRoot"), push("/", 0, to_root), ends("done"), push("/orders", 1))  # fmt: skip
     add("types_of_the_page", "Only four names mean something to a client, and the first one of them counts. A page can use all others in its stylesheet.",
@@ -7924,9 +7933,9 @@ def generate_restart_suite(out_dir: Path) -> dict[str, Any]:
         """A page of the history comes from the server."""
         return [*begins(path, entry, hint), place(y), shows(path, entry, hint=hint)]
 
-    def comes_again(path: str, entry: int, y: int = 0) -> list[dict[str, Any]]:
+    def comes_again(path: str, entry: int, y: int = 0, hint: int = 0) -> list[dict[str, Any]]:
         """The engine still has the page."""
-        return [hears, place(y), shows(path, entry, is_restored=True)]
+        return [hears, place(y), shows(path, entry, hint=hint, is_restored=True)]
 
     def stays(path: str, entry: int, y: int = 0) -> list[dict[str, Any]]:
         """Another entry of the same document"""
@@ -7946,7 +7955,7 @@ def generate_restart_suite(out_dir: Path) -> dict[str, Any]:
         return {"call": "navigate", "url": absolute(path)}
 
     # What somebody does. `changes` says what is different after the step. In `history`, the entry in front is in brackets. `stack` has
-    # the native pages from the bottom to the top.
+    # the native pages from the bottom to the top, and `sheets` those in front of them.
     def do(action: dict[str, Any], *follows: dict[str, Any], **changes: Any) -> tuple[Any, ...]:
         return action, follows, changes
 
@@ -7978,7 +7987,7 @@ def generate_restart_suite(out_dir: Path) -> dict[str, Any]:
     scenarios: list[dict[str, Any]] = []
 
     def add(name: str, description: str, *steps: tuple[Any, ...]) -> None:
-        now: dict[str, Any] = {"history": "[/]", "stack": "/", "sheet": None, **fresh, "session_storage": {}}
+        now: dict[str, Any] = {"history": "[/]", "stack": "/", "sheets": "", **fresh, "session_storage": {}}
         written = []
         for action, follows, changes in steps:
             if "types" in changes:
@@ -7987,7 +7996,7 @@ def generate_restart_suite(out_dir: Path) -> dict[str, Any]:
             now |= changes
             history = now["history"].split()
             front = next(index for index, path in enumerate(history) if path.startswith("["))
-            shown = {"stack": [absolute(path) for path in now["stack"].split()], "sheet": now["sheet"] and absolute(now["sheet"])}
+            shown = {name: [absolute(path) for path in now[name].split()] for name in ("stack", "sheets")}
             written.append({
                 **action,
                 "client_calls": [entry for entry in follows if "call" in entry],
@@ -8008,10 +8017,18 @@ def generate_restart_suite(out_dir: Path) -> dict[str, Any]:
     add("a_page_on_a_sheet", "The user also sees the page below, so this one comes first. Otherwise, there would be nothing behind the sheet.",
         visit("/orders", 1, history="/ [/orders]", stack="/ /orders"),
         scrolls(300),
-        visit("/item", 2, hint=a_sheet, history="/ /orders [/item]", sheet="/item"),
+        visit("/item", 2, hint=a_sheet, history="/ /orders [/item]", sheets="/item"),
         types("name", "Ada"),
         restart(restores("/orders"), returns("/item"), *loads("/orders", 1, y=300), hears, *loads("/item", 2, hint=a_sheet)),
-        back(*comes_again("/orders", 1, y=300), history="/ [/orders] /item", sheet=None, typed={}, scrolled_to=300))  # fmt: skip
+        back(*comes_again("/orders", 1, y=300), history="/ [/orders] /item", sheets="", typed={}, scrolled_to=300))  # fmt: skip
+    add("a_sheet_on_a_sheet", "Both open again, one after the other. So the first one is not empty when the user closes the one in front.",
+        visit("/item", 1, hint=a_sheet, history="/ [/item]", sheets="/item"),
+        types("name", "Ada"),
+        visit("/help", 2, hint=a_sheet, history="/ /item [/help]", sheets="/item /help"),
+        types("name", "Ben"),
+        restart(restores("/"), returns("/item"), returns("/help"), *loads("/", 0), hears, *loads("/item", 1, hint=a_sheet), hears, *loads("/help", 2, hint=a_sheet)),
+        back(*comes_again("/item", 1, hint=a_sheet), history="/ [/item] /help", sheets="/item", typed={"name": "Ada"}),
+        back(*comes_again("/", 0), history="[/] /item /help", sheets="", typed={}))  # fmt: skip
     filled = (types("name", "Ada"), switches, types("password", "Secret"), types("code", "123456"), types("card", "4242424242424242"), types("note", "Not this"))
     add("what_the_user_has_typed",
         "It is there again on every page. A password, a code, the number of a card and everything with `autocomplete=\"off\"` never get into the file.",

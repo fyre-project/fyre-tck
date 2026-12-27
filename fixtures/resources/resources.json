@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "spec_version": "2.0.0",
-  "description": "What becomes of an image, a font, a 3D model or a video that a client loads for a page: `crane_mock_host_load_resource` and `CRANE_EVENT_RESOURCE`. And from where a page may load, if a player loads the parts of a stream itself: `crane_mock_host_check_resources` (SPEC.md Section 8.2).",
+  "description": "What becomes of an image, a font, a 3D model or a video that a client loads for a page: `crane_mock_host_load_resource` and `CRANE_EVENT_RESOURCE`. And from where a page may load, if a player loads the parts of a stream itself: `crane_mock_host_check_resources`. And which websites a page may show: `crane_mock_host_web_frame` (SPEC.md Section 8.2).",
   "url": "https://app.example/news/today",
   "vml_description": "The page that every scenario begins with. Its server has sent it with `headers`.",
   "vml": "<vml><head><FontFace family=\"In the head\" src=\"/first.ttf\"/></head><body><VStack><AsyncImage id=\"image\" url=\"/first.png\"/><NavigationLink id=\"link\" destination=\"/other\"/></VStack></body></vml>",
@@ -33,7 +33,7 @@
     "endless_program": "T1RUTwAJAIAAAwAQQ0ZGIJwZvUAAAACcAAAAY09TLzJTQ020AAABAAAAAGBjbWFwAHcAOwAAAWAAAAA0aGVhZGL+Q6EAAAGUAAAANmhoZWEHCgOIAAABzAAAACRobXR4B9AAAAAAAfAAAAAObWF4cAAEUAAAAAIAAAAABm5hbWUC6xb7AAACCAAAAFxwb3N0/58AMgAAAmQAAAAgAQAEAgABAgABAAZTbWFsbAABAgABABIdAAAALBEdAAAAAB0AAABjEgAAAAAABAIAAQACABYAKgArDhwAABwAABUcAfQcAAAc/wYcArwFHAAAHAAAFRwB9BwAABz/BhwCvAUOAAAEAlgBkAAFAAACigJYAAAASwKKAlgAAAFeADIBLAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAABBQkNEAEAAIABCAyD/OAAAAyAAyAABAAAB9AK8AAAAIAAAAAAAAAAAAAEAAwABAAAADAAEACgAAAAGAAQAAQACACAAQv//AAAAIABB////4//AAAEAAAAAAAAAAQAAAAEAAB5ma/BfDzz1AAMD6AAAAAAAAAAAAAAAAAAAAAAAAAAAA+gCvAAAAAgAAgAAAAAAAAABAAADIP84AAAETAAAAAAD6AABAAAAAAAAAAAAAAAAAAAAAwEsAAACWAAABEwAAAAAAAAAAFAAAAQAAAAAAAUAQgADAAEECQABAAoAAAADAAEECQACAA4ACgADAAEECQAEAAoAAAADAAEECQAFAAIAGAADAAEECQAGAAoAAABTAG0AYQBsAGwAUgBlAGcAdQBsAGEAcgAxAAMAAAAAAAD/nAAyAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
     "page": "PCFkb2N0eXBlIGh0bWw+PHRpdGxlPk5vdCBmb3VuZDwvdGl0bGU+"
   },
-  "scenarios_description": "`wants` is a call of `load_resource`. `element` is the `id` of the element that shows the file, `font in the head` for the `<FontFace>` there, `nobody` for an ID that no element has, and null for a screen of the app. With `knows_it`, the client gives back the `version` of the file that it has. `asks` is a call of `check_resources` with `base` and `urls`, and `allowed` is its answer. With `cancels_after_part`, it cancels the file as soon as it gets this `part`, and before it returns from the event. `answers` are what the server sends, one after the other. If there are not enough, the server answers with a later step. `body_size` stands for so many letters `a`, and the ending `nothing` for a server that does not answer. `expected` lists what happens after each step, one after the other. The engine can divide the bytes as it likes. So `bytes` has all that come one after the other, and `count` says how many there are if they are more than 100. It writes each font anew, so `tables` only says which tables the client finds in it, and `size` is the size of the new file. With `font`, a server sends one of `fonts`, and with `from`, only what begins there. `has_version` says whether the client gets a `version`. With `in_a_browser`, Chrome, Firefox and WebKit do the same: they ask the same servers, and they show the file or not. `differs_in` names the browsers that do something else: with `asks` in its text, one sends other requests, with `loads`, it shows a file that the client does not get, and with `plays`, it knows no streams.",
+  "scenarios_description": "`wants` is a call of `load_resource`. `element` is the `id` of the element that shows the file, `font in the head` for the `<FontFace>` there, `nobody` for an ID that no element has, and null for a screen of the app. With `knows_it`, the client gives back the `version` of the file that it has. `asks` is a call of `check_resources` with `base` and `urls`, and `allowed` is its answer. `shows` is a call of `web_frame`, and its answer is `web_frame`, or null if the page may not show the website. With `cancels_after_part`, it cancels the file as soon as it gets this `part`, and before it returns from the event. `answers` are what the server sends, one after the other. If there are not enough, the server answers with a later step. `body_size` stands for so many letters `a`, and the ending `nothing` for a server that does not answer. `expected` lists what happens after each step, one after the other. The engine can divide the bytes as it likes. So `bytes` has all that come one after the other, and `count` says how many there are if they are more than 100. It writes each font anew, so `tables` only says which tables the client finds in it, and `size` is the size of the new file. With `font`, a server sends one of `fonts`, and with `from`, only what begins there. `has_version` says whether the client gets a `version`. With `in_a_browser`, Chrome, Firefox and WebKit do the same: they ask the same servers, and they show the file or the website or not. `differs_in` names the browsers that do something else: with `asks` in its text, one sends other requests, with `loads`, it shows a file that the client does not get, and with `plays`, it knows no streams.",
   "scenarios": [
     {
       "id": "image__no_policy",
@@ -7759,6 +7759,864 @@
                 "event_kind": 21,
                 "id": 1,
                 "part": 2
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "website__no_policy",
+      "description": "Without a policy, a page can show every website.",
+      "in_a_browser": true,
+      "differs_in": {},
+      "headers": [],
+      "steps": [
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "https://cdn.example/track/42?a=1#map",
+          "web_frame": {
+            "url": "https://cdn.example/track/42?a=1#map",
+            "policy": "",
+            "referrer_policy": ""
+          },
+          "answers": [],
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "website__own_site",
+      "description": "A website from the server of the page. The web view checks where it leads next, so it gets the policy, too.",
+      "in_a_browser": true,
+      "differs_in": {},
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "frame-src 'self'"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "/help",
+          "web_frame": {
+            "url": "https://app.example/help",
+            "policy": "frame-src 'self'",
+            "referrer_policy": ""
+          },
+          "answers": [],
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "website__another_site",
+      "description": "Another website. Its server does not even get a request.",
+      "in_a_browser": true,
+      "differs_in": {},
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "frame-src 'self'"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "https://cdn.example/track/42?a=1#map",
+          "web_frame": null,
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "website__named_site",
+      "description": "With `frame-src`, nothing else counts.",
+      "in_a_browser": true,
+      "differs_in": {},
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "default-src 'none'; frame-src https://cdn.example"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "https://cdn.example/track/42?a=1#map",
+          "web_frame": {
+            "url": "https://cdn.example/track/42?a=1#map",
+            "policy": "frame-src https://cdn.example",
+            "referrer_policy": ""
+          },
+          "answers": [],
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "website__child_src",
+      "description": "Without `frame-src`, `child-src` counts. The web view gets it under one name.",
+      "in_a_browser": true,
+      "differs_in": {},
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "default-src 'none'; child-src https://cdn.example"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "https://cdn.example/track/42?a=1#map",
+          "web_frame": {
+            "url": "https://cdn.example/track/42?a=1#map",
+            "policy": "frame-src https://cdn.example",
+            "referrer_policy": ""
+          },
+          "answers": [],
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "website__child_src_and_frame_src",
+      "description": "`frame-src` counts first.",
+      "in_a_browser": true,
+      "differs_in": {},
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "child-src *; frame-src 'none'"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "https://cdn.example/track/42?a=1#map",
+          "web_frame": null,
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "website__default_src",
+      "description": "Without both, `default-src` counts.",
+      "in_a_browser": true,
+      "differs_in": {},
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "default-src 'self'"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "https://cdn.example/track/42?a=1#map",
+          "web_frame": null,
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "website__default_src_with_a_nonce",
+      "description": "The nonce is a secret of the page, so the web view does not get it.",
+      "in_a_browser": true,
+      "differs_in": {},
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "default-src 'self' 'nonce-1a2b' 'unsafe-inline'"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "/help",
+          "web_frame": {
+            "url": "https://app.example/help",
+            "policy": "frame-src 'self'",
+            "referrer_policy": ""
+          },
+          "answers": [],
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "website__path",
+      "description": "A path counts, too.",
+      "in_a_browser": true,
+      "differs_in": {},
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "frame-src https://cdn.example/track/"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "https://cdn.example/track/42?a=1#map",
+          "web_frame": {
+            "url": "https://cdn.example/track/42?a=1#map",
+            "policy": "frame-src https://cdn.example/track/",
+            "referrer_policy": ""
+          },
+          "answers": [],
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "website__another_path",
+      "description": "This server only allows its films.",
+      "in_a_browser": true,
+      "differs_in": {},
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "frame-src https://cdn.example/films/"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "https://cdn.example/track/42?a=1#map",
+          "web_frame": null,
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "website__two_policies",
+      "description": "Both count, now and later.",
+      "in_a_browser": true,
+      "differs_in": {},
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "frame-src *"
+        ],
+        [
+          "Content-Security-Policy",
+          "default-src 'self' https://cdn.example; img-src 'none'"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "https://cdn.example/track/42?a=1#map",
+          "web_frame": {
+            "url": "https://cdn.example/track/42?a=1#map",
+            "policy": "frame-src *, frame-src 'self' https://cdn.example",
+            "referrer_policy": ""
+          },
+          "answers": [],
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "website__two_policies_and_one_no",
+      "description": "Both have to allow it. One header can hold two policies.",
+      "in_a_browser": true,
+      "differs_in": {},
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "frame-src https://cdn.example, frame-src 'self'"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "https://cdn.example/track/42?a=1#map",
+          "web_frame": null,
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "website__other_directives",
+      "description": "What counts for other things does not count here, and the web view does not hear of it.",
+      "in_a_browser": true,
+      "differs_in": {},
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "script-src 'nonce-1a2b'; style-src 'none'; img-src 'none'; connect-src 'none'; form-action 'none'; frame-ancestors 'none'"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "https://cdn.example/track/42?a=1#map",
+          "web_frame": {
+            "url": "https://cdn.example/track/42?a=1#map",
+            "policy": "",
+            "referrer_policy": ""
+          },
+          "answers": [],
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "website__sandbox",
+      "description": "What the page itself may not do, a website inside of it may not do either.",
+      "in_a_browser": true,
+      "differs_in": {},
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "sandbox allow-scripts allow-same-origin"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "https://cdn.example/track/42?a=1#map",
+          "web_frame": {
+            "url": "https://cdn.example/track/42?a=1#map",
+            "policy": "sandbox allow-scripts allow-same-origin",
+            "referrer_policy": ""
+          },
+          "answers": [],
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "website__http",
+      "description": "The page comes from `https:`, so nobody on the way can see or change what is in it.",
+      "in_a_browser": false,
+      "headers": [],
+      "steps": [
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "http://cdn.example/",
+          "web_frame": null,
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "website__data",
+      "description": "Browsers show this one. In an app, a page is a page of a server.",
+      "in_a_browser": false,
+      "headers": [],
+      "steps": [
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "data:text/html,Hello",
+          "web_frame": null,
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "website__script",
+      "description": "This would run in the page around it.",
+      "in_a_browser": false,
+      "headers": [],
+      "steps": [
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "javascript:alert(1)",
+          "web_frame": null,
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "website__empty_page",
+      "description": "There is nothing to see.",
+      "in_a_browser": false,
+      "headers": [],
+      "steps": [
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "about:blank",
+          "web_frame": null,
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "website__file",
+      "description": "No page can see the files of the user.",
+      "in_a_browser": false,
+      "headers": [],
+      "steps": [
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "file:///etc/hosts",
+          "web_frame": null,
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "website__another_app",
+      "description": "Only a link leads there.",
+      "in_a_browser": false,
+      "headers": [],
+      "steps": [
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "tel:123",
+          "web_frame": null,
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "website__password",
+      "description": "No address can have a user name.",
+      "in_a_browser": false,
+      "headers": [],
+      "steps": [
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "https://ada:secret@cdn.example/",
+          "web_frame": null,
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "website__network_of_the_user",
+      "description": "A page must not load anything from there.",
+      "in_a_browser": false,
+      "headers": [],
+      "steps": [
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "https://192.168.0.1/",
+          "web_frame": null,
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "website__not_valid",
+      "description": "Nobody can read this address.",
+      "in_a_browser": false,
+      "headers": [],
+      "steps": [
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "https://[",
+          "web_frame": null,
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "website__upgrade",
+      "description": "With this, `http:` stands for `https:`. The web view does the same with links.",
+      "in_a_browser": false,
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "upgrade-insecure-requests"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "http://cdn.example/",
+          "web_frame": {
+            "url": "https://cdn.example/",
+            "policy": "upgrade-insecure-requests",
+            "referrer_policy": ""
+          },
+          "answers": [],
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "website__upgrade_and_no",
+      "description": "The policy counts for the new address.",
+      "in_a_browser": false,
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "upgrade-insecure-requests; frame-src http://app.example"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "http://cdn.example/",
+          "web_frame": null,
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "website__referrer",
+      "description": "The website does not hear which page shows it.",
+      "in_a_browser": false,
+      "headers": [
+        [
+          "Referrer-Policy",
+          "no-referrer"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "https://cdn.example/track/42?a=1#map",
+          "web_frame": {
+            "url": "https://cdn.example/track/42?a=1#map",
+            "policy": "",
+            "referrer_policy": "no-referrer"
+          },
+          "answers": [],
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "website__referrer_in_a_list",
+      "description": "The last word that a browser knows counts.",
+      "in_a_browser": false,
+      "headers": [
+        [
+          "Referrer-Policy",
+          "no-referrer, SAME-ORIGIN, something-new"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "https://cdn.example/track/42?a=1#map",
+          "web_frame": {
+            "url": "https://cdn.example/track/42?a=1#map",
+            "policy": "",
+            "referrer_policy": "same-origin"
+          },
+          "answers": [],
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "website__referrer_twice",
+      "description": "The last word that a browser knows counts.",
+      "in_a_browser": false,
+      "headers": [
+        [
+          "Referrer-Policy",
+          "origin"
+        ],
+        [
+          "Referrer-Policy",
+          "unsafe-url"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "https://cdn.example/track/42?a=1#map",
+          "web_frame": {
+            "url": "https://cdn.example/track/42?a=1#map",
+            "policy": "",
+            "referrer_policy": "unsafe-url"
+          },
+          "answers": [],
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "website__unknown_referrer",
+      "description": "Then the usual one counts.",
+      "in_a_browser": false,
+      "headers": [
+        [
+          "Referrer-Policy",
+          "never"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "https://cdn.example/track/42?a=1#map",
+          "web_frame": {
+            "url": "https://cdn.example/track/42?a=1#map",
+            "policy": "",
+            "referrer_policy": ""
+          },
+          "answers": [],
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "website__covered_page",
+      "description": "An element belongs to its own page, also while another page covers that one.",
+      "in_a_browser": false,
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "frame-src 'self'"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "opens",
+          "url": "https://app.example/other",
+          "presentation_hint": 1,
+          "headers": [],
+          "answers": [],
+          "expected": []
+        },
+        {
+          "client": "shows",
+          "element": "image of the page before",
+          "url": "https://cdn.example/track/42?a=1#map",
+          "web_frame": null,
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        },
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "https://cdn.example/track/42?a=1#map",
+          "web_frame": {
+            "url": "https://cdn.example/track/42?a=1#map",
+            "policy": "",
+            "referrer_policy": ""
+          },
+          "answers": [],
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "website__in_front",
+      "description": "Without an element, the page in front counts.",
+      "in_a_browser": false,
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "frame-src 'self'"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "shows",
+          "element": null,
+          "url": "https://cdn.example/track/42?a=1#map",
+          "web_frame": null,
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "website__element_that_is_gone",
+      "description": "Nobody shows this website any more.",
+      "in_a_browser": false,
+      "headers": [],
+      "steps": [
+        {
+          "client": "shows",
+          "element": "nobody",
+          "url": "https://cdn.example/track/42?a=1#map",
+          "web_frame": null,
+          "answers": [],
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "website__twice",
+      "description": "The console says it each time, because the page has wanted it twice.",
+      "in_a_browser": false,
+      "headers": [
+        [
+          "Content-Security-Policy",
+          "frame-src 'none'"
+        ]
+      ],
+      "steps": [
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "https://cdn.example/track/42?a=1#map",
+          "web_frame": null,
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
+              }
+            }
+          ]
+        },
+        {
+          "client": "shows",
+          "element": "image",
+          "url": "https://cdn.example/track/42?a=1#map",
+          "web_frame": null,
+          "answers": [],
+          "expected": [
+            {
+              "client_gets": {
+                "event_kind": 4
               }
             }
           ]

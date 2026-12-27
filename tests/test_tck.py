@@ -562,6 +562,9 @@ class IndependentWireDecoder:
             "port": self.u16(),
         }
 
+    def web_frame(self) -> dict[str, Any]:
+        return {name: self.utf8_str() for name in ("url", "policy", "referrer_policy")}
+
     def resource_request(self) -> dict[str, Any]:
         request = {
             "id": self.u64(),
@@ -729,6 +732,7 @@ RECORD_READERS = {
     "FileProgress": IndependentWireDecoder.file_progress,
     "ResourceEvent": IndependentWireDecoder.resource_event,
     "ResourceRequest": IndependentWireDecoder.resource_request,
+    "WebFrame": IndependentWireDecoder.web_frame,
     "ClientProfile": IndependentWireDecoder.client_profile,
     "DialectCapabilities": IndependentWireDecoder.dialect_capabilities,
     "CSSEnv": IndependentWireDecoder.css_env,
@@ -3036,18 +3040,47 @@ def fits_source(source: str, page: str, address: str, has_redirect: bool) -> boo
     return has_name and has_port and has_path
 
 
+def directives_of(policies: list[str]) -> list[dict[str, list[str]]]:
+    """Each policy by itself. If one has a directive twice, the first one counts."""
+    return [
+        {words[0].lower(): words[1:] for words in map(str.split, reversed(policy.split(";"))) if words}
+        for policy in ",".join(policies).split(",")
+    ]
+
+
 def allows_file(policies: list[str], kind: str, page: str, address: str, has_redirect: bool) -> bool:
     """What `Content-Security-Policy` says about a file. Every policy has to allow it."""
     own = {"image": "img-src", "font": "font-src", "video": "media-src", "part": "media-src", "model": "connect-src"}[kind]
-    for policy in ",".join(policies).split(","):
-        directives: dict[str, list[str]] = {}
-        for text in filter(None, map(str.strip, policy.split(";"))):
-            name, *sources = text.split()
-            directives.setdefault(name.lower(), sources)
-        found = directives.get(own, directives.get("default-src"))
-        if found is not None and not any(fits_source(source, page, address, has_redirect) for source in found):
-            return False
-    return True
+    lists = [directives.get(own, directives.get("default-src")) for directives in directives_of(policies)]
+    return all(found is None or any(fits_source(source, page, address, has_redirect) for source in found) for found in lists)
+
+
+def web_frame(headers: list[list[str]], page: str, address: str) -> dict[str, str] | None:
+    """What a client gets for a website inside of a page (8.2), or None if the page may not show it"""
+    policies = directives_of([value for name, value in headers if name == "Content-Security-Policy"])
+    try:
+        url = urljoin(page, address)
+        parts = urlsplit(url)
+    except ValueError:
+        return None
+    if parts.scheme == "http" and any("upgrade-insecure-requests" in policy for policy in policies):
+        url = url.replace("http:", "https:", 1)
+    if parts.scheme not in ("http", "https") or not is_address_allowed({"used_for": "image", "page": page}, url):
+        return None
+    told = []
+    for policy in policies:
+        sources = next((policy[name] for name in ("frame-src", "child-src", "default-src") if name in policy), None)
+        lines = []
+        if sources is not None:
+            if not any(fits_source(source, page, url, False) for source in sources):
+                return None
+            lines.append(["frame-src", *([source for source in sources if source[0] != "'" or source == "'self'"] or ["'none'"])])
+        lines += [[name, *policy[name]] for name in ("sandbox", "upgrade-insecure-requests") if name in policy]
+        if lines:
+            told.append("; ".join(map(" ".join, lines)))
+    known = "no-referrer no-referrer-when-downgrade same-origin origin strict-origin origin-when-cross-origin strict-origin-when-cross-origin unsafe-url".split()
+    words = [word.strip().lower() for name, value in headers if name == "Referrer-Policy" for word in value.split(",")]
+    return {"url": url, "policy": ", ".join(told), "referrer_policy": next((word for word in reversed(words) if word in known), "")}
 
 
 def styles_that_count(policies: list[str], markup: str, page: str) -> tuple[list[str], int]:
@@ -3191,7 +3224,9 @@ class PageFiles:
         self.fonts = {name: base64.b64decode(data) for name, data in doc["fonts"].items()}
         # Each page with its policies, and with what its console knows. The one in front is the last one. None if it is gone.
         self.pages: list[tuple[str, list[str], set[Any]] | None] = [self.page(doc["url"], headers)]
+        self.headers = {doc["url"]: headers}
         self.answers: list[bool] = []
+        self.web_frame: dict[str, str] | None = None
         self.loads: dict[int, dict[str, Any]] = {}
         self.version: tuple[str, str, str] | None = None
         self.last: dict[str, Any] = {}
@@ -3229,9 +3264,15 @@ class PageFiles:
                 self.want(step)
             case "asks":
                 self.ask(step)
+            case "shows":
+                found = self.page_with(step["element"])
+                self.web_frame = found and web_frame(self.headers[found[0]], found[0], step["url"])
+                if found and not self.web_frame:
+                    self.log.append({"client_gets": {"event_kind": 4}})
             case "cancels":
                 self.loads.pop(step["id"], None)
             case "opens":
+                self.headers[step["url"]] = step["headers"]
                 if step["presentation_hint"] == 2:
                     self.pages[-1] = None
                 self.pages.append(self.page(step["url"], step["headers"]))
@@ -5636,6 +5677,8 @@ class TestPageFiles(unittest.TestCase):
                     if step.get("client") == "asks":
                         self.assertEqual(model.answers, step["allowed"], f"step {number}")
                         self.assertEqual({key for entry in step["expected"] for key in entry} - {"client_gets"}, set())
+                    if step.get("client") == "shows":
+                        self.assertEqual(model.web_frame, step["web_frame"], f"step {number}")
 
     def test_every_file_has_one_end(self) -> None:
         for scenario in self.scenarios:
@@ -5667,12 +5710,22 @@ class TestPageFiles(unittest.TestCase):
         named = {(step["kind"], word) for scenario, step in wanted for _, value in scenario["headers"] for word in value.split() if word.endswith("-src")}
         self.assertLessEqual({("image", "img-src"), ("font", "font-src"), ("video", "media-src"), ("part", "media-src"), ("model", "connect-src")}, named)
 
+    def test_a_web_view_hears_nothing_but_the_rules_for_websites(self) -> None:
+        shown = [(scenario, step["web_frame"]) for scenario in self.scenarios for step in scenario["steps"] if step.get("client") == "shows"]
+        found = [frame for _, frame in shown if frame]
+        self.assertTrue(any(frame is None for _, frame in shown))
+        words = {part.split()[0] for frame in found for policy in frame["policy"].split(", ") if policy for part in policy.split("; ")}
+        self.assertEqual(words, {"frame-src", "sandbox", "upgrade-insecure-requests"})
+        self.assertFalse(any("nonce" in frame["policy"] for frame in found))
+        self.assertTrue(any("nonce" in value for scenario, _ in shown for _, value in scenario["headers"]))
+
     def test_a_browser_can_do_the_same(self) -> None:
         in_browsers = [scenario for scenario in self.scenarios if scenario["in_a_browser"]]
         for scenario in in_browsers:
             with self.subTest(scenario["id"]):
                 (step,) = scenario["steps"]
-                self.assertIn(step["kind"], ("part",) if step["client"] == "asks" else ("image", "font", "video"))
+                if step["client"] != "shows":
+                    self.assertIn(step["kind"], ("part",) if step["client"] == "asks" else ("image", "font", "video"))
                 self.assertEqual(step["element"], "image")
                 # A website of a case is a port of this computer. So names and schemes cannot be compared.
                 for _, value in scenario["headers"]:

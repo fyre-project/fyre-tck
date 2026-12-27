@@ -629,6 +629,9 @@ class StrictWireDecoder:
             "port": self.read_u16(),
         }
 
+    def read_web_frame(self) -> dict[str, Any]:
+        return {"url": self.read_str(), "policy": self.read_str(), "referrer_policy": self.read_str()}
+
     def read_resource_request(self) -> dict[str, Any]:
         request = {
             "id": self.read_u64(),
@@ -822,6 +825,7 @@ RECORD_READERS = {
     "FileProgress": StrictWireDecoder.read_file_progress,
     "ResourceEvent": StrictWireDecoder.read_resource_event,
     "ResourceRequest": StrictWireDecoder.read_resource_request,
+    "WebFrame": StrictWireDecoder.read_web_frame,
     "ClientProfile": StrictWireDecoder.read_client_profile,
     "DialectCapabilities": StrictWireDecoder.read_dialect_capabilities,
     "CSSEnv": StrictWireDecoder.read_css_env,
@@ -3342,7 +3346,7 @@ const Answer = struct {
 };
 /// What somebody does, and what comes out of it
 const Step = struct {
-    client: ?enum { wants, asks, cancels, opens, closes_the_tab, loses_the_network } = null,
+    client: ?enum { wants, asks, shows, cancels, opens, closes_the_tab, loses_the_network } = null,
     server: ?enum { answers, sends } = null,
     id: u64 = 0,
     element: ?[]const u8 = null,
@@ -3356,6 +3360,7 @@ const Step = struct {
     base: []const u8 = "",
     urls: []const []const u8 = &.{},
     allowed: []const bool = &.{},
+    web_frame: ?types.WebFrame = null,
     headers: []const [2][]const u8 = &.{},
     presentation_hint: u8 = 0,
     answer: ?Answer = null,
@@ -3626,6 +3631,18 @@ const App = struct {
         }
     }
 
+    fn shows(self: *App, step: *const Step) !void {
+        const node_id = if (step.element) |element| try self.idOf(element) else 0;
+        var answer: capi.COwnedBytes = undefined;
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_web_frame(self.host, self.tab_id, node_id, .fromSlice(step.url), &answer));
+        defer capi.crane_bytes_free(answer);
+        const expected = step.web_frame orelse return std.testing.expectEqual(0, answer.len);
+        try std.testing.expect(answer.len > 0);
+        var dec = wire.Decoder.init(answer.ptr.?[0..answer.len]);
+        try std.testing.expectEqualDeep(expected, try dec.readWebFrame(self.arena));
+        try dec.expectEnd();
+    }
+
     fn act(self: *App, step: *const Step) !void {
         self.answers = step.answers;
         self.cancels_after_part = step.cancels_after_part;
@@ -3640,6 +3657,7 @@ const App = struct {
         } else switch (step.client.?) {
             .wants => try self.wants(step),
             .asks => try self.asks(step),
+            .shows => try self.shows(step),
             .cancels => capi.crane_mock_host_cancel_resource(self.host, step.id),
             .opens => {
                 self.image_before = try self.image();

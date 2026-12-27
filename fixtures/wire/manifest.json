@@ -415,6 +415,14 @@
       "sha256": "3e8f070acfe666e9b8b78624d767bc18d7a2cff24c533bae1b86ab82eb217e5b"
     },
     {
+      "name": "web_frames",
+      "bin": "web_frames.bin",
+      "json": "web_frames.json",
+      "record_kind": "WebFrameBundle",
+      "byte_length": 208,
+      "sha256": "03326bca190098ee71db7bff0c9c4f876b2d8dc7cf7ec7cf18fd61dbc94e2612"
+    },
+    {
       "name": "dialect_manifest_basic",
       "bin": "dialect_manifest_basic.bin",
       "json": "dialect_manifest_basic.json",

@@ -455,6 +455,10 @@ class WireEncoder:
         self.write_str(info["bearer_token"])
         self.write_u16(info["port"])
 
+    def write_web_frame(self, frame: dict[str, Any]) -> None:
+        for name in ("url", "policy", "referrer_policy"):
+            self.write_str(frame[name])
+
     def write_resource_request(self, request: dict[str, Any]) -> None:
         self.write_u64(request["id"])
         self.write_u64(request["node_id"])
@@ -1502,6 +1506,13 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         {**wanted, "kind": 3, "kind_name": "video", "url": "/film.mp4", "max_bytes": None, "range": {"offset": 5 * 1024 * MIB, "length": 2}},
         {**wanted, "kind": 3, "kind_name": "video", "url": "/film.mp4", "max_bytes": None, "range": {"offset": 0, "length": None}},
         {**wanted, "kind": 4, "kind_name": "part", "url": "data:application/octet-stream;base64,MDEyMzQ1Njc4OWFiY2RlZg=="},
+    ])
+
+    # A website inside of a page. Most pages say nothing about them.
+    website = "https://parcels.example/track/42?a=1#map"
+    add_bundle("web_frames", "WebFrame", WireEncoder.write_web_frame, [
+        {"url": website, "policy": "", "referrer_policy": ""},
+        {"url": website, "policy": "frame-src 'self' https:, frame-src https://parcels.example; sandbox allow-scripts", "referrer_policy": "no-referrer"},
     ])
 
     def definition(tag_name: str, **fields: Any) -> dict[str, Any]:
@@ -8203,7 +8214,7 @@ def generate_resources_suite(out_dir: Path) -> dict[str, Any]:
         policies = [policy] if isinstance(policy, str) else policy
         of_page = [["Content-Security-Policy", text] for text in policies if text] if headers is None else headers
         asked = [line["server_gets"] for line in steps[0]["expected"] if "server_gets" in line]
-        if in_a_browser and steps[0]["kind"] == "font" and asked:
+        if in_a_browser and steps[0].get("kind") == "font" and asked:
             if any("origin" in request for request in asked):
                 loads_it = "font" in steps[0]["answers"][-1] and steps[0]["expected"][-1] != end
                 differs["WebKit"] = f"This one asks no website for a permission{', and loads the font' if loads_it else ''}."
@@ -8417,6 +8428,61 @@ def generate_resources_suite(out_dir: Path) -> dict[str, Any]:
     add("ask__many_websites", "Somebody wants to fill the console. It takes 100 lines for one page.", asks({f"https://{i}.example/1.ts": False for i in range(120)}, 100), policy=films_only)
     add("ask__and_load", "Nobody has heard of the question, so the server gets one request.", asks({"/a.mp4": True}, base=""), wants("video", "/a.mp4", *comes("video", f"{app}/a.mp4")))
 
+    # ---- A website inside of the page
+
+    parcels = f"{cdn}/track/42?a=1#map"
+    def shows(url: str, policy: str | None = "", referrer_policy: str = "", element: str | None = "image", full: str | None = None, messages: int | None = None) -> dict[str, Any]:
+        """The client wants to show a website. Without a `policy`, it cannot."""
+        found = None if policy is None else {"url": full or (app + url if url.startswith("/") else url), "policy": policy, "referrer_policy": referrer_policy}
+        return step({"client": "shows", "element": element, "url": url, "web_frame": found}, *[console] * (found is None if messages is None else messages))
+
+    def website(name: str, policy: str | list[str], url: str, told: str | None, description: str, in_a_browser: bool = True, **more: Any) -> None:
+        add(f"website__{name}", description, shows(url, told, **more), policy=policy, in_a_browser=in_a_browser)
+
+    website("no_policy", "", parcels, "", "Without a policy, a page can show every website.")
+    website("own_site", "frame-src 'self'", "/help", "frame-src 'self'", "A website from the server of the page. The web view checks where it leads next, so it gets the policy, too.")
+    website("another_site", "frame-src 'self'", parcels, None, "Another website. Its server does not even get a request.")
+    website("named_site", f"default-src 'none'; frame-src {cdn}", parcels, f"frame-src {cdn}", "With `frame-src`, nothing else counts.")
+    website("child_src", f"default-src 'none'; child-src {cdn}", parcels, f"frame-src {cdn}", "Without `frame-src`, `child-src` counts. The web view gets it under one name.")
+    website("child_src_and_frame_src", "child-src *; frame-src 'none'", parcels, None, "`frame-src` counts first.")
+    website("default_src", "default-src 'self'", parcels, None, "Without both, `default-src` counts.")
+    website("default_src_with_a_nonce", "default-src 'self' 'nonce-1a2b' 'unsafe-inline'", "/help", "frame-src 'self'", "The nonce is a secret of the page, so the web view does not get it.")
+    website("path", f"frame-src {cdn}/track/", parcels, f"frame-src {cdn}/track/", "A path counts, too.")
+    website("another_path", f"frame-src {cdn}/films/", parcels, None, "This server only allows its films.")
+    website("two_policies", ["frame-src *", f"default-src 'self' {cdn}; img-src 'none'"], parcels, f"frame-src *, frame-src 'self' {cdn}", "Both count, now and later.")
+    website("two_policies_and_one_no", f"frame-src {cdn}, frame-src 'self'", parcels, None, "Both have to allow it. One header can hold two policies.")
+    others = "script-src 'nonce-1a2b'; style-src 'none'; img-src 'none'; connect-src 'none'; form-action 'none'; frame-ancestors 'none'"
+    website("other_directives", others, parcels, "", "What counts for other things does not count here, and the web view does not hear of it.")
+    website("sandbox", "sandbox allow-scripts allow-same-origin", parcels, "sandbox allow-scripts allow-same-origin", "What the page itself may not do, a website inside of it may not do either.")
+    for name, url, description in (
+        ("http", "http://cdn.example/", "The page comes from `https:`, so nobody on the way can see or change what is in it."),
+        ("data", "data:text/html,Hello", "Browsers show this one. In an app, a page is a page of a server."),
+        ("script", "javascript:alert(1)", "This would run in the page around it."),
+        ("empty_page", "about:blank", "There is nothing to see."),
+        ("file", "file:///etc/hosts", "No page can see the files of the user."),
+        ("another_app", "tel:123", "Only a link leads there."),
+        ("password", "https://ada:secret@cdn.example/", "No address can have a user name."),
+        ("network_of_the_user", "https://192.168.0.1/", "A page must not load anything from there."),
+        ("not_valid", "https://[", "Nobody can read this address."),
+    ):  # fmt: skip
+        website(name, "", url, None, description, in_a_browser=False)
+    upgrade = "upgrade-insecure-requests"
+    website("upgrade", upgrade, "http://cdn.example/", upgrade, "With this, `http:` stands for `https:`. The web view does the same with links.", in_a_browser=False, full=f"{cdn}/")
+    website("upgrade_and_no", f"{upgrade}; frame-src http://app.example", "http://cdn.example/", None, "The policy counts for the new address.", in_a_browser=False)
+    for name, values, told in (
+        ("referrer", ["no-referrer"], "no-referrer"),
+        ("referrer_in_a_list", ["no-referrer, SAME-ORIGIN, something-new"], "same-origin"),
+        ("referrer_twice", ["origin", "unsafe-url"], "unsafe-url"),
+        ("unknown_referrer", ["never"], ""),
+    ):  # fmt: skip
+        text = {"referrer": "The website does not hear which page shows it.", "unknown_referrer": "Then the usual one counts."}.get(name, "The last word that a browser knows counts.")
+        add(f"website__{name}", text, shows(parcels, referrer_policy=told), headers=[["Referrer-Policy", value] for value in values])
+    add("website__covered_page", "An element belongs to its own page, also while another page covers that one.", opens("/other"),
+        shows(parcels, None, element=gone), shows(parcels), policy="frame-src 'self'")  # fmt: skip
+    add("website__in_front", "Without an element, the page in front counts.", shows(parcels, None, element=None), policy="frame-src 'self'")
+    add("website__element_that_is_gone", "Nobody shows this website any more.", shows(parcels, None, element="nobody", messages=0))
+    add("website__twice", "The console says it each time, because the page has wanted it twice.", shows(parcels, None), shows(parcels, None), policy="frame-src 'none'")
+
     # ---- What the server sends
 
     own = f"{app}/a.png"
@@ -8547,7 +8613,7 @@ def generate_resources_suite(out_dir: Path) -> dict[str, Any]:
     doc = {
         "schema_version": 1,
         "spec_version": CLIENT_SPEC_VERSION,
-        "description": "What becomes of an image, a font, a 3D model or a video that a client loads for a page: `crane_mock_host_load_resource` and `CRANE_EVENT_RESOURCE`. And from where a page may load, if a player loads the parts of a stream itself: `crane_mock_host_check_resources` (SPEC.md Section 8.2).",
+        "description": "What becomes of an image, a font, a 3D model or a video that a client loads for a page: `crane_mock_host_load_resource` and `CRANE_EVENT_RESOURCE`. And from where a page may load, if a player loads the parts of a stream itself: `crane_mock_host_check_resources`. And which websites a page may show: `crane_mock_host_web_frame` (SPEC.md Section 8.2).",
         "url": f"{app}/news/today",
         "vml_description": "The page that every scenario begins with. Its server has sent it with `headers`.",
         "vml": vml,
@@ -8555,7 +8621,7 @@ def generate_resources_suite(out_dir: Path) -> dict[str, Any]:
         "cached": {"url": cached, "answer": file("image", "cached")},
         "fonts_description": "The fonts that the servers send, in Base64. The good one has a triangle for \"A\", two of them for \"B\", and nothing for a space.",
         "fonts": {name: base64.b64encode(data).decode() for name, data in fonts.items()},
-        "scenarios_description": "`wants` is a call of `load_resource`. `element` is the `id` of the element that shows the file, `font in the head` for the `<FontFace>` there, `nobody` for an ID that no element has, and null for a screen of the app. With `knows_it`, the client gives back the `version` of the file that it has. `asks` is a call of `check_resources` with `base` and `urls`, and `allowed` is its answer. With `cancels_after_part`, it cancels the file as soon as it gets this `part`, and before it returns from the event. `answers` are what the server sends, one after the other. If there are not enough, the server answers with a later step. `body_size` stands for so many letters `a`, and the ending `nothing` for a server that does not answer. `expected` lists what happens after each step, one after the other. The engine can divide the bytes as it likes. So `bytes` has all that come one after the other, and `count` says how many there are if they are more than 100. It writes each font anew, so `tables` only says which tables the client finds in it, and `size` is the size of the new file. With `font`, a server sends one of `fonts`, and with `from`, only what begins there. `has_version` says whether the client gets a `version`. With `in_a_browser`, Chrome, Firefox and WebKit do the same: they ask the same servers, and they show the file or not. `differs_in` names the browsers that do something else: with `asks` in its text, one sends other requests, with `loads`, it shows a file that the client does not get, and with `plays`, it knows no streams.",
+        "scenarios_description": "`wants` is a call of `load_resource`. `element` is the `id` of the element that shows the file, `font in the head` for the `<FontFace>` there, `nobody` for an ID that no element has, and null for a screen of the app. With `knows_it`, the client gives back the `version` of the file that it has. `asks` is a call of `check_resources` with `base` and `urls`, and `allowed` is its answer. `shows` is a call of `web_frame`, and its answer is `web_frame`, or null if the page may not show the website. With `cancels_after_part`, it cancels the file as soon as it gets this `part`, and before it returns from the event. `answers` are what the server sends, one after the other. If there are not enough, the server answers with a later step. `body_size` stands for so many letters `a`, and the ending `nothing` for a server that does not answer. `expected` lists what happens after each step, one after the other. The engine can divide the bytes as it likes. So `bytes` has all that come one after the other, and `count` says how many there are if they are more than 100. It writes each font anew, so `tables` only says which tables the client finds in it, and `size` is the size of the new file. With `font`, a server sends one of `fonts`, and with `from`, only what begins there. `has_version` says whether the client gets a `version`. With `in_a_browser`, Chrome, Firefox and WebKit do the same: they ask the same servers, and they show the file or the website or not. `differs_in` names the browsers that do something else: with `asks` in its text, one sends other requests, with `loads`, it shows a file that the client does not get, and with `plays`, it knows no streams.",
         "scenarios": scenarios,
     }
     write_json(out_dir / "resources" / "resources.json", doc)

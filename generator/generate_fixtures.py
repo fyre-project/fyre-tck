@@ -3108,11 +3108,11 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
         },
         case(
             "attr_numbers_are_written_out",
-            "An integer has only digits and a sign. Any other number is inserted without an exponent and with a digit before the point.",
+            "An integer has only digits and a sign. Any other number is inserted without an exponent and with a digit before the point. As an angle, a number is one of degrees.",
             [f'<Text id="{name}" data-value="{value}">A</Text>' for name, (value, *_) in numbers.items()],
-            "Text { number(attr(data-value type(<number>), 7)); integer(attr(data-value type(<integer>), 7)); length(attr(data-value type(<length>), 7)); }\n",
+            "Text { number(attr(data-value type(<number>), 7)); integer(attr(data-value type(<integer>), 7)); length(attr(data-value type(<length>), 7)); angle(attr(data-value type(<angle>), 7)); }\n",
             {
-                name: [f"number({number})", f"integer({integer})", f"length({length})"]
+                name: [f"number({number})", f"integer({integer})", f"length({length})", "angle(7)" if number == "7" else f"angle({number}deg)"]
                 for name, (_, number, integer, length) in numbers.items()
             },
         ),

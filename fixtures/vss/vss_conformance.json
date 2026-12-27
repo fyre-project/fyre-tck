@@ -368,50 +368,58 @@
     },
     {
       "id": "attr_numbers_are_written_out",
-      "description": "An integer has only digits and a sign. Any other number is inserted without an exponent and with a digit before the point.",
+      "description": "An integer has only digits and a sign. Any other number is inserted without an exponent and with a digit before the point. As an angle, a number is one of degrees.",
       "vml": "<VStack>\n  <Text id=\"half\" data-value=\".5\">A</Text>\n  <Text id=\"thousand\" data-value=\"1e3\">A</Text>\n  <Text id=\"exponent\" data-value=\"-1.5E-2\">A</Text>\n  <Text id=\"trailing_zero\" data-value=\"1.50\">A</Text>\n  <Text id=\"digits_and_sign\" data-value=\"-3\">A</Text>\n  <Text id=\"pixels\" data-value=\".5px\">A</Text>\n  <Text id=\"point_at_the_end\" data-value=\"5.\">A</Text>\n  <Text id=\"too_large\" data-value=\"1e400\">A</Text>\n</VStack>\n",
-      "vss": "Text { number(attr(data-value type(<number>), 7)); integer(attr(data-value type(<integer>), 7)); length(attr(data-value type(<length>), 7)); }\n",
+      "vss": "Text { number(attr(data-value type(<number>), 7)); integer(attr(data-value type(<integer>), 7)); length(attr(data-value type(<length>), 7)); angle(attr(data-value type(<angle>), 7)); }\n",
       "expected": {
         "resolved_styles_by_id": {
           "half": [
             "number(0.5)",
             "integer(7)",
-            "length(0.5)"
+            "length(0.5)",
+            "angle(0.5deg)"
           ],
           "thousand": [
             "number(1000)",
             "integer(7)",
-            "length(1000)"
+            "length(1000)",
+            "angle(1000deg)"
           ],
           "exponent": [
             "number(-0.015)",
             "integer(7)",
-            "length(-0.015)"
+            "length(-0.015)",
+            "angle(-0.015deg)"
           ],
           "trailing_zero": [
             "number(1.50)",
             "integer(7)",
-            "length(1.50)"
+            "length(1.50)",
+            "angle(1.50deg)"
           ],
           "digits_and_sign": [
             "number(-3)",
             "integer(-3)",
-            "length(-3)"
+            "length(-3)",
+            "angle(-3deg)"
           ],
           "pixels": [
             "number(7)",
             "integer(7)",
-            "length(0.5)"
+            "length(0.5)",
+            "angle(7)"
           ],
           "point_at_the_end": [
             "number(7)",
             "integer(7)",
-            "length(7)"
+            "length(7)",
+            "angle(7)"
           ],
           "too_large": [
             "number(7)",
             "integer(7)",
-            "length(7)"
+            "length(7)",
+            "angle(7)"
           ]
         }
       }

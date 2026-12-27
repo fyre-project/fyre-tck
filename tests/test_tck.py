@@ -1004,7 +1004,6 @@ class StyleModel:
     NUMBER = r"[+-]?(\d+(\.\d+)?|\.\d+)([eE][+-]?\d+)?"
     TYPES = {
         "integer": r"[+-]?\d+",
-        "angle": NUMBER + "deg",
         "color": r"#([0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})|red|teal|rgb\([^()]*\)",
         "ident": r"[A-Za-z_][A-Za-z0-9_-]*",
     }
@@ -1220,6 +1219,10 @@ class StyleModel:
         if kind == "boolean":
             is_known = value in ("", "true", "1", name, "false", "0")
             return ("false" if value in ("false", "0") else "true") if is_known else None
+        if kind == "angle":
+            # A number alone is one of degrees.
+            degrees = self.write_number(value.removesuffix("deg"))
+            return None if degrees is None else f"{degrees}deg"
         if kind not in self.TYPES or not re.fullmatch(self.TYPES[kind], value):
             return None
         return f".{value}" if (kind, self.dialect) == ("ident", "swiftui") else value

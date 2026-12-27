@@ -825,6 +825,32 @@
         "close"
       ],
       "differs_in": {}
+    },
+    {
+      "name": "a_name_that_set_attribute_refuses",
+      "standard": "13.1.2.3",
+      "description": "`setAttribute()` throws an `InvalidCharacterError` for an empty name and for one with white space, `/`, `=` or `>`.",
+      "note": null,
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\" value=\"cats\"/><button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</button></form>",
+      "needs": [
+        "scripts"
+      ],
+      "script": "const button = document.getElementById(\"save\");\nreturn [\"\", \"a b\", \"a\\tb\", \"a\\nb\", \"a/b\", \"a=b\", \"a>b\", \"a\\\"b\", \"a'b\", \"a<b\"].map((name) => {\n  try {\n    button.setAttribute(name, \"1\");\n    return \"taken\";\n  } catch (error) {\n    return error.name;\n  }\n});",
+      "returns": [
+        "InvalidCharacterError",
+        "InvalidCharacterError",
+        "InvalidCharacterError",
+        "InvalidCharacterError",
+        "InvalidCharacterError",
+        "InvalidCharacterError",
+        "InvalidCharacterError",
+        "taken",
+        "taken",
+        "taken"
+      ],
+      "differs_in": {}
     }
   ]
 }

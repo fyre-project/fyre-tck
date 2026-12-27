@@ -1,0 +1,175 @@
+{
+  "schema_version": 1,
+  "vml_spec_version": "2.2.0",
+  "description": "What a whole document and a part of one can hold (VML SPEC.md Sections 3.2 and 9). `documents`: `body` names every element in the body in the order of the document. Text directly in <vml> or <head> does not stop the page and is not shown, and the console says so: `not_shown` names the element and the text, which is short here, because a longer one can be cut. `parts`: `elements` names every element in the order of the document.",
+  "documents": [
+    {
+      "id": "text_directly_in_vml",
+      "description": "It does not stop the page. It is not shown.",
+      "vml": "<vml>Sales of the week<body><Text>After</Text></body></vml>",
+      "expected": {
+        "body": [
+          "Text"
+        ],
+        "not_shown": {
+          "in": "vml",
+          "text": "Sales of the week"
+        }
+      }
+    },
+    {
+      "id": "text_after_the_body",
+      "description": "It can stand anywhere in <vml>.",
+      "vml": "<vml><body><Text/></body>\n  Left over\n</vml>",
+      "expected": {
+        "body": [
+          "Text"
+        ],
+        "not_shown": {
+          "in": "vml",
+          "text": "Left over"
+        }
+      }
+    },
+    {
+      "id": "text_directly_in_head",
+      "description": "The elements of <head> count as always.",
+      "vml": "<vml><head>Draft<title>Orders</title></head><body><Text/></body></vml>",
+      "expected": {
+        "body": [
+          "Text"
+        ],
+        "not_shown": {
+          "in": "head",
+          "text": "Draft"
+        }
+      }
+    },
+    {
+      "id": "a_cdata_section_is_text",
+      "description": "It is text like any other.",
+      "vml": "<vml><head><![CDATA[x < y]]></head><body/></vml>",
+      "expected": {
+        "body": [],
+        "not_shown": {
+          "in": "head",
+          "text": "x < y"
+        }
+      }
+    },
+    {
+      "id": "text_without_a_body",
+      "description": "A page without a <body> shows its elements, and not this text.",
+      "vml": "<vml>Hello<Text/></vml>",
+      "expected": {
+        "body": [
+          "Text"
+        ],
+        "not_shown": {
+          "in": "vml",
+          "text": "Hello"
+        }
+      }
+    },
+    {
+      "id": "white_space_is_no_text",
+      "description": "The engine says nothing about it.",
+      "vml": "<vml> <head>\n</head>\t<body><Text/></body> </vml>",
+      "expected": {
+        "body": [
+          "Text"
+        ],
+        "not_shown": null
+      }
+    },
+    {
+      "id": "text_in_an_element_stays",
+      "description": "Only <vml> and <head> hold no text of their own.",
+      "vml": "<vml><body>Shown<Text>Also shown</Text></body></vml>",
+      "expected": {
+        "body": [
+          "Text"
+        ],
+        "not_shown": null
+      }
+    }
+  ],
+  "parts": [
+    {
+      "id": "several_elements",
+      "description": "A part of a page can have them.",
+      "part": "<Text>One</Text><Spacer/><Text>Two</Text>",
+      "expected": {
+        "elements": [
+          "Text",
+          "Spacer",
+          "Text"
+        ]
+      }
+    },
+    {
+      "id": "comments_and_instructions_between_them",
+      "description": "They can stand before, between and after the elements.",
+      "part": "<?refresh?><!-- a -->\n<Text/> <!-- b --> <Text/>\n<?done ?>",
+      "expected": {
+        "elements": [
+          "Text",
+          "Text"
+        ]
+      }
+    },
+    {
+      "id": "text_after_the_elements",
+      "description": "No text stands beside the elements.",
+      "part": "<Text/>loose",
+      "expected": {
+        "error": "not well-formed"
+      }
+    },
+    {
+      "id": "text_before_the_elements",
+      "description": "Also not before them.",
+      "part": "loose<Text/>",
+      "expected": {
+        "error": "not well-formed"
+      }
+    },
+    {
+      "id": "no_element",
+      "description": "It has at least one.",
+      "part": "<!-- a -->",
+      "expected": {
+        "error": "not well-formed"
+      }
+    },
+    {
+      "id": "names_in_every_language",
+      "description": "The name of an element has letters of every language, with their marks.",
+      "part": "<Übersicht><Кнопка/><表示/><क्षेत्र/></Übersicht>",
+      "expected": {
+        "elements": [
+          "Übersicht",
+          "Кнопка",
+          "表示",
+          "क्षेत्र"
+        ]
+      }
+    },
+    {
+      "id": "an_emoji_is_no_name",
+      "description": "It is no letter.",
+      "part": "<😀/>",
+      "expected": {
+        "error": "not well-formed"
+      }
+    },
+    {
+      "id": "an_arrow_is_no_name",
+      "description": "A sign of mathematics is no letter.",
+      "part": "<Go→/>",
+      "expected": {
+        "error": "not well-formed"
+      }
+    }
+  ]
+}

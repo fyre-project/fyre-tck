@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "vml_spec_version": "2.2.0",
-  "description": "An attribute can have no value, and then it is an empty text (VML SPEC.md Sections 3.4 and 9). `elements` lists every element in the order of the document with all of its attributes.",
+  "description": "An attribute can have no value, and then it is an empty text (VML SPEC.md Sections 3.4 and 9). A value keeps its line breaks and tabs (Section 3.3). `elements` lists every element in the order of the document with all of its attributes.",
   "cases": [
     {
       "id": "at_the_end_of_a_tag",
@@ -177,6 +177,51 @@
       "vml": "<TextField name=\"email\"required/>",
       "expected": {
         "error": "not well-formed"
+      }
+    },
+    {
+      "id": "line_breaks_in_a_value",
+      "description": "A value keeps its line breaks and tabs (Section 3.3). Every line break is a line feed, as in text.",
+      "vml": "<TextEditor value=\"Milk\nBread\r\n\tEggs\rTea\"/>",
+      "expected": {
+        "elements": [
+          {
+            "tag_name": "TextEditor",
+            "attributes": {
+              "value": "Milk\nBread\n\tEggs\nTea"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "line_breaks_written_as_entities",
+      "description": "An entity is the character that it names.",
+      "vml": "<TextEditor value=\"&#13;&#10;&#9;\"/>",
+      "expected": {
+        "elements": [
+          {
+            "tag_name": "TextEditor",
+            "attributes": {
+              "value": "\r\n\t"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "line_breaks_in_a_style",
+      "description": "In a `style` they are white space like any other, and do not separate modifiers (Section 11.1).",
+      "vml": "<Text style=\"bold()\nitalic().padding\r\n(\t8)\"/>",
+      "expected": {
+        "elements": [
+          {
+            "tag_name": "Text",
+            "attributes": {
+              "style": "bold() italic().padding ( 8)"
+            }
+          }
+        ]
       }
     }
   ]

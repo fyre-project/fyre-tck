@@ -1438,11 +1438,19 @@ START_TAG = re.compile(rf"<({NAME})((?:{BLANK}+{NAME}(?:{BLANK}*={BLANK}*{VALUE}
 
 
 def read_vml(vml: str) -> ElementTree.Element:
-    """The elements of a document. An attribute can have no value (VML 9), which Python does not know, so it gets the empty
-    one first. Everything else that the grammar refuses stays as it is, and Python refuses it, too."""
+    """The elements of a document. Two things of VML are unknown to Python, so they are written anew first: an attribute
+    can have no value (VML 9), which gets the empty one, and a value keeps its line breaks and tabs (VML 3.3), which get
+    the entity. In a `style` they are white space like any other (VML 11.1). Everything else that the grammar refuses stays
+    as it is, and Python refuses it, too."""
+
+    def written_anew(name: str, value: str) -> str:
+        lines = value.replace("\r\n", "\n").replace("\r", "\n")
+        if name == "style":
+            return lines.replace("\n", " ").replace("\t", " ")
+        return lines.replace("\n", "&#10;").replace("\t", "&#9;")
 
     def with_values(tag: re.Match[str]) -> str:
-        attributes = "".join(f" {name}={value or repr('')}" for name, value in ATTRIBUTE.findall(tag[2]))
+        attributes = "".join(f" {name}={written_anew(name, value) or repr('')}" for name, value in ATTRIBUTE.findall(tag[2]))
         return f"<{tag[1]}{attributes}{tag[3]}>"
 
     return ElementTree.fromstring(START_TAG.sub(with_values, re.sub(r"^<!doctype [^>]*>", "", vml)))

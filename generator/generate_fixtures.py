@@ -9630,11 +9630,29 @@ def generate_vml_suite(out_dir: Path) -> dict[str, Any]:
         attributes("value_without_quotes", "A value is in quotes.", "<TextField name=email/>"),
         attributes("sign_without_a_value", "After `=` comes a value.", "<TextField required=/>"),
         attributes("no_white_space", "White space stands before each name.", '<TextField name="email"required/>'),
+        attributes(
+            "line_breaks_in_a_value",
+            "A value keeps its line breaks and tabs (Section 3.3). Every line break is a line feed, as in text.",
+            '<TextEditor value="Milk\nBread\r\n\tEggs\rTea"/>',
+            ("TextEditor", {"value": "Milk\nBread\n\tEggs\nTea"}),
+        ),
+        attributes(
+            "line_breaks_written_as_entities",
+            "An entity is the character that it names.",
+            '<TextEditor value="&#13;&#10;&#9;"/>',
+            ("TextEditor", {"value": "\r\n\t"}),
+        ),
+        attributes(
+            "line_breaks_in_a_style",
+            "In a `style` they are white space like any other, and do not separate modifiers (Section 11.1).",
+            '<Text style="bold()\nitalic().padding\r\n(\t8)"/>',
+            ("Text", {"style": "bold() italic().padding ( 8)"}),
+        ),
     ]
     write_json(out_dir / "vml" / "attributes.json", {
         "schema_version": 1,
         "vml_spec_version": VML_SPEC_VERSION,
-        "description": "An attribute can have no value, and then it is an empty text (VML SPEC.md Sections 3.4 and 9). `elements` lists every element in the order of the document with all of its attributes.",
+        "description": "An attribute can have no value, and then it is an empty text (VML SPEC.md Sections 3.4 and 9). A value keeps its line breaks and tabs (Section 3.3). `elements` lists every element in the order of the document with all of its attributes.",
         "cases": attribute_cases,
     })
 

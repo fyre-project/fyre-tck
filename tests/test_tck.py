@@ -356,6 +356,7 @@ class IndependentWireDecoder:
                 "state": self.control_state(),
                 "edit_revision": self.u64(),
                 "is_final": self.flag(),
+                "is_from_user": self.flag(),
             }
         if tag == 2:
             return {
@@ -1444,6 +1445,7 @@ class ControlModel:
         self.attributes, self.reported = dict(self.first_attributes), []
         self.changed: Any = None
         self.typed: Any = None  # What the user has changed last, also if the page has repeated it
+        self.is_set_by_page = False  # Since the page has come
         self.has_empty_tag = any(inside.get("tag") == "" for inside in element.iter() if inside is not element)
 
     def attribute(self, field: str) -> tuple[str, str] | None:
@@ -1611,6 +1613,9 @@ class ControlModel:
 
     def run(self, step: dict[str, Any]) -> dict[str, Any]:
         (action, change), *_ = step.items()
+        events = {"user_changes": ["input"], "client_keeps": []}.get(action)
+        if action == "client_keeps" and not self.is_set_by_page:
+            self.changed = self.typed = change["values"]
         if action == "loads":
             self.load(ElementTree.fromstring(change))
         elif action in ("reloads", "comes_back_later"):
@@ -1625,18 +1630,19 @@ class ControlModel:
             self.changed = change["values"] if "values" in change else change["value"]
             self.changed = self.color(self.changed) if self.kind == "color" else self.changed
             self.typed = self.changed if action == "user_changes" else None
+            self.is_set_by_page |= action == "script_changes"
         elif action == "page_sets":
             self.attributes[change["name"]] = change["value"]
             if self.attribute("value_attributes") == (change["name"], change["value"]):
-                self.changed = None
+                self.changed, self.is_set_by_page = None, True
         elif action == "page_removes":
             self.attributes.pop(change, None)
         else:
-            assert action == "asks_for_a_copy"
+            assert action in ("asks_for_a_copy", "client_keeps")
         state = self.read()
         if self.changed is not None and self.kind == "numeric":
             self.changed = state["value"]  # Once it has moved into the range, it stays there.
-        return {"control_state": state, "warnings": self.warnings()}
+        return {"control_state": state, "warnings": self.warnings(), **({} if events is None else {"events": events})}
 
 
 def read_head(markup: str) -> list[dict[str, str]] | None:
@@ -4673,7 +4679,7 @@ class TestMarkup(unittest.TestCase):
         every |= set(itertools.product(ControlModel.KINDS[1:], (True,), (False, True)))
         self.assertEqual(kinds, every - {("text", True, True), ("selection", True, True)})
         every_change = {
-            "loads", "reloads", "comes_back_later", "page_sets", "page_removes", "user_changes", "script_changes", "asks_for_a_copy",
+            "loads", "reloads", "comes_back_later", "page_sets", "page_removes", "user_changes", "client_keeps", "script_changes", "asks_for_a_copy",
         }  # fmt: skip
         self.assertEqual(changes, every_change)
         warnings = [warning for case in doc["cases"] for warning in case["expected"]["warnings"]]

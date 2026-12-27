@@ -418,6 +418,7 @@ class StrictWireDecoder:
             state = self.read_control_state()
             edit_rev = self.read_u64()
             is_final = self.read_bool()
+            is_from_user = self.read_bool()
             ev = {
                 "tag": 1,
                 "kind": "edit_control",
@@ -425,6 +426,7 @@ class StrictWireDecoder:
                 "state": state,
                 "edit_revision": edit_rev,
                 "is_final": is_final,
+                "is_from_user": is_from_user,
             }
         elif tag == 2:
             ev = {
@@ -1240,12 +1242,14 @@ const State = struct {
 const Expected = struct {
     control_state: State,
     warnings: []const struct { contains: []const []const u8, hides: []const []const u8 },
+    events: ?[]const []const u8 = null,
 };
 const Step = struct {
     loads: ?[]const u8 = null,
     page_sets: ?struct { name: []const u8, value: []const u8 } = null,
     page_removes: ?[]const u8 = null,
     user_changes: ?State = null,
+    client_keeps: ?State = null,
     script_changes: ?State = null,
     asks_for_a_copy: bool = false,
     reloads: bool = false,
@@ -1265,6 +1269,18 @@ const Client = struct {
     tab_id: types.TabID = undefined,
     last_edit: u64 = 0,
     messages: std.ArrayList([]const u8) = .empty,
+    /// What the page has heard about its control in this step
+    events: std.ArrayList([]const u8) = .empty,
+
+    fn onPageEvent(ctx: ?*anyopaque, _: types.TabID, payload: []const u8) bool {
+        const self: *Client = @ptrCast(@alignCast(ctx.?));
+        var dec = wire.Decoder.init(payload);
+        const event = dec.readPageEvent(self.arena) catch @panic("an event that nobody can read");
+        for ([_][]const u8{ "input", "change" }) |name| if (std.mem.eql(u8, event.name, name)) {
+            self.events.append(self.arena, name) catch @panic("out of memory");
+        };
+        return false;
+    }
 
     fn onEvent(ctx: ?*anyopaque, kind: mock_host.EventKind, _: types.TabID, payload: []const u8) void {
         const self: *Client = @ptrCast(@alignCast(ctx.?));
@@ -1285,14 +1301,16 @@ const Client = struct {
 
     fn run(self: *Client, step: Step) !void {
         self.messages.clearRetainingCapacity();
+        self.events.clearRetainingCapacity();
         if (step.loads) |vml| _ = try self.host.loadVML(self.tab_id, "https://app.example/", vml, false);
         const id = (try self.control()).id;
         if (step.page_sets) |attribute| try self.emit(.{ .set_attribute = .{ .node_id = id, .name = attribute.name, .value = attribute.value } });
         if (step.page_removes) |name| try self.emit(.{ .remove_attribute = .{ .node_id = id, .name = name } });
         if (step.script_changes) |state| try self.emit(.{ .set_control_state = .{ .node_id = id, .state = state.read() } });
-        if (step.user_changes) |state| {
+        if (step.user_changes orelse step.client_keeps) |state| {
             self.last_edit += 1;
-            const edit = types.InputEvent{ .edit_control = .{ .node_id = id, .state = state.read(), .edit_revision = self.last_edit } };
+            const is_from_user = step.user_changes != null;
+            const edit = types.InputEvent{ .edit_control = .{ .node_id = id, .state = state.read(), .edit_revision = self.last_edit, .is_from_user = is_from_user } };
             self.host.dispatchInput(self.tab_id, &edit, null);
         }
         if (step.asks_for_a_copy) self.host.requestResync(self.tab_id);
@@ -1309,6 +1327,9 @@ const Client = struct {
             for (self.messages.items) |payload| std.debug.print("message: {s}\n", .{payload[13..]});
         }
         try std.testing.expect(step.expected.control_state.read().eql(state));
+        const events = step.expected.events orelse &.{};
+        try std.testing.expectEqual(events.len, self.events.items.len);
+        for (events, self.events.items) |expected, found| try std.testing.expectEqualStrings(expected, found);
         try std.testing.expectEqual(step.expected.warnings.len, self.messages.items.len);
         for (step.expected.warnings, self.messages.items) |warning, payload| {
             var dec = wire.Decoder.init(payload);
@@ -1331,6 +1352,7 @@ test "fyre-tck values of controls are read as the kit says" {
     client.host = try .create(std.testing.allocator, .local_vml, "swiftui", .{ .zig = .{ .func = Client.onEvent, .ctx = &client } });
     defer client.host.destroy();
     client.host.start();
+    try client.host.setEventHook(.{ .zig = .{ .func = Client.onPageEvent, .ctx = &client } });
     try client.host.registerDialectManifest(&.{ .dialect = "swiftui", .elements = suite.elements });
     client.host.setTime(%NOW%);
     var params: std.ArrayList(types.KeyValue) = .empty;

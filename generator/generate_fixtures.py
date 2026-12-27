@@ -288,6 +288,7 @@ class WireEncoder:
             self.write_control_state(ev["state"])
             self.write_u64(ev["edit_revision"])
             self.write_bool(ev["is_final"])
+            self.write_bool(ev["is_from_user"])
         elif tag == 2:  # key
             self.write_opt_u64(ev["node_id"])
             self.write_str(ev["key"])
@@ -1027,6 +1028,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 "state": typed("hello"),
                 "edit_revision": 7,
                 "is_final": True,
+                "is_from_user": True,
             },
             {
                 "tag": 2,
@@ -1061,6 +1063,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             "state": typed(value),
             "edit_revision": revision,
             "is_final": is_final,
+            "is_from_user": True,
         }
 
     def ime(phase: int, phase_name: str, value: str) -> dict[str, Any]:
@@ -9838,7 +9841,10 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         return {"page_removes": name, "expected": expected}
 
     def user_changes(state: dict[str, Any]) -> dict[str, Any]:
-        return {"user_changes": state, "expected": gives(state)}
+        return {"user_changes": state, "expected": {**gives(state), "events": ["input"]}}
+
+    def client_keeps(state: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
+        return {"client_keeps": state, "expected": {**gives(result), "events": []}}
 
     def script_changes(state: dict[str, Any]) -> dict[str, Any]:
         return {"script_changes": state, "expected": gives(state)}
@@ -9928,7 +9934,7 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
             "description": "A client can send any color of CSS. The engine writes it like every other.",
             "steps": [
                 loads('<ColorPicker selection="red"/>', gives(color("#ff0000"))),
-                {"user_changes": color("rgb(26 43 60)"), "expected": gives(color("#1a2b3c"))},
+                {"user_changes": color("rgb(26 43 60)"), "expected": {**gives(color("#1a2b3c")), "events": ["input"]}},
                 {"script_changes": color("RebeccaPurple"), "expected": gives(color("#663399"))},
             ],
         },
@@ -9973,6 +9979,30 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
             ],
         },
         {
+            "id": "the_user_stays_in_the_same_tab",
+            "description": "The user has chosen this tab on the page before, and the next one selects its first tab. So the client tells the engine, and a script finds the right tab. The page hears nothing, because the user has done nothing on it. If it is built again later, it still has this tab.",
+            "steps": [
+                loads('<List selection="inbox"/>', gives(chosen("inbox"))),
+                client_keeps(chosen("settings"), chosen("settings")),
+                comes_back_later(chosen("settings")),
+                client_keeps(chosen("help"), chosen("help")),
+                user_changes(chosen("inbox")),
+            ],
+        },
+        {
+            "id": "the_page_has_selected_another_tab_meanwhile",
+            "description": "What a page selects after it has come counts more than what the client has kept from the page before. But the user can always choose another one.",
+            "steps": [
+                loads('<List selection="inbox"/>', gives(chosen("inbox"))),
+                script_changes(chosen("help")),
+                client_keeps(chosen("settings"), chosen("help")),
+                user_changes(chosen("settings")),
+                loads('<List selection="inbox"/>', gives(chosen("inbox"))),
+                page_sets("selection", "help", gives(chosen("help"))),
+                client_keeps(chosen("settings"), chosen("help")),
+            ],
+        },
+        {
             "id": "back_to_an_open_section",
             "description": "It is open or closed as the page says, like `<details>` in Chrome and Firefox.",
             "steps": [
@@ -10011,7 +10041,7 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         "profile": {"dir": "ltr", "tz": "Europe/Berlin"},
         "now": "2026-12-24T17:30:15Z",
         "cases": cases,
-        "scenarios_description": "Each step changes the control or its page. `expected` has the state after it, and the messages that come with it. `loads` opens a page with this element. `page_sets` and `page_removes` change an attribute, `script_changes` sets the value without one, and `user_changes` is an edit that the client sends. `asks_for_a_copy` asks for a full copy of the page, and `reloads` opens the page again. With `comes_back_later`, the user goes to another page and comes back when the engine does not have this one any more.",
+        "scenarios_description": "Each step changes the control or its page. `expected` has the state after it, and the messages that come with it. `loads` opens a page with this element. `page_sets` and `page_removes` change an attribute, `script_changes` sets the value without one, and `user_changes` is an edit that the client sends. `client_keeps` is one without `is_from_user`: the client says what the control has shown on the page before. For these two, `events` lists the events `input` and `change` that the page hears. `asks_for_a_copy` asks for a full copy of the page, and `reloads` opens the page again. With `comes_back_later`, the user goes to another page and comes back when the engine does not have this one any more.",
         "scenarios": scenarios,
     }
     write_json(out_dir / "vml" / "control_values.json", doc)

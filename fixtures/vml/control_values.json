@@ -2148,7 +2148,7 @@
       }
     }
   ],
-  "scenarios_description": "Each step changes the control or its page. `expected` has the state after it, and the messages that come with it. `loads` opens a page with this element. `page_sets` and `page_removes` change an attribute, `script_changes` sets the value without one, and `user_changes` is an edit that the client sends. `asks_for_a_copy` asks for a full copy of the page, and `reloads` opens the page again. With `comes_back_later`, the user goes to another page and comes back when the engine does not have this one any more.",
+  "scenarios_description": "Each step changes the control or its page. `expected` has the state after it, and the messages that come with it. `loads` opens a page with this element. `page_sets` and `page_removes` change an attribute, `script_changes` sets the value without one, and `user_changes` is an edit that the client sends. `client_keeps` is one without `is_from_user`: the client says what the control has shown on the page before. For these two, `events` lists the events `input` and `change` that the page hears. `asks_for_a_copy` asks for a full copy of the page, and `reloads` opens the page again. With `comes_back_later`, the user goes to another page and comes back when the engine does not have this one any more.",
   "scenarios": [
     {
       "id": "the_page_takes_the_value_away",
@@ -2200,7 +2200,10 @@
               "kind": "checked",
               "value": false
             },
-            "warnings": []
+            "warnings": [],
+            "events": [
+              "input"
+            ]
           }
         },
         {
@@ -2286,7 +2289,10 @@
               "kind": "checked",
               "value": false
             },
-            "warnings": []
+            "warnings": [],
+            "events": [
+              "input"
+            ]
           }
         },
         {
@@ -2312,7 +2318,10 @@
               "kind": "checked",
               "value": false
             },
-            "warnings": []
+            "warnings": [],
+            "events": [
+              "input"
+            ]
           }
         },
         {
@@ -2373,7 +2382,10 @@
               "max": 10.0,
               "step": null
             },
-            "warnings": []
+            "warnings": [],
+            "events": [
+              "input"
+            ]
           }
         },
         {
@@ -2427,7 +2439,10 @@
               "max": 10.0,
               "step": null
             },
-            "warnings": []
+            "warnings": [],
+            "events": [
+              "input"
+            ]
           }
         },
         {
@@ -2527,7 +2542,10 @@
               "kind": "date",
               "value": "00:04:29"
             },
-            "warnings": []
+            "warnings": [],
+            "events": [
+              "input"
+            ]
           }
         },
         {
@@ -2553,7 +2571,10 @@
               "kind": "date",
               "value": "00:04:27"
             },
-            "warnings": []
+            "warnings": [],
+            "events": [
+              "input"
+            ]
           }
         },
         {
@@ -2608,7 +2629,10 @@
               "kind": "color",
               "value": "#1a2b3c"
             },
-            "warnings": []
+            "warnings": [],
+            "events": [
+              "input"
+            ]
           }
         },
         {
@@ -2876,7 +2900,10 @@
                 "archive"
               ]
             },
-            "warnings": []
+            "warnings": [],
+            "events": [
+              "input"
+            ]
           }
         },
         {
@@ -2889,6 +2916,210 @@
               ]
             },
             "warnings": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "the_user_stays_in_the_same_tab",
+      "description": "The user has chosen this tab on the page before, and the next one selects its first tab. So the client tells the engine, and a script finds the right tab. The page hears nothing, because the user has done nothing on it. If it is built again later, it still has this tab.",
+      "steps": [
+        {
+          "loads": "<List selection=\"inbox\"/>",
+          "expected": {
+            "control_state": {
+              "kind": "selection",
+              "values": [
+                "inbox"
+              ]
+            },
+            "warnings": []
+          }
+        },
+        {
+          "client_keeps": {
+            "kind": "selection",
+            "values": [
+              "settings"
+            ]
+          },
+          "expected": {
+            "control_state": {
+              "kind": "selection",
+              "values": [
+                "settings"
+              ]
+            },
+            "warnings": [],
+            "events": []
+          }
+        },
+        {
+          "comes_back_later": true,
+          "expected": {
+            "control_state": {
+              "kind": "selection",
+              "values": [
+                "settings"
+              ]
+            },
+            "warnings": []
+          }
+        },
+        {
+          "client_keeps": {
+            "kind": "selection",
+            "values": [
+              "help"
+            ]
+          },
+          "expected": {
+            "control_state": {
+              "kind": "selection",
+              "values": [
+                "help"
+              ]
+            },
+            "warnings": [],
+            "events": []
+          }
+        },
+        {
+          "user_changes": {
+            "kind": "selection",
+            "values": [
+              "inbox"
+            ]
+          },
+          "expected": {
+            "control_state": {
+              "kind": "selection",
+              "values": [
+                "inbox"
+              ]
+            },
+            "warnings": [],
+            "events": [
+              "input"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the_page_has_selected_another_tab_meanwhile",
+      "description": "What a page selects after it has come counts more than what the client has kept from the page before. But the user can always choose another one.",
+      "steps": [
+        {
+          "loads": "<List selection=\"inbox\"/>",
+          "expected": {
+            "control_state": {
+              "kind": "selection",
+              "values": [
+                "inbox"
+              ]
+            },
+            "warnings": []
+          }
+        },
+        {
+          "script_changes": {
+            "kind": "selection",
+            "values": [
+              "help"
+            ]
+          },
+          "expected": {
+            "control_state": {
+              "kind": "selection",
+              "values": [
+                "help"
+              ]
+            },
+            "warnings": []
+          }
+        },
+        {
+          "client_keeps": {
+            "kind": "selection",
+            "values": [
+              "settings"
+            ]
+          },
+          "expected": {
+            "control_state": {
+              "kind": "selection",
+              "values": [
+                "help"
+              ]
+            },
+            "warnings": [],
+            "events": []
+          }
+        },
+        {
+          "user_changes": {
+            "kind": "selection",
+            "values": [
+              "settings"
+            ]
+          },
+          "expected": {
+            "control_state": {
+              "kind": "selection",
+              "values": [
+                "settings"
+              ]
+            },
+            "warnings": [],
+            "events": [
+              "input"
+            ]
+          }
+        },
+        {
+          "loads": "<List selection=\"inbox\"/>",
+          "expected": {
+            "control_state": {
+              "kind": "selection",
+              "values": [
+                "inbox"
+              ]
+            },
+            "warnings": []
+          }
+        },
+        {
+          "page_sets": {
+            "name": "selection",
+            "value": "help"
+          },
+          "expected": {
+            "control_state": {
+              "kind": "selection",
+              "values": [
+                "help"
+              ]
+            },
+            "warnings": []
+          }
+        },
+        {
+          "client_keeps": {
+            "kind": "selection",
+            "values": [
+              "settings"
+            ]
+          },
+          "expected": {
+            "control_state": {
+              "kind": "selection",
+              "values": [
+                "help"
+              ]
+            },
+            "warnings": [],
+            "events": []
           }
         }
       ]
@@ -2917,7 +3148,10 @@
               "kind": "checked",
               "value": true
             },
-            "warnings": []
+            "warnings": [],
+            "events": [
+              "input"
+            ]
           }
         },
         {
@@ -2962,7 +3196,10 @@
               "selection_start": null,
               "selection_end": null
             },
-            "warnings": []
+            "warnings": [],
+            "events": [
+              "input"
+            ]
           }
         },
         {

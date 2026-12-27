@@ -80,16 +80,16 @@
       "bin": "input_events_all_7_tags.bin",
       "json": "input_events_all_7_tags.json",
       "record_kind": "InputEventBundle",
-      "byte_length": 192,
-      "sha256": "436d1b36fff5036d5c6742c3945471f1a602a96983ce82fbf519cdbb68558844"
+      "byte_length": 193,
+      "sha256": "6fa13cce1f8cd667c1d7d9f66147daa8f336f27e21718ad41aa9ce1964ee053e"
     },
     {
       "name": "input_events_text_editing",
       "bin": "input_events_text_editing.bin",
       "json": "input_events_text_editing.json",
       "record_kind": "InputEventBundle",
-      "byte_length": 312,
-      "sha256": "4d5e5f0675a319c46c91a5cdfb3b4d5834ac56241334578bbf3f253b87df0d6a"
+      "byte_length": 315,
+      "sha256": "404c88b5acb45874b48137c207079c33e7fceb355e2158ed476a7189687803e9"
     },
     {
       "name": "host_event_navigation",

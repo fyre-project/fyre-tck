@@ -9707,6 +9707,99 @@ def generate_vml_suite(out_dir: Path) -> dict[str, Any]:
             "expected": {"shown": shown, "styles_of_the_page": styles or [], "diagnostics": []},
         }
 
+    def document(
+        case_id: str, description: str, vml: str, shown: list[str], not_shown: tuple[str, str] | None = None
+    ) -> dict[str, Any]:
+        """`shown` names the elements in the body, and `not_shown` the element that holds text directly, with its text."""
+        said = {"in": not_shown[0], "text": not_shown[1]} if not_shown else None
+        return {"id": case_id, "description": description, "vml": vml, "expected": {"body": shown, "not_shown": said}}
+
+    def part(case_id: str, description: str, source: str, *elements: str) -> dict[str, Any]:
+        """Without `elements`, the parser must refuse the part."""
+        expected = {"elements": list(elements)} if elements else {"error": "not well-formed"}
+        return {"id": case_id, "description": description, "part": source, "expected": expected}
+
+    documents = [
+        document(
+            "text_directly_in_vml",
+            "It does not stop the page. It is not shown.",
+            "<vml>Sales of the week<body><Text>After</Text></body></vml>",
+            ["Text"],
+            ("vml", "Sales of the week"),
+        ),
+        document(
+            "text_after_the_body",
+            "It can stand anywhere in <vml>.",
+            "<vml><body><Text/></body>\n  Left over\n</vml>",
+            ["Text"],
+            ("vml", "Left over"),
+        ),
+        document(
+            "text_directly_in_head",
+            "The elements of <head> count as always.",
+            "<vml><head>Draft<title>Orders</title></head><body><Text/></body></vml>",
+            ["Text"],
+            ("head", "Draft"),
+        ),
+        document(
+            "a_cdata_section_is_text",
+            "It is text like any other.",
+            "<vml><head><![CDATA[x < y]]></head><body/></vml>",
+            [],
+            ("head", "x < y"),
+        ),
+        document(
+            "text_without_a_body",
+            "A page without a <body> shows its elements, and not this text.",
+            "<vml>Hello<Text/></vml>",
+            ["Text"],
+            ("vml", "Hello"),
+        ),
+        document(
+            "white_space_is_no_text",
+            "The engine says nothing about it.",
+            "<vml> <head>\n</head>\t<body><Text/></body> </vml>",
+            ["Text"],
+        ),
+        document(
+            "text_in_an_element_stays",
+            "Only <vml> and <head> hold no text of their own.",
+            "<vml><body>Shown<Text>Also shown</Text></body></vml>",
+            ["Text"],
+        ),
+    ]
+    parts = [
+        part("several_elements", "A part of a page can have them.", "<Text>One</Text><Spacer/><Text>Two</Text>", "Text", "Spacer", "Text"),
+        part(
+            "comments_and_instructions_between_them",
+            "They can stand before, between and after the elements.",
+            "<?refresh?><!-- a -->\n<Text/> <!-- b --> <Text/>\n<?done ?>",
+            "Text",
+            "Text",
+        ),
+        part("text_after_the_elements", "No text stands beside the elements.", "<Text/>loose"),
+        part("text_before_the_elements", "Also not before them.", "loose<Text/>"),
+        part("no_element", "It has at least one.", "<!-- a -->"),
+        part(
+            "names_in_every_language",
+            "The name of an element has letters of every language, with their marks.",
+            "<Übersicht><Кнопка/><表示/><क्षेत्र/></Übersicht>",
+            "Übersicht",
+            "Кнопка",
+            "表示",
+            "क्षेत्र",
+        ),
+        part("an_emoji_is_no_name", "It is no letter.", "<😀/>"),
+        part("an_arrow_is_no_name", "A sign of mathematics is no letter.", "<Go→/>"),
+    ]
+    write_json(out_dir / "vml" / "documents.json", {
+        "schema_version": 1,
+        "vml_spec_version": VML_SPEC_VERSION,
+        "description": "What a whole document and a part of one can hold (VML SPEC.md Sections 3.2 and 9). `documents`: `body` names every element in the body in the order of the document. Text directly in <vml> or <head> does not stop the page and is not shown, and the console says so: `not_shown` names the element and the text, which is short here, because a longer one can be cut. `parts`: `elements` names every element in the order of the document.",
+        "documents": documents,
+        "parts": parts,
+    })
+
     two = [element(2, "Text", [text(3, "One")]), element(4, "Image")]
     pages = [
         page("one_element", "The page is as large as its only element.", body(1, [element(2, "List")]), ["List"]),
@@ -9746,7 +9839,7 @@ def generate_vml_suite(out_dir: Path) -> dict[str, Any]:
         "description": "The root of every page is its <body> (client SPEC.md Section 4.2). A client shows only what is in it. `root` is the one in reset_document, and `ops` follow in the next commit. `shown` lists the elements at the top of the page.",
         "cases": pages,
     })
-    return {"booleans": booleans, "raw_text": raw_cases, "attributes": attribute_cases, "pages": pages}
+    return {"booleans": booleans, "raw_text": raw_cases, "attributes": attribute_cases, "documents": documents + parts, "pages": pages}
 
 
 def generate_control_values(out_dir: Path) -> dict[str, Any]:
@@ -15513,6 +15606,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "boolean_cases": len(vml_docs["booleans"]),
         "raw_text_cases": len(vml_docs["raw_text"]),
         "attribute_cases": len(vml_docs["attributes"]),
+        "document_cases": len(vml_docs["documents"]),
         "page_body_cases": len(vml_docs["pages"]),
         "control_value_cases": len(control_values_doc["cases"]),
         "control_value_scenarios": len(control_values_doc["scenarios"]),

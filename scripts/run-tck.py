@@ -3832,6 +3832,63 @@ test "fyre-tck attributes are read and written as the kit says" {
 """
 
 
+# What a whole document and a part of one can hold.
+ZIG_DOCUMENTS_VERIFY = r"""
+const std = @import("std");
+const types = @import("types.zig");
+const vml_parser = @import("vml_parser.zig");
+
+const NotShown = struct { in: []const u8, text: []const u8 };
+const Page = struct { id: []const u8, vml: []const u8, expected: struct { body: []const []const u8, not_shown: ?NotShown } };
+const Part = struct { id: []const u8, part: []const u8, expected: struct { elements: ?[]const []const u8 = null } };
+
+/// The names of the elements in `node`, in the order of the document
+fn addNames(allocator: std.mem.Allocator, names: *std.ArrayList([]const u8), node: *const types.SubtreeNode) std.mem.Allocator.Error!void {
+    for (node.children) |*child| {
+        if (child.kind == .element) try names.append(allocator, child.tag_name);
+        try addNames(allocator, names, child);
+    }
+}
+
+fn expectNames(allocator: std.mem.Allocator, node: *const types.SubtreeNode, expected: []const []const u8) !void {
+    var names: std.ArrayList([]const u8) = .empty;
+    try addNames(allocator, &names, node);
+    try std.testing.expectEqual(expected.len, names.items.len);
+    for (expected, names.items) |wanted, name| try std.testing.expectEqualStrings(wanted, name);
+}
+
+test "fyre-tck documents and parts are read as the kit says" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const options = std.json.ParseOptions{ .ignore_unknown_fields = true };
+    const Suite = struct { documents: []const Page, parts: []const Part };
+    const suite = try std.json.parseFromSliceLeaky(Suite, allocator, @embedFile("documents.json"), options);
+    for (suite.documents) |case| {
+        errdefer std.debug.print("in {s}\n", .{case.id});
+        var next_id: types.NodeID = 1;
+        const page = try vml_parser.parseEnvelope(allocator, case.vml, null, &next_id);
+        try expectNames(allocator, &page.root, case.expected.body);
+        if (case.expected.not_shown) |expected| {
+            const found = page.not_shown orelse return error.NothingIsNoted;
+            try std.testing.expectEqualStrings(expected.in, found.in);
+            try std.testing.expectEqualStrings(expected.text, found.first_words);
+        } else try std.testing.expect(page.not_shown == null);
+    }
+    for (suite.parts) |case| {
+        errdefer std.debug.print("in {s}\n", .{case.id});
+        var next_id: types.NodeID = 1;
+        const document = vml_parser.parseRaw(allocator, case.part, null, &next_id) catch |err| {
+            try std.testing.expectEqual(error.MalformedVML, err);
+            try std.testing.expect(case.expected.elements == null);
+            continue;
+        };
+        try expectNames(allocator, &document, case.expected.elements orelse return error.TheParserTookIt);
+    }
+}
+"""
+
+
 def zig_control_values_source(suite: dict[str, Any]) -> str:
     now = datetime.fromisoformat(suite["now"])
     return ZIG_CONTROL_VALUES_VERIFY.replace("%NOW%", str(int(now.timestamp())))
@@ -3896,6 +3953,7 @@ def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str
         control_values = repo_root / "fixtures" / "vml" / "control_values.json"
         shutil.copy2(control_values, tmp_path)
         shutil.copy2(repo_root / "fixtures" / "vml" / "attributes.json", tmp_path)
+        shutil.copy2(repo_root / "fixtures" / "vml" / "documents.json", tmp_path)
         names = ("own_sites", "leaving", "stacks", "within_a_page", "links", "loading", "taps", "view_transitions", "restart", "files")
         others = (
             "vss/vss_conformance.json", "vss/policies.json", "security/url_and_injection.json", "security/debug_server.json",
@@ -3917,6 +3975,7 @@ def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str
             "tck_resources.zig": ZIG_RESOURCES_VERIFY,
             "tck_control_values.zig": zig_control_values_source(json.loads(control_values.read_text(encoding="utf-8"))),
             "tck_attributes.zig": ZIG_ATTRIBUTES_VERIFY,
+            "tck_documents.zig": ZIG_DOCUMENTS_VERIFY,
         }
         for name, source_text in checks.items():
             (tmp_path / name).write_text(source_text, encoding="utf-8")
@@ -3971,6 +4030,7 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
         "vml/boolean_attributes.json",
         "vml/raw_text.json",
         "vml/attributes.json",
+        "vml/documents.json",
         "vml/page_body.json",
         "vml/control_values.json",
         "forms/data.json",

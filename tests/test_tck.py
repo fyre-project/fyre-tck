@@ -1470,6 +1470,34 @@ def read_vml(vml: str) -> ElementTree.Element:
     return root
 
 
+def read_document(vml: str) -> tuple[list[str], dict[str, str] | None]:
+    """The names of the elements in the body of a document, and the first text directly in <vml> or <head> (VML 9)."""
+    root = read_vml(vml)
+    body = root.find("body")
+    inside = [body] if body is not None else [child for child in root if child.tag != "head"]
+    shown = [element.tag for top in inside for element in top.iter() if element is not body]
+    texts = [("vml", root.text)]
+    for child in root:
+        if child.tag == "head":
+            texts += [("head", child.text), *(("head", each.tail) for each in child)]
+        texts.append(("vml", child.tail))
+    found = ({"in": where, "text": " ".join(text.split())} for where, text in texts if text and text.strip())
+    return shown, next(found, None)
+
+
+def read_part(part: str) -> list[str] | None:
+    """The names of the elements in a part of a page, or None if it is refused: it can have several, and no text
+    beside them (VML 9)."""
+    try:
+        around = read_vml(f"<body>{part}</body>")
+    except ElementTree.ParseError:
+        return None
+    has_text = any((text or "").strip() for text in (around.text, *(child.tail for child in around)))
+    if has_text or not len(around):
+        return None
+    return [element.tag for element in around.iter()][1:]
+
+
 def read_text_list(text: str) -> list[str] | None:
     """The items of a JSON list of texts, or None if this is something else."""
     try:
@@ -4801,6 +4829,21 @@ class TestMarkup(unittest.TestCase):
         # Without a value and with one, once and twice, in a page and in a part of one
         self.assertEqual({"error" in case["expected"] for case in cases}, {False, True})
         self.assertEqual({case["vml"].startswith("<!doctype") for case in cases}, {False, True})
+
+    def test_documents(self) -> None:
+        doc = load_json("vml", "documents.json")
+        for case in doc["documents"]:
+            with self.subTest(case["id"]):
+                body, not_shown = read_document(case["vml"])
+                self.assertEqual({"body": body, "not_shown": not_shown}, case["expected"])
+        for case in doc["parts"]:
+            with self.subTest(case["id"]):
+                expected = case["expected"]
+                self.assertEqual(read_part(case["part"]), expected.get("elements"))
+        # With such text and without, in <vml> and in <head>, and parts that are taken and refused
+        said = [case["expected"]["not_shown"] for case in doc["documents"]]
+        self.assertEqual({found and found["in"] for found in said}, {None, "vml", "head"})
+        self.assertEqual({"error" in case["expected"] for case in doc["parts"]}, {False, True})
 
     def test_page_body(self) -> None:
         for case in load_json("vml", "page_body.json")["cases"]:

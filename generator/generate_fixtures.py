@@ -15388,6 +15388,24 @@ def form_script_cases() -> list[dict[str, Any]]:
             html='<form id="form" action="/send">'
             '<button id="save" type="submit" @click="open = !open" #item>Save</button></form>',
         ),
+        script_case(
+            "a_name_that_set_attribute_refuses",
+            "13.1.2.3",
+            "`setAttribute()` throws an `InvalidCharacterError` for an empty name and for one with white space, `/`, `=` or `>`.",
+            page(),
+            r"""
+            const button = document.getElementById("save");
+            return ["", "a b", "a\tb", "a\nb", "a/b", "a=b", "a>b", "a\"b", "a'b", "a<b"].map((name) => {
+              try {
+                button.setAttribute(name, "1");
+                return "taken";
+              } catch (error) {
+                return error.name;
+              }
+            });
+            """,
+            ["InvalidCharacterError"] * 7 + ["taken"] * 3,
+        ),
     ]
 
 

@@ -1285,6 +1285,32 @@ def show_a_file(browser: Browser, app: Site, scenario: dict[str, Any], fonts: di
         return lines
 
 
+SHOWS_A_WEBSITE = """void (() => {
+  window.kit = {result: null};
+  addEventListener("securitypolicyviolation", () => { kit.result = false; });
+  addEventListener("message", () => { kit.result = true; });
+  document.body.append(Object.assign(document.createElement("iframe"), {src: %s}));
+})()"""
+
+
+def show_a_website(browser: Browser, app: Site, scenario: dict[str, Any]) -> list[str]:
+    """Whether a page can show a website in an `<iframe>`. If not, its server must not get a request."""
+    (step,) = scenario["steps"]
+    with shown_page(browser, app, scenario) as (sites, here):
+        name, path = website_and_path(urljoin("https://app.example", step["url"]))
+        sites[name].any_other = Response(b"<!doctype html><script>parent.postMessage('I am here', '*')</script>")
+        browser.evaluate(SHOWS_A_WEBSITE % json.dumps(sites[name].origin + path))
+        # With `sandbox`, the website cannot run a script if the policy does not allow it. The cases do.
+        loads = wait_for("the website", lambda: try_to_ask(browser, "kit.result === null ? null : [kit.result]"))[0]
+        time.sleep(0.2)
+        has_request = any(site.requests for site in sites.values())
+        if loads != has_request:
+            return ["asks the server, although it does not show the website"]
+        if loads == (step["web_frame"] is not None):
+            return []
+        return ["loads it, but not in the case" if loads else "does not load it, but in the case it does"]
+
+
 PLAYS_STREAMS = """void (() => {
   window.kit = {forbidden: []};
   addEventListener("securitypolicyviolation", event => kit.forbidden.push(event.blockedURI), true);
@@ -1465,8 +1491,12 @@ def name_case(case: dict[str, Any]) -> Case:
 
 def resource_case(scenario: dict[str, Any], fonts: dict[str, str]) -> Case:
     def run(*place: Any) -> list[str]:
-        is_stream = scenario["steps"][0]["client"] == "asks"
-        return play_a_stream(*place, scenario) if is_stream else show_a_file(*place, scenario, fonts)
+        match scenario["steps"][0]["client"]:
+            case "asks":
+                return play_a_stream(*place, scenario)
+            case "shows":
+                return show_a_website(*place, scenario)
+        return show_a_file(*place, scenario, fonts)
 
     def explains(text: str, lines: list[str]) -> bool:
         """The text has the word with which each line begins: `asks` for other requests, `loads` for a file that only loads here, and

@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "wire_version": 2,
+  "record_kind": "WebFrameBundle",
+  "framing": "u32_count_plus_u32_len_prefixed_frames",
+  "count": 2,
+  "records": [
+    {
+      "url": "https://parcels.example/track/42?a=1#map",
+      "policy": "",
+      "referrer_policy": "",
+      "byte_length": 52,
+      "hex": "2800000068747470733a2f2f70617263656c732e6578616d706c652f747261636b2f34323f613d31236d61700000000000000000"
+    },
+    {
+      "url": "https://parcels.example/track/42?a=1#map",
+      "policy": "frame-src 'self' https:, frame-src https://parcels.example; sandbox allow-scripts",
+      "referrer_policy": "no-referrer",
+      "byte_length": 144,
+      "hex": "2800000068747470733a2f2f70617263656c732e6578616d706c652f747261636b2f34323f613d31236d6170510000006672616d652d737263202773656c66272068747470733a2c206672616d652d7372632068747470733a2f2f70617263656c732e6578616d706c653b2073616e64626f7820616c6c6f772d736372697074730b0000006e6f2d7265666572726572"
+    }
+  ],
+  "byte_length": 208,
+  "sha256": "03326bca190098ee71db7bff0c9c4f876b2d8dc7cf7ec7cf18fd61dbc94e2612"
+}

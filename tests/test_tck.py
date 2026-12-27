@@ -2155,6 +2155,7 @@ class SeveralStacks:
             "expected": self.log,
             "history": {"urls": self.history, "index": self.index},
             "stacks": self.stacks,
+            "tab": self.tab,
             "text": self.documents[seen]["texts"].get(self.tab, ""),
         }
 
@@ -2286,7 +2287,8 @@ class SeveralStacks:
         self.go_by(step["by"])
 
     def go_by(self, steps: int) -> None:
-        """A script leaves the pages that the step goes back over, so they go off their stacks. All others stay there."""
+        """A script leaves the pages that the step goes back over, so they go off their stacks. So do those in front of the page to which it
+        leads. All others stay there."""
         self.hears("beforeunload")
         self.cover()
         gone = self.history[self.index + steps + 1 : self.index + 1]
@@ -2294,9 +2296,15 @@ class SeveralStacks:
         self.index += steps
         for tab, stack in self.stacks.items():
             first = [self.front if entry in gone else entry for entry in stack[:1]]
-            self.stacks[tab] = first + [entry for entry in stack[1:] if entry not in gone]
+            stack = first + [entry for entry in stack[1:] if entry not in gone]
+            self.stacks[tab] = stack[: stack.index(self.front) + 1] if self.front in stack[1:] else stack
         self.forget_short_stacks()
+        if not self.shows(self.front) and self.front in self.homes:
+            self.stacks[self.homes[self.front][0]] = []  # It comes back there, with what was below it.
         self.arrive(kind=0)
+        # The user stays in the tab, unless its stack shows another page.
+        if self.stacks[self.tab] and self.stacks[self.tab][-1] != self.front:
+            self.tab = next(tab for tab, stack in self.stacks.items() if stack and stack[-1] == self.front)
 
     # --- The history
 
@@ -5247,6 +5255,15 @@ class TestSeveralStacks(unittest.TestCase):
                         left = step["client_calls"][0]["left"]
                         waits = any(entry not in history for entry in left) if told == OUTSIDE else told != -1 and history[told] in left
                         self.assertEqual(waits, step["client_waits"], f"step {number}")
+
+    def test_the_user_sees_the_page_that_the_engine_has(self) -> None:
+        """Only while the engine asks whether to send a form again, the user can already look at its page."""
+        for scenario in self.doc["scenarios"]:
+            for number, step in enumerate(scenario["steps"], 1):
+                with self.subTest(scenario["id"], step=number):
+                    asks_again = any(entry.get("client_gets", {}).get("event_kind") == 3 and entry["client_gets"]["kind"] == 4 for entry in step["expected"])
+                    seen = step["stacks"][step["tab"]][-1:] or [step["history"]["urls"][step["history"]["index"]]]
+                    self.assertEqual(seen == [step["history"]["urls"][step["history"]["index"]]], not asks_again)
 
     def test_a_script_sees_the_history_of_a_browser(self) -> None:
         """Every step is a visit, a step through the history, or a step back and then a visit. Going back makes it no longer."""

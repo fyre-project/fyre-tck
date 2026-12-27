@@ -3,7 +3,7 @@
   "spec_version": "2.0.0",
   "description": "What happens when a client shows the one history in several back stacks, and a new page in one of them drops entries that another one still shows (SPEC.md Sections 9.1 and 9.5).",
   "pages_description": "Every page has the same three tabs, `inbox`, `settings` and `help`, and each tab has a stack with a text field in it. Around it is a form with `post`. Only `/login` has no tabs. The tab starts with a page at `/`, where the inbox is chosen. No script listens at the start. Every entry has another address, so the scenarios name an entry by its address, and a client uses its key.",
-  "scenarios_description": "The user `opens` a link in the chosen tab, with `presentation_hint` 1 for a push or 0 for a page in place, `chooses_a_tab`, `goes_back` in its stack by one page or by several, `types` into its text field, `sends_the_form` around it, `answers` a question, or `closes_the_window`. `by_a_router`: the router of the page stops the `click` of the link and calls `pushState`. A script calls a method, or listens for `beforeunload` and cancels it. `app`: the app `opens` an address by itself, or `says_that_memory_is_critical`. `by` is the number for `history.go`. `client_waits`: the client moves nothing by itself, but asks the engine first, because a page can ask. The last CRANE_EVENT_BEFOREUNLOAD has its entry, or 2147483647 for a page outside of the history. Then the client waits if the user leaves any entry that is not in the history. `client_calls` lists what the client then calls. `left` has the entries that no stack shows any more after that, the upper one first. A native page can stand for several entries, and then all of them are in `left`, the last one first. Every other call is the same as with one stack, so it is not there. A client can also call `forgetEntry` for an entry that the user has left. The engine ignores that. `system`: `restarts_the_app` and `restoreTab` are as in `restart.json`. `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Commits are left out, and `tab_id`, and the text in the console. After the step, `history` is what a script sees, and `history.length` is the number of its `urls`. `stacks` has what each stack shows, from the bottom to the top. A native page that stands for several entries shows the last one. An empty one shows what the page in front has there. While the engine asks, everything stays as it was. `text` is what the text field in the chosen tab shows.",
+  "scenarios_description": "The user `opens` a link in the chosen tab, with `presentation_hint` 1 for a push or 0 for a page in place, `chooses_a_tab`, `goes_back` in its stack by one page or by several, `types` into its text field, `sends_the_form` around it, `answers` a question, or `closes_the_window`. `by_a_router`: the router of the page stops the `click` of the link and calls `pushState`. A script calls a method, or listens for `beforeunload` and cancels it. `app`: the app `opens` an address by itself, or `says_that_memory_is_critical`. `by` is the number for `history.go`. `client_waits`: the client moves nothing by itself, but asks the engine first, because a page can ask. The last CRANE_EVENT_BEFOREUNLOAD has its entry, or 2147483647 for a page outside of the history. Then the client waits if the user leaves any entry that is not in the history. `client_calls` lists what the client then calls. `left` has the entries that no stack shows any more after that, the upper one first. A native page can stand for several entries, and then all of them are in `left`, the last one first. Every other call is the same as with one stack, so it is not there. A client can also call `forgetEntry` for an entry that the user has left. The engine ignores that. `system`: `restarts_the_app` and `restoreTab` are as in `restart.json`. `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Commits are left out, and `tab_id`, and the text in the console. After the step, `history` is what a script sees, and `history.length` is the number of its `urls`. `stacks` has what each stack shows, from the bottom to the top. A native page that stands for several entries shows the last one. An empty one shows what the page in front has there. While the engine asks, everything stays as it was. `tab` is the tab that the user sees, also if a script has led to another one. `text` is what the text field in it shows.",
   "scenarios": [
     {
       "id": "a_new_page_in_the_inbox",
@@ -50,6 +50,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -119,6 +120,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -144,7 +146,8 @@
               "https://app.example/profile"
             ],
             "help": []
-          }
+          },
+          "tab": "settings"
         },
         {
           "user": "chooses_a_tab",
@@ -234,6 +237,7 @@
             ],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -280,6 +284,7 @@
             ],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -372,6 +377,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         }
       ]
@@ -413,6 +419,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -474,6 +481,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -499,7 +507,8 @@
               "https://app.example/profile"
             ],
             "help": []
-          }
+          },
+          "tab": "settings"
         },
         {
           "user": "chooses_a_tab",
@@ -589,6 +598,7 @@
             ],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -627,6 +637,7 @@
             ],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -722,6 +733,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -791,6 +803,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -816,7 +829,8 @@
               "https://app.example/profile"
             ],
             "help": []
-          }
+          },
+          "tab": "settings"
         },
         {
           "user": "opens",
@@ -865,6 +879,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -962,6 +977,7 @@
             ],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -1062,6 +1078,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": "Ada"
         },
         {
@@ -1110,6 +1127,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -1158,6 +1176,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -1255,6 +1274,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -1324,6 +1344,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -1349,7 +1370,8 @@
               "https://app.example/profile"
             ],
             "help": []
-          }
+          },
+          "tab": "settings"
         },
         {
           "user": "opens",
@@ -1398,6 +1420,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -1495,6 +1518,7 @@
             ],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -1593,6 +1617,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -1641,6 +1666,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -1739,6 +1765,7 @@
             ],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         }
       ]
@@ -1788,6 +1815,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -1857,6 +1885,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -1882,7 +1911,8 @@
               "https://app.example/profile"
             ],
             "help": []
-          }
+          },
+          "tab": "settings"
         },
         {
           "user": "chooses_a_tab",
@@ -1959,6 +1989,7 @@
               "https://app.example/question"
             ]
           },
+          "tab": "help",
           "text": ""
         },
         {
@@ -2060,6 +2091,7 @@
               "https://app.example/question"
             ]
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -2165,6 +2197,7 @@
               "https://app.example/question"
             ]
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -2273,6 +2306,7 @@
             ],
             "help": []
           },
+          "tab": "help",
           "text": ""
         },
         {
@@ -2373,6 +2407,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -2442,6 +2477,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -2467,7 +2503,8 @@
               "https://app.example/profile"
             ],
             "help": []
-          }
+          },
+          "tab": "settings"
         },
         {
           "user": "chooses_a_tab",
@@ -2561,6 +2598,7 @@
             ],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -2707,6 +2745,7 @@
             ],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -2806,6 +2845,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -2875,6 +2915,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -2900,7 +2941,8 @@
               "https://app.example/profile"
             ],
             "help": []
-          }
+          },
+          "tab": "settings"
         },
         {
           "user": "chooses_a_tab",
@@ -2982,6 +3024,7 @@
             ],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -3028,6 +3071,7 @@
             ],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -3123,6 +3167,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -3192,6 +3237,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -3217,7 +3263,8 @@
               "https://app.example/profile"
             ],
             "help": []
-          }
+          },
+          "tab": "settings"
         },
         {
           "user": "chooses_a_tab",
@@ -3294,6 +3341,7 @@
               "https://app.example/question"
             ]
           },
+          "tab": "help",
           "text": ""
         },
         {
@@ -3396,6 +3444,7 @@
               "https://app.example/question"
             ]
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -3542,6 +3591,7 @@
               "https://app.example/question"
             ]
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -3596,7 +3646,7 @@
     },
     {
       "id": "a_script_goes_forward",
-      "description": "That takes nothing off a stack. The settings still show the password, which is above the page to which the script goes.",
+      "description": "The profile has the password in front of it in its stack. The user has to see the page that the engine has, so the password goes off, and the settings come. It is still in the history, so a step forward brings it back.",
       "steps": [
         {
           "user": "opens",
@@ -3639,6 +3689,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -3708,6 +3759,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -3733,7 +3785,8 @@
               "https://app.example/profile"
             ],
             "help": []
-          }
+          },
+          "tab": "settings"
         },
         {
           "user": "opens",
@@ -3782,6 +3835,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -3867,23 +3921,17 @@
             ],
             "settings": [
               "https://app.example/mail",
-              "https://app.example/profile",
-              "https://app.example/password"
+              "https://app.example/profile"
             ],
             "help": []
           },
-          "text": ""
+          "tab": "settings",
+          "text": "Ada"
         },
         {
-          "user": "chooses_a_tab",
-          "tab": "settings",
-          "client_calls": [
-            {
-              "call": "returnToEntry",
-              "url": "https://app.example/password",
-              "left": []
-            }
-          ],
+          "script": "history.go",
+          "by": 1,
+          "client_calls": [],
           "expected": [
             {
               "page_hears": "beforeunload"
@@ -3920,13 +3968,65 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
+        },
+        {
+          "user": "goes_back",
+          "by": 1,
+          "client_waits": false,
+          "client_calls": [
+            {
+              "call": "returnToEntry",
+              "url": "https://app.example/profile",
+              "left": [
+                "https://app.example/password"
+              ]
+            }
+          ],
+          "expected": [
+            {
+              "page_hears": "beforeunload"
+            },
+            {
+              "client_gets": {
+                "event_kind": 2,
+                "kind": 0,
+                "url": "https://app.example/profile",
+                "entry_index": 2,
+                "presentation_hint": 0,
+                "is_restored": true
+              }
+            }
+          ],
+          "history": {
+            "urls": [
+              "https://app.example/",
+              "https://app.example/mail",
+              "https://app.example/profile",
+              "https://app.example/password"
+            ],
+            "index": 2
+          },
+          "stacks": {
+            "inbox": [
+              "https://app.example/",
+              "https://app.example/mail"
+            ],
+            "settings": [
+              "https://app.example/mail",
+              "https://app.example/profile"
+            ],
+            "help": []
+          },
+          "tab": "settings",
+          "text": "Ada"
         }
       ]
     },
     {
       "id": "a_script_goes_back_from_an_entry_that_has_come_back",
-      "description": "It leads to the page in the inbox, which comes before in the history. The settings show the page below the one that is gone.",
+      "description": "It leads to the page in the inbox, which comes before in the history, and the inbox comes with it. The settings show the page below the one that is gone.",
       "steps": [
         {
           "user": "opens",
@@ -3969,6 +4069,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -4038,6 +4139,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -4063,7 +4165,8 @@
               "https://app.example/profile"
             ],
             "help": []
-          }
+          },
+          "tab": "settings"
         },
         {
           "user": "opens",
@@ -4112,6 +4215,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -4209,6 +4313,7 @@
             ],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -4299,7 +4404,8 @@
             ],
             "help": []
           },
-          "text": "Ada"
+          "tab": "inbox",
+          "text": ""
         }
       ]
     },
@@ -4348,6 +4454,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -4417,6 +4524,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -4442,6 +4550,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -4474,7 +4583,8 @@
               "https://app.example/profile"
             ],
             "help": []
-          }
+          },
+          "tab": "settings"
         },
         {
           "user": "chooses_a_tab",
@@ -4574,6 +4684,7 @@
             ],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -4614,6 +4725,7 @@
             ],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -4641,6 +4753,7 @@
             ],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -4745,6 +4858,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": "Ada"
         },
         {
@@ -4784,6 +4898,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": "Ada"
         },
         {
@@ -4834,6 +4949,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": "Ada"
         },
         {
@@ -4876,6 +4992,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         }
       ]
@@ -4925,6 +5042,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -4994,6 +5112,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -5019,6 +5138,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -5051,7 +5171,8 @@
               "https://app.example/profile"
             ],
             "help": []
-          }
+          },
+          "tab": "settings"
         },
         {
           "user": "opens",
@@ -5100,6 +5221,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -5127,6 +5249,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -5161,7 +5284,8 @@
               "https://app.example/password"
             ],
             "help": []
-          }
+          },
+          "tab": "settings"
         },
         {
           "user": "chooses_a_tab",
@@ -5270,6 +5394,7 @@
             ],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -5377,6 +5502,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": "1234"
         },
         {
@@ -5417,6 +5543,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": "1234"
         },
         {
@@ -5469,6 +5596,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": "1234"
         },
         {
@@ -5511,6 +5639,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         }
       ]
@@ -5560,6 +5689,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -5629,6 +5759,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -5654,6 +5785,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -5686,7 +5818,8 @@
               "https://app.example/profile"
             ],
             "help": []
-          }
+          },
+          "tab": "settings"
         },
         {
           "user": "opens",
@@ -5735,6 +5868,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -5786,6 +5920,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -5892,6 +6027,7 @@
             ],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -5994,6 +6130,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -6046,6 +6183,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -6088,6 +6226,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         }
       ]
@@ -6137,6 +6276,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -6206,6 +6346,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -6231,6 +6372,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -6263,7 +6405,8 @@
               "https://app.example/profile"
             ],
             "help": []
-          }
+          },
+          "tab": "settings"
         },
         {
           "user": "chooses_a_tab",
@@ -6353,6 +6496,7 @@
             ],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -6393,6 +6537,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -6460,6 +6605,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         }
       ]
@@ -6509,6 +6655,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -6578,6 +6725,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -6603,6 +6751,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -6635,7 +6784,8 @@
               "https://app.example/profile"
             ],
             "help": []
-          }
+          },
+          "tab": "settings"
         },
         {
           "user": "chooses_a_tab",
@@ -6735,6 +6885,7 @@
             ],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -6776,6 +6927,7 @@
             ],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -6817,6 +6969,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -6884,6 +7037,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -6953,6 +7107,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -6978,7 +7133,8 @@
               "https://app.example/profile"
             ],
             "help": []
-          }
+          },
+          "tab": "settings"
         },
         {
           "user": "opens",
@@ -7027,6 +7183,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -7124,6 +7281,7 @@
             ],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -7151,6 +7309,7 @@
             ],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -7251,6 +7410,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": "Ada"
         }
       ]
@@ -7300,6 +7460,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -7369,6 +7530,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -7394,7 +7556,8 @@
               "https://app.example/profile"
             ],
             "help": []
-          }
+          },
+          "tab": "settings"
         },
         {
           "user": "opens",
@@ -7443,6 +7606,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -7540,6 +7704,7 @@
             ],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -7567,6 +7732,7 @@
             ],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -7665,6 +7831,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -7734,6 +7901,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -7759,7 +7927,8 @@
               "https://app.example/profile"
             ],
             "help": []
-          }
+          },
+          "tab": "settings"
         },
         {
           "user": "opens",
@@ -7808,6 +7977,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -7905,6 +8075,7 @@
             ],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -7956,6 +8127,7 @@
             ],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -8068,6 +8240,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": "Ada"
         },
         {
@@ -8172,6 +8345,7 @@
             ],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         }
       ]
@@ -8221,6 +8395,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -8290,6 +8465,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -8337,6 +8513,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -8432,6 +8609,7 @@
             ],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -8555,6 +8733,7 @@
             ],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -8647,6 +8826,7 @@
             ],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         },
         {
@@ -8696,6 +8876,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "settings",
           "text": ""
         }
       ]
@@ -8745,6 +8926,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -8766,6 +8948,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -8794,7 +8977,8 @@
             ],
             "settings": [],
             "help": []
-          }
+          },
+          "tab": "inbox"
         },
         {
           "user": "opens",
@@ -8832,6 +9016,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": "Ada"
         },
         {
@@ -8878,6 +9063,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": "Ada"
         },
         {
@@ -8912,6 +9098,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": "Ada"
         },
         {
@@ -8958,6 +9145,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": "Ada"
         },
         {
@@ -8995,6 +9183,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -9038,6 +9227,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         }
       ]
@@ -9087,6 +9277,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -9108,6 +9299,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -9136,7 +9328,8 @@
             ],
             "settings": [],
             "help": []
-          }
+          },
+          "tab": "inbox"
         },
         {
           "user": "opens",
@@ -9172,6 +9365,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": "Ada"
         },
         {
@@ -9218,6 +9412,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -9262,6 +9457,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         },
         {
@@ -9305,6 +9501,7 @@
             "settings": [],
             "help": []
           },
+          "tab": "inbox",
           "text": ""
         }
       ]

@@ -5684,7 +5684,7 @@ def generate_stacks_suite(out_dir: Path) -> dict[str, Any]:
 
     def do(action: dict[str, Any], *follows: dict[str, Any], **changes: str) -> tuple[Any, ...]:
         """`changes` says what is different after the step: the history with the entry in front in brackets, the stack of a tab
-        from the bottom to the top, and the text in the field of the chosen tab."""
+        from the bottom to the top, the chosen tab, and the text in its field."""
         return action, follows, changes
 
     def visit(path: str, entry: int, **changes: str) -> tuple[Any, ...]:
@@ -5697,11 +5697,12 @@ def generate_stacks_suite(out_dir: Path) -> dict[str, Any]:
     scenarios: list[dict[str, Any]] = []
 
     def add(name: str, description: str, *steps: tuple[Any, ...]) -> None:
-        state = {"history": "[/]", "text": "", "inbox": "", "settings": "", "help": ""}
+        state = {"history": "[/]", "text": "", "tab": "inbox", "inbox": "", "settings": "", "help": ""}
         written = []
         for action, follows, changes in steps:
             assert changes.keys() <= state.keys()
             state |= changes
+            state["tab"] = action.get("tab", state["tab"])
             urls = [app + path.strip("[]") for path in state["history"].split()]
             front = next(index for index, path in enumerate(state["history"].split()) if path.startswith("["))
             written.append({
@@ -5710,6 +5711,7 @@ def generate_stacks_suite(out_dir: Path) -> dict[str, Any]:
                 "expected": [entry for entry in follows if "call" not in entry],
                 "history": {"urls": urls, "index": front},
                 "stacks": {tab: [app + path for path in state[tab].split()] for tab in ("inbox", "settings", "help")},
+                "tab": state["tab"],
                 "text": state["text"],
             })
         scenarios.append({"id": name, "description": description, "steps": written})
@@ -5796,16 +5798,18 @@ def generate_stacks_suite(out_dir: Path) -> dict[str, Any]:
         do(settings, returns("/password"), hears, again("/password", 3), history="/ /mail /profile [/password] /question"),
         do(script("history.go", by=-2), hears, again("/mail", 1), history="/ [/mail] /profile /password /question", settings="", help="/mail /question"),
         do(help_tab, returns("/question"), hears, again("/question", 4), history="/ /mail /profile /password [/question]"))  # fmt: skip
-    add("a_script_goes_forward", "That takes nothing off a stack. The settings still show the password, which is above the page to which the script goes.",
+    add("a_script_goes_forward",
+        "The profile has the password in front of it in its stack. The user has to see the page that the engine has, so the password goes off, and the settings come. It is still in the history, so a step forward brings it back.",
         *two_stacks,
         visit("/password", 3, history="/ /mail /profile [/password]", settings="/mail /profile /password", text=""),
         do(inbox, returns("/mail"), hears, again("/mail", 1), history="/ [/mail] /profile /password"),
-        do(script("history.go", by=1), hears, again("/profile", 2), history="/ /mail [/profile] /password"),
-        do(settings, returns("/password"), hears, again("/password", 3), history="/ /mail /profile [/password]"))  # fmt: skip
+        do(script("history.go", by=1), hears, again("/profile", 2), history="/ /mail [/profile] /password", settings="/mail /profile", tab="settings", text="Ada"),
+        do(script("history.go", by=1), hears, again("/password", 3), history="/ /mail /profile [/password]", settings="/mail /profile /password", text=""),
+        do(back, returns("/profile", "/password"), hears, again("/profile", 2), history="/ /mail [/profile] /password", settings="/mail /profile", text="Ada"))  # fmt: skip
     add("a_script_goes_back_from_an_entry_that_has_come_back",
-        "It leads to the page in the inbox, which comes before in the history. The settings show the page below the one that is gone.",
+        "It leads to the page in the inbox, which comes before in the history, and the inbox comes with it. The settings show the page below the one that is gone.",
         *two_outside, to_the_password,
-        do(script("history.back"), hears, again("/reply", 2), history="/ /mail [/reply] /password", settings="/mail /profile", text="Ada"))  # fmt: skip
+        do(script("history.back"), hears, again("/reply", 2), history="/ /mail [/reply] /password", settings="/mail /profile", tab="inbox"))  # fmt: skip
 
     # The profile wants to ask before the user leaves it.
     listens = script("addEventListener")
@@ -5923,7 +5927,7 @@ def generate_stacks_suite(out_dir: Path) -> dict[str, Any]:
         "spec_version": CLIENT_SPEC_VERSION,
         "description": "What happens when a client shows the one history in several back stacks, and a new page in one of them drops entries that another one still shows (SPEC.md Sections 9.1 and 9.5).",
         "pages_description": "Every page has the same three tabs, `inbox`, `settings` and `help`, and each tab has a stack with a text field in it. Around it is a form with `post`. Only `/login` has no tabs. The tab starts with a page at `/`, where the inbox is chosen. No script listens at the start. Every entry has another address, so the scenarios name an entry by its address, and a client uses its key.",
-        "scenarios_description": "The user `opens` a link in the chosen tab, with `presentation_hint` 1 for a push or 0 for a page in place, `chooses_a_tab`, `goes_back` in its stack by one page or by several, `types` into its text field, `sends_the_form` around it, `answers` a question, or `closes_the_window`. `by_a_router`: the router of the page stops the `click` of the link and calls `pushState`. A script calls a method, or listens for `beforeunload` and cancels it. `app`: the app `opens` an address by itself, or `says_that_memory_is_critical`. `by` is the number for `history.go`. `client_waits`: the client moves nothing by itself, but asks the engine first, because a page can ask. The last CRANE_EVENT_BEFOREUNLOAD has its entry, or 2147483647 for a page outside of the history. Then the client waits if the user leaves any entry that is not in the history. `client_calls` lists what the client then calls. `left` has the entries that no stack shows any more after that, the upper one first. A native page can stand for several entries, and then all of them are in `left`, the last one first. Every other call is the same as with one stack, so it is not there. A client can also call `forgetEntry` for an entry that the user has left. The engine ignores that. `system`: `restarts_the_app` and `restoreTab` are as in `restart.json`. `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Commits are left out, and `tab_id`, and the text in the console. After the step, `history` is what a script sees, and `history.length` is the number of its `urls`. `stacks` has what each stack shows, from the bottom to the top. A native page that stands for several entries shows the last one. An empty one shows what the page in front has there. While the engine asks, everything stays as it was. `text` is what the text field in the chosen tab shows.",
+        "scenarios_description": "The user `opens` a link in the chosen tab, with `presentation_hint` 1 for a push or 0 for a page in place, `chooses_a_tab`, `goes_back` in its stack by one page or by several, `types` into its text field, `sends_the_form` around it, `answers` a question, or `closes_the_window`. `by_a_router`: the router of the page stops the `click` of the link and calls `pushState`. A script calls a method, or listens for `beforeunload` and cancels it. `app`: the app `opens` an address by itself, or `says_that_memory_is_critical`. `by` is the number for `history.go`. `client_waits`: the client moves nothing by itself, but asks the engine first, because a page can ask. The last CRANE_EVENT_BEFOREUNLOAD has its entry, or 2147483647 for a page outside of the history. Then the client waits if the user leaves any entry that is not in the history. `client_calls` lists what the client then calls. `left` has the entries that no stack shows any more after that, the upper one first. A native page can stand for several entries, and then all of them are in `left`, the last one first. Every other call is the same as with one stack, so it is not there. A client can also call `forgetEntry` for an entry that the user has left. The engine ignores that. `system`: `restarts_the_app` and `restoreTab` are as in `restart.json`. `expected` lists what happens in this order: the server gets a request, the page hears an event, or the client gets a message. Commits are left out, and `tab_id`, and the text in the console. After the step, `history` is what a script sees, and `history.length` is the number of its `urls`. `stacks` has what each stack shows, from the bottom to the top. A native page that stands for several entries shows the last one. An empty one shows what the page in front has there. While the engine asks, everything stays as it was. `tab` is the tab that the user sees, also if a script has led to another one. `text` is what the text field in it shows.",
         "scenarios": scenarios,
     }
     write_json(out_dir / "navigation" / "stacks.json", doc)

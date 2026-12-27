@@ -107,7 +107,8 @@ The boundary of a `multipart/form-data` body is a different one each time. Take 
 | `client_calls` | What the client calls: `returnToEntry` with the entries that the user leaves, the last one first, and `forgetEntry`. A native page can stand for several entries, and then the user leaves all of them |
 | `history` | What a script sees: all entries, and the one in front |
 | `stacks` | What the stack in each tab shows, from the bottom to the top |
-| `text` | What the text field in the chosen tab shows, so that nothing is lost that the user has typed |
+| `tab` | The tab that the user sees. A script can lead to a page in another one |
+| `text` | What the text field in this tab shows, so that nothing is lost that the user has typed |
 
 A scenario is a list of steps. Each one says what somebody does, and `expected` lists what happens then, in this order:
 

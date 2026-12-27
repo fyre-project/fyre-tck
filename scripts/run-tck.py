@@ -2750,8 +2750,9 @@ test "fyre-tck several stacks share one history" {
                 break;
             };
             try app.expectHistory(step);
-            // The user can also look at a page that is not in front for the engine.
-            const stack = step.stacks.map.get(app.tab).?;
+            // While the engine asks whether to send a form again, the user can already look at its page.
+            app.tab = step.tab;
+            const stack = step.stacks.map.get(step.tab).?;
             const front = step.history.urls[@intCast(step.history.index)];
             if (stack.len > 0 and !std.mem.eql(u8, stack[stack.len - 1], front)) continue;
             try std.testing.expectEqualStrings(step.text, (try app.field()).control_state.text.value);

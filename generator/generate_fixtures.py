@@ -2929,7 +2929,7 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
         {"tag_name": "Button", "form_role": 3},
     ]
 
-    # The value of the attribute as XML, and what `attr()` inserts without a type
+    # The value of the attribute as VML writes it, and what `attr()` inserts without a type
     without_type = {
         "whole": ("14", "14"),
         "negative": ("-3", "-3"),
@@ -3118,7 +3118,7 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
         ),
         case(
             "attr_types_in_a_style_attribute",
-            "XML allows no `<` in an attribute, so the type stands without angle brackets there.",
+            "An attribute holds no `<`, so the type stands without angle brackets there.",
             [
                 f'<Text id="{name}" data-value="{value}" style="tag(attr(data-value type({name})))">A</Text>'
                 for name, (value, _) in typed.items()
@@ -10153,7 +10153,7 @@ SAME_PAGE = "the page that html_of() makes"
 
 
 def tag(name: str, attributes: dict[str, str], content: str | None = None) -> str:
-    """An element as text that an HTML parser and an XML parser read in the same way."""
+    """An element as text that the engine and a browser read in the same way."""
     entities = {'"': "&quot;", "\t": "&#9;", "\n": "&#10;", "\r": "&#13;"}
     written = "".join(f' {key}="{escape(value, entities)}"' for key, value in attributes.items())
     return f"<{name}{written}/>" if content is None else f"<{name}{written}>{content}</{name}>"
@@ -11415,8 +11415,8 @@ def form_request_cases() -> list[dict[str, Any]]:
     end = "--BOUNDARY--\r\n"
     signs = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
     encoded_signs = "%21%22%23%24%25%26%27%28%29*%2B%2C-.%2F%3A%3B%3C%3D%3E%3F%40%5B%5C%5D%5E_%60%7B%7C%7D%7E"
-    in_xml = {'"': "&quot;", "\n": "&#10;"}
-    of_signs = f'<TextField name="{escape(signs, in_xml)}" value="{escape(signs, in_xml)}"/><TextField name="a b" value="1 2 "/>'
+    in_vml = {'"': "&quot;", "\n": "&#10;"}
+    of_signs = f'<TextField name="{escape(signs, in_vml)}" value="{escape(signs, in_vml)}"/><TextField name="a b" value="1 2 "/>'
     of_letters = (
         '<TextField name="\u00e9" value="\u00fc"/><TextField name="\u0627\u0633\u0645" value="\u0645\u0631\u062d\u0628\u0627"/>'
         '<TextField name="\U0001f600" value="\U0001f44d\U0001f3fd"/>'

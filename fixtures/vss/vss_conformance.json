@@ -426,7 +426,7 @@
     },
     {
       "id": "attr_types_in_a_style_attribute",
-      "description": "XML allows no `<` in an attribute, so the type stands without angle brackets there.",
+      "description": "An attribute holds no `<`, so the type stands without angle brackets there.",
       "vml": "<VStack>\n  <Text id=\"number\" data-value=\"-2.5\" style=\"tag(attr(data-value type(number)))\">A</Text>\n  <Text id=\"integer\" data-value=\"3\" style=\"tag(attr(data-value type(integer)))\">A</Text>\n  <Text id=\"length\" data-value=\"16\" style=\"tag(attr(data-value type(length)))\">A</Text>\n  <Text id=\"string\" data-value=\"14\" style=\"tag(attr(data-value type(string)))\">A</Text>\n  <Text id=\"color\" data-value=\"#FF3B30\" style=\"tag(attr(data-value type(color)))\">A</Text>\n  <Text id=\"angle\" data-value=\"45deg\" style=\"tag(attr(data-value type(angle)))\">A</Text>\n</VStack>\n",
       "vss": null,
       "expected": {

@@ -1,0 +1,183 @@
+{
+  "schema_version": 1,
+  "vml_spec_version": "2.2.0",
+  "description": "An attribute can have no value, and then it is an empty text (VML SPEC.md Sections 3.4 and 9). `elements` lists every element in the order of the document with all of its attributes.",
+  "cases": [
+    {
+      "id": "at_the_end_of_a_tag",
+      "description": "Its value is an empty text.",
+      "vml": "<TextField name=\"email\" required/>",
+      "expected": {
+        "elements": [
+          {
+            "tag_name": "TextField",
+            "attributes": {
+              "name": "email",
+              "required": ""
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "before_the_content",
+      "description": "The element has content as always.",
+      "vml": "<Toggle name=\"news\" isOn>Send me the news</Toggle>",
+      "expected": {
+        "elements": [
+          {
+            "tag_name": "Toggle",
+            "attributes": {
+              "name": "news",
+              "isOn": ""
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "between_others",
+      "description": "The next name comes after white space.",
+      "vml": "<Toggle isOn name=\"news\" disabled/>",
+      "expected": {
+        "elements": [
+          {
+            "tag_name": "Toggle",
+            "attributes": {
+              "isOn": "",
+              "name": "news",
+              "disabled": ""
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "white_space_and_line_breaks",
+      "description": "They can stand before and after every name, and around `=`.",
+      "vml": "<TextField\n  required\r\n  name = \"email\"\tautofocus\n></TextField>",
+      "expected": {
+        "elements": [
+          {
+            "tag_name": "TextField",
+            "attributes": {
+              "name": "email",
+              "required": "",
+              "autofocus": ""
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "empty_value",
+      "description": "`required=\"\"` says the same.",
+      "vml": "<TextField name=\"email\" required=\"\"/>",
+      "expected": {
+        "elements": [
+          {
+            "tag_name": "TextField",
+            "attributes": {
+              "name": "email",
+              "required": ""
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "a_whole_page",
+      "description": "Also in the elements of the envelope and in the templates of <head>.",
+      "vml": "<!doctype swiftui+vml>\n<vml><head><VStack template=\"launch\" hidden><ProgressView/></VStack><script defer src=\"/app.js\"></script></head><body class><WebForm novalidate><TextField name=\"email\" required/></WebForm></body></vml>",
+      "expected": {
+        "elements": [
+          {
+            "tag_name": "vml",
+            "attributes": {}
+          },
+          {
+            "tag_name": "head",
+            "attributes": {}
+          },
+          {
+            "tag_name": "VStack",
+            "attributes": {
+              "template": "launch",
+              "hidden": ""
+            }
+          },
+          {
+            "tag_name": "ProgressView",
+            "attributes": {}
+          },
+          {
+            "tag_name": "script",
+            "attributes": {
+              "defer": "",
+              "src": "/app.js"
+            }
+          },
+          {
+            "tag_name": "body",
+            "attributes": {
+              "class": ""
+            }
+          },
+          {
+            "tag_name": "WebForm",
+            "attributes": {
+              "novalidate": ""
+            }
+          },
+          {
+            "tag_name": "TextField",
+            "attributes": {
+              "name": "email",
+              "required": ""
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "name_twice",
+      "description": "A name is there once.",
+      "vml": "<Toggle isOn isOn/>",
+      "expected": {
+        "error": "not well-formed"
+      }
+    },
+    {
+      "id": "name_twice_once_with_a_value",
+      "description": "Also if one of them has no value.",
+      "vml": "<Toggle isOn=\"false\" isOn/>",
+      "expected": {
+        "error": "not well-formed"
+      }
+    },
+    {
+      "id": "value_without_quotes",
+      "description": "A value is in quotes.",
+      "vml": "<TextField name=email/>",
+      "expected": {
+        "error": "not well-formed"
+      }
+    },
+    {
+      "id": "sign_without_a_value",
+      "description": "After `=` comes a value.",
+      "vml": "<TextField required=/>",
+      "expected": {
+        "error": "not well-formed"
+      }
+    },
+    {
+      "id": "no_white_space",
+      "description": "White space stands before each name.",
+      "vml": "<TextField name=\"email\"required/>",
+      "expected": {
+        "error": "not well-formed"
+      }
+    }
+  ]
+}

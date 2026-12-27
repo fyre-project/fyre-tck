@@ -49,6 +49,12 @@
           "state_name": "multiple",
           "name": "multiple",
           "value": null
+        },
+        {
+          "state": 5,
+          "state_name": "multiple",
+          "name": "allowsMultipleSelection",
+          "value": "true"
         }
       ]
     },
@@ -266,23 +272,23 @@
       }
     },
     {
+      "vml": "<Toggle isOn/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": true
+        },
+        "warnings": []
+      }
+    },
+    {
       "vml": "<Toggle isOn=\"\"/>",
       "expected": {
         "control_state": {
           "kind": "checked",
-          "value": false
+          "value": true
         },
-        "warnings": [
-          {
-            "contains": [
-              "Toggle",
-              "isOn",
-              "",
-              "false"
-            ],
-            "hides": []
-          }
-        ]
+        "warnings": []
       }
     },
     {
@@ -357,6 +363,16 @@
       }
     },
     {
+      "vml": "<Toggle checked/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": true
+        },
+        "warnings": []
+      }
+    },
+    {
       "vml": "<Toggle checked=\"checked\"/>",
       "expected": {
         "control_state": {
@@ -407,23 +423,23 @@
       }
     },
     {
+      "vml": "<CheckBox IsChecked/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": true
+        },
+        "warnings": []
+      }
+    },
+    {
       "vml": "<CheckBox IsChecked=\"\"/>",
       "expected": {
         "control_state": {
           "kind": "checked",
-          "value": false
+          "value": true
         },
-        "warnings": [
-          {
-            "contains": [
-              "CheckBox",
-              "IsChecked",
-              "",
-              "false"
-            ],
-            "hides": []
-          }
-        ]
+        "warnings": []
       }
     },
     {
@@ -497,27 +513,39 @@
       }
     },
     {
+      "vml": "<Section isExpanded/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": true
+        },
+        "warnings": []
+      }
+    },
+    {
       "vml": "<Section isExpanded=\"\"/>",
       "expected": {
         "control_state": {
           "kind": "checked",
           "value": true
         },
-        "warnings": [
-          {
-            "contains": [
-              "Section",
-              "isExpanded",
-              "",
-              "true"
-            ],
-            "hides": []
-          }
-        ]
+        "warnings": []
       }
     },
     {
       "vml": "<TextField/>",
+      "expected": {
+        "control_state": {
+          "kind": "text",
+          "value": "",
+          "selection_start": null,
+          "selection_end": null
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<TextField value/>",
       "expected": {
         "control_state": {
           "kind": "text",
@@ -622,6 +650,19 @@
     },
     {
       "vml": "<List selection=\"inbox, archive\" multiple=\"\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "selection",
+          "values": [
+            "inbox",
+            "archive"
+          ]
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<List selection=\"inbox, archive\" allowsMultipleSelection/>",
       "expected": {
         "control_state": {
           "kind": "selection",

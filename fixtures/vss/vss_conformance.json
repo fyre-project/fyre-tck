@@ -1340,7 +1340,7 @@
     },
     {
       "id": "checked_follows_the_value",
-      "description": "`:checked` matches a control whose value is true. The manifest says which value counts without an attribute, and instead of one that cannot be read. It also says that `checked` only has to be there.",
+      "description": "`:checked` matches a control whose value is true. The manifest says which value counts without an attribute, and instead of one that cannot be read. It also says that `checked` only has to be there. Without a value, a boolean is true (VML 3.4).",
       "elements": [
         {
           "tag_name": "Section",
@@ -1377,7 +1377,9 @@
           "on": [
             "opacity(0.2)"
           ],
-          "empty": [],
+          "empty": [
+            "opacity(0.2)"
+          ],
           "present": [
             "opacity(0.2)"
           ]

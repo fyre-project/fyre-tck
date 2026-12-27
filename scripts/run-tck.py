@@ -3778,6 +3778,51 @@ test "fyre-tck from where a page loads its images and its fonts" {
 """
 
 
+ZIG_ATTRIBUTES_VERIFY = r"""
+const std = @import("std");
+const types = @import("types.zig");
+const vml_parser = @import("vml_parser.zig");
+
+const Element = struct { tag_name: []const u8, attributes: std.json.ArrayHashMap([]const u8) };
+const Case = struct { id: []const u8, vml: []const u8, expected: struct { elements: ?[]const Element = null } };
+
+test "fyre-tck attributes without a value are read as the kit says" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const options = std.json.ParseOptions{ .ignore_unknown_fields = true };
+    const suite = try std.json.parseFromSliceLeaky(struct { cases: []const Case }, allocator, @embedFile("attributes.json"), options);
+    for (suite.cases) |case| {
+        errdefer std.debug.print("in {s}\n", .{case.id});
+        var next_id: types.NodeID = 1;
+        const document = vml_parser.parseRaw(allocator, case.vml, null, &next_id) catch |err| {
+            try std.testing.expectEqual(error.MalformedVML, err);
+            try std.testing.expect(case.expected.elements == null);
+            continue;
+        };
+        const expected = case.expected.elements orelse return error.TheParserTookIt;
+        // In the order of the document
+        var stack: std.ArrayList(*const types.SubtreeNode) = .empty;
+        try stack.append(allocator, &document);
+        var found: usize = 0;
+        while (stack.pop()) |node| {
+            var index = node.children.len;
+            while (index > 0) : (index -= 1) try stack.append(allocator, &node.children[index - 1]);
+            if (node.kind != .element and node.kind != .template) continue;
+            try std.testing.expect(found < expected.len);
+            try std.testing.expectEqualStrings(expected[found].tag_name, node.tag_name);
+            try std.testing.expectEqual(expected[found].attributes.map.count(), node.attributes.len);
+            for (node.attributes) |attribute| {
+                try std.testing.expectEqualStrings(expected[found].attributes.map.get(attribute.key).?, attribute.value);
+            }
+            found += 1;
+        }
+        try std.testing.expectEqual(expected.len, found);
+    }
+}
+"""
+
+
 def zig_control_values_source(suite: dict[str, Any]) -> str:
     now = datetime.fromisoformat(suite["now"])
     return ZIG_CONTROL_VALUES_VERIFY.replace("%NOW%", str(int(now.timestamp())))
@@ -3841,6 +3886,7 @@ def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str
             shutil.copy2(bin_file, tmp_path / bin_file.name)
         control_values = repo_root / "fixtures" / "vml" / "control_values.json"
         shutil.copy2(control_values, tmp_path)
+        shutil.copy2(repo_root / "fixtures" / "vml" / "attributes.json", tmp_path)
         names = ("own_sites", "leaving", "stacks", "within_a_page", "links", "loading", "taps", "view_transitions", "restart", "files")
         others = (
             "vss/vss_conformance.json", "vss/policies.json", "security/url_and_injection.json", "security/debug_server.json",
@@ -3861,6 +3907,7 @@ def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str
             "tck_styles.zig": ZIG_STYLES_VERIFY,
             "tck_resources.zig": ZIG_RESOURCES_VERIFY,
             "tck_control_values.zig": zig_control_values_source(json.loads(control_values.read_text(encoding="utf-8"))),
+            "tck_attributes.zig": ZIG_ATTRIBUTES_VERIFY,
         }
         for name, source_text in checks.items():
             (tmp_path / name).write_text(source_text, encoding="utf-8")
@@ -3914,6 +3961,7 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
         "events/refresh.json",
         "vml/boolean_attributes.json",
         "vml/raw_text.json",
+        "vml/attributes.json",
         "vml/page_body.json",
         "vml/control_values.json",
         "forms/data.json",
@@ -4015,7 +4063,7 @@ def run_self_test(repo_root: Path, crane_mock_dir: Path) -> tuple[int, dict[str,
         "errors": wire_errors,
     }
 
-    # 4. The engine itself: the records of wire.zig, the addresses of crane_resolve_url, and the values of controls
+    # 4. The engine itself: the records of wire.zig, the addresses of crane_resolve_url, the parser and the values of controls
     zig_res = run_zig_crane_mock_verify(repo_root, crane_mock_dir)
     results["checks"]["zig_crane_mock"] = zig_res
 

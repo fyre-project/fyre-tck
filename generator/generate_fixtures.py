@@ -3556,7 +3556,7 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
         ),
         case(
             "checked_follows_the_value",
-            "`:checked` matches a control whose value is true. The manifest says which value counts without an attribute, and instead of one that cannot be read. It also says that `checked` only has to be there.",
+            "`:checked` matches a control whose value is true. The manifest says which value counts without an attribute, and instead of one that cannot be read. It also says that `checked` only has to be there. Without a value, a boolean is true (VML 3.4).",
             [
                 '<Section id="open"/>',
                 '<Section id="closed" isExpanded="false"/>',
@@ -3573,7 +3573,7 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
                 "unknown_value": ["opacity(0.2)"],
                 "off": [],
                 "on": ["opacity(0.2)"],
-                "empty": [],
+                "empty": ["opacity(0.2)"],
                 "present": ["opacity(0.2)"],
             },
             elements=[
@@ -9445,7 +9445,7 @@ def generate_vml_suite(out_dir: Path) -> dict[str, Any]:
             explicit(name, "1", default, True),
             explicit(name, "false", default, False),
             explicit(name, "0", default, False),
-            explicit(name, "", default, default, warning),
+            explicit(name, "", default, True),
             explicit(name, name, default, default, warning),
         ]
         booleans += [explicit(name, value, default, default, warning) for value in unknown_values]
@@ -9453,13 +9453,14 @@ def generate_vml_suite(out_dir: Path) -> dict[str, Any]:
         booleans += [
             explicit(name, "true", False, True),
             explicit(name, "false", False, False),
-            explicit(name, "", False, False, warning),
+            # Only an `aria-` attribute has its default without a value, as WAI-ARIA says.
+            explicit(name, "", False, not name.startswith("aria-")),
         ]
-    booleans += [explicit("animate", "false", True, False), explicit("animate", "", True, True, warning)]
+    booleans += [explicit("animate", "false", True, False), explicit("animate", "", True, True)]
     write_json(out_dir / "vml" / "boolean_attributes.json", {
         "schema_version": 1,
         "vml_spec_version": VML_SPEC_VERSION,
-        "description": "Boolean attributes (VML SPEC.md Section 3.4). The client reports a wrong value, unless the attribute holds the value of a control: the engine reports that one (see control_values.json). `value` is null if the attribute is missing. `default` is the value that the element has without an attribute of the kind `explicit`.",
+        "description": "Boolean attributes (VML SPEC.md Section 3.4). The client reports a wrong value, unless the attribute holds the value of a control: the engine reports that one (see control_values.json). `value` is null if the attribute is missing, and an empty text if it has no value. `default` is the value that the element has without an attribute of the kind `explicit`.",
         "cases": booleans,
     })
 
@@ -9577,6 +9578,66 @@ def generate_vml_suite(out_dir: Path) -> dict[str, Any]:
         "cases": raw_cases,
     })
 
+    def attributes(case_id: str, description: str, vml: str, *elements: tuple[str, dict[str, str]]) -> dict[str, Any]:
+        """Without `elements`, the parser must refuse the document."""
+        found = [{"tag_name": tag_name, "attributes": given} for tag_name, given in elements]
+        return {
+            "id": case_id,
+            "description": description,
+            "vml": vml,
+            "expected": {"elements": found} if elements else {"error": "not well-formed"},
+        }
+
+    email = {"name": "email", "required": ""}
+    attribute_cases = [
+        attributes("at_the_end_of_a_tag", "Its value is an empty text.", '<TextField name="email" required/>', ("TextField", email)),
+        attributes(
+            "before_the_content",
+            "The element has content as always.",
+            '<Toggle name="news" isOn>Send me the news</Toggle>',
+            ("Toggle", {"name": "news", "isOn": ""}),
+        ),
+        attributes(
+            "between_others",
+            "The next name comes after white space.",
+            '<Toggle isOn name="news" disabled/>',
+            ("Toggle", {"isOn": "", "name": "news", "disabled": ""}),
+        ),
+        attributes(
+            "white_space_and_line_breaks",
+            "They can stand before and after every name, and around `=`.",
+            '<TextField\n  required\r\n  name = "email"\tautofocus\n></TextField>',
+            ("TextField", {**email, "autofocus": ""}),
+        ),
+        attributes("empty_value", '`required=""` says the same.', '<TextField name="email" required=""/>', ("TextField", email)),
+        attributes(
+            "a_whole_page",
+            "Also in the elements of the envelope and in the templates of <head>.",
+            '<!doctype swiftui+vml>\n<vml><head><VStack template="launch" hidden><ProgressView/></VStack>'
+            '<script defer src="/app.js"></script></head><body class><WebForm novalidate><TextField name="email" required/>'
+            "</WebForm></body></vml>",
+            ("vml", {}),
+            ("head", {}),
+            ("VStack", {"template": "launch", "hidden": ""}),
+            ("ProgressView", {}),
+            ("script", {"defer": "", "src": "/app.js"}),
+            ("body", {"class": ""}),
+            ("WebForm", {"novalidate": ""}),
+            ("TextField", email),
+        ),
+        attributes("name_twice", "A name is there once.", "<Toggle isOn isOn/>"),
+        attributes("name_twice_once_with_a_value", "Also if one of them has no value.", '<Toggle isOn="false" isOn/>'),
+        attributes("value_without_quotes", "A value is in quotes.", "<TextField name=email/>"),
+        attributes("sign_without_a_value", "After `=` comes a value.", "<TextField required=/>"),
+        attributes("no_white_space", "White space stands before each name.", '<TextField name="email"required/>'),
+    ]
+    write_json(out_dir / "vml" / "attributes.json", {
+        "schema_version": 1,
+        "vml_spec_version": VML_SPEC_VERSION,
+        "description": "An attribute can have no value, and then it is an empty text (VML SPEC.md Sections 3.4 and 9). `elements` lists every element in the order of the document with all of its attributes.",
+        "cases": attribute_cases,
+    })
+
     def page(
         case_id: str,
         description: str,
@@ -9632,7 +9693,7 @@ def generate_vml_suite(out_dir: Path) -> dict[str, Any]:
         "description": "The root of every page is its <body> (client SPEC.md Section 4.2). A client shows only what is in it. `root` is the one in reset_document, and `ops` follow in the next commit. `shown` lists the elements at the top of the page.",
         "cases": pages,
     })
-    return {"booleans": booleans, "raw_text": raw_cases, "pages": pages}
+    return {"booleans": booleans, "raw_text": raw_cases, "attributes": attribute_cases, "pages": pages}
 
 
 def generate_control_values(out_dir: Path) -> dict[str, Any]:
@@ -9650,7 +9711,7 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
             "tag_name": "List",
             "control_state_schema": 3,
             "value_attributes": ["selection"],
-            "state_attributes": [state_attribute("multiple", "multiple")],
+            "state_attributes": [state_attribute("multiple", "multiple"), state_attribute("multiple", "allowsMultipleSelection", "true")],
         },
         {
             "tag_name": "Slider",
@@ -9738,16 +9799,20 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<Toggle isOn="false"/>', gives(off)),
         ('<Toggle isOn="0"/>', gives(off)),
         ('<Toggle isOn="False"/>', gives(off)),
-        ('<Toggle isOn=""/>', gives(off, warning("Toggle", "isOn", "", "false"))),
+        # Without a value, it is true, and nobody is warned.
+        ("<Toggle isOn/>", gives(on)),
+        ('<Toggle isOn=""/>', gives(on)),
         ('<Toggle isOn="isOn"/>', gives(off, warning("Toggle", "isOn", "isOn", "false"))),
         ('<Toggle isOn="TRUE"/>', gives(off, warning("Toggle", "isOn", "TRUE", "false"))),
         ('<Toggle id="wifi" isOn="yes"/>', gives(off, warning("Toggle", "wifi", "isOn", "yes", "false"))),
         ('<Toggle checked=""/>', gives(on)),
+        ("<Toggle checked/>", gives(on)),
         ('<Toggle checked="checked"/>', gives(on)),
         ('<Toggle checked="true"/>', gives(on)),
         ('<Toggle checked="false"/>', gives(off)),
         ('<Toggle checked="yes"/>', gives(off, warning("Toggle", "checked", "yes", "false"))),
-        ('<CheckBox IsChecked=""/>', gives(off, warning("CheckBox", "IsChecked", "", "false"))),
+        ("<CheckBox IsChecked/>", gives(on)),
+        ('<CheckBox IsChecked=""/>', gives(on)),
         # The first attribute counts, also if it cannot be read.
         ('<Toggle isOn="false" checked=""/>', gives(off)),
         ('<Toggle isOn="yes" checked=""/>', gives(off, warning("Toggle", "isOn", "yes", "false"))),
@@ -9755,9 +9820,11 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ("<Section/>", gives(on)),
         ('<Section isExpanded="false"/>', gives(off)),
         ('<Section isExpanded="no"/>', gives(on, warning("Section", "isExpanded", "no", "true"))),
-        ('<Section isExpanded=""/>', gives(on, warning("Section", "isExpanded", "", "true"))),
+        ("<Section isExpanded/>", gives(on)),
+        ('<Section isExpanded=""/>', gives(on)),
         # Everything can be a text.
         ("<TextField/>", gives(typed(""))),
+        ("<TextField value/>", gives(typed(""))),
         ('<TextField text="Ada"/>', gives(typed("Ada"))),
         ('<TextField value="" text="Ada"/>', gives(typed(""))),
         ('<TextField value=" NaN "/>', gives(typed(" NaN "))),
@@ -9768,6 +9835,7 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<List selection="inbox"/>', gives(chosen("inbox"))),
         ('<List selection="inbox, archive"/>', gives(chosen("inbox, archive"))),
         ('<List selection="inbox, archive" multiple=""/>', gives(chosen("inbox", "archive"))),
+        ('<List selection="inbox, archive" allowsMultipleSelection/>', gives(chosen("inbox", "archive"))),
         ("<List selection='[\"inbox\", \"archive\"]'/>", gives(chosen("inbox", "archive"))),
         ("<List selection=' [\"a, b\", \"\"] ' multiple=\"\"/>", gives(chosen("a, b", ""))),
         ('<List selection="[]"/>', gives(chosen())),
@@ -15382,6 +15450,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "refresh_scenarios": len(refresh_doc["scenarios"]),
         "boolean_cases": len(vml_docs["booleans"]),
         "raw_text_cases": len(vml_docs["raw_text"]),
+        "attribute_cases": len(vml_docs["attributes"]),
         "page_body_cases": len(vml_docs["pages"]),
         "control_value_cases": len(control_values_doc["cases"]),
         "control_value_scenarios": len(control_values_doc["scenarios"]),

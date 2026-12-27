@@ -1420,11 +1420,32 @@ def read_boolean(case: dict[str, Any]) -> tuple[bool, str | None]:
     fallback = False if is_presence else case["default"]
     if value is None:
         return fallback, None
-    if value in ("true", "1") or (is_presence and value in ("", case["attribute"])):
+    # Without a value, an attribute is an empty text. It says true, but an `aria-` attribute has its default then.
+    if value == "" and case["attribute"].startswith("aria-"):
+        return fallback, None
+    if value in ("", "true", "1") or (is_presence and value == case["attribute"]):
         return True, None
     if value in ("false", "0"):
         return False, None
     return fallback, "FYRE-ATTR-001"
+
+
+NAME = r"[A-Za-z_:][\w:.-]*"
+BLANK = r"[ \t\r\n]"
+VALUE = """(?:"[^"<]*"|'[^'<]*')"""
+ATTRIBUTE = re.compile(rf"({NAME})(?:{BLANK}*={BLANK}*({VALUE}))?")
+START_TAG = re.compile(rf"<({NAME})((?:{BLANK}+{NAME}(?:{BLANK}*={BLANK}*{VALUE})?)*){BLANK}*(/?)>")
+
+
+def read_vml(vml: str) -> ElementTree.Element:
+    """The elements of a document. An attribute can have no value (VML 9), which Python does not know, so it gets the empty
+    one first. Everything else that the grammar refuses stays as it is, and Python refuses it, too."""
+
+    def with_values(tag: re.Match[str]) -> str:
+        attributes = "".join(f" {name}={value or repr('')}" for name, value in ATTRIBUTE.findall(tag[2]))
+        return f"<{tag[1]}{attributes}{tag[3]}>"
+
+    return ElementTree.fromstring(START_TAG.sub(with_values, re.sub(r"^<!doctype [^>]*>", "", vml)))
 
 
 def read_text_list(text: str) -> list[str] | None:
@@ -1467,8 +1488,13 @@ class ControlModel:
 
     def is_in_state(self, name: str) -> bool:
         """For the states that need a certain value of their attribute."""
-        states = [state for state in self.spec.get("state_attributes", []) if state["state_name"] == name]
-        return any(self.attributes.get(state["name"], "").lower() == state["value"].lower() for state in states)
+        states = [state for state in self.spec.get("state_attributes", []) if state["state_name"] == name and state["value"] is not None]
+        # An attribute without a value says true, except for one of WAI-ARIA.
+        return any(
+            self.attributes.get(state["name"], "").lower() == state["value"].lower()
+            or (self.attributes.get(state["name"]) == "" and state["value"].lower() in ("true", "1") and not state["name"].startswith("aria-"))
+            for state in states
+        )
 
     def number(self, text: str) -> float | None:
         is_number = re.fullmatch(r"[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?", text.strip(), re.IGNORECASE)
@@ -1552,7 +1578,7 @@ class ControlModel:
             case "checked":
                 return self.boolean(name, text)
             case "selection":
-                is_list = self.is_there("multiple") or read_text_list(text) is not None
+                is_list = self.is_there("multiple") or self.is_in_state("multiple") or read_text_list(text) is not None
                 return self.items(text) if is_list else [text] if text else []
             case "numeric":
                 return self.number(text)
@@ -1624,7 +1650,7 @@ class ControlModel:
         if action == "client_keeps" and not self.is_set_by_page:
             self.changed = self.typed = change["values"]
         if action == "loads":
-            self.load(ElementTree.fromstring(change))
+            self.load(read_vml(change))
         elif action in ("reloads", "comes_back_later"):
             state = self.read()
             has_repeated = self.typed is not None and self.typed == state.get("values", state.get("value"))
@@ -4739,6 +4765,20 @@ class TestMarkup(unittest.TestCase):
                 self.assertEqual(head, expected.get("head"))
                 self.assertEqual("error" in expected, head is None)
 
+
+    def test_attributes(self) -> None:
+        cases = load_json("vml", "attributes.json")["cases"]
+        for case in cases:
+            with self.subTest(case["id"]):
+                expected = case["expected"]
+                if "error" in expected:
+                    self.assertRaises(ElementTree.ParseError, read_vml, case["vml"])
+                    continue
+                found = [{"tag_name": element.tag, "attributes": element.attrib} for element in read_vml(case["vml"]).iter()]
+                self.assertEqual(found, expected["elements"])
+        # Without a value and with one, once and twice, in a page and in a part of one
+        self.assertEqual({"error" in case["expected"] for case in cases}, {False, True})
+        self.assertEqual({case["vml"].startswith("<!doctype") for case in cases}, {False, True})
 
     def test_page_body(self) -> None:
         for case in load_json("vml", "page_body.json")["cases"]:

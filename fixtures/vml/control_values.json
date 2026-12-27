@@ -122,11 +122,9 @@
       ],
       "default_value": "now",
       "min_attributes": [
-        "start",
         "min"
       ],
       "max_attributes": [
-        "end",
         "max"
       ],
       "state_attributes": [
@@ -163,11 +161,9 @@
         "selection"
       ],
       "min_attributes": [
-        "start",
         "min"
       ],
       "max_attributes": [
-        "end",
         "max"
       ]
     },
@@ -1746,7 +1742,7 @@
       }
     },
     {
-      "vml": "<DatePicker selection=\"18:30\" start=\"08:00\" end=\"12:15\" displayedComponents=\"hourAndMinute\"/>",
+      "vml": "<DatePicker selection=\"18:30\" min=\"08:00\" max=\"12:15\" displayedComponents=\"hourAndMinute\"/>",
       "expected": {
         "control_state": {
           "kind": "date",

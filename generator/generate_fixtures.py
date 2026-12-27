@@ -9738,8 +9738,8 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
             "control_state_schema": 5,
             "value_attributes": ["selection"],
             "default_value": "now",
-            "min_attributes": ["start", "min"],
-            "max_attributes": ["end", "max"],
+            "min_attributes": ["min"],
+            "max_attributes": ["max"],
             "state_attributes": [
                 {"state": 8, "state_name": "day_only", "name": "displayedComponents", "value": "date"},
                 {"state": 9, "state_name": "time_only", "name": "displayedComponents", "value": "hourAndMinute"},
@@ -9751,8 +9751,8 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
             "tag_name": "MultiDatePicker",
             "control_state_schema": 6,
             "value_attributes": ["selection"],
-            "min_attributes": ["start", "min"],
-            "max_attributes": ["end", "max"],
+            "min_attributes": ["min"],
+            "max_attributes": ["max"],
         },
         {
             "tag_name": "ColorPicker",
@@ -9942,7 +9942,7 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<DatePicker selection="2026-12-24T18:30" max="2026-12-24T17:00:00Z"/>', gives(date("2026-12-24T18:00"))),
         ('<DatePicker selection="2026-12-24" min="2027-01-01" displayedComponents="date"/>', gives(date("2027-01-01"))),
         ('<DatePicker selection="2026-12-24" max="2026-12-24" displayedComponents="date"/>', gives(date("2026-12-24"))),
-        ('<DatePicker selection="18:30" start="08:00" end="12:15" displayedComponents="hourAndMinute"/>', gives(date("12:15"))),
+        ('<DatePicker selection="18:30" min="08:00" max="12:15" displayedComponents="hourAndMinute"/>', gives(date("12:15"))),
         ('<DatePicker selection="18:30:40" max="18:30:20" displayedComponents="hourMinuteAndSecond"/>', gives(date("18:30:20"))),
         ('<DatePicker selection="18:30:10" min="18:30:20" displayedComponents="hourMinuteAndSecond"/>', gives(date("18:30:20"))),
         ('<DatePicker selection="18:30:20" min="18:30:20" max="18:31" displayedComponents="hourMinuteAndSecond"/>', gives(date("18:30:20"))),
@@ -11224,15 +11224,6 @@ def form_data_cases() -> list[dict[str, Any]]:
             "a=1&b=0",
             html=None,
             note="In a browser, a slider goes from 0 to 100.",
-        ),
-        sends(
-            "a_range_with_the_names_of_swiftui",
-            "4.10.5.1.13",
-            "The two ends can also have the names of SwiftUI.",
-            '<Slider name="a" value="120" Minimum="0" Maximum="100"/>',
-            "a=100",
-            html=None,
-            note='A browser needs `min="0"` and `max="100"` for it, and then sends the same.',
         ),
         sends(
             "a_range_the_wrong_way_round",
@@ -15245,8 +15236,7 @@ def form_elements() -> list[dict[str, Any]]:
     def control(tag_name: str, schema: int, *attributes: str, **more: Any) -> dict[str, Any]:
         return {"tag_name": tag_name, "form_role": 2, "control_state_schema": schema, "value_attributes": attributes, **more}
 
-    a_range = {"min_attributes": ["min", "Minimum"], "max_attributes": ["max", "Maximum"], "step_attributes": ["step"]}
-    of_days = {"min_attributes": ["start", "min"], "max_attributes": ["end", "max"]}
+    ends = {"min_attributes": ["min"], "max_attributes": ["max"]}
     shown = [
         state("day_only", "displayedComponents", "date"),
         state("time_only", "displayedComponents", "hourAndMinute"),
@@ -15270,10 +15260,10 @@ def form_elements() -> list[dict[str, Any]]:
         control("Picker", 3, "selection", "value"),
         control("List", 3, "selection", **selectable),
         control("Table", 3, "selection", **selectable),
-        control("Slider", 4, "value", **a_range, default_min="0", default_max="1"),
-        control("Stepper", 4, "value", **a_range),
-        control("DatePicker", 5, "selection", "value", "date", default_value="now", **of_days, state_attributes=shown),
-        control("MultiDatePicker", 6, "selection", "values", "value", "dates", **of_days),
+        control("Slider", 4, "value", **ends, step_attributes=["step"], default_min="0", default_max="1"),
+        control("Stepper", 4, "value", **ends, step_attributes=["step"]),
+        control("DatePicker", 5, "selection", "value", "date", default_value="now", **ends, state_attributes=shown),
+        control("MultiDatePicker", 6, "selection", "values", "value", "dates", **ends),
         control(
             "ColorPicker",
             7,

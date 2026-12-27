@@ -129,12 +129,10 @@
         "value"
       ],
       "min_attributes": [
-        "min",
-        "Minimum"
+        "min"
       ],
       "max_attributes": [
-        "max",
-        "Maximum"
+        "max"
       ],
       "step_attributes": [
         "step"
@@ -150,12 +148,10 @@
         "value"
       ],
       "min_attributes": [
-        "min",
-        "Minimum"
+        "min"
       ],
       "max_attributes": [
-        "max",
-        "Maximum"
+        "max"
       ],
       "step_attributes": [
         "step"
@@ -172,11 +168,9 @@
       ],
       "default_value": "now",
       "min_attributes": [
-        "start",
         "min"
       ],
       "max_attributes": [
-        "end",
         "max"
       ],
       "state_attributes": [
@@ -217,11 +211,9 @@
         "dates"
       ],
       "min_attributes": [
-        "start",
         "min"
       ],
       "max_attributes": [
-        "end",
         "max"
       ]
     },
@@ -4198,49 +4190,6 @@
       "request": {
         "method": "GET",
         "url": "https://app.example/send?a=1&b=0",
-        "content_type": null,
-        "body": null
-      },
-      "invalid_controls": [],
-      "told": null,
-      "dismiss": null,
-      "differs_in": {}
-    },
-    {
-      "name": "a_range_with_the_names_of_swiftui",
-      "standard": "4.10.5.1.13",
-      "description": "The two ends can also have the names of SwiftUI.",
-      "note": "A browser needs `min=\"0\"` and `max=\"100\"` for it, and then sends the same.",
-      "url": "https://app.example/page",
-      "vml": "<WebForm id=\"form\" action=\"/send\"><Slider name=\"a\" value=\"120\" Minimum=\"0\" Maximum=\"100\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
-      "html": null,
-      "listeners": [],
-      "steps": [
-        {
-          "user": "presses",
-          "id": "go"
-        }
-      ],
-      "events": [
-        {
-          "event": "click",
-          "id": "go",
-          "submitter": null
-        },
-        {
-          "event": "submit",
-          "id": "form",
-          "submitter": "go"
-        },
-        {
-          "event": "formdata",
-          "id": "form",
-          "submitter": null
-        }
-      ],
-      "request": {
-        "method": "GET",
-        "url": "https://app.example/send?a=100",
         "content_type": null,
         "body": null
       },

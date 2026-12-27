@@ -298,8 +298,8 @@
     {
       "id": "attr_types",
       "description": "A type can stand in angle brackets, as in CSS, or without them. A bare number is a length.",
-      "vml": "<VStack>\n  <Text id=\"number\" class=\"number\" data-value=\"-2.5\">A</Text>\n  <Text id=\"integer\" class=\"integer\" data-value=\"3\">A</Text>\n  <Text id=\"length\" class=\"length\" data-value=\"16\">A</Text>\n  <Text id=\"string\" class=\"string\" data-value=\"14\">A</Text>\n  <Text id=\"color\" class=\"color\" data-value=\"#FF3B30\">A</Text>\n  <Text id=\"ident\" class=\"ident\" data-value=\"leading\">A</Text>\n  <Text id=\"angle\" class=\"angle\" data-value=\"45deg\">A</Text>\n  <Text id=\"any\" class=\"any\" data-value=\".leading\">A</Text>\n</VStack>\n",
-      "vss": ".number { tag(attr(data-value type(<number>))); tag(attr(data-value type(number))); }\n.integer { tag(attr(data-value type(<integer>))); tag(attr(data-value type(integer))); }\n.length { tag(attr(data-value type(<length>))); tag(attr(data-value type(length))); }\n.string { tag(attr(data-value type(<string>))); tag(attr(data-value type(string))); }\n.color { tag(attr(data-value type(<color>))); tag(attr(data-value type(color))); }\n.ident { tag(attr(data-value type(<ident>))); tag(attr(data-value type(ident))); }\n.angle { tag(attr(data-value type(<angle>))); tag(attr(data-value type(angle))); }\n.any { tag(attr(data-value type(*))); }\n",
+      "vml": "<VStack>\n  <Text id=\"number\" class=\"number\" data-value=\"-2.5\">A</Text>\n  <Text id=\"integer\" class=\"integer\" data-value=\"3\">A</Text>\n  <Text id=\"length\" class=\"length\" data-value=\"16\">A</Text>\n  <Text id=\"string\" class=\"string\" data-value=\"14\">A</Text>\n  <Text id=\"color\" class=\"color\" data-value=\"#FF3B30\">A</Text>\n  <Text id=\"angle\" class=\"angle\" data-value=\"45deg\">A</Text>\n</VStack>\n",
+      "vss": ".number { tag(attr(data-value type(<number>))); tag(attr(data-value type(number))); }\n.integer { tag(attr(data-value type(<integer>))); tag(attr(data-value type(integer))); }\n.length { tag(attr(data-value type(<length>))); tag(attr(data-value type(length))); }\n.string { tag(attr(data-value type(<string>))); tag(attr(data-value type(string))); }\n.color { tag(attr(data-value type(<color>))); tag(attr(data-value type(color))); }\n.angle { tag(attr(data-value type(<angle>))); tag(attr(data-value type(angle))); }\n",
       "expected": {
         "resolved_styles_by_id": {
           "number": [
@@ -322,19 +322,49 @@
             "tag(#FF3B30)",
             "tag(#FF3B30)"
           ],
-          "ident": [
-            "tag(leading)",
-            "tag(leading)"
-          ],
           "angle": [
             "tag(45deg)",
             "tag(45deg)"
-          ],
-          "any": [
-            "tag(.leading)"
           ]
         }
       }
+    },
+    {
+      "id": "attr_with_a_word",
+      "description": "An attribute holds data and no code. A color is one of CSS. The engine writes a word as the dialect writes a value with this name, in SwiftUI with a dot. There is no type for everything else.",
+      "vml": "<VStack>\n  <Text id=\"color_name\" data-value=\"teal\">A</Text>\n  <Text id=\"color_function\" data-value=\"rgb(255 0 0 / 50%)\">A</Text>\n  <Text id=\"word\" data-value=\"leading\">A</Text>\n  <Text id=\"member\" data-value=\".teal\">A</Text>\n  <Text id=\"call\" data-value=\".teal.opacity(0.5)\">A</Text>\n  <Text id=\"color_of_swift\" data-value=\"Color.teal\">A</Text>\n  <Text id=\"list\" data-value=\"[.teal]\">A</Text>\n</VStack>\n",
+      "vss": "Text { color(attr(data-value type(<color>))); word(attr(data-value type(<ident>))); any(attr(data-value type(*))); opacity(0.5); }\n",
+      "expected": {
+        "resolved_styles_by_id": {
+          "color_name": [
+            "color(teal)",
+            "word(.teal)",
+            "opacity(0.5)"
+          ],
+          "color_function": [
+            "color(rgb(255 0 0 / 50%))",
+            "opacity(0.5)"
+          ],
+          "word": [
+            "word(.leading)",
+            "opacity(0.5)"
+          ],
+          "member": [
+            "opacity(0.5)"
+          ],
+          "call": [
+            "opacity(0.5)"
+          ],
+          "color_of_swift": [
+            "opacity(0.5)"
+          ],
+          "list": [
+            "opacity(0.5)"
+          ]
+        },
+        "expects_diagnostic": true
+      },
+      "dialect": "swiftui"
     },
     {
       "id": "attr_numbers_are_written_out",
@@ -389,7 +419,7 @@
     {
       "id": "attr_types_in_a_style_attribute",
       "description": "XML allows no `<` in an attribute, so the type stands without angle brackets there.",
-      "vml": "<VStack>\n  <Text id=\"number\" data-value=\"-2.5\" style=\"tag(attr(data-value type(number)))\">A</Text>\n  <Text id=\"integer\" data-value=\"3\" style=\"tag(attr(data-value type(integer)))\">A</Text>\n  <Text id=\"length\" data-value=\"16\" style=\"tag(attr(data-value type(length)))\">A</Text>\n  <Text id=\"string\" data-value=\"14\" style=\"tag(attr(data-value type(string)))\">A</Text>\n  <Text id=\"color\" data-value=\"#FF3B30\" style=\"tag(attr(data-value type(color)))\">A</Text>\n  <Text id=\"ident\" data-value=\"leading\" style=\"tag(attr(data-value type(ident)))\">A</Text>\n  <Text id=\"angle\" data-value=\"45deg\" style=\"tag(attr(data-value type(angle)))\">A</Text>\n</VStack>\n",
+      "vml": "<VStack>\n  <Text id=\"number\" data-value=\"-2.5\" style=\"tag(attr(data-value type(number)))\">A</Text>\n  <Text id=\"integer\" data-value=\"3\" style=\"tag(attr(data-value type(integer)))\">A</Text>\n  <Text id=\"length\" data-value=\"16\" style=\"tag(attr(data-value type(length)))\">A</Text>\n  <Text id=\"string\" data-value=\"14\" style=\"tag(attr(data-value type(string)))\">A</Text>\n  <Text id=\"color\" data-value=\"#FF3B30\" style=\"tag(attr(data-value type(color)))\">A</Text>\n  <Text id=\"angle\" data-value=\"45deg\" style=\"tag(attr(data-value type(angle)))\">A</Text>\n</VStack>\n",
       "vss": null,
       "expected": {
         "resolved_styles_by_id": {
@@ -407,9 +437,6 @@
           ],
           "color": [
             "tag(#FF3B30)"
-          ],
-          "ident": [
-            "tag(leading)"
           ],
           "angle": [
             "tag(45deg)"

@@ -1606,8 +1606,8 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 control_state_schema=4,
                 value_attributes=["value"],
                 # `in="0...100"` holds both ends
-                min_attributes=["min", "lowerBound", "in"],
-                max_attributes=["max", "upperBound", "in"],
+                min_attributes=["min", "lowerBound"],
+                max_attributes=["max", "upperBound"],
                 step_attributes=["step"],
                 # The range without any of them
                 default_min="0",
@@ -2959,8 +2959,17 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
         "length": ("16", "16"),
         "string": ("14", '"14"'),
         "color": ("#FF3B30", "#FF3B30"),
-        "ident": ("leading", "leading"),
         "angle": ("45deg", "45deg"),
+    }
+    # A name, and values with code of SwiftUI
+    words = {
+        "color_name": "teal",
+        "color_function": "rgb(255 0 0 / 50%)",
+        "word": "leading",
+        "member": ".teal",
+        "call": ".teal.opacity(0.5)",
+        "color_of_swift": "Color.teal",
+        "list": "[.teal]",
     }
     # The value, and what type(number), type(integer) and type(length) insert. 7 is the fallback.
     numbers = {
@@ -3071,15 +3080,32 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
         case(
             "attr_types",
             "A type can stand in angle brackets, as in CSS, or without them. A bare number is a length.",
-            [f'<Text id="{name}" class="{name}" data-value="{value}">A</Text>' for name, (value, _) in typed.items()]
-            + ['<Text id="any" class="any" data-value=".leading">A</Text>'],
+            [f'<Text id="{name}" class="{name}" data-value="{value}">A</Text>' for name, (value, _) in typed.items()],
             "".join(
                 f".{name} {{ tag(attr(data-value type(<{name}>))); tag(attr(data-value type({name}))); }}\n"
                 for name in typed
-            )
-            + ".any { tag(attr(data-value type(*))); }\n",
-            {name: [f"tag({inserted})"] * 2 for name, (_, inserted) in typed.items()} | {"any": ["tag(.leading)"]},
+            ),
+            {name: [f"tag({inserted})"] * 2 for name, (_, inserted) in typed.items()},
         ),
+        {
+            **case(
+                "attr_with_a_word",
+                "An attribute holds data and no code. A color is one of CSS. The engine writes a word as the dialect writes a value with this name, in SwiftUI with a dot. There is no type for everything else.",
+                [f'<Text id="{name}" data-value="{value}">A</Text>' for name, value in words.items()],
+                "Text { color(attr(data-value type(<color>))); word(attr(data-value type(<ident>))); any(attr(data-value type(*))); opacity(0.5); }\n",
+                {
+                    "color_name": ["color(teal)", "word(.teal)", "opacity(0.5)"],
+                    "color_function": ["color(rgb(255 0 0 / 50%))", "opacity(0.5)"],
+                    "word": ["word(.leading)", "opacity(0.5)"],
+                    "member": ["opacity(0.5)"],
+                    "call": ["opacity(0.5)"],
+                    "color_of_swift": ["opacity(0.5)"],
+                    "list": ["opacity(0.5)"],
+                },
+                expects_diagnostic=True,
+            ),
+            "dialect": "swiftui",
+        },
         case(
             "attr_numbers_are_written_out",
             "An integer has only digits and a sign. Any other number is inserted without an exponent and with a digit before the point.",
@@ -9630,8 +9656,8 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
             "tag_name": "Slider",
             "control_state_schema": 4,
             "value_attributes": ["value"],
-            "min_attributes": ["min", "lowerBound", "in"],
-            "max_attributes": ["max", "upperBound", "in"],
+            "min_attributes": ["min", "lowerBound"],
+            "max_attributes": ["max", "upperBound"],
             "step_attributes": ["step"],
             "default_min": "0",
             "default_max": "1",
@@ -9785,15 +9811,16 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<RatingControl Value="0"/>', gives(number(0.0))),
         ('<RatingControl Value="good"/>', gives(number(3.0), warning("RatingControl", "Value", "good", "3"))),
         # A date is a day, with or without a time.
-        # A number is never outside of its range. `in` has both ends of it.
+        # A number is never outside of its range. No attribute holds both ends of it, because that would be code of a language.
         ('<Slider value="12" min="0" max="10"/>', gives(number(10.0, 0.0, 10.0))),
         ('<Slider value="-1" min="0" max="10"/>', gives(number(0.0, 0.0, 10.0))),
         ('<Slider value="10" min="0" max="10"/>', gives(number(10.0, 0.0, 10.0))),
         ('<Slider value="0.3" min="0" max="1" step="0.25"/>', gives(number(0.3, 0.0, 1.0, 0.25))),
-        ('<Slider in="2...5"/>', gives(number(2.0, 2.0, 5.0))),
-        ('<Slider value="7" in=" -5.5 ... 5 "/>', gives(number(5.0, -5.5, 5.0))),
-        ('<Slider value="7" min="1" in="0...5"/>', gives(number(5.0, 1.0, 5.0))),
-        ('<Slider value="7" in="loud"/>', gives(number(1.0, 0.0, 1.0), warning("Slider", "in", "loud"))),
+        ('<Slider lowerBound="2" upperBound="5"/>', gives(number(2.0, 2.0, 5.0))),
+        ('<Slider value="7" lowerBound=" -5.5 " upperBound="5"/>', gives(number(5.0, -5.5, 5.0))),
+        ('<Slider value="7" min="1" lowerBound="0" upperBound="5"/>', gives(number(5.0, 1.0, 5.0))),
+        ('<Slider value="7" in="0...10"/>', gives(number(1.0, 0.0, 1.0))),
+        ('<Slider value="7" max="0...10"/>', gives(number(1.0, 0.0, 1.0), warning("Slider", "max", "0...10"))),
         (
             '<Slider value="12" min="10" max="0"/>',
             gives(number(10.0, 0.0, 10.0), warning("Slider", "min", "10", "max", "0")),
@@ -11131,10 +11158,10 @@ def form_data_cases() -> list[dict[str, Any]]:
             note="In a browser, a slider goes from 0 to 100.",
         ),
         sends(
-            "a_range_in_one_attribute",
+            "a_range_with_the_names_of_swiftui",
             "4.10.5.1.13",
-            "`in` has both ends of the range.",
-            '<Slider name="a" value="120" in="0...100"/>',
+            "The two ends can also have the names of SwiftUI.",
+            '<Slider name="a" value="120" lowerBound="0" upperBound="100"/>',
             "a=100",
             html=None,
             note='A browser needs `min="0"` and `max="100"` for it, and then sends the same.',
@@ -15150,7 +15177,7 @@ def form_elements() -> list[dict[str, Any]]:
     def control(tag_name: str, schema: int, *attributes: str, **more: Any) -> dict[str, Any]:
         return {"tag_name": tag_name, "form_role": 2, "control_state_schema": schema, "value_attributes": attributes, **more}
 
-    a_range = {"min_attributes": ["min", "lowerBound", "in"], "max_attributes": ["max", "upperBound", "in"], "step_attributes": ["step"]}
+    a_range = {"min_attributes": ["min", "lowerBound"], "max_attributes": ["max", "upperBound"], "step_attributes": ["step"]}
     of_days = {"min_attributes": ["start", "min"], "max_attributes": ["end", "max"]}
     shown = [
         state("day_only", "displayedComponents", "date"),

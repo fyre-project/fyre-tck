@@ -1005,9 +1005,8 @@ class StyleModel:
     TYPES = {
         "integer": r"[+-]?\d+",
         "angle": NUMBER + "deg",
-        "color": r"#([0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})",
+        "color": r"#([0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})|red|teal|rgb\([^()]*\)",
         "ident": r"[A-Za-z_][A-Za-z0-9_-]*",
-        "*": r".+",
     }
     ONLY_FOR = {
         "Text": {"bold", "italic"},
@@ -1020,6 +1019,7 @@ class StyleModel:
         self.parents = {child: element for element in self.root.iter() for child in element}
         device = MediaModel({"profile": {}, "window": None})
         self.vss = case["vss"] or ""
+        self.dialect = case.get("dialect")
         self.fonts: list[dict[str, str]] = []
         self.has_warnings = False
         # Without a <link> of its own, the page has the stylesheet of the case at its start.
@@ -1220,7 +1220,9 @@ class StyleModel:
         if kind == "boolean":
             is_known = value in ("", "true", "1", name, "false", "0")
             return ("false" if value in ("false", "0") else "true") if is_known else None
-        return value if re.fullmatch(self.TYPES[kind], value) else None
+        if kind not in self.TYPES or not re.fullmatch(self.TYPES[kind], value):
+            return None
+        return f".{value}" if (kind, self.dialect) == ("ident", "swiftui") else value
 
     def write_number(self, value: str) -> str | None:
         """A number without an exponent and with a digit before the point, or None."""
@@ -1516,11 +1518,9 @@ class ControlModel:
     def limits(self) -> dict[str, tuple[tuple[str, str] | None, Any]]:
         """The attribute for each end of the range, and what it says."""
         found = {}
-        for index, limit in enumerate(("min", "max")):
+        for limit in ("min", "max"):
             attribute = self.attribute(f"{limit}_attributes")
             text = attribute[1] if attribute else ""
-            if attribute and attribute[0] == "in":
-                text = (text.split("...") if text.count("...") == 1 else ["", ""])[index]
             found[limit] = attribute, self.number(text) if self.kind == "numeric" else self.date(text)
         return found
 
@@ -4272,7 +4272,7 @@ class TestWireGoldenFixtures(unittest.TestCase):
         self.assertEqual(
             ranges,
             {
-                "Slider": (["min", "lowerBound", "in"], ["max", "upperBound", "in"], ["step"]),
+                "Slider": (["min", "lowerBound"], ["max", "upperBound"], ["step"]),
                 "RatingControl": ([], ["MaxRating"], []),
             },
         )

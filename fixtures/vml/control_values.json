@@ -60,13 +60,11 @@
       ],
       "min_attributes": [
         "min",
-        "lowerBound",
-        "in"
+        "lowerBound"
       ],
       "max_attributes": [
         "max",
-        "upperBound",
-        "in"
+        "upperBound"
       ],
       "step_attributes": [
         "step"
@@ -1186,7 +1184,7 @@
       }
     },
     {
-      "vml": "<Slider in=\"2...5\"/>",
+      "vml": "<Slider lowerBound=\"2\" upperBound=\"5\"/>",
       "expected": {
         "control_state": {
           "kind": "numeric",
@@ -1199,7 +1197,7 @@
       }
     },
     {
-      "vml": "<Slider value=\"7\" in=\" -5.5 ... 5 \"/>",
+      "vml": "<Slider value=\"7\" lowerBound=\" -5.5 \" upperBound=\"5\"/>",
       "expected": {
         "control_state": {
           "kind": "numeric",
@@ -1212,7 +1210,7 @@
       }
     },
     {
-      "vml": "<Slider value=\"7\" min=\"1\" in=\"0...5\"/>",
+      "vml": "<Slider value=\"7\" min=\"1\" lowerBound=\"0\" upperBound=\"5\"/>",
       "expected": {
         "control_state": {
           "kind": "numeric",
@@ -1225,7 +1223,20 @@
       }
     },
     {
-      "vml": "<Slider value=\"7\" in=\"loud\"/>",
+      "vml": "<Slider value=\"7\" in=\"0...10\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "numeric",
+          "value": 1.0,
+          "min": 0.0,
+          "max": 1.0,
+          "step": null
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Slider value=\"7\" max=\"0...10\"/>",
       "expected": {
         "control_state": {
           "kind": "numeric",
@@ -1238,8 +1249,8 @@
           {
             "contains": [
               "Slider",
-              "in",
-              "loud"
+              "max",
+              "0...10"
             ],
             "hides": []
           }

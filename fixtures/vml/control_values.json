@@ -213,148 +213,27 @@
       }
     },
     {
-      "vml": "<Toggle value=\"true\"/>",
-      "expected": {
-        "control_state": {
-          "kind": "checked",
-          "value": true
-        },
-        "warnings": []
-      }
-    },
-    {
-      "vml": "<Toggle value=\"1\"/>",
-      "expected": {
-        "control_state": {
-          "kind": "checked",
-          "value": true
-        },
-        "warnings": []
-      }
-    },
-    {
-      "vml": "<Toggle value=\"True\"/>",
-      "expected": {
-        "control_state": {
-          "kind": "checked",
-          "value": true
-        },
-        "warnings": []
-      }
-    },
-    {
-      "vml": "<Toggle value=\"false\"/>",
-      "expected": {
-        "control_state": {
-          "kind": "checked",
-          "value": false
-        },
-        "warnings": []
-      }
-    },
-    {
-      "vml": "<Toggle value=\"0\"/>",
-      "expected": {
-        "control_state": {
-          "kind": "checked",
-          "value": false
-        },
-        "warnings": []
-      }
-    },
-    {
-      "vml": "<Toggle value=\"False\"/>",
-      "expected": {
-        "control_state": {
-          "kind": "checked",
-          "value": false
-        },
-        "warnings": []
-      }
-    },
-    {
-      "vml": "<Toggle value/>",
-      "expected": {
-        "control_state": {
-          "kind": "checked",
-          "value": true
-        },
-        "warnings": []
-      }
-    },
-    {
-      "vml": "<Toggle value=\"\"/>",
-      "expected": {
-        "control_state": {
-          "kind": "checked",
-          "value": true
-        },
-        "warnings": []
-      }
-    },
-    {
-      "vml": "<Toggle value=\"value\"/>",
-      "expected": {
-        "control_state": {
-          "kind": "checked",
-          "value": false
-        },
-        "warnings": [
-          {
-            "contains": [
-              "Toggle",
-              "value",
-              "value",
-              "false"
-            ],
-            "hides": []
-          }
-        ]
-      }
-    },
-    {
-      "vml": "<Toggle value=\"TRUE\"/>",
-      "expected": {
-        "control_state": {
-          "kind": "checked",
-          "value": false
-        },
-        "warnings": [
-          {
-            "contains": [
-              "Toggle",
-              "value",
-              "TRUE",
-              "false"
-            ],
-            "hides": []
-          }
-        ]
-      }
-    },
-    {
-      "vml": "<Toggle id=\"wifi\" value=\"yes\"/>",
-      "expected": {
-        "control_state": {
-          "kind": "checked",
-          "value": false
-        },
-        "warnings": [
-          {
-            "contains": [
-              "Toggle",
-              "wifi",
-              "value",
-              "yes",
-              "false"
-            ],
-            "hides": []
-          }
-        ]
-      }
-    },
-    {
       "vml": "<Toggle isOn=\"true\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": true
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Toggle isOn=\"1\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": true
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Toggle isOn=\"True\"/>",
       "expected": {
         "control_state": {
           "kind": "checked",
@@ -374,6 +253,26 @@
       }
     },
     {
+      "vml": "<Toggle isOn=\"0\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": false
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Toggle isOn=\"False\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": false
+        },
+        "warnings": []
+      }
+    },
+    {
       "vml": "<Toggle isOn/>",
       "expected": {
         "control_state": {
@@ -384,7 +283,17 @@
       }
     },
     {
-      "vml": "<Toggle isOn=\"yes\"/>",
+      "vml": "<Toggle isOn=\"\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": true
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Toggle isOn=\"isOn\"/>",
       "expected": {
         "control_state": {
           "kind": "checked",
@@ -394,6 +303,47 @@
           {
             "contains": [
               "Toggle",
+              "isOn",
+              "isOn",
+              "false"
+            ],
+            "hides": []
+          }
+        ]
+      }
+    },
+    {
+      "vml": "<Toggle isOn=\"TRUE\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": false
+        },
+        "warnings": [
+          {
+            "contains": [
+              "Toggle",
+              "isOn",
+              "TRUE",
+              "false"
+            ],
+            "hides": []
+          }
+        ]
+      }
+    },
+    {
+      "vml": "<Toggle id=\"wifi\" isOn=\"yes\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": false
+        },
+        "warnings": [
+          {
+            "contains": [
+              "Toggle",
+              "wifi",
               "isOn",
               "yes",
               "false"
@@ -424,7 +374,7 @@
       }
     },
     {
-      "vml": "<CheckBox value/>",
+      "vml": "<Toggle value=\"true\"/>",
       "expected": {
         "control_state": {
           "kind": "checked",
@@ -434,7 +384,7 @@
       }
     },
     {
-      "vml": "<Toggle value=\"false\" isOn=\"true\"/>",
+      "vml": "<Toggle value=\"false\"/>",
       "expected": {
         "control_state": {
           "kind": "checked",
@@ -444,7 +394,7 @@
       }
     },
     {
-      "vml": "<Toggle isOn=\"false\" value=\"true\"/>",
+      "vml": "<Toggle value/>",
       "expected": {
         "control_state": {
           "kind": "checked",
@@ -454,7 +404,7 @@
       }
     },
     {
-      "vml": "<Toggle value=\"yes\" isOn=\"true\"/>",
+      "vml": "<Toggle value=\"yes\"/>",
       "expected": {
         "control_state": {
           "kind": "checked",
@@ -465,6 +415,56 @@
             "contains": [
               "Toggle",
               "value",
+              "yes",
+              "false"
+            ],
+            "hides": []
+          }
+        ]
+      }
+    },
+    {
+      "vml": "<CheckBox value/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": true
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Toggle isOn=\"false\" value=\"true\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": false
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Toggle value=\"false\" isOn=\"true\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": true
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Toggle isOn=\"yes\" value=\"true\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": false
+        },
+        "warnings": [
+          {
+            "contains": [
+              "Toggle",
+              "isOn",
               "yes",
               "false"
             ],
@@ -606,7 +606,7 @@
       }
     },
     {
-      "vml": "<TextField value/>",
+      "vml": "<TextField text/>",
       "expected": {
         "control_state": {
           "kind": "text",
@@ -630,7 +630,19 @@
       }
     },
     {
-      "vml": "<TextField value=\"\" text=\"Ada\"/>",
+      "vml": "<TextField value=\"Ada\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "text",
+          "value": "Ada",
+          "selection_start": null,
+          "selection_end": null
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<TextField text=\"\" value=\"Ada\"/>",
       "expected": {
         "control_state": {
           "kind": "text",
@@ -642,7 +654,7 @@
       }
     },
     {
-      "vml": "<TextField text=\"Ada\" value=\"Grace\"/>",
+      "vml": "<TextField value=\"Ada\" text=\"Grace\"/>",
       "expected": {
         "control_state": {
           "kind": "text",
@@ -654,7 +666,7 @@
       }
     },
     {
-      "vml": "<TextField value=\" NaN \"/>",
+      "vml": "<TextField text=\" NaN \"/>",
       "expected": {
         "control_state": {
           "kind": "text",
@@ -666,7 +678,7 @@
       }
     },
     {
-      "vml": "<TextField value='[\"a\"]'/>",
+      "vml": "<TextField text='[\"a\"]'/>",
       "expected": {
         "control_state": {
           "kind": "text",
@@ -727,7 +739,7 @@
         "control_state": {
           "kind": "selection",
           "values": [
-            "archive"
+            "inbox"
           ]
         },
         "warnings": []
@@ -1298,7 +1310,7 @@
       "expected": {
         "control_state": {
           "kind": "numeric",
-          "value": 1.0,
+          "value": 2.0,
           "min": null,
           "max": null,
           "step": null
@@ -3616,7 +3628,7 @@
       "description": "A wrong attribute only matters while it counts.",
       "steps": [
         {
-          "loads": "<Toggle value=\"true\" isOn=\"yes\"/>",
+          "loads": "<Toggle isOn=\"true\" value=\"yes\"/>",
           "expected": {
             "control_state": {
               "kind": "checked",
@@ -3626,7 +3638,7 @@
           }
         },
         {
-          "page_removes": "value",
+          "page_removes": "isOn",
           "expected": {
             "control_state": {
               "kind": "checked",
@@ -3636,7 +3648,7 @@
               {
                 "contains": [
                   "Toggle",
-                  "isOn",
+                  "value",
                   "yes",
                   "false"
                 ],
@@ -3647,7 +3659,7 @@
         },
         {
           "page_sets": {
-            "name": "value",
+            "name": "isOn",
             "value": "true"
           },
           "expected": {
@@ -3661,11 +3673,11 @@
       ]
     },
     {
-      "id": "value_counts_before_the_alias",
-      "description": "While `value` is there, a change of the alias changes nothing.",
+      "id": "the_attribute_counts_before_the_alias",
+      "description": "While the attribute is there, a change of the alias `value` changes nothing.",
       "steps": [
         {
-          "loads": "<Toggle isOn=\"true\"/>",
+          "loads": "<Toggle value=\"true\"/>",
           "expected": {
             "control_state": {
               "kind": "checked",
@@ -3676,7 +3688,7 @@
         },
         {
           "page_sets": {
-            "name": "value",
+            "name": "isOn",
             "value": "false"
           },
           "expected": {
@@ -3689,7 +3701,7 @@
         },
         {
           "page_sets": {
-            "name": "isOn",
+            "name": "value",
             "value": "true"
           },
           "expected": {
@@ -3701,7 +3713,7 @@
           }
         },
         {
-          "page_removes": "value",
+          "page_removes": "isOn",
           "expected": {
             "control_state": {
               "kind": "checked",
@@ -3814,7 +3826,7 @@
   "refused": [
     {
       "id": "a_control_that_names_its_value_attributes",
-      "description": "The value of a form control is in `value`. Its other word for it is its `value_alias`.",
+      "description": "A form control names no attributes for its value. Its `value_alias` is the attribute that `value` is an alias of.",
       "element": {
         "tag_name": "Toggle",
         "form_role": 2,
@@ -3826,7 +3838,7 @@
     },
     {
       "id": "value_as_the_alias",
-      "description": "`value` is not a second word for itself.",
+      "description": "`value` is no alias of itself.",
       "element": {
         "tag_name": "Field",
         "form_role": 2,

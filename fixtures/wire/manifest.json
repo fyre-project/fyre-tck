@@ -14,12 +14,12 @@
       "sha256": "15be9e3ec876af3d47cb9128f92444fe17968e2c5106fcffda1e4eb2676f9e53"
     },
     {
-      "name": "control_states_all_9_tags",
-      "bin": "control_states_all_9_tags.bin",
-      "json": "control_states_all_9_tags.json",
+      "name": "control_states_all_10_tags",
+      "bin": "control_states_all_10_tags.bin",
+      "json": "control_states_all_10_tags.json",
       "record_kind": "ControlStateBundle",
-      "byte_length": 215,
-      "sha256": "7e145b9df5dbaa04f1b8069f1893376faa9a43203c70bbe178faa0c61d45e401"
+      "byte_length": 244,
+      "sha256": "db33b6e27135386f8e3a3537298f4526ddaf1ffdc90eeab3fc14187df84f2ad9"
     },
     {
       "name": "render_commit_basic",

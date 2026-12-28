@@ -3,7 +3,7 @@
   "wire_version": 2,
   "record_kind": "ControlStateBundle",
   "framing": "u32_count_plus_u32_len_prefixed_frames",
-  "count": 9,
+  "count": 10,
   "records": [
     {
       "tag": 0,
@@ -73,12 +73,22 @@
     },
     {
       "tag": 8,
+      "kind": "files",
+      "values": [
+        "k3v9x1",
+        "m7c2q4"
+      ],
+      "byte_length": 25,
+      "hex": "0802000000060000006b3376397831060000006d3763327134"
+    },
+    {
+      "tag": 9,
       "kind": "json",
       "value": "{\"low\":20,\"high\":80}",
       "byte_length": 25,
-      "hex": "08140000007b226c6f77223a32302c2268696768223a38307d"
+      "hex": "09140000007b226c6f77223a32302c2268696768223a38307d"
     }
   ],
-  "byte_length": 215,
-  "sha256": "7e145b9df5dbaa04f1b8069f1893376faa9a43203c70bbe178faa0c61d45e401"
+  "byte_length": 244,
+  "sha256": "db33b6e27135386f8e3a3537298f4526ddaf1ffdc90eeab3fc14187df84f2ad9"
 }

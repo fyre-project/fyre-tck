@@ -712,8 +712,8 @@
           "tag_name": "SecureField",
           "control_state_schema": 1,
           "value_attributes": [
-            "value",
-            "text"
+            "text",
+            "value"
           ],
           "value_is_secret": true
         },
@@ -721,14 +721,14 @@
           "tag_name": "TextField",
           "control_state_schema": 1,
           "value_attributes": [
-            "value",
-            "text"
+            "text",
+            "value"
           ],
           "value_is_secret": false
         }
       ],
-      "vml": "<VStack>\n  <SecureField id=\"secret\" value=\"swordfish\" text=\"swordfish\"/>\n  <TextField id=\"public\" value=\"swordfish\"/>\n  <Text id=\"nonce\" nonce=\"r4nd0m\">A</Text>\n</VStack>\n",
-      "vss": "SecureField { tag(attr(value, \"none\")); tag(attr(value)); tag(attr(text, \"none\")); tag(attr(text)); }\nSecureField[value^=\"s\"] { opacity(0.1); }\nSecureField[value] { opacity(0.2); }\nSecureField[text^=\"s\"] { opacity(0.1); }\nSecureField[text] { opacity(0.2); }\nSecureField:not([value]) { opacity(0.3); }\nTextField { tag(attr(value, \"none\")); }\nTextField[value^=\"s\"] { opacity(0.1); }\nText { tag(attr(nonce, \"none\")); }\nText[nonce] { opacity(0.2); }\n",
+      "vml": "<VStack>\n  <SecureField id=\"secret\" value=\"swordfish\" text=\"swordfish\"/>\n  <TextField id=\"public\" text=\"swordfish\"/>\n  <Text id=\"nonce\" nonce=\"r4nd0m\">A</Text>\n</VStack>\n",
+      "vss": "SecureField { tag(attr(value, \"none\")); tag(attr(value)); tag(attr(text, \"none\")); tag(attr(text)); }\nSecureField[value^=\"s\"] { opacity(0.1); }\nSecureField[value] { opacity(0.2); }\nSecureField[text^=\"s\"] { opacity(0.1); }\nSecureField[text] { opacity(0.2); }\nSecureField:not([value]) { opacity(0.3); }\nTextField { tag(attr(text, \"none\")); }\nTextField[text^=\"s\"] { opacity(0.1); }\nText { tag(attr(nonce, \"none\")); }\nText[nonce] { opacity(0.2); }\n",
       "expected": {
         "resolved_styles_by_id": {
           "secret": [
@@ -1331,7 +1331,7 @@
           ]
         }
       ],
-      "vml": "<VStack>\n  <Section id=\"open\"/>\n  <Section id=\"closed\" isExpanded=\"false\"/>\n  <Section id=\"unknown_value\" isExpanded=\"maybe\"/>\n  <Toggle id=\"off\"/>\n  <Toggle id=\"on\" isOn=\"true\"/>\n  <Toggle id=\"empty\" isOn=\"\"/>\n  <Toggle id=\"value\" value=\"true\"/>\n  <Toggle id=\"value_first\" value=\"false\" isOn=\"true\"/>\n  <Expander id=\"present\" open=\"open\"/>\n</VStack>\n",
+      "vml": "<VStack>\n  <Section id=\"open\"/>\n  <Section id=\"closed\" isExpanded=\"false\"/>\n  <Section id=\"unknown_value\" isExpanded=\"maybe\"/>\n  <Toggle id=\"off\"/>\n  <Toggle id=\"on\" isOn=\"true\"/>\n  <Toggle id=\"empty\" isOn=\"\"/>\n  <Toggle id=\"value\" value=\"true\"/>\n  <Toggle id=\"name_first\" isOn=\"false\" value=\"true\"/>\n  <Expander id=\"present\" open=\"open\"/>\n</VStack>\n",
       "vss": ":checked { opacity(0.2); }",
       "expected": {
         "resolved_styles_by_id": {
@@ -1352,7 +1352,7 @@
           "value": [
             "opacity(0.2)"
           ],
-          "value_first": [],
+          "name_first": [],
           "present": [
             "opacity(0.2)"
           ]

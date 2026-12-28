@@ -45,7 +45,7 @@ A `record_kind` that ends in `Bundle` stands for several records of one kind: `u
 
 | Record | Fixtures |
 |---|---|
-| `SubtreeNode`, `ControlState` | `subtree_node`, `control_states_all_9_tags` |
+| `SubtreeNode`, `ControlState` | `subtree_node`, `control_states_all_10_tags` |
 | `RenderCommit` (host event 1) | `render_commit_basic`, `render_commit_animation`, `render_commit_all_14_ops`, `render_commit_lifecycle_templates`, `render_commit_u64_max`, `deep_tree_2000` |
 | `InputEvent` | `input_events_all_8_tags`, `input_events_text_editing` |
 | Host events 2 to 6 | `host_event_navigation`, `host_event_navigation_restored`, `host_event_dialog_request`, `host_event_dialog_beforeunload`, `host_event_dialog_send_again`, `host_event_console`, `host_event_navigation_failure`, `host_event_connection_state` |

@@ -217,6 +217,8 @@ class StrictWireDecoder:
         if tag == 7:
             return {"kind": "color", "value": self.read_str()}
         if tag == 8:
+            return {"kind": "files", "values": self.read_str_list()}
+        if tag == 9:
             return {"kind": "json", "value": self.read_str()}
         raise WireDecodeError("InvalidTag", f"Invalid ControlState tag {tag}")
 
@@ -1252,6 +1254,7 @@ const State = struct {
             .date => .{ .date = self.value.string },
             .multi_date => .{ .multi_date = self.values },
             .color => .{ .color = self.value.string },
+            .files => .{ .files = self.values },
             .json => .{ .json = self.value.string },
         };
     }
@@ -1418,6 +1421,7 @@ const State = struct {
             .date => .{ .date = self.value.string },
             .multi_date => .{ .multi_date = self.values },
             .color => .{ .color = self.value.string },
+            .files => .{ .files = self.values },
             .json => .{ .json = self.value.string },
         };
     }

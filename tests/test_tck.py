@@ -177,6 +177,8 @@ class IndependentWireDecoder:
         if t == 7:
             return {"kind": "color", "value": self.utf8_str()}
         if t == 8:
+            return {"kind": "files", "values": self.str_list()}
+        if t == 9:
             return {"kind": "json", "value": self.utf8_str()}
         raise IndependentWireError("InvalidTag", f"ControlState tag={t}")
 
@@ -1079,7 +1081,7 @@ class StyleModel:
         return [part.strip() for part in parts if part.strip()]
 
     def value_names(self, tag: str) -> list[str]:
-        """A form control has its value in `value` and its alias (VML 6.2). Others have the attributes of the manifest."""
+        """A form control has its value in its attribute and in the alias `value` (VML 6.2). Others name theirs."""
         return value_names(self.elements.get(tag, {}))
 
     def attribute(self, element: ElementTree.Element, name: str) -> str | None:
@@ -1520,7 +1522,7 @@ def read_text_list(text: str) -> list[str] | None:
 def value_names(spec: dict[str, Any]) -> list[str]:
     """The attributes that hold the value, the first of them counts."""
     if spec.get("form_role") == 2:
-        return ["value", *filter(None, [spec.get("value_alias")])]
+        return [*filter(None, [spec.get("value_alias")]), "value"]
     return spec.get("value_attributes", [])
 
 
@@ -4340,7 +4342,7 @@ class TestWireGoldenFixtures(unittest.TestCase):
     def test_bundles_hold_every_tag(self) -> None:
         for name, tags in (
             ("input_events_all_8_tags", 8),
-            ("control_states_all_9_tags", 9),
+            ("control_states_all_10_tags", 10),
             ("host_event_connection_state", 5),
             ("call_responses_all_3_tags", 3),
         ):

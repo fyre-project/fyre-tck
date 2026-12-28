@@ -168,8 +168,11 @@ class WireEncoder:
         elif tag_name == "color":
             self.write_u8(7)
             self.write_str(cs["value"])
-        elif tag_name == "json":
+        elif tag_name == "files":
             self.write_u8(8)
+            self.write_str_list(cs["values"])
+        elif tag_name == "json":
+            self.write_u8(9)
             self.write_str(cs["value"])
         else:
             raise ValueError(f"Unknown ControlState kind: {tag_name}")
@@ -750,7 +753,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
     ])
     add_valid("subtree_node", "SubtreeNode", encode(WireEncoder.write_subtree_node, subtree), subtree)
 
-    add_bundle("control_states_all_9_tags", "ControlState", WireEncoder.write_control_state, [
+    add_bundle("control_states_all_10_tags", "ControlState", WireEncoder.write_control_state, [
         {"tag": 0, "kind": "none"},
         {"tag": 1, "kind": "text", "value": "Fyre 🚀", "selection_start": 5, "selection_end": 7},
         {"tag": 2, "kind": "checked", "value": True},
@@ -759,7 +762,8 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         {"tag": 5, "kind": "date", "value": "2026-12-24T18:30:00Z"},
         {"tag": 6, "kind": "multi_date", "values": ["2026-12-24", "2026-12-31"]},
         {"tag": 7, "kind": "color", "value": "#FF9500"},
-        {"tag": 8, "kind": "json", "value": '{"low":20,"high":80}'},
+        {"tag": 8, "kind": "files", "values": ["k3v9x1", "m7c2q4"]},
+        {"tag": 9, "kind": "json", "value": '{"low":20,"high":80}'},
     ])
 
     # -----------------------------------------------------------------------

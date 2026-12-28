@@ -177,6 +177,8 @@ class IndependentWireDecoder:
         if t == 7:
             return {"kind": "color", "value": self.utf8_str()}
         if t == 8:
+            return {"kind": "files", "values": self.str_list()}
+        if t == 9:
             return {"kind": "json", "value": self.utf8_str()}
         raise IndependentWireError("InvalidTag", f"ControlState tag={t}")
 
@@ -4340,7 +4342,7 @@ class TestWireGoldenFixtures(unittest.TestCase):
     def test_bundles_hold_every_tag(self) -> None:
         for name, tags in (
             ("input_events_all_8_tags", 8),
-            ("control_states_all_9_tags", 9),
+            ("control_states_all_10_tags", 10),
             ("host_event_connection_state", 5),
             ("call_responses_all_3_tags", 3),
         ):

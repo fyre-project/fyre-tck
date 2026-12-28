@@ -1554,8 +1554,8 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             definition("VStack", observed_attributes=["spacing", "alignment"], default_aria_role="group"),
             definition(
                 "Link",
-                observed_attributes=["destination", "href"],
-                link_attributes=["destination", "href"],
+                observed_attributes=["destination"],
+                link_attributes=["destination"],
                 link_opens=2,
                 default_aria_role="link",
                 template_slots=["label"],
@@ -1685,7 +1685,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             definition(
                 "List",
                 form_role=2,
-                form_role_attributes=["selection", "selectionMode", "allowsMultipleSelection", "multiple"],
+                form_role_attributes=["selection"],
                 control_state_schema=3,
                 value_attributes=["selection"],
                 default_aria_role="list",
@@ -1879,7 +1879,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         "DialectManifest",
         encode(
             WireEncoder.write_dialect_manifest,
-            {**manifest_record, "elements": [definition("Link", link_attributes=["href"], link_opens=3)]},
+            {**manifest_record, "elements": [definition("Link", link_attributes=["destination"], link_opens=3)]},
         ),
         ["InvalidTag"],
         "The link_opens 3 is unknown; only 0 (in place), 1 (push) and 2 (in the browser) are valid.",
@@ -2922,7 +2922,7 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
         {
             "tag_name": "List",
             "form_role": 2,
-            "form_role_attributes": ["selection", "selectionMode"],
+            "form_role_attributes": ["selection"],
             "control_state_schema": 3,
             "value_attributes": ["selection"],
         },
@@ -3431,7 +3431,7 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
                 '  <Text id="text" required="true">A</Text>',
                 '  <List id="rows" required="true"><Text id="row">A</Text></List>',
                 '  <List id="no_row" required="true" selection=""><Text tag="a">A</Text></List>',
-                '  <List id="one_row" selectionMode="single" selection="a"><Text tag="a">A</Text></List>',
+                '  <List id="one_row" selection="a"><Text tag="a">A</Text></List>',
                 "</WebForm>",
                 '<WebForm id="right_form"><TextField id="right" value="Ada"/></WebForm>',
                 '<WebForm id="far_form"/>',
@@ -7141,7 +7141,7 @@ def generate_links_suite(out_dir: Path) -> dict[str, Any]:
         [tag("Text", {"id": "terms"}, f"Please read {browser_link('rules', '/rules')} and {browser_link('privacy', '/privacy')}.")],
         taps("privacy", outside(f"{app}/privacy")), taps("rules", outside(f"{app}/rules")))  # fmt: skip
     add("the_first_attribute_that_is_not_blank", "It has the address. A link without an address leads nowhere.",
-        [browser_link("help", " ", href="/help"), browser_link("nothing", "")], taps("help", outside(f"{app}/help")), taps("nothing"))  # fmt: skip
+        [tag("Anchor", {"id": "help", "to": " ", "href": "/help"}, "A link"), browser_link("nothing", "")], taps("help", outside(f"{app}/help")), taps("nothing"))  # fmt: skip
     add("addresses_that_nobody_opens", "The console says why nothing happens. The page has heard the tap, so a script of it can still open something.",
         [link("empty", "javascript:void(0)"), browser_link("other app", "exampleapp://orders"),
          browser_link("disguised", "https://bank.example@evil.example/"), link("broken", "https://app example/")],
@@ -7194,10 +7194,11 @@ def generate_links_suite(out_dir: Path) -> dict[str, Any]:
         "schema_version": 1,
         "spec_version": CLIENT_SPEC_VERSION,
         "description": "What a tap on a link does, also if a script of the page stops the `click` and opens the next page itself (SPEC.md Section 9.1).",
-        "elements_description": "What the client has told the engine about its elements. `HyperlinkButton` stands for a toolkit with only one element for links, and the others are of SwiftUI.",
+        "elements_description": "What the client has told the engine about its elements. `HyperlinkButton` stands for a toolkit with only one element for links, `Anchor` for one with two names for an address, and the others are of SwiftUI.",
         "elements": [
             {"tag_name": "NavigationLink", "link_attributes": ["destination"], "link_opens": 1},
-            {"tag_name": "Link", "link_attributes": ["destination", "href"], "link_opens": 2},
+            {"tag_name": "Link", "link_attributes": ["destination"], "link_opens": 2},
+            {"tag_name": "Anchor", "link_attributes": ["to", "href"], "link_opens": 2},
             {"tag_name": "HyperlinkButton", "link_attributes": ["NavigateUri"], "link_opens": 0},
             {"tag_name": "WebForm", "form_role": 1},
             {"tag_name": "Button", "form_role": 3},
@@ -7634,7 +7635,7 @@ def generate_taps_suite(out_dir: Path) -> dict[str, Any]:
         "elements_description": "What the client has told the engine about its elements. `HyperlinkButton` is a link in place, `NavigationLink` one for a push, and `Link` one for the browser.",
         "elements": [
             {"tag_name": "NavigationLink", "link_attributes": ["destination"], "link_opens": 1},
-            {"tag_name": "Link", "link_attributes": ["destination", "href"], "link_opens": 2},
+            {"tag_name": "Link", "link_attributes": ["destination"], "link_opens": 2},
             {"tag_name": "HyperlinkButton", "link_attributes": ["NavigateUri"], "link_opens": 0},
             {"tag_name": "WebForm", "form_role": 1},
             {"tag_name": "Button", "form_role": 3},
@@ -9857,7 +9858,13 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
             "tag_name": "List",
             "control_state_schema": 3,
             "value_attributes": ["selection"],
-            "state_attributes": [state_attribute("multiple", "multiple"), state_attribute("multiple", "allowsMultipleSelection", "true")],
+        },
+        # A list of another dialect, which has an attribute for it
+        {
+            "tag_name": "OrderList",
+            "control_state_schema": 3,
+            "value_attributes": ["selection"],
+            "state_attributes": [state_attribute("multiple", "SelectionMode", "Multiple")],
         },
         {
             "tag_name": "Slider",
@@ -9980,10 +9987,12 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<List selection=""/>', gives(chosen())),
         ('<List selection="inbox"/>', gives(chosen("inbox"))),
         ('<List selection="inbox, archive"/>', gives(chosen("inbox, archive"))),
-        ('<List selection="inbox, archive" multiple=""/>', gives(chosen("inbox", "archive"))),
-        ('<List selection="inbox, archive" allowsMultipleSelection/>', gives(chosen("inbox", "archive"))),
+        # `multiple` says nothing about a selection, unless the manifest names an attribute for it.
+        ('<List selection="inbox, archive" multiple=""/>', gives(chosen("inbox, archive"))),
+        ('<OrderList selection="inbox, archive" SelectionMode="Multiple"/>', gives(chosen("inbox", "archive"))),
+        ('<OrderList selection="inbox, archive" SelectionMode="Single"/>', gives(chosen("inbox, archive"))),
         ("<List selection='[\"inbox\", \"archive\"]'/>", gives(chosen("inbox", "archive"))),
-        ("<List selection=' [\"a, b\", \"\"] ' multiple=\"\"/>", gives(chosen("a, b", ""))),
+        ("<List selection=' [\"a, b\", \"\"] '/>", gives(chosen("a, b", ""))),
         ('<List selection="[]"/>', gives(chosen())),
         ('<List selection="[1, 2]"/>', gives(chosen("[1, 2]"))),
         ('<List selection="[draft]"/>', gives(chosen("[draft]"))),
@@ -10247,12 +10256,12 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         },
         {
             "id": "other_attributes_without_an_edit",
-            "description": "Without a value, the number follows the lowest one, and `multiple` makes a list of the text.",
+            "description": "Without a value, the number follows the lowest one, and an attribute of the manifest makes a list of the text.",
             "steps": [
                 loads('<Slider max="10"/>', gives(number(0.0, 0.0, 10.0))),
                 page_sets("min", "3", gives(number(3.0, 3.0, 10.0))),
-                loads('<List selection="inbox, archive"/>', gives(chosen("inbox, archive"))),
-                page_sets("multiple", "", gives(chosen("inbox", "archive"))),
+                loads('<OrderList selection="inbox, archive"/>', gives(chosen("inbox, archive"))),
+                page_sets("SelectionMode", "Multiple", gives(chosen("inbox", "archive"))),
             ],
         },
         {
@@ -15411,7 +15420,7 @@ def form_script_cases() -> list[dict[str, Any]]:
 
 def form_elements() -> list[dict[str, Any]]:
     """What the manifest of a client for SwiftUI says about the elements in the cases (client-spec 3.4)."""
-    states = {"multiline": 2, "multiple": 5, "day_only": 8, "time_only": 9, "opaque": 10, "seconds": 11}
+    states = {"multiline": 2, "day_only": 8, "time_only": 9, "opaque": 10, "seconds": 11}
 
     def state(name: str, attribute: str, value: str | None = None) -> dict[str, Any]:
         return {"state": states[name], "state_name": name, "name": attribute, "value": value}
@@ -15428,10 +15437,7 @@ def form_elements() -> list[dict[str, Any]]:
         state("seconds", "displayedComponents", "hourMinuteAndSecond"),
     ]
     # Without one of these attributes, a list only arranges its rows.
-    selectable = {
-        "form_role_attributes": ["selection", "selectionMode", "allowsMultipleSelection", "multiple"],
-        "state_attributes": [state("multiple", "multiple")],
-    }
+    selectable = {"form_role_attributes": ["selection"]}
     others = ("DisclosureGroup", "Form", "HStack", "Section", "Tab", "TableColumn", "TableRow", "TabView", "Text", "ToolbarItem", "VStack")
     return [
         {"tag_name": "WebForm", "form_role": 1},

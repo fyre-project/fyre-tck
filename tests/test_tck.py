@@ -1628,7 +1628,7 @@ class ControlModel:
             case "checked":
                 return self.boolean(name, text)
             case "selection":
-                is_list = self.is_there("multiple") or self.is_in_state("multiple") or read_text_list(text) is not None
+                is_list = self.is_in_state("multiple") or read_text_list(text) is not None
                 return self.items(text) if is_list else [text] if text else []
             case "numeric":
                 return self.number(text)
@@ -4380,7 +4380,7 @@ class TestWireGoldenFixtures(unittest.TestCase):
         raw, _ = self.load("dialect_manifest_basic")
         elements = decode_record("DialectManifest", raw)["elements"]
         links = {spec["tag_name"]: (spec["link_attributes"], spec["link_opens"]) for spec in elements if spec["link_attributes"]}
-        self.assertEqual(links, {"Link": (["destination", "href"], 2), "NavigationLink": (["destination"], 1)})
+        self.assertEqual(links, {"Link": (["destination"], 2), "NavigationLink": (["destination"], 1)})
 
     def test_navigation_event_names_the_link(self) -> None:
         sources = [decode_record("NavigationEvent", self.load(name)[0]) for name in ("host_event_navigation", "host_event_navigation_restored")]
@@ -4402,7 +4402,7 @@ class TestWireGoldenFixtures(unittest.TestCase):
         controls = ["TextField", "SecureField", "Slider", "Toggle", "TextEditor", "DatePicker", "ColorPicker", "List", "PhotosPicker"]
         self.assertEqual(roles[2], controls)
         needed = {spec["tag_name"]: spec["form_role_attributes"] for spec in manifest["elements"] if spec["form_role_attributes"]}
-        self.assertEqual(needed, {"List": ["selection", "selectionMode", "allowsMultipleSelection", "multiple"]})
+        self.assertEqual(needed, {"List": ["selection"]})
         self.assertEqual(roles[3], ["Button"])
         self.assertEqual(manifest["file_modifiers"], ["fileImporter", "photosPicker"])
         self.assertEqual([text["key"] for text in manifest["validation_messages"]], ["valueMissing", "tooShort"])

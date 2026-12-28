@@ -1085,7 +1085,7 @@ test "fyre-tck fields arrive where crane-mock expects them" {
         const link = manifest.elements[1];
         try expectEqualStrings("Link", link.tag_name);
         try expectEqualStrings("destination", link.link_attributes[0]);
-        try expectEqualStrings("href", link.link_attributes[1]);
+        try expectEqual(1, link.link_attributes.len);
         try expectEqual(.in_browser, link.link_opens);
         try expectEqualStrings("link", link.default_aria_role);
         const photos = manifest.elements[manifest.elements.len - 1];
@@ -2047,7 +2047,7 @@ const App = struct {
         .{ .tag_name = "Button", .form_role = .button },
         .{ .tag_name = "TextField", .form_role = .control, .control_state_schema = .text, .value_attributes = &.{"value"} },
         .{ .tag_name = "NavigationLink", .link_attributes = &.{"destination"}, .link_opens = .push },
-        .{ .tag_name = "Link", .link_attributes = &.{ "destination", "href" }, .link_opens = .in_browser },
+        .{ .tag_name = "Link", .link_attributes = &.{"destination"}, .link_opens = .in_browser },
         .{ .tag_name = "HyperlinkButton", .link_attributes = &.{"NavigateUri"} },
     },
     stops_clicks: bool = false,

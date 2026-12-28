@@ -10,12 +10,13 @@
     3,
     4,
     5,
-    6
-  ],
-  "forbidden_tags": [
+    6,
     7
   ],
-  "count": 7,
+  "forbidden_tags": [
+    8
+  ],
+  "count": 8,
   "records": [
     {
       "tag": 0,
@@ -85,8 +86,16 @@
       "is_from_user": true,
       "byte_length": 45,
       "hex": "066300000000000000070000006469736d69737301130000007b22726561736f6e223a22657363617065227d01"
+    },
+    {
+      "tag": 7,
+      "kind": "set_validity",
+      "node_id": 4,
+      "message": "The lower price is above the upper one.",
+      "byte_length": 53,
+      "hex": "0704000000000000000127000000546865206c6f7765722070726963652069732061626f766520746865207570706572206f6e652e"
     }
   ],
-  "byte_length": 193,
-  "sha256": "6fa13cce1f8cd667c1d7d9f66147daa8f336f27e21718ad41aa9ce1964ee053e"
+  "byte_length": 250,
+  "sha256": "94c8d51409523c10bac8096138154d124cf15dfb55fa43e8aa6e0e527a4eba0a"
 }

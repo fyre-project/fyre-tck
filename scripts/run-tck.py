@@ -216,6 +216,8 @@ class StrictWireDecoder:
             return {"kind": "multi_date", "values": self.read_str_list()}
         if tag == 7:
             return {"kind": "color", "value": self.read_str()}
+        if tag == 8:
+            return {"kind": "json", "value": self.read_str()}
         raise WireDecodeError("InvalidTag", f"Invalid ControlState tag {tag}")
 
     def read_subtree_node(self) -> dict[str, Any]:
@@ -455,6 +457,8 @@ class StrictWireDecoder:
                 "detail_json": self.read_opt_str(),
                 "is_from_user": self.read_bool(),
             }
+        elif tag == 7:
+            ev = {"tag": 7, "kind": "set_validity", "node_id": self.read_u64(), "message": self.read_opt_str()}
         else:
             raise WireDecodeError("InvalidTag", f"Forbidden or unknown InputEvent tag {tag}")
         return ev
@@ -709,12 +713,14 @@ class StrictWireDecoder:
         form_role = self.read_enum("FormRole", 3)
         form_role_attributes = self.read_str_list()
         schema = self.read_u8()
-        if schema > 8:
+        if schema > 9:
             raise WireDecodeError("InvalidTag", f"Invalid ControlStateSchema {schema}")
+        value_alias = self.read_str()
         value_attributes = self.read_str_list()
         presence_attributes = self.read_str_list()
         default_value = self.read_opt_str()
         value_is_secret = self.read_bool()
+        sends_each_member = self.read_bool()
         min_attributes = self.read_str_list()
         max_attributes = self.read_str_list()
         step_attributes = self.read_str_list()
@@ -742,10 +748,12 @@ class StrictWireDecoder:
             "form_role": form_role,
             "form_role_attributes": form_role_attributes,
             "control_state_schema": schema,
+            "value_alias": value_alias,
             "value_attributes": value_attributes,
             "presence_attributes": presence_attributes,
             "default_value": default_value,
             "value_is_secret": value_is_secret,
+            "sends_each_member": sends_each_member,
             "min_attributes": min_attributes,
             "max_attributes": max_attributes,
             "step_attributes": step_attributes,
@@ -1064,8 +1072,8 @@ test "fyre-tck fields arrive where crane-mock expects them" {
         try expectEqualStrings("False", list.state_attributes[0].value.?);
         const field = manifest.elements[4];
         try expectEqualStrings("SecureField", field.tag_name);
-        try expectEqual(2, field.value_attributes.len);
-        try expectEqualStrings("value", field.value_attributes[0]);
+        try expectEqualStrings("text", field.value_alias);
+        try expectEqual(0, field.value_attributes.len);
         try expectEqual(true, field.value_is_secret);
         try expectEqual(false, field.context_specific_modifiers);
         const slider = manifest.elements[5];
@@ -1078,10 +1086,13 @@ test "fyre-tck fields arrive where crane-mock expects them" {
         try expectEqualStrings("slider", slider.default_aria_role);
         const toggle = manifest.elements[8];
         try expectEqualStrings("Toggle", toggle.tag_name);
-        try expectEqualStrings("isOn", toggle.value_attributes[0]);
-        try expectEqualStrings("checked", toggle.presence_attributes[0]);
+        try expectEqualStrings("isOn", toggle.value_alias);
         try expectEqual(null, toggle.default_value);
         try expectEqualStrings("true", manifest.elements[9].default_value.?);
+        const range = manifest.elements[10];
+        try expectEqualStrings("PriceRange", range.tag_name);
+        try expectEqual(.json, range.control_state_schema);
+        try expectEqual(true, range.sends_each_member);
         const link = manifest.elements[1];
         try expectEqualStrings("Link", link.tag_name);
         try expectEqualStrings("destination", link.link_attributes[0]);
@@ -1094,8 +1105,9 @@ test "fyre-tck fields arrive where crane-mock expects them" {
         try expectEqual(0, photos.form_role_attributes.len);
         const rows = manifest.elements[manifest.elements.len - 2];
         try expectEqualStrings("List", rows.tag_name);
-        try expectEqualStrings("selection", rows.form_role_attributes[0]);
-        try expectEqualStrings("selection", rows.value_attributes[0]);
+        try expectEqualStrings("value", rows.form_role_attributes[0]);
+        try expectEqualStrings("selection", rows.form_role_attributes[1]);
+        try expectEqualStrings("selection", rows.value_alias);
         try expectEqualStrings("sheet.isPresented", manifest.attribute_references[0]);
         try expectEqualStrings("scaleEffect", manifest.prepared_modifiers[0]);
         try expectEqualStrings("fileImporter", manifest.file_modifiers[0]);
@@ -1240,6 +1252,7 @@ const State = struct {
             .date => .{ .date = self.value.string },
             .multi_date => .{ .multi_date = self.values },
             .color => .{ .color = self.value.string },
+            .json => .{ .json = self.value.string },
         };
     }
 };
@@ -1265,6 +1278,7 @@ const Suite = struct {
     profile: std.json.ArrayHashMap([]const u8),
     cases: []const struct { vml: []const u8, expected: Expected },
     scenarios: []const struct { id: []const u8, steps: []const Step },
+    refused: []const struct { id: []const u8, element: types.ElementDefinitionSpec },
 };
 
 const Client = struct {
@@ -1358,6 +1372,11 @@ test "fyre-tck values of controls are read as the kit says" {
     client.host.start();
     try client.host.setEventHook(.{ .zig = .{ .func = Client.onPageEvent, .ctx = &client } });
     try client.host.registerDialectManifest(&.{ .dialect = "swiftui", .elements = suite.elements });
+    for (suite.refused) |case| {
+        errdefer std.debug.print("in {s}\n", .{case.id});
+        var elements = [_]types.ElementDefinitionSpec{case.element};
+        try std.testing.expectError(error.InvalidArgument, client.host.registerDialectManifest(&.{ .dialect = "swiftui", .elements = &elements }));
+    }
     client.host.setTime(%NOW%);
     var params: std.ArrayList(types.KeyValue) = .empty;
     var profile = suite.profile.map.iterator();
@@ -1399,6 +1418,7 @@ const State = struct {
             .date => .{ .date = self.value.string },
             .multi_date => .{ .multi_date = self.values },
             .color => .{ .color = self.value.string },
+            .json => .{ .json = self.value.string },
         };
     }
 };
@@ -1409,6 +1429,9 @@ const Action = struct {
     event: []const u8 = "",
     user: ?[]const u8 = null,
     script: ?[]const u8 = null,
+    /// What the view of a control does, with its `message`
+    view: ?[]const u8 = null,
+    message: ?[]const u8 = null,
     id: []const u8 = "",
     name: ?[]const u8 = null,
     value: ?[]const u8 = null,
@@ -1688,6 +1711,10 @@ const World = struct {
     }
 
     fn act(self: *World, step: Action) !void {
+        if (step.view) |does| {
+            try std.testing.expectEqualStrings("set_validity", does);
+            return self.dispatch(.{ .set_validity = .{ .node_id = self.nodes.get(step.id).?, .message = step.message } });
+        }
         const action = step.user orelse return self.runScript(step, 0);
         const comes_back_later = std.mem.eql(u8, action, "comes_back_later");
         if (comes_back_later or std.mem.eql(u8, action, "comes_back")) {
@@ -1881,7 +1908,7 @@ fn runForms(comptime file: []const u8) !void {
         world.host = capi.crane_mock_host_create(&options);
         defer capi.crane_mock_host_destroy(world.host);
         _ = capi.crane_mock_host_start(world.host);
-        try std.testing.expectEqual(.ok, capi.crane_mock_host_register_dialect_manifest(world.host, .fromSlice(manifest.buf.items)));
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_register_dialect_manifest(world.host, .fromSlice(manifest.buf.items), null));
         capi.crane_mock_host_set_event_hook(world.host, World.onPageEvent, &world, null);
         // Every other address fails.
         for ([_][]const u8{ case.url, "https://app.example/send", if (case.request) |request| request.url else "/send" }) |url| try world.serve(url);
@@ -2045,7 +2072,7 @@ const App = struct {
     elements: []const types.ElementDefinitionSpec = &.{
         .{ .tag_name = "WebForm", .form_role = .form },
         .{ .tag_name = "Button", .form_role = .button },
-        .{ .tag_name = "TextField", .form_role = .control, .control_state_schema = .text, .value_attributes = &.{"value"} },
+        .{ .tag_name = "TextField", .form_role = .control, .control_state_schema = .text },
         .{ .tag_name = "NavigationLink", .link_attributes = &.{"destination"}, .link_opens = .push },
         .{ .tag_name = "Link", .link_attributes = &.{"destination"}, .link_opens = .in_browser },
         .{ .tag_name = "HyperlinkButton", .link_attributes = &.{"NavigateUri"} },
@@ -2089,7 +2116,7 @@ const App = struct {
         capi.crane_mock_host_set_time(self.host, 0);
         var enc = wire.Encoder.init(self.arena);
         try enc.writeDialectManifest(&.{ .dialect = "swiftui", .elements = try self.arena.dupe(types.ElementDefinitionSpec, self.elements) });
-        try std.testing.expectEqual(.ok, capi.crane_mock_host_register_dialect_manifest(self.host, .fromSlice(enc.buf.items)));
+        try std.testing.expectEqual(.ok, capi.crane_mock_host_register_dialect_manifest(self.host, .fromSlice(enc.buf.items), null));
         capi.crane_mock_host_set_event_hook(self.host, onPageEvent, self, null);
         capi.crane_mock_host_set_dialog_hook(self.host, onAnswer, self, null);
         capi.crane_mock_host_set_sites(self.host, .fromSlice(try self.list(sites)));
@@ -3281,7 +3308,7 @@ fn check(arena: std.mem.Allocator, case: *const Case) !usize {
     _ = capi.crane_mock_host_start(host);
     var manifest = wire.Encoder.init(arena);
     try manifest.writeDialectManifest(&.{ .dialect = case.dialect, .elements = case.elements, .attribute_references = case.attribute_references });
-    try std.testing.expectEqual(.ok, capi.crane_mock_host_register_dialect_manifest(host, .fromSlice(manifest.buf.items)));
+    try std.testing.expectEqual(.ok, capi.crane_mock_host_register_dialect_manifest(host, .fromSlice(manifest.buf.items), null));
     var tab_id: u64 = 0;
     try std.testing.expectEqual(.ok, capi.crane_mock_host_create_tab(host, .{}, .{}, false, &tab_id));
     const has_link = std.mem.indexOf(u8, case.vml, "/styles/app.vss") != null;

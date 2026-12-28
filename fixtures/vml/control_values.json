@@ -5,21 +5,15 @@
   "elements": [
     {
       "tag_name": "Toggle",
+      "form_role": 2,
       "control_state_schema": 2,
-      "value_attributes": [
-        "isOn",
-        "checked"
-      ],
-      "presence_attributes": [
-        "checked"
-      ]
+      "value_alias": "isOn"
     },
     {
       "tag_name": "CheckBox",
+      "form_role": 2,
       "control_state_schema": 2,
-      "value_attributes": [
-        "IsChecked"
-      ]
+      "value_alias": "IsChecked"
     },
     {
       "tag_name": "Section",
@@ -30,26 +24,32 @@
       "default_value": "true"
     },
     {
-      "tag_name": "TextField",
-      "control_state_schema": 1,
+      "tag_name": "Expander",
+      "control_state_schema": 2,
       "value_attributes": [
-        "value",
-        "text"
+        "open"
+      ],
+      "presence_attributes": [
+        "open"
       ]
+    },
+    {
+      "tag_name": "TextField",
+      "form_role": 2,
+      "control_state_schema": 1,
+      "value_alias": "text"
     },
     {
       "tag_name": "List",
+      "form_role": 2,
       "control_state_schema": 3,
-      "value_attributes": [
-        "selection"
-      ]
+      "value_alias": "selection"
     },
     {
       "tag_name": "OrderList",
+      "form_role": 2,
       "control_state_schema": 3,
-      "value_attributes": [
-        "selection"
-      ],
+      "value_alias": "selection",
       "state_attributes": [
         {
           "state": 5,
@@ -61,10 +61,9 @@
     },
     {
       "tag_name": "Slider",
+      "form_role": 2,
       "control_state_schema": 4,
-      "value_attributes": [
-        "value"
-      ],
+      "value_alias": "",
       "min_attributes": [
         "min",
         "Minimum"
@@ -81,10 +80,9 @@
     },
     {
       "tag_name": "Stepper",
+      "form_role": 2,
       "control_state_schema": 4,
-      "value_attributes": [
-        "value"
-      ],
+      "value_alias": "",
       "min_attributes": [
         "min"
       ],
@@ -94,33 +92,29 @@
     },
     {
       "tag_name": "Picker",
+      "form_role": 2,
       "control_state_schema": 3,
-      "value_attributes": [
-        "selection"
-      ]
+      "value_alias": "selection"
     },
     {
       "tag_name": "RatingControl",
+      "form_role": 2,
       "control_state_schema": 4,
-      "value_attributes": [
-        "Value"
-      ],
+      "value_alias": "Value",
       "default_value": "3"
     },
     {
       "tag_name": "PinField",
+      "form_role": 2,
       "control_state_schema": 4,
-      "value_attributes": [
-        "value"
-      ],
+      "value_alias": "",
       "value_is_secret": true
     },
     {
       "tag_name": "DatePicker",
+      "form_role": 2,
       "control_state_schema": 5,
-      "value_attributes": [
-        "selection"
-      ],
+      "value_alias": "selection",
       "default_value": "now",
       "min_attributes": [
         "min"
@@ -157,10 +151,9 @@
     },
     {
       "tag_name": "MultiDatePicker",
+      "form_role": 2,
       "control_state_schema": 6,
-      "value_attributes": [
-        "selection"
-      ],
+      "value_alias": "selection",
       "min_attributes": [
         "min"
       ],
@@ -170,10 +163,9 @@
     },
     {
       "tag_name": "ColorPicker",
+      "form_role": 2,
       "control_state_schema": 7,
-      "value_attributes": [
-        "selection"
-      ],
+      "value_alias": "selection",
       "default_value": "#000000",
       "state_attributes": [
         {
@@ -186,10 +178,22 @@
     },
     {
       "tag_name": "ColorWell",
+      "form_role": 2,
       "control_state_schema": 7,
-      "value_attributes": [
-        "color"
-      ]
+      "value_alias": "color"
+    },
+    {
+      "tag_name": "PriceRange",
+      "form_role": 2,
+      "control_state_schema": 9,
+      "value_alias": ""
+    },
+    {
+      "tag_name": "Drawing",
+      "form_role": 2,
+      "control_state_schema": 9,
+      "value_alias": "",
+      "default_value": "[]"
     }
   ],
   "profile": {
@@ -209,27 +213,148 @@
       }
     },
     {
+      "vml": "<Toggle value=\"true\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": true
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Toggle value=\"1\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": true
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Toggle value=\"True\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": true
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Toggle value=\"false\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": false
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Toggle value=\"0\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": false
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Toggle value=\"False\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": false
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Toggle value/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": true
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Toggle value=\"\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": true
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Toggle value=\"value\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": false
+        },
+        "warnings": [
+          {
+            "contains": [
+              "Toggle",
+              "value",
+              "value",
+              "false"
+            ],
+            "hides": []
+          }
+        ]
+      }
+    },
+    {
+      "vml": "<Toggle value=\"TRUE\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": false
+        },
+        "warnings": [
+          {
+            "contains": [
+              "Toggle",
+              "value",
+              "TRUE",
+              "false"
+            ],
+            "hides": []
+          }
+        ]
+      }
+    },
+    {
+      "vml": "<Toggle id=\"wifi\" value=\"yes\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": false
+        },
+        "warnings": [
+          {
+            "contains": [
+              "Toggle",
+              "wifi",
+              "value",
+              "yes",
+              "false"
+            ],
+            "hides": []
+          }
+        ]
+      }
+    },
+    {
       "vml": "<Toggle isOn=\"true\"/>",
-      "expected": {
-        "control_state": {
-          "kind": "checked",
-          "value": true
-        },
-        "warnings": []
-      }
-    },
-    {
-      "vml": "<Toggle isOn=\"1\"/>",
-      "expected": {
-        "control_state": {
-          "kind": "checked",
-          "value": true
-        },
-        "warnings": []
-      }
-    },
-    {
-      "vml": "<Toggle isOn=\"True\"/>",
       "expected": {
         "control_state": {
           "kind": "checked",
@@ -249,26 +374,6 @@
       }
     },
     {
-      "vml": "<Toggle isOn=\"0\"/>",
-      "expected": {
-        "control_state": {
-          "kind": "checked",
-          "value": false
-        },
-        "warnings": []
-      }
-    },
-    {
-      "vml": "<Toggle isOn=\"False\"/>",
-      "expected": {
-        "control_state": {
-          "kind": "checked",
-          "value": false
-        },
-        "warnings": []
-      }
-    },
-    {
       "vml": "<Toggle isOn/>",
       "expected": {
         "control_state": {
@@ -279,17 +384,7 @@
       }
     },
     {
-      "vml": "<Toggle isOn=\"\"/>",
-      "expected": {
-        "control_state": {
-          "kind": "checked",
-          "value": true
-        },
-        "warnings": []
-      }
-    },
-    {
-      "vml": "<Toggle isOn=\"isOn\"/>",
+      "vml": "<Toggle isOn=\"yes\"/>",
       "expected": {
         "control_state": {
           "kind": "checked",
@@ -300,117 +395,6 @@
             "contains": [
               "Toggle",
               "isOn",
-              "isOn",
-              "false"
-            ],
-            "hides": []
-          }
-        ]
-      }
-    },
-    {
-      "vml": "<Toggle isOn=\"TRUE\"/>",
-      "expected": {
-        "control_state": {
-          "kind": "checked",
-          "value": false
-        },
-        "warnings": [
-          {
-            "contains": [
-              "Toggle",
-              "isOn",
-              "TRUE",
-              "false"
-            ],
-            "hides": []
-          }
-        ]
-      }
-    },
-    {
-      "vml": "<Toggle id=\"wifi\" isOn=\"yes\"/>",
-      "expected": {
-        "control_state": {
-          "kind": "checked",
-          "value": false
-        },
-        "warnings": [
-          {
-            "contains": [
-              "Toggle",
-              "wifi",
-              "isOn",
-              "yes",
-              "false"
-            ],
-            "hides": []
-          }
-        ]
-      }
-    },
-    {
-      "vml": "<Toggle checked=\"\"/>",
-      "expected": {
-        "control_state": {
-          "kind": "checked",
-          "value": true
-        },
-        "warnings": []
-      }
-    },
-    {
-      "vml": "<Toggle checked/>",
-      "expected": {
-        "control_state": {
-          "kind": "checked",
-          "value": true
-        },
-        "warnings": []
-      }
-    },
-    {
-      "vml": "<Toggle checked=\"checked\"/>",
-      "expected": {
-        "control_state": {
-          "kind": "checked",
-          "value": true
-        },
-        "warnings": []
-      }
-    },
-    {
-      "vml": "<Toggle checked=\"true\"/>",
-      "expected": {
-        "control_state": {
-          "kind": "checked",
-          "value": true
-        },
-        "warnings": []
-      }
-    },
-    {
-      "vml": "<Toggle checked=\"false\"/>",
-      "expected": {
-        "control_state": {
-          "kind": "checked",
-          "value": false
-        },
-        "warnings": []
-      }
-    },
-    {
-      "vml": "<Toggle checked=\"yes\"/>",
-      "expected": {
-        "control_state": {
-          "kind": "checked",
-          "value": false
-        },
-        "warnings": [
-          {
-            "contains": [
-              "Toggle",
-              "checked",
               "yes",
               "false"
             ],
@@ -440,7 +424,17 @@
       }
     },
     {
-      "vml": "<Toggle isOn=\"false\" checked=\"\"/>",
+      "vml": "<CheckBox value/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": true
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Toggle value=\"false\" isOn=\"true\"/>",
       "expected": {
         "control_state": {
           "kind": "checked",
@@ -450,7 +444,17 @@
       }
     },
     {
-      "vml": "<Toggle isOn=\"yes\" checked=\"\"/>",
+      "vml": "<Toggle isOn=\"false\" value=\"true\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": true
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Toggle value=\"yes\" isOn=\"true\"/>",
       "expected": {
         "control_state": {
           "kind": "checked",
@@ -460,7 +464,67 @@
           {
             "contains": [
               "Toggle",
-              "isOn",
+              "value",
+              "yes",
+              "false"
+            ],
+            "hides": []
+          }
+        ]
+      }
+    },
+    {
+      "vml": "<Toggle checked/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": false
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Expander open=\"\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": true
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Expander open=\"open\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": true
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Expander open=\"false\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": false
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Expander open=\"yes\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "checked",
+          "value": false
+        },
+        "warnings": [
+          {
+            "contains": [
+              "Expander",
+              "open",
               "yes",
               "false"
             ],
@@ -578,6 +642,18 @@
       }
     },
     {
+      "vml": "<TextField text=\"Ada\" value=\"Grace\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "text",
+          "value": "Grace",
+          "selection_start": null,
+          "selection_end": null
+        },
+        "warnings": []
+      }
+    },
+    {
       "vml": "<TextField value=\" NaN \"/>",
       "expected": {
         "control_state": {
@@ -628,6 +704,30 @@
           "kind": "selection",
           "values": [
             "inbox"
+          ]
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<List value=\"inbox\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "selection",
+          "values": [
+            "inbox"
+          ]
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<List selection=\"inbox\" value=\"archive\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "selection",
+          "values": [
+            "archive"
           ]
         },
         "warnings": []
@@ -1181,6 +1281,32 @@
       }
     },
     {
+      "vml": "<RatingControl value=\"4\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "numeric",
+          "value": 4.0,
+          "min": null,
+          "max": null,
+          "step": null
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<RatingControl Value=\"2\" value=\"1\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "numeric",
+          "value": 1.0,
+          "min": null,
+          "max": null,
+          "step": null
+        },
+        "warnings": []
+      }
+    },
+    {
       "vml": "<Slider value=\"12\" min=\"0\" max=\"10\"/>",
       "expected": {
         "control_state": {
@@ -1332,6 +1458,16 @@
     },
     {
       "vml": "<DatePicker selection=\"2026-12-24T18:30\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "date",
+          "value": "2026-12-24T18:30"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<DatePicker value=\"2026-12-24T18:30\"/>",
       "expected": {
         "control_state": {
           "kind": "date",
@@ -2125,6 +2261,163 @@
               "ColorWell",
               "color",
               "reddish"
+            ],
+            "hides": []
+          }
+        ]
+      }
+    },
+    {
+      "vml": "<PriceRange/>",
+      "expected": {
+        "control_state": {
+          "kind": "json",
+          "value": ""
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<PriceRange value=\"\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "json",
+          "value": ""
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<PriceRange value=\"null\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "json",
+          "value": ""
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<PriceRange value='{\"low\": 20, \"high\": 80}'/>",
+      "expected": {
+        "control_state": {
+          "kind": "json",
+          "value": "{\"low\":20,\"high\":80}"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<PriceRange value=' { \"high\" : 80.0, \"low\": 2e1 } '/>",
+      "expected": {
+        "control_state": {
+          "kind": "json",
+          "value": "{\"high\":80.0,\"low\":2e1}"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<PriceRange value='{\"low\": 1, \"note\": \"Zoë, 2 €\", \"low\": 2}'/>",
+      "expected": {
+        "control_state": {
+          "kind": "json",
+          "value": "{\"low\":2,\"note\":\"Zoë, 2 €\"}"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<PriceRange value='[3, [true, null], {}]'/>",
+      "expected": {
+        "control_state": {
+          "kind": "json",
+          "value": "[3,[true,null],{}]"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<PriceRange value=\"20\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "json",
+          "value": "20"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<PriceRange value='{low: 20}'/>",
+      "expected": {
+        "control_state": {
+          "kind": "json",
+          "value": ""
+        },
+        "warnings": [
+          {
+            "contains": [
+              "PriceRange",
+              "value",
+              "{low: 20}"
+            ],
+            "hides": []
+          }
+        ]
+      }
+    },
+    {
+      "vml": "<PriceRange value=\"NaN\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "json",
+          "value": ""
+        },
+        "warnings": [
+          {
+            "contains": [
+              "PriceRange",
+              "value",
+              "NaN"
+            ],
+            "hides": []
+          }
+        ]
+      }
+    },
+    {
+      "vml": "<Drawing/>",
+      "expected": {
+        "control_state": {
+          "kind": "json",
+          "value": "[]"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Drawing value=\"null\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "json",
+          "value": "[]"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<Drawing value='[1'/>",
+      "expected": {
+        "control_state": {
+          "kind": "json",
+          "value": "[]"
+        },
+        "warnings": [
+          {
+            "contains": [
+              "Drawing",
+              "value",
+              "[1"
             ],
             "hides": []
           }
@@ -3323,7 +3616,7 @@
       "description": "A wrong attribute only matters while it counts.",
       "steps": [
         {
-          "loads": "<Toggle isOn=\"true\" checked=\"yes\"/>",
+          "loads": "<Toggle value=\"true\" isOn=\"yes\"/>",
           "expected": {
             "control_state": {
               "kind": "checked",
@@ -3333,7 +3626,7 @@
           }
         },
         {
-          "page_removes": "isOn",
+          "page_removes": "value",
           "expected": {
             "control_state": {
               "kind": "checked",
@@ -3343,7 +3636,7 @@
               {
                 "contains": [
                   "Toggle",
-                  "checked",
+                  "isOn",
                   "yes",
                   "false"
                 ],
@@ -3354,7 +3647,7 @@
         },
         {
           "page_sets": {
-            "name": "isOn",
+            "name": "value",
             "value": "true"
           },
           "expected": {
@@ -3366,6 +3659,200 @@
           }
         }
       ]
+    },
+    {
+      "id": "value_counts_before_the_alias",
+      "description": "While `value` is there, a change of the alias changes nothing.",
+      "steps": [
+        {
+          "loads": "<Toggle isOn=\"true\"/>",
+          "expected": {
+            "control_state": {
+              "kind": "checked",
+              "value": true
+            },
+            "warnings": []
+          }
+        },
+        {
+          "page_sets": {
+            "name": "value",
+            "value": "false"
+          },
+          "expected": {
+            "control_state": {
+              "kind": "checked",
+              "value": false
+            },
+            "warnings": []
+          }
+        },
+        {
+          "page_sets": {
+            "name": "isOn",
+            "value": "true"
+          },
+          "expected": {
+            "control_state": {
+              "kind": "checked",
+              "value": false
+            },
+            "warnings": []
+          }
+        },
+        {
+          "page_removes": "value",
+          "expected": {
+            "control_state": {
+              "kind": "checked",
+              "value": true
+            },
+            "warnings": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "a_value_of_its_own",
+      "description": "Whoever sets it, the engine writes it in one way. The page can take its value away and set another one, and the user can take the value away.",
+      "steps": [
+        {
+          "loads": "<PriceRange value='{\"low\":20,\"high\":80}'/>",
+          "expected": {
+            "control_state": {
+              "kind": "json",
+              "value": "{\"low\":20,\"high\":80}"
+            },
+            "warnings": []
+          }
+        },
+        {
+          "user_changes": {
+            "kind": "json",
+            "value": " { \"low\": 30, \"high\": 40 } "
+          },
+          "expected": {
+            "control_state": {
+              "kind": "json",
+              "value": "{\"low\":30,\"high\":40}"
+            },
+            "warnings": [],
+            "events": [
+              "input"
+            ]
+          }
+        },
+        {
+          "page_removes": "value",
+          "expected": {
+            "control_state": {
+              "kind": "json",
+              "value": "{\"low\":30,\"high\":40}"
+            },
+            "warnings": []
+          }
+        },
+        {
+          "page_sets": {
+            "name": "value",
+            "value": "{\"low\":20,\"high\":80}"
+          },
+          "expected": {
+            "control_state": {
+              "kind": "json",
+              "value": "{\"low\":20,\"high\":80}"
+            },
+            "warnings": []
+          }
+        },
+        {
+          "user_changes": {
+            "kind": "json",
+            "value": ""
+          },
+          "expected": {
+            "control_state": {
+              "kind": "json",
+              "value": ""
+            },
+            "warnings": [],
+            "events": [
+              "input"
+            ]
+          }
+        },
+        {
+          "script_changes": {
+            "kind": "json",
+            "value": "null"
+          },
+          "expected": {
+            "control_state": {
+              "kind": "json",
+              "value": ""
+            },
+            "warnings": []
+          }
+        },
+        {
+          "script_changes": {
+            "kind": "json",
+            "value": " [1, 2] "
+          },
+          "expected": {
+            "control_state": {
+              "kind": "json",
+              "value": "[1,2]"
+            },
+            "warnings": []
+          }
+        }
+      ]
+    }
+  ],
+  "refused_description": "Each `element` is one that the engine refuses in a manifest.",
+  "refused": [
+    {
+      "id": "a_control_that_names_its_value_attributes",
+      "description": "The value of a form control is in `value`. Its other word for it is its `value_alias`.",
+      "element": {
+        "tag_name": "Toggle",
+        "form_role": 2,
+        "control_state_schema": 2,
+        "value_attributes": [
+          "isOn"
+        ]
+      }
+    },
+    {
+      "id": "value_as_the_alias",
+      "description": "`value` is not a second word for itself.",
+      "element": {
+        "tag_name": "Field",
+        "form_role": 2,
+        "control_state_schema": 1,
+        "value_alias": "value"
+      }
+    },
+    {
+      "id": "an_alias_of_what_is_no_control",
+      "description": "It names the attribute of its value with `value_attributes`.",
+      "element": {
+        "tag_name": "Section",
+        "control_state_schema": 2,
+        "value_alias": "isExpanded"
+      }
+    },
+    {
+      "id": "members_of_a_text",
+      "description": "Only a value of the type `json` has members that a form can send.",
+      "element": {
+        "tag_name": "Field",
+        "form_role": 2,
+        "control_state_schema": 1,
+        "value_alias": "",
+        "sends_each_member": true
+      }
     }
   ]
 }

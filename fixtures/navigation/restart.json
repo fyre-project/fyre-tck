@@ -14,27 +14,19 @@
     {
       "tag_name": "TextField",
       "form_role": 2,
-      "control_state_schema": 1,
-      "value_attributes": [
-        "value"
-      ]
+      "control_state_schema": 1
     },
     {
       "tag_name": "SecureField",
       "form_role": 2,
       "control_state_schema": 1,
-      "value_attributes": [
-        "value"
-      ],
       "value_is_secret": true
     },
     {
       "tag_name": "Toggle",
       "form_role": 2,
       "control_state_schema": 2,
-      "value_attributes": [
-        "isOn"
-      ]
+      "value_alias": "isOn"
     },
     {
       "tag_name": "Button",

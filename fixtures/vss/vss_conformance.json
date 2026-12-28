@@ -913,12 +913,9 @@
         },
         {
           "tag_name": "TextBox",
-          "control_state_schema": 1,
-          "value_attributes": [
-            "Text"
-          ],
-          "value_is_secret": false,
           "form_role": 2,
+          "control_state_schema": 1,
+          "value_alias": "Text",
           "state_attributes": [
             {
               "state": 7,
@@ -988,29 +985,20 @@
         },
         {
           "tag_name": "TextField",
+          "form_role": 2,
           "control_state_schema": 1,
-          "value_attributes": [
-            "value",
-            "text"
-          ],
-          "value_is_secret": false,
-          "form_role": 2
+          "value_alias": "text"
         },
         {
           "tag_name": "Toggle",
           "form_role": 2,
           "control_state_schema": 2,
-          "value_attributes": [
-            "isOn"
-          ]
+          "value_alias": "isOn"
         },
         {
           "tag_name": "Slider",
           "form_role": 2,
           "control_state_schema": 4,
-          "value_attributes": [
-            "value"
-          ],
           "min_attributes": [
             "min"
           ],
@@ -1022,12 +1010,11 @@
           "tag_name": "List",
           "form_role": 2,
           "form_role_attributes": [
+            "value",
             "selection"
           ],
           "control_state_schema": 3,
-          "value_attributes": [
-            "selection"
-          ]
+          "value_alias": "selection"
         },
         {
           "tag_name": "Button",
@@ -1123,29 +1110,20 @@
         },
         {
           "tag_name": "TextField",
+          "form_role": 2,
           "control_state_schema": 1,
-          "value_attributes": [
-            "value",
-            "text"
-          ],
-          "value_is_secret": false,
-          "form_role": 2
+          "value_alias": "text"
         },
         {
           "tag_name": "Toggle",
           "form_role": 2,
           "control_state_schema": 2,
-          "value_attributes": [
-            "isOn"
-          ]
+          "value_alias": "isOn"
         },
         {
           "tag_name": "Slider",
           "form_role": 2,
           "control_state_schema": 4,
-          "value_attributes": [
-            "value"
-          ],
           "min_attributes": [
             "min"
           ],
@@ -1157,12 +1135,11 @@
           "tag_name": "List",
           "form_role": 2,
           "form_role_attributes": [
+            "value",
             "selection"
           ],
           "control_state_schema": 3,
-          "value_attributes": [
-            "selection"
-          ]
+          "value_alias": "selection"
         },
         {
           "tag_name": "Button",
@@ -1254,29 +1231,20 @@
         },
         {
           "tag_name": "TextField",
+          "form_role": 2,
           "control_state_schema": 1,
-          "value_attributes": [
-            "value",
-            "text"
-          ],
-          "value_is_secret": false,
-          "form_role": 2
+          "value_alias": "text"
         },
         {
           "tag_name": "Toggle",
           "form_role": 2,
           "control_state_schema": 2,
-          "value_attributes": [
-            "isOn"
-          ]
+          "value_alias": "isOn"
         },
         {
           "tag_name": "Slider",
           "form_role": 2,
           "control_state_schema": 4,
-          "value_attributes": [
-            "value"
-          ],
           "min_attributes": [
             "min"
           ],
@@ -1288,12 +1256,11 @@
           "tag_name": "List",
           "form_role": 2,
           "form_role_attributes": [
+            "value",
             "selection"
           ],
           "control_state_schema": 3,
-          "value_attributes": [
-            "selection"
-          ]
+          "value_alias": "selection"
         },
         {
           "tag_name": "Button",
@@ -1337,7 +1304,7 @@
     },
     {
       "id": "checked_follows_the_value",
-      "description": "`:checked` matches a control whose value is true. The manifest says which value counts without an attribute, and instead of one that cannot be read. It also says that `checked` only has to be there. Without a value, a boolean is true (VML 3.4).",
+      "description": "`:checked` matches a control whose value is true. The manifest says which value counts without an attribute, and instead of one that cannot be read. For an element that is no form control, it can also say that an attribute only has to be there. Without a value, a boolean is true (VML 3.4).",
       "elements": [
         {
           "tag_name": "Section",
@@ -1349,17 +1316,22 @@
         },
         {
           "tag_name": "Toggle",
+          "form_role": 2,
+          "control_state_schema": 2,
+          "value_alias": "isOn"
+        },
+        {
+          "tag_name": "Expander",
           "control_state_schema": 2,
           "value_attributes": [
-            "isOn",
-            "checked"
+            "open"
           ],
           "presence_attributes": [
-            "checked"
+            "open"
           ]
         }
       ],
-      "vml": "<VStack>\n  <Section id=\"open\"/>\n  <Section id=\"closed\" isExpanded=\"false\"/>\n  <Section id=\"unknown_value\" isExpanded=\"maybe\"/>\n  <Toggle id=\"off\"/>\n  <Toggle id=\"on\" isOn=\"true\"/>\n  <Toggle id=\"empty\" isOn=\"\"/>\n  <Toggle id=\"present\" checked=\"\"/>\n</VStack>\n",
+      "vml": "<VStack>\n  <Section id=\"open\"/>\n  <Section id=\"closed\" isExpanded=\"false\"/>\n  <Section id=\"unknown_value\" isExpanded=\"maybe\"/>\n  <Toggle id=\"off\"/>\n  <Toggle id=\"on\" isOn=\"true\"/>\n  <Toggle id=\"empty\" isOn=\"\"/>\n  <Toggle id=\"value\" value=\"true\"/>\n  <Toggle id=\"value_first\" value=\"false\" isOn=\"true\"/>\n  <Expander id=\"present\" open=\"open\"/>\n</VStack>\n",
       "vss": ":checked { opacity(0.2); }",
       "expected": {
         "resolved_styles_by_id": {
@@ -1377,6 +1349,10 @@
           "empty": [
             "opacity(0.2)"
           ],
+          "value": [
+            "opacity(0.2)"
+          ],
+          "value_first": [],
           "present": [
             "opacity(0.2)"
           ]

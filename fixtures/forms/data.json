@@ -16,10 +16,7 @@
       "tag_name": "TextField",
       "form_role": 2,
       "control_state_schema": 1,
-      "value_attributes": [
-        "value",
-        "text"
-      ],
+      "value_alias": "text",
       "state_attributes": [
         {
           "state": 2,
@@ -33,20 +30,14 @@
       "tag_name": "SecureField",
       "form_role": 2,
       "control_state_schema": 1,
-      "value_attributes": [
-        "value",
-        "text"
-      ],
+      "value_alias": "text",
       "value_is_secret": true
     },
     {
       "tag_name": "TextEditor",
       "form_role": 2,
       "control_state_schema": 1,
-      "value_attributes": [
-        "value",
-        "text"
-      ],
+      "value_alias": "text",
       "state_attributes": [
         {
           "state": 2,
@@ -60,31 +51,21 @@
       "tag_name": "Toggle",
       "form_role": 2,
       "control_state_schema": 2,
-      "value_attributes": [
-        "isOn",
-        "checked"
-      ],
-      "presence_attributes": [
-        "checked"
-      ]
+      "value_alias": "isOn"
     },
     {
       "tag_name": "Picker",
       "form_role": 2,
       "control_state_schema": 3,
-      "value_attributes": [
-        "selection",
-        "value"
-      ]
+      "value_alias": "selection"
     },
     {
       "tag_name": "List",
       "form_role": 2,
       "control_state_schema": 3,
-      "value_attributes": [
-        "selection"
-      ],
+      "value_alias": "selection",
       "form_role_attributes": [
+        "value",
         "selection"
       ]
     },
@@ -92,10 +73,9 @@
       "tag_name": "Table",
       "form_role": 2,
       "control_state_schema": 3,
-      "value_attributes": [
-        "selection"
-      ],
+      "value_alias": "selection",
       "form_role_attributes": [
+        "value",
         "selection"
       ]
     },
@@ -103,9 +83,7 @@
       "tag_name": "Slider",
       "form_role": 2,
       "control_state_schema": 4,
-      "value_attributes": [
-        "value"
-      ],
+      "value_alias": "",
       "min_attributes": [
         "min"
       ],
@@ -122,9 +100,7 @@
       "tag_name": "Stepper",
       "form_role": 2,
       "control_state_schema": 4,
-      "value_attributes": [
-        "value"
-      ],
+      "value_alias": "",
       "min_attributes": [
         "min"
       ],
@@ -139,11 +115,7 @@
       "tag_name": "DatePicker",
       "form_role": 2,
       "control_state_schema": 5,
-      "value_attributes": [
-        "selection",
-        "value",
-        "date"
-      ],
+      "value_alias": "selection",
       "default_value": "now",
       "min_attributes": [
         "min"
@@ -182,12 +154,7 @@
       "tag_name": "MultiDatePicker",
       "form_role": 2,
       "control_state_schema": 6,
-      "value_attributes": [
-        "selection",
-        "values",
-        "value",
-        "dates"
-      ],
+      "value_alias": "selection",
       "min_attributes": [
         "min"
       ],
@@ -199,11 +166,7 @@
       "tag_name": "ColorPicker",
       "form_role": 2,
       "control_state_schema": 7,
-      "value_attributes": [
-        "selection",
-        "value",
-        "color"
-      ],
+      "value_alias": "selection",
       "default_value": "#000000",
       "state_attributes": [
         {
@@ -218,7 +181,20 @@
       "tag_name": "PhotosPicker",
       "form_role": 2,
       "control_state_schema": 8,
-      "value_attributes": []
+      "value_alias": ""
+    },
+    {
+      "tag_name": "PriceRange",
+      "form_role": 2,
+      "control_state_schema": 9,
+      "value_alias": "",
+      "sends_each_member": true
+    },
+    {
+      "tag_name": "Drawing",
+      "form_role": 2,
+      "control_state_schema": 9,
+      "value_alias": ""
     },
     {
       "tag_name": "DisclosureGroup",
@@ -284,7 +260,7 @@
       "note": null,
       "url": "https://app.example/page",
       "vml": "<WebForm id=\"form\" action=\"/send\"><TextEditor name=\"bio\" value=\"Hi\"/><TextField name=\"q\" value=\"cats\"/><Toggle name=\"news\" isOn=\"true\"/><Picker name=\"size\" selection=\"m\"><Text tag=\"s\">Small</Text><Text tag=\"m\">Medium</Text><Text tag=\"l\">Large</Text></Picker><SecureField name=\"pin\" value=\"1234\"/><Slider name=\"volume\" value=\"0.5\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
-      "html": "<form id=\"form\" action=\"/send\"><textarea name=\"bio\">Hi</textarea><input name=\"q\" value=\"cats\"/><input type=\"checkbox\" name=\"news\" checked=\"\"/><select name=\"size\"><option value=\"s\">Small</option><option value=\"m\" selected=\"\">Medium</option><option value=\"l\">Large</option></select><input type=\"password\" name=\"pin\" value=\"1234\"/><input type=\"range\" name=\"volume\" value=\"0.5\" min=\"0\" max=\"1\" step=\"any\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "html": "<form id=\"form\" action=\"/send\"><textarea name=\"bio\">Hi</textarea><input name=\"q\" value=\"cats\"/><input type=\"checkbox\" value=\"true\" name=\"news\" checked=\"\"/><select name=\"size\"><option value=\"s\">Small</option><option value=\"m\" selected=\"\">Medium</option><option value=\"l\">Large</option></select><input type=\"password\" name=\"pin\" value=\"1234\"/><input type=\"range\" name=\"volume\" value=\"0.5\" min=\"0\" max=\"1\" step=\"any\"/><button id=\"go\" type=\"submit\">Go</button></form>",
       "listeners": [],
       "steps": [
         {
@@ -311,7 +287,7 @@
       ],
       "request": {
         "method": "GET",
-        "url": "https://app.example/send?bio=Hi&q=cats&news=on&size=m&pin=1234&volume=0.5",
+        "url": "https://app.example/send?bio=Hi&q=cats&news=true&size=m&pin=1234&volume=0.5",
         "content_type": null,
         "body": null
       },
@@ -634,11 +610,11 @@
     {
       "name": "a_switch_that_is_on",
       "standard": "4.10.22.4",
-      "description": "Without a value, it sends `on`.",
+      "description": "It sends `true`.",
       "note": null,
       "url": "https://app.example/page",
-      "vml": "<WebForm id=\"form\" action=\"/send\"><Toggle name=\"news\" isOn=\"true\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
-      "html": "<form id=\"form\" action=\"/send\"><input type=\"checkbox\" name=\"news\" checked=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><Toggle name=\"news\" value=\"true\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input type=\"checkbox\" value=\"true\" name=\"news\" checked=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
       "listeners": [],
       "steps": [
         {
@@ -665,7 +641,7 @@
       ],
       "request": {
         "method": "GET",
-        "url": "https://app.example/send?news=on",
+        "url": "https://app.example/send?news=true",
         "content_type": null,
         "body": null
       },
@@ -675,13 +651,13 @@
       "differs_in": {}
     },
     {
-      "name": "a_switch_with_a_value",
+      "name": "a_switch_that_is_on_by_its_other_word",
       "standard": "4.10.22.4",
-      "description": "It sends its value.",
+      "description": "It does not matter which word of the value says so.",
       "note": null,
       "url": "https://app.example/page",
-      "vml": "<WebForm id=\"form\" action=\"/send\"><Toggle name=\"news\" value=\"weekly\" isOn=\"true\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
-      "html": "<form id=\"form\" action=\"/send\"><input type=\"checkbox\" name=\"news\" value=\"weekly\" checked=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><Toggle name=\"news\" isOn=\"true\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input type=\"checkbox\" value=\"true\" name=\"news\" checked=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
       "listeners": [],
       "steps": [
         {
@@ -708,7 +684,7 @@
       ],
       "request": {
         "method": "GET",
-        "url": "https://app.example/send?news=weekly",
+        "url": "https://app.example/send?news=true",
         "content_type": null,
         "body": null
       },
@@ -720,11 +696,11 @@
     {
       "name": "a_switch_with_an_empty_value",
       "standard": "4.10.22.4",
-      "description": "An empty value is a value, too.",
+      "description": "Without a value, it is true.",
       "note": null,
       "url": "https://app.example/page",
-      "vml": "<WebForm id=\"form\" action=\"/send\"><Toggle name=\"news\" value=\"\" isOn=\"true\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
-      "html": "<form id=\"form\" action=\"/send\"><input type=\"checkbox\" name=\"news\" value=\"\" checked=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><Toggle name=\"news\" value=\"\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input type=\"checkbox\" value=\"true\" name=\"news\" checked=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
       "listeners": [],
       "steps": [
         {
@@ -751,7 +727,7 @@
       ],
       "request": {
         "method": "GET",
-        "url": "https://app.example/send?news=",
+        "url": "https://app.example/send?news=true",
         "content_type": null,
         "body": null
       },
@@ -766,8 +742,8 @@
       "description": "It sends nothing, and not `false` or `off`.",
       "note": null,
       "url": "https://app.example/page",
-      "vml": "<WebForm id=\"form\" action=\"/send\"><Toggle name=\"news\" value=\"weekly\"/><Toggle name=\"ads\" isOn=\"false\"/><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
-      "html": "<form id=\"form\" action=\"/send\"><input type=\"checkbox\" name=\"news\" value=\"weekly\"/><input type=\"checkbox\" name=\"ads\"/><input name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><Toggle name=\"news\" value=\"false\"/><Toggle name=\"ads\" isOn=\"false\"/><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input type=\"checkbox\" value=\"true\" name=\"news\"/><input type=\"checkbox\" value=\"true\" name=\"ads\"/><input name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
       "listeners": [],
       "steps": [
         {
@@ -806,11 +782,11 @@
     {
       "name": "several_switches_with_one_name",
       "standard": "4.10.22.4",
-      "description": "Each one that is on sends its value.",
+      "description": "Each one that is on sends `true`.",
       "note": null,
       "url": "https://app.example/page",
-      "vml": "<WebForm id=\"form\" action=\"/send\"><Toggle name=\"day\" value=\"mon\" isOn=\"true\"/><Toggle name=\"day\" value=\"tue\"/><Toggle name=\"day\" value=\"wed\" isOn=\"true\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
-      "html": "<form id=\"form\" action=\"/send\"><input type=\"checkbox\" name=\"day\" value=\"mon\" checked=\"\"/><input type=\"checkbox\" name=\"day\" value=\"tue\"/><input type=\"checkbox\" name=\"day\" value=\"wed\" checked=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><Toggle name=\"day\" value=\"true\"/><Toggle name=\"day\"/><Toggle name=\"day\" isOn=\"true\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input type=\"checkbox\" value=\"true\" name=\"day\" checked=\"\"/><input type=\"checkbox\" value=\"true\" name=\"day\"/><input type=\"checkbox\" value=\"true\" name=\"day\" checked=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
       "listeners": [],
       "steps": [
         {
@@ -837,7 +813,179 @@
       ],
       "request": {
         "method": "GET",
-        "url": "https://app.example/send?day=mon&day=wed",
+        "url": "https://app.example/send?day=true&day=true",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_value_of_its_own",
+      "standard": "4.10.22.4",
+      "description": "It sends its JSON, without spaces.",
+      "note": "HTML has no such control. It is like an element of a form that calls `setFormValue()` with a text.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><Drawing name=\"d\" value=\"[[0, 1], [2, 3]]\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?d=%5B%5B0%2C1%5D%2C%5B2%2C3%5D%5D",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "no_value_of_its_own",
+      "standard": "4.10.22.4",
+      "description": "Without a value, the name is sent, as for an empty text.",
+      "note": "HTML has no such control. It is like an element of a form that calls `setFormValue()` with an empty text.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><Drawing name=\"d\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?d=",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_field_for_each_member",
+      "standard": "4.10.22.4",
+      "description": "A control can send its members one by one. Their names come in brackets after its own.",
+      "note": "HTML has no such control. It is like an element of a form that calls `setFormValue()` with a `FormData`.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><PriceRange name=\"price\" value='{\"low\": 20, \"high\": 80}'/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?price%5Blow%5D=20&price%5Bhigh%5D=80",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "members_of_members",
+      "standard": "4.10.22.4",
+      "description": "A name that has brackets already keeps them, a list of simple values has `[]`, and `null` sends nothing.",
+      "note": "HTML has no such control. It is like an element of a form that calls `setFormValue()` with a `FormData`.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><PriceRange name=\"filter[price]\" value='{\"range\": {\"low\": 1}, \"days\": [1, 2], \"note\": null}'/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?filter%5Bprice%5D%5Brange%5D%5Blow%5D=1&filter%5Bprice%5D%5Bdays%5D%5B%5D=1&filter%5Bprice%5D%5Bdays%5D%5B%5D=2",
         "content_type": null,
         "body": null
       },
@@ -853,7 +1001,7 @@
       "note": null,
       "url": "https://app.example/page",
       "vml": "<WebForm id=\"form\" action=\"/send\"><TextField name=\"a\" value=\"1\" disabled=\"true\"/><Toggle name=\"b\" isOn=\"true\" disabled=\"true\"/><Picker name=\"c\" selection=\"m\" disabled=\"true\"><Text tag=\"s\">Small</Text><Text tag=\"m\">Medium</Text><Text tag=\"l\">Large</Text></Picker><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
-      "html": "<form id=\"form\" action=\"/send\"><input name=\"a\" disabled=\"\" value=\"1\"/><input type=\"checkbox\" name=\"b\" disabled=\"\" checked=\"\"/><select name=\"c\" disabled=\"\"><option value=\"s\">Small</option><option value=\"m\" selected=\"\">Medium</option><option value=\"l\">Large</option></select><input name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "html": "<form id=\"form\" action=\"/send\"><input name=\"a\" disabled=\"\" value=\"1\"/><input type=\"checkbox\" value=\"true\" name=\"b\" disabled=\"\" checked=\"\"/><select name=\"c\" disabled=\"\"><option value=\"s\">Small</option><option value=\"m\" selected=\"\">Medium</option><option value=\"l\">Large</option></select><input name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
       "listeners": [],
       "steps": [
         {
@@ -896,7 +1044,7 @@
       "note": null,
       "url": "https://app.example/page",
       "vml": "<WebForm id=\"form\" action=\"/send\"><Section disabled=\"true\"><TextField name=\"a\" value=\"1\"/><VStack><Toggle name=\"b\" isOn=\"true\"/></VStack></Section><TextField name=\"q\" value=\"cats\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
-      "html": "<form id=\"form\" action=\"/send\"><fieldset disabled=\"\"><input name=\"a\" value=\"1\"/><div><input type=\"checkbox\" name=\"b\" checked=\"\"/></div></fieldset><input name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "html": "<form id=\"form\" action=\"/send\"><fieldset disabled=\"\"><input name=\"a\" value=\"1\"/><div><input type=\"checkbox\" value=\"true\" name=\"b\" checked=\"\"/></div></fieldset><input name=\"q\" value=\"cats\"/><button id=\"go\" type=\"submit\">Go</button></form>",
       "listeners": [],
       "steps": [
         {
@@ -1153,7 +1301,7 @@
       "note": null,
       "url": "https://app.example/page",
       "vml": "<WebForm id=\"form\" action=\"/send\"><Section hidden=\"true\"><TextField name=\"a\" value=\"1\"/><Toggle name=\"b\" isOn=\"true\"/></Section><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
-      "html": "<form id=\"form\" action=\"/send\"><div hidden=\"\"><input name=\"a\" value=\"1\"/><input type=\"checkbox\" name=\"b\" checked=\"\"/></div><button id=\"go\" type=\"submit\">Go</button></form>",
+      "html": "<form id=\"form\" action=\"/send\"><div hidden=\"\"><input name=\"a\" value=\"1\"/><input type=\"checkbox\" value=\"true\" name=\"b\" checked=\"\"/></div><button id=\"go\" type=\"submit\">Go</button></form>",
       "listeners": [],
       "steps": [
         {
@@ -1180,7 +1328,7 @@
       ],
       "request": {
         "method": "GET",
-        "url": "https://app.example/send?a=1&b=on",
+        "url": "https://app.example/send?a=1&b=true",
         "content_type": null,
         "body": null
       },
@@ -1703,7 +1851,7 @@
       "note": null,
       "url": "https://app.example/page",
       "vml": "<TextField name=\"before\" value=\"1\" form=\"form\"/><WebForm id=\"form\" action=\"/send\"><TextField name=\"in\" value=\"2\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm><Toggle name=\"after\" isOn=\"true\" form=\"form\"/>",
-      "html": "<input name=\"before\" form=\"form\" value=\"1\"/><form id=\"form\" action=\"/send\"><input name=\"in\" value=\"2\"/><button id=\"go\" type=\"submit\">Go</button></form><input type=\"checkbox\" name=\"after\" form=\"form\" checked=\"\"/>",
+      "html": "<input name=\"before\" form=\"form\" value=\"1\"/><form id=\"form\" action=\"/send\"><input name=\"in\" value=\"2\"/><button id=\"go\" type=\"submit\">Go</button></form><input type=\"checkbox\" value=\"true\" name=\"after\" form=\"form\" checked=\"\"/>",
       "listeners": [],
       "steps": [
         {
@@ -1730,7 +1878,7 @@
       ],
       "request": {
         "method": "GET",
-        "url": "https://app.example/send?before=1&in=2&after=on",
+        "url": "https://app.example/send?before=1&in=2&after=true",
         "content_type": null,
         "body": null
       },
@@ -2655,7 +2803,7 @@
       "note": null,
       "url": "https://app.example/page",
       "vml": "<WebForm id=\"form\" action=\"/send\"><TextField name=\"q\" value=\"cats\" dirname=\"\" dir=\"ltr\"/><TextField value=\"1\" dirname=\"a.dir\" dir=\"ltr\"/><Toggle name=\"news\" isOn=\"true\" dirname=\"news.dir\" dir=\"ltr\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
-      "html": "<form id=\"form\" action=\"/send\"><input name=\"q\" dirname=\"\" dir=\"ltr\" value=\"cats\"/><input dirname=\"a.dir\" dir=\"ltr\" value=\"1\"/><input type=\"checkbox\" name=\"news\" dirname=\"news.dir\" dir=\"ltr\" checked=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "html": "<form id=\"form\" action=\"/send\"><input name=\"q\" dirname=\"\" dir=\"ltr\" value=\"cats\"/><input dirname=\"a.dir\" dir=\"ltr\" value=\"1\"/><input type=\"checkbox\" value=\"true\" name=\"news\" dirname=\"news.dir\" dir=\"ltr\" checked=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
       "listeners": [],
       "steps": [
         {
@@ -2682,7 +2830,7 @@
       ],
       "request": {
         "method": "GET",
-        "url": "https://app.example/send?q=cats&=ltr&news=on",
+        "url": "https://app.example/send?q=cats&=ltr&news=true",
         "content_type": null,
         "body": null
       },
@@ -4600,7 +4748,7 @@
       "note": null,
       "url": "https://app.example/page",
       "vml": "<WebForm id=\"form\" action=\"/send\"><Toggle id=\"a\" name=\"a\" isOn=\"true\"/><Toggle id=\"b\" name=\"b\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
-      "html": "<form id=\"form\" action=\"/send\"><input type=\"checkbox\" id=\"a\" name=\"a\" checked=\"\"/><input type=\"checkbox\" id=\"b\" name=\"b\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "html": "<form id=\"form\" action=\"/send\"><input type=\"checkbox\" value=\"true\" id=\"a\" name=\"a\" checked=\"\"/><input type=\"checkbox\" value=\"true\" id=\"b\" name=\"b\"/><button id=\"go\" type=\"submit\">Go</button></form>",
       "listeners": [],
       "steps": [
         {
@@ -4643,7 +4791,7 @@
       ],
       "request": {
         "method": "GET",
-        "url": "https://app.example/send?b=on",
+        "url": "https://app.example/send?b=true",
         "content_type": null,
         "body": null
       },
@@ -4852,7 +5000,7 @@
       "note": "By the standard, a control with `autocomplete=\"off\"` starts anew. Chrome and Firefox do not do that.",
       "url": "https://app.example/page",
       "vml": "<WebForm id=\"form\" action=\"/send\" autocomplete=\"off\"><TextField id=\"a\" name=\"a\" value=\"old\"/><TextField id=\"b\" name=\"b\" value=\"old\" autocomplete=\"off\"/><Toggle id=\"c\" name=\"c\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
-      "html": "<form id=\"form\" action=\"/send\" autocomplete=\"off\"><input id=\"a\" name=\"a\" value=\"old\"/><input id=\"b\" name=\"b\" autocomplete=\"off\" value=\"old\"/><input type=\"checkbox\" id=\"c\" name=\"c\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "html": "<form id=\"form\" action=\"/send\" autocomplete=\"off\"><input id=\"a\" name=\"a\" value=\"old\"/><input id=\"b\" name=\"b\" autocomplete=\"off\" value=\"old\"/><input type=\"checkbox\" value=\"true\" id=\"c\" name=\"c\"/><button id=\"go\" type=\"submit\">Go</button></form>",
       "listeners": [],
       "steps": [
         {
@@ -4906,7 +5054,7 @@
       ],
       "request": {
         "method": "GET",
-        "url": "https://app.example/send?a=new&b=new&c=on",
+        "url": "https://app.example/send?a=new&b=new&c=true",
         "content_type": null,
         "body": null
       },
@@ -4996,7 +5144,7 @@
       ],
       "request": {
         "method": "GET",
-        "url": "https://app.example/send?a=new&b=on&c=m&d=7&e=&f=old",
+        "url": "https://app.example/send?a=new&b=true&c=m&d=7&e=&f=old",
         "content_type": null,
         "body": null
       },

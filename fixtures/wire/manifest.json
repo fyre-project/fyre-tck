@@ -14,12 +14,12 @@
       "sha256": "15be9e3ec876af3d47cb9128f92444fe17968e2c5106fcffda1e4eb2676f9e53"
     },
     {
-      "name": "control_states_all_8_tags",
-      "bin": "control_states_all_8_tags.bin",
-      "json": "control_states_all_8_tags.json",
+      "name": "control_states_all_9_tags",
+      "bin": "control_states_all_9_tags.bin",
+      "json": "control_states_all_9_tags.json",
       "record_kind": "ControlStateBundle",
-      "byte_length": 186,
-      "sha256": "bd7b498b98325a75f897ef7d900a95aff2beffad08ace3b44454a282045ccd5d"
+      "byte_length": 215,
+      "sha256": "7e145b9df5dbaa04f1b8069f1893376faa9a43203c70bbe178faa0c61d45e401"
     },
     {
       "name": "render_commit_basic",
@@ -76,12 +76,12 @@
       "sha256": "f668af852309386dc3eab1d0834cb0fcc7e7dfd6dd49d35a2abd45da02276415"
     },
     {
-      "name": "input_events_all_7_tags",
-      "bin": "input_events_all_7_tags.bin",
-      "json": "input_events_all_7_tags.json",
+      "name": "input_events_all_8_tags",
+      "bin": "input_events_all_8_tags.bin",
+      "json": "input_events_all_8_tags.json",
       "record_kind": "InputEventBundle",
-      "byte_length": 193,
-      "sha256": "6fa13cce1f8cd667c1d7d9f66147daa8f336f27e21718ad41aa9ce1964ee053e"
+      "byte_length": 250,
+      "sha256": "94c8d51409523c10bac8096138154d124cf15dfb55fa43e8aa6e0e527a4eba0a"
     },
     {
       "name": "input_events_text_editing",
@@ -427,8 +427,8 @@
       "bin": "dialect_manifest_basic.bin",
       "json": "dialect_manifest_basic.json",
       "record_kind": "DialectManifest",
-      "byte_length": 3202,
-      "sha256": "f7068e5c1dc091e2f054d1d036deeff529a08c44089afc41c5235091ec05fd9a"
+      "byte_length": 3314,
+      "sha256": "769556284fb923a485b4de361474e7c0700513efdf935571d62512439d8badd8"
     }
   ],
   "invalid": [
@@ -455,15 +455,15 @@
       "sha256": "82d41b33bcfc21d07ec26414ce1e82eead32300a028d9d1ade963be94263a5f2"
     },
     {
-      "name": "invalid_input_tag_7_attribute_mutation",
-      "bin": "invalid_input_tag_7_attribute_mutation.bin",
+      "name": "invalid_input_tag_8_attribute_mutation",
+      "bin": "invalid_input_tag_8_attribute_mutation.bin",
       "record_kind": "InputEvent",
       "expected_errors": [
         "InvalidTag"
       ],
-      "reason": "InputEvent tag 7 (two-way AttributeMutation) is forbidden; only tags 0..6 are valid.",
+      "reason": "InputEvent tag 8 is unknown; only tags 0..7 are valid, and none of them changes an attribute.",
       "byte_length": 33,
-      "sha256": "b6f49ed3bb056386d125533a39a3fb3c84a2f8c51627dcac33a6e43130a73524"
+      "sha256": "ca5a1628774f1e1473dc7e5be34ffdfe6f7ef857506016266c4252a0285dde28"
     },
     {
       "name": "invalid_open_url_target",
@@ -550,8 +550,8 @@
         "InvalidTag"
       ],
       "reason": "The state 12 of an attribute is unknown; only 0 (disabled) to 11 (seconds) are valid.",
-      "byte_length": 639,
-      "sha256": "1f03f940b77b305e190b4d7b130e40ccde119f80e13e4a9448a166b9ae25a004"
+      "byte_length": 644,
+      "sha256": "4d85f6f80a10394f2055c9b338f46a90eaee60d23c3f3661441380c6c53f816d"
     },
     {
       "name": "invalid_form_role",
@@ -561,8 +561,8 @@
         "InvalidTag"
       ],
       "reason": "The form_role 4 is unknown; only 0 (none), 1 (form), 2 (control) and 3 (button) are valid.",
-      "byte_length": 618,
-      "sha256": "62378052ab75c127f068312cbc2b89654e13a0a1b7e065f4bb6b07df386ebbb9"
+      "byte_length": 623,
+      "sha256": "f1b87c96df531944bd6d03d5d0f385400aab0048dc36b55d261089ace8f2e836"
     },
     {
       "name": "invalid_control_state_schema",
@@ -571,9 +571,9 @@
       "expected_errors": [
         "InvalidTag"
       ],
-      "reason": "The control_state_schema 9 is unknown; only 0 (none) to 8 (files) are valid.",
-      "byte_length": 618,
-      "sha256": "97b2a3efeee7d32c40d537106321941db26a9338f1290e1c85cbfd87cc0299d8"
+      "reason": "The control_state_schema 10 is unknown; only 0 (none) to 9 (json) are valid.",
+      "byte_length": 623,
+      "sha256": "0130e50b4f947c3a275b8eb2045afa17f324e849286200136ad3a32e0b405ade"
     },
     {
       "name": "invalid_link_opens",
@@ -583,8 +583,8 @@
         "InvalidTag"
       ],
       "reason": "The link_opens 3 is unknown; only 0 (in place), 1 (push) and 2 (in the browser) are valid.",
-      "byte_length": 630,
-      "sha256": "01ea8c84f3d08ff618e3565dbf7a323bc80aec6e4bdeb96876719392c78479df"
+      "byte_length": 635,
+      "sha256": "916248d5aae86f1ea589983e64566581f991752b91df6607e1e2d55ae6ddcf09"
     },
     {
       "name": "invalid_call_response_tag_3",

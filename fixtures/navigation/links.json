@@ -44,10 +44,7 @@
     {
       "tag_name": "TextField",
       "form_role": 2,
-      "control_state_schema": 1,
-      "value_attributes": [
-        "value"
-      ]
+      "control_state_schema": 1
     }
   ],
   "scenarios_description": "Each one is about one tab, which opens `url`. The server answers every request with `vml`. The user `taps` the element `id`: the client sends `activate` for it. `stopped` says that a script of the page calls `preventDefault()` during the `click`. A script can also `click` an element. `expected` lists what happens after each step, one after the other. `page_hears` names the element that is clicked. `source` in CRANE_EVENT_NAVIGATION is the `id` of the element that `source_node_id` names, or null.",

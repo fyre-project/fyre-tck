@@ -16,10 +16,7 @@
       "tag_name": "TextField",
       "form_role": 2,
       "control_state_schema": 1,
-      "value_attributes": [
-        "value",
-        "text"
-      ],
+      "value_alias": "text",
       "state_attributes": [
         {
           "state": 2,
@@ -33,20 +30,14 @@
       "tag_name": "SecureField",
       "form_role": 2,
       "control_state_schema": 1,
-      "value_attributes": [
-        "value",
-        "text"
-      ],
+      "value_alias": "text",
       "value_is_secret": true
     },
     {
       "tag_name": "TextEditor",
       "form_role": 2,
       "control_state_schema": 1,
-      "value_attributes": [
-        "value",
-        "text"
-      ],
+      "value_alias": "text",
       "state_attributes": [
         {
           "state": 2,
@@ -60,31 +51,21 @@
       "tag_name": "Toggle",
       "form_role": 2,
       "control_state_schema": 2,
-      "value_attributes": [
-        "isOn",
-        "checked"
-      ],
-      "presence_attributes": [
-        "checked"
-      ]
+      "value_alias": "isOn"
     },
     {
       "tag_name": "Picker",
       "form_role": 2,
       "control_state_schema": 3,
-      "value_attributes": [
-        "selection",
-        "value"
-      ]
+      "value_alias": "selection"
     },
     {
       "tag_name": "List",
       "form_role": 2,
       "control_state_schema": 3,
-      "value_attributes": [
-        "selection"
-      ],
+      "value_alias": "selection",
       "form_role_attributes": [
+        "value",
         "selection"
       ]
     },
@@ -92,10 +73,9 @@
       "tag_name": "Table",
       "form_role": 2,
       "control_state_schema": 3,
-      "value_attributes": [
-        "selection"
-      ],
+      "value_alias": "selection",
       "form_role_attributes": [
+        "value",
         "selection"
       ]
     },
@@ -103,9 +83,7 @@
       "tag_name": "Slider",
       "form_role": 2,
       "control_state_schema": 4,
-      "value_attributes": [
-        "value"
-      ],
+      "value_alias": "",
       "min_attributes": [
         "min"
       ],
@@ -122,9 +100,7 @@
       "tag_name": "Stepper",
       "form_role": 2,
       "control_state_schema": 4,
-      "value_attributes": [
-        "value"
-      ],
+      "value_alias": "",
       "min_attributes": [
         "min"
       ],
@@ -139,11 +115,7 @@
       "tag_name": "DatePicker",
       "form_role": 2,
       "control_state_schema": 5,
-      "value_attributes": [
-        "selection",
-        "value",
-        "date"
-      ],
+      "value_alias": "selection",
       "default_value": "now",
       "min_attributes": [
         "min"
@@ -182,12 +154,7 @@
       "tag_name": "MultiDatePicker",
       "form_role": 2,
       "control_state_schema": 6,
-      "value_attributes": [
-        "selection",
-        "values",
-        "value",
-        "dates"
-      ],
+      "value_alias": "selection",
       "min_attributes": [
         "min"
       ],
@@ -199,11 +166,7 @@
       "tag_name": "ColorPicker",
       "form_role": 2,
       "control_state_schema": 7,
-      "value_attributes": [
-        "selection",
-        "value",
-        "color"
-      ],
+      "value_alias": "selection",
       "default_value": "#000000",
       "state_attributes": [
         {
@@ -218,7 +181,20 @@
       "tag_name": "PhotosPicker",
       "form_role": 2,
       "control_state_schema": 8,
-      "value_attributes": []
+      "value_alias": ""
+    },
+    {
+      "tag_name": "PriceRange",
+      "form_role": 2,
+      "control_state_schema": 9,
+      "value_alias": "",
+      "sends_each_member": true
+    },
+    {
+      "tag_name": "Drawing",
+      "form_role": 2,
+      "control_state_schema": 9,
+      "value_alias": ""
     },
     {
       "tag_name": "DisclosureGroup",
@@ -283,8 +259,8 @@
       "description": "`new FormData(form)` has what the form sends, without a button.",
       "note": null,
       "url": "https://app.example/page",
-      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Toggle name=\"news\"/><Toggle name=\"mail\" value=\"1\" isOn=\"true\"/><Button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</Button></WebForm>",
-      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\" value=\"cats\"/><input type=\"checkbox\" name=\"news\"/><input type=\"checkbox\" name=\"mail\" value=\"1\" checked=\"\"/><button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</button></form>",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" name=\"q\" value=\"cats\"/><Toggle name=\"news\"/><Toggle name=\"mail\" isOn=\"true\"/><Button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</Button></WebForm>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" name=\"q\" value=\"cats\"/><input type=\"checkbox\" value=\"true\" name=\"news\"/><input type=\"checkbox\" value=\"true\" name=\"mail\" checked=\"\"/><button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</button></form>",
       "needs": [
         "scripts"
       ],
@@ -296,7 +272,7 @@
         ],
         [
           "mail",
-          "1"
+          "true"
         ]
       ],
       "differs_in": {}
@@ -738,7 +714,7 @@
       "note": null,
       "url": "https://app.example/page",
       "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"q\" value=\"cats\"/><Toggle id=\"news\"/><Button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</Button></WebForm>",
-      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" value=\"cats\"/><input type=\"checkbox\" id=\"news\"/><button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</button></form>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"q\" value=\"cats\"/><input type=\"checkbox\" value=\"true\" id=\"news\"/><button id=\"save\" type=\"submit\" name=\"do\" value=\"save\">Save</button></form>",
       "needs": [
         "scripts"
       ],

@@ -5948,6 +5948,69 @@ class TestStylePolicies(unittest.TestCase):
         self.assertIn(f"{len(self.doc['cases'])} pages whose server says", readme)
 
 
+class TestStyleAddresses(unittest.TestCase):
+    def setUp(self) -> None:
+        self.doc = load_json("vss", "addresses.json")
+        self.cases = {case["id"]: case for case in self.doc["cases"]}
+
+    def model(self, case: dict[str, Any]) -> tuple[str, str | None]:
+        """The statement that the client gets (VSS 6.2), and where its address leads"""
+        root = ElementTree.fromstring(case["vml"])
+        page = [root.findtext("head/style") or "", root.find("body/Text").get("style", "")]
+        texts = [*((address, rules) for address, rules in case["stylesheets"].items()), *((None, text) for text in page)]
+        properties = {name: value for _, text in texts for name, value in re.findall(r"(--[\w-]+): (.+?);", text)}
+        stylesheet, statement = next((address, found[1]) for address, text in texts if (found := re.search(r"((?:navigationDocument|background)\(.+?\));", text)))
+        while "var(" in statement:
+            fallback = r"var\((--[\w-]+)(?:, ([^()]*\([^()]*\)))?\)"
+            statement = re.sub(fallback, lambda call: properties.get(call[1], call[2]), statement)
+        leads_to: list[str] = []
+
+        def complete(found: re.Match[str]) -> str:
+            if found[1] is None:
+                return found[0]  # Only a text
+            address = found[2]
+            if address and not address.startswith("#"):
+                whole = urljoin(stylesheet or self.doc["url"], address)
+                leads_to.append(whole.replace(" ", "%20"))
+                address = whole if stylesheet else address
+            else:
+                leads_to.append(address)
+            return found[1] + address + found[3]
+
+        statement = re.sub(r"""(\b(?:url|src)\((?:\w+: )?")([^"]*)("\))|"[^"]*"|'[^']*'""", complete, statement, flags=re.IGNORECASE)
+        return statement, leads_to[0] if leads_to else None
+
+    def test_cases_follow_the_rules(self) -> None:
+        for case in self.cases.values():
+            with self.subTest(case["id"]):
+                self.assertEqual(self.model(case), (case["expected"]["statement"], case["expected"]["leads_to"]))
+
+    def test_a_browser_has_the_same_page(self) -> None:
+        for case in self.cases.values():
+            with self.subTest(case["id"]):
+                self.assertEqual(case["html"] is None, case["expected"]["leads_to"] is None)
+                if case["html"] is not None:
+                    self.assertEqual(case["css"].keys(), case["stylesheets"].keys())
+                    # Nothing is asked from a website that is really there.
+                    hosts = set(re.findall(r"//([\w.-]+)", json.dumps([case["html"], case["css"]])))
+                    self.assertLessEqual(hosts, {"app.example", "cdn.example"})
+        in_browsers = sum(case["html"] is not None for case in self.cases.values())
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f"{len(self.cases)} addresses in styles", readme)
+        self.assertIn(f"{in_browsers} of them also run in a browser", readme.partition("addresses in styles")[2][:600])
+
+    def test_every_rule_is_covered(self) -> None:
+        self.assertLessEqual(
+            {
+                "another_server", "own_server", "import", "import_in_a_style", "style", "style_attribute", "whole_in_a_property",
+                "part_in_a_property", "property_of_a_property", "property_of_the_element", "part_in_a_property_of_the_element",
+                "property_in_a_style", "property_in_a_style_attribute", "fallback", "place", "empty", "whole_address", "data",
+                "text_alone", "text_with_a_label", "address_in_a_text", "two_arguments",
+            },
+            self.cases.keys(),
+        )  # fmt: skip
+
+
 class TestPageCalls(unittest.TestCase):
     def setUp(self) -> None:
         self.doc = load_json("calls", "page_calls.json")

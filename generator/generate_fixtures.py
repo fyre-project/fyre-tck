@@ -4050,6 +4050,101 @@ def generate_style_policies(out_dir: Path) -> dict[str, Any]:
     return doc
 
 
+def generate_style_addresses(out_dir: Path) -> dict[str, Any]:
+    """Which address a modifier in a stylesheet, a `<style>` or a `style` attribute means (VSS 6.2)"""
+    app, cdn = "https://app.example", "https://cdn.example"
+    linked, tokens = f"{cdn}/css/app.vss", f"{app}/tokens/app.vss"
+    cases: list[dict[str, Any]] = []
+
+    def in_css(text: str) -> str:
+        """A browser has no modifiers. There, each address is the one of a background."""
+        text = re.sub(r"navigationDocument\(URL\(string: (var\(.+?\))\)\);", r"background-image: image-set(\1 1x);", text)
+        text = re.sub(r"(?:navigationDocument|background)\((.+?)\);", r"background-image: \1;", text)
+        return text.replace("URL(string: ", "url(").replace("Text {", "p {")
+
+    def add(
+        name: str, description: str, leads_to: str | None, stylesheets: dict[str, str] | None = None, style: str = "", attribute: str = "",
+        statement: str | None = None, imports: str | None = None,
+    ) -> None:  # fmt: skip
+        """Without a `statement`, the client gets the whole address. The page has a `<link>` for each stylesheet, but not for `imports`."""
+        sheets = stylesheets or {}
+
+        def page(form: str) -> str:
+            is_vml = form == "vml"
+            kind = {"type": "text/swiftui+vss"} if is_vml else {}
+            here = str if is_vml else in_css
+            head = "".join(tag("link", {"rel": "stylesheet", **kind, "href": url}) for url in sheets if url != imports)
+            head += tag("style", kind, here(style)) if style else ""
+            element = tag("Text" if is_vml else "p", {"id": "text", **({"style": here(attribute)} if attribute else {})}, "Hello")
+            return f"<vml><head>{head}</head><body>{element}</body></vml>" if is_vml else f"<!doctype html><title>A page</title>{head}{element}"
+
+        is_in_browsers = leads_to is not None
+        cases.append({
+            "id": name, "description": description, "stylesheets": sheets, "vml": page("vml"),
+            "expected": {"statement": statement or f"navigationDocument({url(leads_to)})", "leads_to": leads_to},
+            "html": page("html") if is_in_browsers else None, "css": {at: in_css(rules) for at, rules in sheets.items()} if is_in_browsers else None,
+        })  # fmt: skip
+
+    def url(text: str | None) -> str:
+        return f'URL(string: "{text}")'
+
+    def rule(address: str) -> str:
+        return f"Text {{ navigationDocument({address}); }}"
+
+    report = url("report.pdf")
+    on_cdn, on_page, as_written = f"{cdn}/css/report.pdf", f"{app}/shop/report.pdf", f"navigationDocument({report})"
+    whole, part, with_part = f"Text {{ --doc: {report}; }}", 'Text { --doc: "report.pdf"; }', rule("URL(string: var(--doc))")
+
+    add("another_server", "The stylesheet is on another server than the page, and so is what it means.", on_cdn, {linked: rule(report)})
+    add("own_server", "On the server of the page, it is relative to the stylesheet, too.", f"{app}/css/report.pdf", {f"{app}/css/app.vss": rule(report)})
+    add("from_the_root", "It starts at the root of the other server.", f"{cdn}/report.pdf", {linked: rule(url("/report.pdf"))})
+    add("without_a_scheme", "It names a server, but not how to reach it.", f"{cdn}/report.pdf", {f"{app}/app.vss": rule(url("//cdn.example/report.pdf"))})
+    add("only_a_query", "It means the stylesheet itself, with a query.", f"{linked}?page=2", {linked: rule(url("?page=2"))})
+    add("url_of_the_core", "Every dialect can write it like this.", f"{cdn}/css/logo.png", {linked: 'Text { background(url("logo.png")); }'},
+        statement=f'background(url("{cdn}/css/logo.png"))')  # fmt: skip
+    add("import", "The stylesheet that is imported counts, and not the one that imports it.", f"{cdn}/css/more/report.pdf",
+        {linked: '@import "more/app.vss";', f"{cdn}/css/more/app.vss": rule(report)}, imports=f"{cdn}/css/more/app.vss")  # fmt: skip
+    add("import_in_a_style", "The same if a `<style>` imports it.", on_cdn, {linked: rule(report)}, style=f'@import "{linked}";', imports=linked)
+    add("style", "A `<style>` belongs to the page, so the client gets what is written there.", on_page, style=rule(report), statement=as_written)
+    add("style_attribute", "And so does a `style` attribute.", on_page, attribute=f"{as_written};", statement=as_written)
+    add("whole_in_a_property", "Another stylesheet sets a custom property to the whole address. The one with the modifier counts.", on_cdn,
+        {tokens: whole, linked: rule("var(--doc)")})  # fmt: skip
+    add("part_in_a_property", "The same if the property only holds the text of the address.", on_cdn, {tokens: part, linked: with_part})
+    add("property_of_a_property", "The address comes by way of a third stylesheet, which counts no more than the first one.", on_cdn,
+        {tokens: whole, f"{app}/theme.vss": "Text { --again: var(--doc); }", linked: rule("var(--again)")})  # fmt: skip
+    add("property_of_the_element", "The element sets the property itself. The stylesheet with the modifier counts here, too.", on_cdn,
+        {linked: rule("var(--doc)")}, attribute=f"--doc: {report};")  # fmt: skip
+    add("part_in_a_property_of_the_element", "And with only the text", on_cdn, {linked: with_part}, attribute='--doc: "report.pdf";')
+    add("property_in_a_style", "The stylesheet of another server only sets the property, and a `<style>` uses it. So it means the page.", on_page,
+        {linked: whole}, style=rule("var(--doc)"), statement=as_written)  # fmt: skip
+    add("property_in_a_style_attribute", "The same in a `style` attribute", on_page, {linked: whole}, attribute="navigationDocument(var(--doc));", statement=as_written)
+    add("fallback", "What stands in for a missing property belongs to the modifier.", on_cdn, {linked: rule(f"var(--missing, {report})")})
+    add("place", "A place is always one on the page.", "#prices", {linked: rule(url("#prices"))})
+    add("empty", "An empty address stays empty.", "", {linked: rule(url(""))})
+    add("whole_address", "It needs no stylesheet, so the client gets it as it is written.", f"{cdn}/a%20report.pdf",
+        {f"{app}/app.vss": rule(url(f"{cdn}/a report.pdf"))}, statement=f"navigationDocument({url(f'{cdn}/a report.pdf')})")  # fmt: skip
+    data = "data:image/gif;base64,R0lGODlhAQABAAAAACw="
+    add("data", "The file itself is in the address.", data, {linked: rule(url(data))})
+    for name, description, argument in (
+        ("text_alone", "A text is no address, whatever it looks like.", '"/report.pdf"'),
+        ("text_with_a_label", "Not even with this label", 'url: "/report.pdf"'),
+        ("address_in_a_text", "What is written in a text is only a text.", """'URL(string: "/report.pdf")'"""),
+        ("two_arguments", "There is more in it than a text, so only the client knows what it means.", 'URL(string: "report.pdf", relativeTo: base)'),
+    ):
+        add(name, description, None, {linked: rule(argument)}, statement=f"navigationDocument({argument})")
+
+    doc = {
+        "schema_version": 1,
+        "spec_version": VSS_SPEC_VERSION,
+        "description": "Which address a modifier means, and what the engine completes before the client gets the statement (VSS Section 6.2)",
+        "url": f"{app}/shop/orders",
+        "cases_description": "`statement` is the one that the client gets for the `<Text>`, and `leads_to` is its address in the end, for one in the page after the client has read it relative to the page. It is null if there is none. `html` is the same page for a browser, and `css` its stylesheets at the same addresses. There, each modifier is a background. A `var()` cannot be inside of `url()` in a browser, so there it is in `image-set()`.",
+        "cases": cases,
+    }  # fmt: skip
+    write_json(out_dir / "vss" / "addresses.json", doc)
+    return doc
+
+
 def generate_prepared_modifiers(out_dir: Path) -> dict[str, Any]:
     names = ["scaleEffect", "rotationEffect"]
     scale, rotation = names
@@ -15739,6 +15834,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
     media_doc = generate_media_features(out_dir)
     prepared_doc = generate_prepared_modifiers(out_dir)
     policies_doc = generate_style_policies(out_dir)
+    style_addresses_doc = generate_style_addresses(out_dir)
     security_doc = generate_security_suite(out_dir)
     debug_server_doc = generate_debug_server_suite(out_dir)
     capabilities_doc = generate_capabilities_suite(out_dir)
@@ -15776,6 +15872,7 @@ def generate_all(out_dir: Path) -> dict[str, Any]:
         "media_feature_cases": len(media_doc["cases"]),
         "prepared_modifier_scenarios": len(prepared_doc["scenarios"]),
         "style_policy_cases": len(policies_doc["cases"]),
+        "style_address_cases": len(style_addresses_doc["cases"]),
         "address_cases": len(security_doc["address_cases"]),
         "debug_host_cases": len(debug_server_doc["host_cases"]),
         "debug_request_cases": len(debug_server_doc["request_cases"]),

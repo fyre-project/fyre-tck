@@ -1081,7 +1081,7 @@ class StyleModel:
         return [part.strip() for part in parts if part.strip()]
 
     def value_names(self, tag: str) -> list[str]:
-        """A form control has its value in `value` and its alias (VML 6.2). Others have the attributes of the manifest."""
+        """A form control has its value in its attribute and in the alias `value` (VML 6.2). Others name theirs."""
         return value_names(self.elements.get(tag, {}))
 
     def attribute(self, element: ElementTree.Element, name: str) -> str | None:
@@ -1522,7 +1522,7 @@ def read_text_list(text: str) -> list[str] | None:
 def value_names(spec: dict[str, Any]) -> list[str]:
     """The attributes that hold the value, the first of them counts."""
     if spec.get("form_role") == 2:
-        return ["value", *filter(None, [spec.get("value_alias")])]
+        return [*filter(None, [spec.get("value_alias")]), "value"]
     return spec.get("value_attributes", [])
 
 

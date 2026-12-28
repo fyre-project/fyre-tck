@@ -3283,7 +3283,7 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
             "To attr() and to selectors, the value and the text of a <SecureField> and a nonce do not exist. `elements` is what the manifest says about elements with a value.",
             [
                 '<SecureField id="secret" value="swordfish" text="swordfish"/>',
-                '<TextField id="public" value="swordfish"/>',
+                '<TextField id="public" text="swordfish"/>',
                 '<Text id="nonce" nonce="r4nd0m">A</Text>',
             ],
             'SecureField { tag(attr(value, "none")); tag(attr(value)); tag(attr(text, "none")); tag(attr(text)); }\n'
@@ -3292,8 +3292,8 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
             'SecureField[text^="s"] { opacity(0.1); }\n'
             "SecureField[text] { opacity(0.2); }\n"
             "SecureField:not([value]) { opacity(0.3); }\n"
-            'TextField { tag(attr(value, "none")); }\n'
-            'TextField[value^="s"] { opacity(0.1); }\n'
+            'TextField { tag(attr(text, "none")); }\n'
+            'TextField[text^="s"] { opacity(0.1); }\n'
             'Text { tag(attr(nonce, "none")); }\n'
             "Text[nonce] { opacity(0.2); }\n",
             {
@@ -3301,7 +3301,7 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
                 "public": ['tag("swordfish")', "opacity(0.1)"],
                 "nonce": ['tag("none")'],
             },
-            elements=[text_control("SecureField", ["value", "text"], True), text_control("TextField", ["value", "text"], False)],
+            elements=[text_control("SecureField", ["text", "value"], True), text_control("TextField", ["text", "value"], False)],
             expects_diagnostic=True,
         ),
         case(
@@ -3582,7 +3582,7 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
                 '<Toggle id="on" isOn="true"/>',
                 '<Toggle id="empty" isOn=""/>',
                 '<Toggle id="value" value="true"/>',
-                '<Toggle id="value_first" value="false" isOn="true"/>',
+                '<Toggle id="name_first" isOn="false" value="true"/>',
                 '<Expander id="present" open="open"/>',
             ],
             ":checked { opacity(0.2); }",
@@ -3594,7 +3594,7 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
                 "on": ["opacity(0.2)"],
                 "empty": ["opacity(0.2)"],
                 "value": ["opacity(0.2)"],
-                "value_first": [],
+                "name_first": [],
                 "present": ["opacity(0.2)"],
             },
             elements=[
@@ -9865,7 +9865,7 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         return {"tag_name": tag_name, "form_role": 2, "control_state_schema": schema, "value_alias": alias, **more}
 
     elements = [
-        # The value of a form control is in `value` and in one other word for it, if the dialect has one (VML 6.2).
+        # The value of a form control is in the attribute of the dialect, and `value` is an alias of it (VML 6.2).
         control("Toggle", 2, "isOn"),
         control("CheckBox", 2, "IsChecked"),
         # These are no form controls, so the manifest names the attribute of their value.
@@ -9948,30 +9948,30 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
     values: list[tuple[str, dict[str, Any]]] = [
         # A boolean says `true` or `false`, unless the manifest says that it only has to be there.
         ("<Toggle/>", gives(off)),
-        ('<Toggle value="true"/>', gives(on)),
-        ('<Toggle value="1"/>', gives(on)),
-        ('<Toggle value="True"/>', gives(on)),
-        ('<Toggle value="false"/>', gives(off)),
-        ('<Toggle value="0"/>', gives(off)),
-        ('<Toggle value="False"/>', gives(off)),
-        # Without a value, it is true, and nobody is warned.
-        ("<Toggle value/>", gives(on)),
-        ('<Toggle value=""/>', gives(on)),
-        ('<Toggle value="value"/>', gives(off, warning("Toggle", "value", "value", "false"))),
-        ('<Toggle value="TRUE"/>', gives(off, warning("Toggle", "value", "TRUE", "false"))),
-        ('<Toggle id="wifi" value="yes"/>', gives(off, warning("Toggle", "wifi", "value", "yes", "false"))),
-        # The alias does all that `value` does.
         ('<Toggle isOn="true"/>', gives(on)),
+        ('<Toggle isOn="1"/>', gives(on)),
+        ('<Toggle isOn="True"/>', gives(on)),
         ('<Toggle isOn="false"/>', gives(off)),
+        ('<Toggle isOn="0"/>', gives(off)),
+        ('<Toggle isOn="False"/>', gives(off)),
+        # Without a value, it is true, and nobody is warned.
         ("<Toggle isOn/>", gives(on)),
-        ('<Toggle isOn="yes"/>', gives(off, warning("Toggle", "isOn", "yes", "false"))),
+        ('<Toggle isOn=""/>', gives(on)),
+        ('<Toggle isOn="isOn"/>', gives(off, warning("Toggle", "isOn", "isOn", "false"))),
+        ('<Toggle isOn="TRUE"/>', gives(off, warning("Toggle", "isOn", "TRUE", "false"))),
+        ('<Toggle id="wifi" isOn="yes"/>', gives(off, warning("Toggle", "wifi", "isOn", "yes", "false"))),
         ("<CheckBox IsChecked/>", gives(on)),
         ('<CheckBox IsChecked=""/>', gives(on)),
+        # The alias `value` does all that the attribute does.
+        ('<Toggle value="true"/>', gives(on)),
+        ('<Toggle value="false"/>', gives(off)),
+        ("<Toggle value/>", gives(on)),
+        ('<Toggle value="yes"/>', gives(off, warning("Toggle", "value", "yes", "false"))),
         ("<CheckBox value/>", gives(on)),
-        # `value` counts before the alias, also if it cannot be read.
-        ('<Toggle value="false" isOn="true"/>', gives(off)),
-        ('<Toggle isOn="false" value="true"/>', gives(on)),
-        ('<Toggle value="yes" isOn="true"/>', gives(off, warning("Toggle", "value", "yes", "false"))),
+        # The attribute counts before the alias, also if it cannot be read.
+        ('<Toggle isOn="false" value="true"/>', gives(off)),
+        ('<Toggle value="false" isOn="true"/>', gives(on)),
+        ('<Toggle isOn="yes" value="true"/>', gives(off, warning("Toggle", "isOn", "yes", "false"))),
         # Only these two words say the value of a control.
         ("<Toggle checked/>", gives(off)),
         # What is no control can have an attribute that only has to be there, if the manifest says so.
@@ -9987,18 +9987,19 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<Section isExpanded=""/>', gives(on)),
         # Everything can be a text.
         ("<TextField/>", gives(typed(""))),
-        ("<TextField value/>", gives(typed(""))),
+        ("<TextField text/>", gives(typed(""))),
         ('<TextField text="Ada"/>', gives(typed("Ada"))),
-        ('<TextField value="" text="Ada"/>', gives(typed(""))),
-        ('<TextField text="Ada" value="Grace"/>', gives(typed("Grace"))),
-        ('<TextField value=" NaN "/>', gives(typed(" NaN "))),
-        ("<TextField value='[\"a\"]'/>", gives(typed('["a"]'))),
+        ('<TextField value="Ada"/>', gives(typed("Ada"))),
+        ('<TextField text="" value="Ada"/>', gives(typed(""))),
+        ('<TextField value="Ada" text="Grace"/>', gives(typed("Grace"))),
+        ('<TextField text=" NaN "/>', gives(typed(" NaN "))),
+        ("<TextField text='[\"a\"]'/>", gives(typed('["a"]'))),
         # A JSON list of texts is a list. Everything else is one text, or texts between commas if several can be chosen.
         ("<List/>", gives(chosen())),
         ('<List selection=""/>', gives(chosen())),
         ('<List selection="inbox"/>', gives(chosen("inbox"))),
         ('<List value="inbox"/>', gives(chosen("inbox"))),
-        ('<List selection="inbox" value="archive"/>', gives(chosen("archive"))),
+        ('<List selection="inbox" value="archive"/>', gives(chosen("inbox"))),
         ('<List selection="inbox, archive"/>', gives(chosen("inbox, archive"))),
         # `multiple` says nothing about a selection, unless the manifest names an attribute for it.
         ('<List selection="inbox, archive" multiple=""/>', gives(chosen("inbox, archive"))),
@@ -10047,7 +10048,7 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<RatingControl Value="0"/>', gives(number(0.0))),
         ('<RatingControl Value="good"/>', gives(number(3.0), warning("RatingControl", "Value", "good", "3"))),
         ('<RatingControl value="4"/>', gives(number(4.0))),
-        ('<RatingControl Value="2" value="1"/>', gives(number(1.0))),
+        ('<RatingControl Value="2" value="1"/>', gives(number(2.0))),
         # A date is a day, with or without a time.
         # A number is never outside of its range. No attribute holds both ends of it, because that would be code of a language.
         ('<Slider value="12" min="0" max="10"/>', gives(number(10.0, 0.0, 10.0))),
@@ -10182,12 +10183,12 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
     refused = [
         {
             "id": "a_control_that_names_its_value_attributes",
-            "description": "The value of a form control is in `value`. Its other word for it is its `value_alias`.",
+            "description": "A form control names no attributes for its value. Its `value_alias` is the attribute that `value` is an alias of.",
             "element": {"tag_name": "Toggle", "form_role": 2, "control_state_schema": 2, "value_attributes": ["isOn"]},
         },
         {
             "id": "value_as_the_alias",
-            "description": "`value` is not a second word for itself.",
+            "description": "`value` is no alias of itself.",
             "element": control("Field", 1, "value"),
         },
         {
@@ -10399,19 +10400,19 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
             "id": "the_next_attribute_holds_the_value",
             "description": "A wrong attribute only matters while it counts.",
             "steps": [
-                loads('<Toggle value="true" isOn="yes"/>', gives(on)),
-                page_removes("value", gives(off, says_yes)),
-                page_sets("value", "true", gives(on)),
+                loads('<Toggle isOn="true" value="yes"/>', gives(on)),
+                page_removes("isOn", gives(off, warning("Toggle", "value", "yes", "false"))),
+                page_sets("isOn", "true", gives(on)),
             ],
         },
         {
-            "id": "value_counts_before_the_alias",
-            "description": "While `value` is there, a change of the alias changes nothing.",
+            "id": "the_attribute_counts_before_the_alias",
+            "description": "While the attribute is there, a change of the alias `value` changes nothing.",
             "steps": [
-                loads('<Toggle isOn="true"/>', gives(on)),
-                page_sets("value", "false", gives(off)),
-                page_sets("isOn", "true", gives(off)),
-                page_removes("value", gives(on)),
+                loads('<Toggle value="true"/>', gives(on)),
+                page_sets("isOn", "false", gives(off)),
+                page_sets("value", "true", gives(off)),
+                page_removes("isOn", gives(on)),
             ],
         },
         {

@@ -427,8 +427,8 @@
       "bin": "dialect_manifest_basic.bin",
       "json": "dialect_manifest_basic.json",
       "record_kind": "DialectManifest",
-      "byte_length": 3274,
-      "sha256": "1649dd06d872781033348fabe071b2a966337d3993c410506b1928b35add25ca"
+      "byte_length": 3202,
+      "sha256": "f7068e5c1dc091e2f054d1d036deeff529a08c44089afc41c5235091ec05fd9a"
     }
   ],
   "invalid": [
@@ -583,8 +583,8 @@
         "InvalidTag"
       ],
       "reason": "The link_opens 3 is unknown; only 0 (in place), 1 (push) and 2 (in the browser) are valid.",
-      "byte_length": 623,
-      "sha256": "dff38e977a5012f54b8a5c262f2de8546c9f3604cdca8d11a2cb457108d9b72b"
+      "byte_length": 630,
+      "sha256": "01ea8c84f3d08ff618e3565dbf7a323bc80aec6e4bdeb96876719392c78479df"
     },
     {
       "name": "invalid_call_response_tag_3",

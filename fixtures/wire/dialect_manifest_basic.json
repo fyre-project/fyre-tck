@@ -40,8 +40,7 @@
     {
       "tag_name": "Link",
       "observed_attributes": [
-        "destination",
-        "href"
+        "destination"
       ],
       "form_role": 0,
       "form_role_attributes": [],
@@ -57,8 +56,7 @@
       "default_max": null,
       "state_attributes": [],
       "link_attributes": [
-        "destination",
-        "href"
+        "destination"
       ],
       "link_opens": 2,
       "selection_start_attribute": "",
@@ -638,10 +636,7 @@
       "observed_attributes": [],
       "form_role": 2,
       "form_role_attributes": [
-        "selection",
-        "selectionMode",
-        "allowsMultipleSelection",
-        "multiple"
+        "selection"
       ],
       "control_state_schema": 3,
       "value_attributes": [
@@ -740,6 +735,6 @@
       "value": "Use at least {minlength} characters. There are only {length}."
     }
   ],
-  "byte_length": 3274,
-  "sha256": "1649dd06d872781033348fabe071b2a966337d3993c410506b1928b35add25ca"
+  "byte_length": 3202,
+  "sha256": "f7068e5c1dc091e2f054d1d036deeff529a08c44089afc41c5235091ec05fd9a"
 }

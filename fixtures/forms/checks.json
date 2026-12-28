@@ -85,18 +85,7 @@
         "selection"
       ],
       "form_role_attributes": [
-        "selection",
-        "selectionMode",
-        "allowsMultipleSelection",
-        "multiple"
-      ],
-      "state_attributes": [
-        {
-          "state": 5,
-          "state_name": "multiple",
-          "name": "multiple",
-          "value": null
-        }
+        "selection"
       ]
     },
     {
@@ -107,18 +96,7 @@
         "selection"
       ],
       "form_role_attributes": [
-        "selection",
-        "selectionMode",
-        "allowsMultipleSelection",
-        "multiple"
-      ],
-      "state_attributes": [
-        {
-          "state": 5,
-          "state_name": "multiple",
-          "name": "multiple",
-          "value": null
-        }
+        "selection"
       ]
     },
     {

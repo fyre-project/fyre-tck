@@ -2,7 +2,7 @@
   "schema_version": 1,
   "spec_version": "2.0.0",
   "description": "What a tap on a link does, also if a script of the page stops the `click` and opens the next page itself (SPEC.md Section 9.1).",
-  "elements_description": "What the client has told the engine about its elements. `HyperlinkButton` stands for a toolkit with only one element for links, and the others are of SwiftUI.",
+  "elements_description": "What the client has told the engine about its elements. `HyperlinkButton` stands for a toolkit with only one element for links, `Anchor` for one with two names for an address, and the others are of SwiftUI.",
   "elements": [
     {
       "tag_name": "NavigationLink",
@@ -14,7 +14,14 @@
     {
       "tag_name": "Link",
       "link_attributes": [
-        "destination",
+        "destination"
+      ],
+      "link_opens": 2
+    },
+    {
+      "tag_name": "Anchor",
+      "link_attributes": [
+        "to",
         "href"
       ],
       "link_opens": 2
@@ -497,7 +504,7 @@
       "id": "the_first_attribute_that_is_not_blank",
       "description": "It has the address. A link without an address leads nowhere.",
       "url": "https://app.example/mail",
-      "vml": "<vml><body><ScrollView><Link id=\"help\" destination=\" \" href=\"/help\">A link</Link><Link id=\"nothing\" destination=\"\">A link</Link></ScrollView></body></vml>",
+      "vml": "<vml><body><ScrollView><Anchor id=\"help\" to=\" \" href=\"/help\">A link</Anchor><Link id=\"nothing\" destination=\"\">A link</Link></ScrollView></body></vml>",
       "steps": [
         {
           "user": "taps",

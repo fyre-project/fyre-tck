@@ -42,19 +42,20 @@
       "control_state_schema": 3,
       "value_attributes": [
         "selection"
+      ]
+    },
+    {
+      "tag_name": "OrderList",
+      "control_state_schema": 3,
+      "value_attributes": [
+        "selection"
       ],
       "state_attributes": [
         {
           "state": 5,
           "state_name": "multiple",
-          "name": "multiple",
-          "value": null
-        },
-        {
-          "state": 5,
-          "state_name": "multiple",
-          "name": "allowsMultipleSelection",
-          "value": "true"
+          "name": "SelectionMode",
+          "value": "Multiple"
         }
       ]
     },
@@ -650,6 +651,18 @@
         "control_state": {
           "kind": "selection",
           "values": [
+            "inbox, archive"
+          ]
+        },
+        "warnings": []
+      }
+    },
+    {
+      "vml": "<OrderList selection=\"inbox, archive\" SelectionMode=\"Multiple\"/>",
+      "expected": {
+        "control_state": {
+          "kind": "selection",
+          "values": [
             "inbox",
             "archive"
           ]
@@ -658,13 +671,12 @@
       }
     },
     {
-      "vml": "<List selection=\"inbox, archive\" allowsMultipleSelection/>",
+      "vml": "<OrderList selection=\"inbox, archive\" SelectionMode=\"Single\"/>",
       "expected": {
         "control_state": {
           "kind": "selection",
           "values": [
-            "inbox",
-            "archive"
+            "inbox, archive"
           ]
         },
         "warnings": []
@@ -684,7 +696,7 @@
       }
     },
     {
-      "vml": "<List selection=' [\"a, b\", \"\"] ' multiple=\"\"/>",
+      "vml": "<List selection=' [\"a, b\", \"\"] '/>",
       "expected": {
         "control_state": {
           "kind": "selection",
@@ -2700,7 +2712,7 @@
     },
     {
       "id": "other_attributes_without_an_edit",
-      "description": "Without a value, the number follows the lowest one, and `multiple` makes a list of the text.",
+      "description": "Without a value, the number follows the lowest one, and an attribute of the manifest makes a list of the text.",
       "steps": [
         {
           "loads": "<Slider max=\"10\"/>",
@@ -2732,7 +2744,7 @@
           }
         },
         {
-          "loads": "<List selection=\"inbox, archive\"/>",
+          "loads": "<OrderList selection=\"inbox, archive\"/>",
           "expected": {
             "control_state": {
               "kind": "selection",
@@ -2745,8 +2757,8 @@
         },
         {
           "page_sets": {
-            "name": "multiple",
-            "value": ""
+            "name": "SelectionMode",
+            "value": "Multiple"
           },
           "expected": {
             "control_state": {

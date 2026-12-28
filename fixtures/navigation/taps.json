@@ -14,8 +14,7 @@
     {
       "tag_name": "Link",
       "link_attributes": [
-        "destination",
-        "href"
+        "destination"
       ],
       "link_opens": 2
     },

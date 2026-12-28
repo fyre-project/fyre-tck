@@ -3273,9 +3273,9 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
             '  background(url(attr(data-missing, "/a.png")));\n'
             "  background(src(attr(data-image)));\n"
             '  background(src(attr(data-missing, "/a.png")));\n'
-            '  background(url("/a.png"));\n'
+            '  background(url("https://app.example/a.png"));\n'
             "}\n",
-            {"text": ['background(url("/a.png"))']},
+            {"text": ['background(url("https://app.example/a.png"))']},
             expects_diagnostic=True,
         ),
         case(

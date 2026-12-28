@@ -694,11 +694,11 @@
       "id": "attr_in_an_address",
       "description": "Neither a value from attr() nor its fallback is ever part of an address, not even by way of a custom property or with a type.",
       "vml": "<VStack>\n  <Text id=\"text\" data-image=\"https://evil.example/?q=1\">A</Text>\n</VStack>\n",
-      "vss": "Text {\n  --image: attr(data-image);\n  background(url(attr(data-image)));\n  background(url(attr(data-image type(<string>), \"/a.png\")));\n  background(url(var(--image)));\n  background(url(attr(data-missing, \"/a.png\")));\n  background(src(attr(data-image)));\n  background(src(attr(data-missing, \"/a.png\")));\n  background(url(\"/a.png\"));\n}\n",
+      "vss": "Text {\n  --image: attr(data-image);\n  background(url(attr(data-image)));\n  background(url(attr(data-image type(<string>), \"/a.png\")));\n  background(url(var(--image)));\n  background(url(attr(data-missing, \"/a.png\")));\n  background(src(attr(data-image)));\n  background(src(attr(data-missing, \"/a.png\")));\n  background(url(\"https://app.example/a.png\"));\n}\n",
       "expected": {
         "resolved_styles_by_id": {
           "text": [
-            "background(url(\"/a.png\"))"
+            "background(url(\"https://app.example/a.png\"))"
           ]
         },
         "expects_diagnostic": true

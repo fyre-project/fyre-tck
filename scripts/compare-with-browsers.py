@@ -389,6 +389,8 @@ class Browser:
     version = ""
     opens_windows = True
     runs_scripts_while_it_loads = False
+    # It scrolls to an element with `autofocus` only after it has given it the focus: Chrome at once, and Firefox in the next frame.
+    after_the_scroll_to_the_focus = "requestAnimationFrame(() => requestAnimationFrame({}))"
     process: subprocess.Popen[Any] | None = None
 
     def __init__(self, folder: Path) -> None:
@@ -644,6 +646,7 @@ class WebKit(Browser):
     name = "WebKit"
     opens_windows = False  # A web view has only one.
     runs_scripts_while_it_loads = True
+    after_the_scroll_to_the_focus = "setTimeout({})"  # It scrolls with a timer. And a view that nobody sees draws no frames.
     keys = {"Enter": ("\r", 36), "Backspace": ("\x7f", 51), "ArrowRight": ("\uf703", 124)}
     # The program must not play the alert sound of the Mac. And without the service for trackers, macOS saves no settings
     # for it in the library of the user.
@@ -1000,6 +1003,9 @@ for (const name of ["popstate", "hashchange"]) {
 STEP_RESULT = """document.readyState != "complete" ? null
   : {url: location.href, heard: JSON.parse(sessionStorage.heard), scrolled_to: Math.round(scrollY),
      focus: document.activeElement.id || null, target: document.querySelector(":target")?.id ?? null}"""
+# A browser gives the focus to an element with `autofocus` only when the page is there, and then it scrolls to it. If the first step came
+# before that, the browser would undo it.
+HAS_BEGUN = "document.readyState == 'complete' && (!document.querySelector('[autofocus]') || window.kit_has_shown_focus == true)"
 SHOWS_FOCUS = "(box => box.top >= 0 && box.bottom <= innerHeight)(document.activeElement.getBoundingClientRect())"
 
 
@@ -1007,8 +1013,11 @@ def take_steps(browser: Browser, site: Site, scenario: dict[str, Any]) -> list[s
     """What the page hears of each step, and what is on the screen then."""
     browser.new_page()
     site.expect(None)
+    after_the_scroll = browser.after_the_scroll_to_the_focus.format("() => { window.kit_has_shown_focus = true; }")
+    scripts = f"{STEP_RECORDER}addEventListener('focusin', () => {{ {after_the_scroll}; }}, true);"
+
     def page(html: str) -> Response:
-        content = f"<!doctype html><title>A page</title><style>body {{ margin: 0 }}</style><script>{STEP_RECORDER}</script>{html}"
+        content = f"<!doctype html><title>A page</title><style>body {{ margin: 0 }}</style><script>{scripts}</script>{html}"
         # The browser may keep the page, but it has to ask for a new one.
         return Response(content.encode(), {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache"})
 
@@ -1018,7 +1027,7 @@ def take_steps(browser: Browser, site: Site, scenario: dict[str, Any]) -> list[s
         if path.startswith("/other"):
             site.pages[path] = page(scenario["other"]["html"])
     browser.open(scenario["url"].replace(APP, site.origin))
-    wait_for("the page", lambda: try_to_ask(browser, STEP_RESULT))
+    wait_for("the page and its focus", lambda: try_to_ask(browser, HAS_BEGUN))
     lines, url = [], scenario["url"]
     for number, step in enumerate(scenario["steps"], 1):
         browser.evaluate("void (sessionStorage.heard = '[]')")

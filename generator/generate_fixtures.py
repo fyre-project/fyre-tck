@@ -168,6 +168,9 @@ class WireEncoder:
         elif tag_name == "color":
             self.write_u8(7)
             self.write_str(cs["value"])
+        elif tag_name == "json":
+            self.write_u8(8)
+            self.write_str(cs["value"])
         else:
             raise ValueError(f"Unknown ControlState kind: {tag_name}")
 
@@ -309,8 +312,11 @@ class WireEncoder:
             self.write_str(ev["name"])
             self.write_opt_str(ev["detail_json"])
             self.write_bool(ev["is_from_user"])
+        elif tag == 7:  # set_validity
+            self.write_u64(ev["node_id"])
+            self.write_opt_str(ev["message"])
         else:
-            raise ValueError(f"Unsupported InputEvent tag (only 0..6 allowed): {tag}")
+            raise ValueError(f"Unsupported InputEvent tag (only 0..7 allowed): {tag}")
 
     def write_navigation_event(self, ev: dict[str, Any]) -> None:
         self.write_u64(ev["tab_id"])
@@ -544,10 +550,12 @@ class WireEncoder:
         self.write_u8(spec.get("form_role", 0))
         self.write_str_list(spec.get("form_role_attributes", []))
         self.write_u8(spec.get("control_state_schema", 0))
+        self.write_str(spec.get("value_alias", ""))
         self.write_str_list(spec.get("value_attributes", []))
         self.write_str_list(spec.get("presence_attributes", []))
         self.write_opt_str(spec.get("default_value"))
         self.write_bool(bool(spec.get("value_is_secret", False)))
+        self.write_bool(bool(spec.get("sends_each_member", False)))
         self.write_str_list(spec.get("min_attributes", []))
         self.write_str_list(spec.get("max_attributes", []))
         self.write_str_list(spec.get("step_attributes", []))
@@ -742,7 +750,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
     ])
     add_valid("subtree_node", "SubtreeNode", encode(WireEncoder.write_subtree_node, subtree), subtree)
 
-    add_bundle("control_states_all_8_tags", "ControlState", WireEncoder.write_control_state, [
+    add_bundle("control_states_all_9_tags", "ControlState", WireEncoder.write_control_state, [
         {"tag": 0, "kind": "none"},
         {"tag": 1, "kind": "text", "value": "Fyre 🚀", "selection_start": 5, "selection_end": 7},
         {"tag": 2, "kind": "checked", "value": True},
@@ -751,6 +759,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         {"tag": 5, "kind": "date", "value": "2026-12-24T18:30:00Z"},
         {"tag": 6, "kind": "multi_date", "values": ["2026-12-24", "2026-12-31"]},
         {"tag": 7, "kind": "color", "value": "#FF9500"},
+        {"tag": 8, "kind": "json", "value": '{"low":20,"high":80}'},
     ])
 
     # -----------------------------------------------------------------------
@@ -1020,7 +1029,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         return {"kind": "text", "value": value, "selection_start": end, "selection_end": end}
 
     add_bundle(
-        "input_events_all_7_tags",
+        "input_events_all_8_tags",
         "InputEvent",
         WireEncoder.write_input_event,
         [
@@ -1054,9 +1063,11 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 "detail_json": '{"reason":"escape"}',
                 "is_from_user": True,
             },
+            # A control says itself that what the user has entered is wrong
+            {"tag": 7, "kind": "set_validity", "node_id": 4, "message": "The lower price is above the upper one."},
         ],
-        allowed_tags=[0, 1, 2, 3, 4, 5, 6],
-        forbidden_tags=[7],
+        allowed_tags=[0, 1, 2, 3, 4, 5, 6, 7],
+        forbidden_tags=[8],
     )
 
     def edit(value: str, revision: int, is_final: bool) -> dict[str, Any]:
@@ -1522,10 +1533,12 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             "form_role": 0,
             "form_role_attributes": [],
             "control_state_schema": 0,
+            "value_alias": "",
             "value_attributes": [],
             "presence_attributes": [],
             "default_value": None,
             "value_is_secret": False,
+            "sends_each_member": False,
             "min_attributes": [],
             "max_attributes": [],
             "step_attributes": [],
@@ -1573,7 +1586,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 observed_attributes=["placeholder", "disabled"],
                 form_role=2,
                 control_state_schema=1,
-                value_attributes=["value", "text"],
+                value_alias="text",
                 state_attributes=[
                     state_attribute("required", "required"),
                     state_attribute("multiline", "axis", "vertical"),
@@ -1594,7 +1607,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 observed_attributes=["placeholder", "disabled"],
                 form_role=2,
                 control_state_schema=1,
-                value_attributes=["value", "text"],
+                value_alias="text",
                 value_is_secret=True,
                 default_aria_role="textbox",
                 js_properties=["value"],
@@ -1604,7 +1617,6 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 observed_attributes=["min", "max", "step", "disabled"],
                 form_role=2,
                 control_state_schema=4,
-                value_attributes=["value"],
                 # `in="0...100"` holds both ends
                 min_attributes=["min", "Minimum"],
                 max_attributes=["max", "Maximum"],
@@ -1636,17 +1648,17 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                     state_attribute("selected", "IsSelected"),
                 ],
             ),
-            # `isOn` has to say `true`, but `checked` only has to be there
             definition(
                 "Toggle",
                 form_role=2,
                 control_state_schema=2,
-                value_attributes=["isOn", "checked"],
-                presence_attributes=["checked"],
+                value_alias="isOn",
                 default_aria_role="switch",
             ),
             # It is open as long as the page does not say anything else
             definition("Section", control_state_schema=2, value_attributes=["isExpanded"], default_value="true"),
+            # A control of an app with a value of its own, which a form sends member by member
+            definition("PriceRange", form_role=2, control_state_schema=9, sends_each_member=True),
             definition("WebForm", form_role=1),
             definition("Button", form_role=3, default_aria_role="button"),
             definition("NavigationLink", link_attributes=["destination"], link_opens=1, default_aria_role="link", dispatched_events=["click"]),
@@ -1655,7 +1667,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 "TextEditor",
                 form_role=2,
                 control_state_schema=1,
-                value_attributes=["value"],
+                value_alias="text",
                 state_attributes=[state_attribute("multiline", "")],
             ),
             # Without a value, it has the moment when it came into the page
@@ -1663,7 +1675,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 "DatePicker",
                 form_role=2,
                 control_state_schema=5,
-                value_attributes=["selection"],
+                value_alias="selection",
                 default_value="now",
                 state_attributes=[
                     state_attribute("day_only", "displayedComponents", "date"),
@@ -1677,7 +1689,7 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
                 "ColorPicker",
                 form_role=2,
                 control_state_schema=7,
-                value_attributes=["selection"],
+                value_alias="selection",
                 default_value="#000000",
                 state_attributes=[state_attribute("opaque", "supportsOpacity", "false")],
             ),
@@ -1685,9 +1697,9 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
             definition(
                 "List",
                 form_role=2,
-                form_role_attributes=["selection"],
+                form_role_attributes=["value", "selection"],
                 control_state_schema=3,
-                value_attributes=["selection"],
+                value_alias="selection",
                 default_aria_role="list",
             ),
             # The user chooses files with it, and it needs no modifier for that. Its files are in no ControlState
@@ -1772,16 +1784,16 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
     )
 
     enc = WireEncoder()
-    enc.write_u8(7)  # Forbidden legacy tag 7 (AttributeMutation)
+    enc.write_u8(8)  # There is no event that changes an attribute
     enc.write_u64(10)
     enc.write_str("isPresented")
     enc.write_str("false")
     add_invalid(
-        "invalid_input_tag_7_attribute_mutation",
+        "invalid_input_tag_8_attribute_mutation",
         "InputEvent",
         enc.to_bytes(),
         ["InvalidTag"],
-        "InputEvent tag 7 (two-way AttributeMutation) is forbidden; only tags 0..6 are valid.",
+        "InputEvent tag 8 is unknown; only tags 0..7 are valid, and none of them changes an attribute.",
     )
 
     add_invalid(
@@ -1868,10 +1880,10 @@ def generate_wire_suite(out_dir: Path) -> dict[str, Any]:
         "DialectManifest",
         encode(
             WireEncoder.write_dialect_manifest,
-            {**manifest_record, "elements": [definition("TextBox", form_role=2, control_state_schema=9)]},
+            {**manifest_record, "elements": [definition("TextBox", form_role=2, control_state_schema=10)]},
         ),
         ["InvalidTag"],
-        "The control_state_schema 9 is unknown; only 0 (none) to 8 (files) are valid.",
+        "The control_state_schema 10 is unknown; only 0 (none) to 9 (json) are valid.",
     )
 
     add_invalid(
@@ -2816,7 +2828,7 @@ def generate_store_suite(out_dir: Path) -> dict[str, Any]:
                 "invariants_after_local_edits": {
                     "dom_attributes_unchanged": {"value": "initial", "data-open": "false"},
                     "emitted_input_event_tags": [1, 1],
-                    "forbidden_input_event_tags": [7],
+                    "forbidden_input_event_tags": [8],
                 },
                 "reconciliation_steps": [
                     {
@@ -2909,22 +2921,21 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
 
     form_elements = [
         {"tag_name": "WebForm", "form_role": 1},
-        {**text_control("TextField", ["value", "text"], False), "form_role": 2},
-        {"tag_name": "Toggle", "form_role": 2, "control_state_schema": 2, "value_attributes": ["isOn"]},
+        {"tag_name": "TextField", "form_role": 2, "control_state_schema": 1, "value_alias": "text"},
+        {"tag_name": "Toggle", "form_role": 2, "control_state_schema": 2, "value_alias": "isOn"},
         {
             "tag_name": "Slider",
             "form_role": 2,
             "control_state_schema": 4,
-            "value_attributes": ["value"],
             "min_attributes": ["min"],
             "max_attributes": ["max"],
         },
         {
             "tag_name": "List",
             "form_role": 2,
-            "form_role_attributes": ["selection"],
+            "form_role_attributes": ["value", "selection"],
             "control_state_schema": 3,
-            "value_attributes": ["selection"],
+            "value_alias": "selection",
         },
         {"tag_name": "Button", "form_role": 3},
     ]
@@ -3401,8 +3412,10 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
                     "state_attributes": [state_attribute("checked", "IsChecked"), state_attribute("selected", "IsSelected")],
                 },
                 {
-                    **text_control("TextBox", ["Text"], False),
+                    "tag_name": "TextBox",
                     "form_role": 2,
+                    "control_state_schema": 1,
+                    "value_alias": "Text",
                     "state_attributes": [
                         state_attribute("placeholder", "PlaceholderText"),
                         state_attribute("required", "IsRequired"),
@@ -3556,7 +3569,7 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
         ),
         case(
             "checked_follows_the_value",
-            "`:checked` matches a control whose value is true. The manifest says which value counts without an attribute, and instead of one that cannot be read. It also says that `checked` only has to be there. Without a value, a boolean is true (VML 3.4).",
+            "`:checked` matches a control whose value is true. The manifest says which value counts without an attribute, and instead of one that cannot be read. For an element that is no form control, it can also say that an attribute only has to be there. Without a value, a boolean is true (VML 3.4).",
             [
                 '<Section id="open"/>',
                 '<Section id="closed" isExpanded="false"/>',
@@ -3564,7 +3577,9 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
                 '<Toggle id="off"/>',
                 '<Toggle id="on" isOn="true"/>',
                 '<Toggle id="empty" isOn=""/>',
-                '<Toggle id="present" checked=""/>',
+                '<Toggle id="value" value="true"/>',
+                '<Toggle id="value_first" value="false" isOn="true"/>',
+                '<Expander id="present" open="open"/>',
             ],
             ":checked { opacity(0.2); }",
             {
@@ -3574,16 +3589,14 @@ def generate_attr_and_order_cases() -> list[dict[str, Any]]:
                 "off": [],
                 "on": ["opacity(0.2)"],
                 "empty": ["opacity(0.2)"],
+                "value": ["opacity(0.2)"],
+                "value_first": [],
                 "present": ["opacity(0.2)"],
             },
             elements=[
                 {"tag_name": "Section", "control_state_schema": 2, "value_attributes": ["isExpanded"], "default_value": "true"},
-                {
-                    "tag_name": "Toggle",
-                    "control_state_schema": 2,
-                    "value_attributes": ["isOn", "checked"],
-                    "presence_attributes": ["checked"],
-                },
+                {"tag_name": "Toggle", "form_role": 2, "control_state_schema": 2, "value_alias": "isOn"},
+                {"tag_name": "Expander", "control_state_schema": 2, "value_attributes": ["open"], "presence_attributes": ["open"]},
             ],
         ),
         {
@@ -4989,9 +5002,9 @@ def generate_unidirectional_suite(out_dir: Path) -> dict[str, Any]:
                 "reason": "Legacy $-prefixed two-way binding syntax ($query) is forbidden; use one-way attr(query) + input/change event.",
             },
             {
-                "id": "no-input-event-tag-7",
-                "pattern": r"input_event_tag\s*=\s*7\b",
-                "reason": "InputEvent tags are strictly 0..6; tag 7 MUST be rejected as InvalidTag.",
+                "id": "no-input-event-tag-8",
+                "pattern": r"input_event_tag\s*=\s*8\b",
+                "reason": "InputEvent tags are strictly 0..7, and none of them changes an attribute. Every other one MUST be rejected as InvalidTag.",
             },
         ],
     }
@@ -7202,7 +7215,7 @@ def generate_links_suite(out_dir: Path) -> dict[str, Any]:
             {"tag_name": "HyperlinkButton", "link_attributes": ["NavigateUri"], "link_opens": 0},
             {"tag_name": "WebForm", "form_role": 1},
             {"tag_name": "Button", "form_role": 3},
-            {"tag_name": "TextField", "form_role": 2, "control_state_schema": 1, "value_attributes": ["value"]},
+            {"tag_name": "TextField", "form_role": 2, "control_state_schema": 1},
         ],
         "scenarios_description": "Each one is about one tab, which opens `url`. The server answers every request with `vml`. The user `taps` the element `id`: the client sends `activate` for it. `stopped` says that a script of the page calls `preventDefault()` during the `click`. A script can also `click` an element. `expected` lists what happens after each step, one after the other. `page_hears` names the element that is clicked. `source` in CRANE_EVENT_NAVIGATION is the `id` of the element that `source_node_id` names, or null.",
         "scenarios": scenarios,
@@ -7508,7 +7521,7 @@ def generate_loading_suite(out_dir: Path) -> dict[str, Any]:
             {"tag_name": "HyperlinkButton", "link_attributes": ["NavigateUri"], "link_opens": 0},
             {"tag_name": "WebForm", "form_role": 1},
             {"tag_name": "Button", "form_role": 3},
-            {"tag_name": "TextField", "form_role": 2, "control_state_schema": 1, "value_attributes": ["value"]},
+            {"tag_name": "TextField", "form_role": 2, "control_state_schema": 1},
         ],
         "vml_description": "The page that the server sends for every address",
         "vml": vml,
@@ -7851,7 +7864,7 @@ const push = path => { history.pushState(null, "", path); note("pushed"); };"""
             {"tag_name": "HyperlinkButton", "link_attributes": ["NavigateUri"], "link_opens": 0},
             {"tag_name": "WebForm", "form_role": 1},
             {"tag_name": "Button", "form_role": 3},
-            {"tag_name": "TextField", "form_role": 2, "control_state_schema": 1, "value_attributes": ["value"]},
+            {"tag_name": "TextField", "form_role": 2, "control_state_schema": 1},
         ],
         "vml_description": "The page that the server sends for every address",
         "vml": vml,
@@ -8155,9 +8168,9 @@ def generate_restart_suite(out_dir: Path) -> dict[str, Any]:
         "sites": [app, "https://shop.example"],
         "elements": [
             {"tag_name": "WebForm", "form_role": 1},
-            {"tag_name": "TextField", "form_role": 2, "control_state_schema": 1, "value_attributes": ["value"]},
-            {"tag_name": "SecureField", "form_role": 2, "control_state_schema": 1, "value_attributes": ["value"], "value_is_secret": True},
-            {"tag_name": "Toggle", "form_role": 2, "control_state_schema": 2, "value_attributes": ["isOn"]},
+            {"tag_name": "TextField", "form_role": 2, "control_state_schema": 1},
+            {"tag_name": "SecureField", "form_role": 2, "control_state_schema": 1, "value_is_secret": True},
+            {"tag_name": "Toggle", "form_role": 2, "control_state_schema": 2, "value_alias": "isOn"},
             {"tag_name": "Button", "form_role": 3},
         ],
         "vml_description": "The page that the server sends for every address",
@@ -9844,77 +9857,59 @@ def generate_vml_suite(out_dir: Path) -> dict[str, Any]:
 
 
 def generate_control_values(out_dir: Path) -> dict[str, Any]:
+    def control(tag_name: str, schema: int, alias: str = "", **more: Any) -> dict[str, Any]:
+        return {"tag_name": tag_name, "form_role": 2, "control_state_schema": schema, "value_alias": alias, **more}
+
     elements = [
-        {
-            "tag_name": "Toggle",
-            "control_state_schema": 2,
-            "value_attributes": ["isOn", "checked"],
-            "presence_attributes": ["checked"],
-        },
-        {"tag_name": "CheckBox", "control_state_schema": 2, "value_attributes": ["IsChecked"]},
+        # The value of a form control is in `value` and in one other word for it, if the dialect has one (VML 6.2).
+        control("Toggle", 2, "isOn"),
+        control("CheckBox", 2, "IsChecked"),
+        # These are no form controls, so the manifest names the attribute of their value.
         {"tag_name": "Section", "control_state_schema": 2, "value_attributes": ["isExpanded"], "default_value": "true"},
-        {"tag_name": "TextField", "control_state_schema": 1, "value_attributes": ["value", "text"]},
-        {
-            "tag_name": "List",
-            "control_state_schema": 3,
-            "value_attributes": ["selection"],
-        },
-        # A list of another dialect, which has an attribute for it
-        {
-            "tag_name": "OrderList",
-            "control_state_schema": 3,
-            "value_attributes": ["selection"],
-            "state_attributes": [state_attribute("multiple", "SelectionMode", "Multiple")],
-        },
-        {
-            "tag_name": "Slider",
-            "control_state_schema": 4,
-            "value_attributes": ["value"],
-            "min_attributes": ["min", "Minimum"],
-            "max_attributes": ["max", "Maximum"],
-            "step_attributes": ["step"],
-            "default_min": "0",
-            "default_max": "1",
-        },
-        {
-            "tag_name": "Stepper",
-            "control_state_schema": 4,
-            "value_attributes": ["value"],
-            "min_attributes": ["min"],
-            "max_attributes": ["max"],
-        },
-        {"tag_name": "Picker", "control_state_schema": 3, "value_attributes": ["selection"]},
-        {"tag_name": "RatingControl", "control_state_schema": 4, "value_attributes": ["Value"], "default_value": "3"},
-        {"tag_name": "PinField", "control_state_schema": 4, "value_attributes": ["value"], "value_is_secret": True},
-        {
-            "tag_name": "DatePicker",
-            "control_state_schema": 5,
-            "value_attributes": ["selection"],
-            "default_value": "now",
-            "min_attributes": ["min"],
-            "max_attributes": ["max"],
-            "state_attributes": [
+        {"tag_name": "Expander", "control_state_schema": 2, "value_attributes": ["open"], "presence_attributes": ["open"]},
+        control("TextField", 1, "text"),
+        control("List", 3, "selection"),
+        # A list of another dialect, which has an attribute for `multiple`
+        control("OrderList", 3, "selection", state_attributes=[state_attribute("multiple", "SelectionMode", "Multiple")]),
+        control(
+            "Slider",
+            4,
+            min_attributes=["min", "Minimum"],
+            max_attributes=["max", "Maximum"],
+            step_attributes=["step"],
+            default_min="0",
+            default_max="1",
+        ),
+        control("Stepper", 4, min_attributes=["min"], max_attributes=["max"]),
+        control("Picker", 3, "selection"),
+        control("RatingControl", 4, "Value", default_value="3"),
+        control("PinField", 4, value_is_secret=True),
+        control(
+            "DatePicker",
+            5,
+            "selection",
+            default_value="now",
+            min_attributes=["min"],
+            max_attributes=["max"],
+            state_attributes=[
                 {"state": 8, "state_name": "day_only", "name": "displayedComponents", "value": "date"},
                 {"state": 9, "state_name": "time_only", "name": "displayedComponents", "value": "hourAndMinute"},
                 {"state": 9, "state_name": "time_only", "name": "displayedComponents", "value": "hourMinuteAndSecond"},
                 {"state": 11, "state_name": "seconds", "name": "displayedComponents", "value": "hourMinuteAndSecond"},
             ],
-        },
-        {
-            "tag_name": "MultiDatePicker",
-            "control_state_schema": 6,
-            "value_attributes": ["selection"],
-            "min_attributes": ["min"],
-            "max_attributes": ["max"],
-        },
-        {
-            "tag_name": "ColorPicker",
-            "control_state_schema": 7,
-            "value_attributes": ["selection"],
-            "default_value": "#000000",
-            "state_attributes": [{"state": 10, "state_name": "opaque", "name": "supportsOpacity", "value": "false"}],
-        },
-        {"tag_name": "ColorWell", "control_state_schema": 7, "value_attributes": ["color"]},
+        ),
+        control("MultiDatePicker", 6, "selection", min_attributes=["min"], max_attributes=["max"]),
+        control(
+            "ColorPicker",
+            7,
+            "selection",
+            default_value="#000000",
+            state_attributes=[{"state": 10, "state_name": "opaque", "name": "supportsOpacity", "value": "false"}],
+        ),
+        control("ColorWell", 7, "color"),
+        # Controls of an app, with a value of their own. One has a default.
+        control("PriceRange", 9),
+        control("Drawing", 9, default_value="[]"),
     ]
 
     def warning(*contains: str, hides: str | None = None) -> dict[str, Any]:
@@ -9941,34 +9936,45 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
     def color(value: str) -> dict[str, Any]:
         return {"kind": "color", "value": value}
 
+    def own(value: str) -> dict[str, Any]:
+        return {"kind": "json", "value": value}
+
     on, off = {"kind": "checked", "value": True}, {"kind": "checked", "value": False}
 
     values: list[tuple[str, dict[str, Any]]] = [
         # A boolean says `true` or `false`, unless the manifest says that it only has to be there.
         ("<Toggle/>", gives(off)),
-        ('<Toggle isOn="true"/>', gives(on)),
-        ('<Toggle isOn="1"/>', gives(on)),
-        ('<Toggle isOn="True"/>', gives(on)),
-        ('<Toggle isOn="false"/>', gives(off)),
-        ('<Toggle isOn="0"/>', gives(off)),
-        ('<Toggle isOn="False"/>', gives(off)),
+        ('<Toggle value="true"/>', gives(on)),
+        ('<Toggle value="1"/>', gives(on)),
+        ('<Toggle value="True"/>', gives(on)),
+        ('<Toggle value="false"/>', gives(off)),
+        ('<Toggle value="0"/>', gives(off)),
+        ('<Toggle value="False"/>', gives(off)),
         # Without a value, it is true, and nobody is warned.
+        ("<Toggle value/>", gives(on)),
+        ('<Toggle value=""/>', gives(on)),
+        ('<Toggle value="value"/>', gives(off, warning("Toggle", "value", "value", "false"))),
+        ('<Toggle value="TRUE"/>', gives(off, warning("Toggle", "value", "TRUE", "false"))),
+        ('<Toggle id="wifi" value="yes"/>', gives(off, warning("Toggle", "wifi", "value", "yes", "false"))),
+        # The alias does all that `value` does.
+        ('<Toggle isOn="true"/>', gives(on)),
+        ('<Toggle isOn="false"/>', gives(off)),
         ("<Toggle isOn/>", gives(on)),
-        ('<Toggle isOn=""/>', gives(on)),
-        ('<Toggle isOn="isOn"/>', gives(off, warning("Toggle", "isOn", "isOn", "false"))),
-        ('<Toggle isOn="TRUE"/>', gives(off, warning("Toggle", "isOn", "TRUE", "false"))),
-        ('<Toggle id="wifi" isOn="yes"/>', gives(off, warning("Toggle", "wifi", "isOn", "yes", "false"))),
-        ('<Toggle checked=""/>', gives(on)),
-        ("<Toggle checked/>", gives(on)),
-        ('<Toggle checked="checked"/>', gives(on)),
-        ('<Toggle checked="true"/>', gives(on)),
-        ('<Toggle checked="false"/>', gives(off)),
-        ('<Toggle checked="yes"/>', gives(off, warning("Toggle", "checked", "yes", "false"))),
+        ('<Toggle isOn="yes"/>', gives(off, warning("Toggle", "isOn", "yes", "false"))),
         ("<CheckBox IsChecked/>", gives(on)),
         ('<CheckBox IsChecked=""/>', gives(on)),
-        # The first attribute counts, also if it cannot be read.
-        ('<Toggle isOn="false" checked=""/>', gives(off)),
-        ('<Toggle isOn="yes" checked=""/>', gives(off, warning("Toggle", "isOn", "yes", "false"))),
+        ("<CheckBox value/>", gives(on)),
+        # `value` counts before the alias, also if it cannot be read.
+        ('<Toggle value="false" isOn="true"/>', gives(off)),
+        ('<Toggle isOn="false" value="true"/>', gives(on)),
+        ('<Toggle value="yes" isOn="true"/>', gives(off, warning("Toggle", "value", "yes", "false"))),
+        # Only these two words say the value of a control.
+        ("<Toggle checked/>", gives(off)),
+        # What is no control can have an attribute that only has to be there, if the manifest says so.
+        ('<Expander open=""/>', gives(on)),
+        ('<Expander open="open"/>', gives(on)),
+        ('<Expander open="false"/>', gives(off)),
+        ('<Expander open="yes"/>', gives(off, warning("Expander", "open", "yes", "false"))),
         # The default counts without a value, and instead of one that cannot be read.
         ("<Section/>", gives(on)),
         ('<Section isExpanded="false"/>', gives(off)),
@@ -9980,12 +9986,15 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ("<TextField value/>", gives(typed(""))),
         ('<TextField text="Ada"/>', gives(typed("Ada"))),
         ('<TextField value="" text="Ada"/>', gives(typed(""))),
+        ('<TextField text="Ada" value="Grace"/>', gives(typed("Grace"))),
         ('<TextField value=" NaN "/>', gives(typed(" NaN "))),
         ("<TextField value='[\"a\"]'/>", gives(typed('["a"]'))),
         # A JSON list of texts is a list. Everything else is one text, or texts between commas if several can be chosen.
         ("<List/>", gives(chosen())),
         ('<List selection=""/>', gives(chosen())),
         ('<List selection="inbox"/>', gives(chosen("inbox"))),
+        ('<List value="inbox"/>', gives(chosen("inbox"))),
+        ('<List selection="inbox" value="archive"/>', gives(chosen("archive"))),
         ('<List selection="inbox, archive"/>', gives(chosen("inbox, archive"))),
         # `multiple` says nothing about a selection, unless the manifest names an attribute for it.
         ('<List selection="inbox, archive" multiple=""/>', gives(chosen("inbox, archive"))),
@@ -10033,6 +10042,8 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ("<RatingControl/>", gives(number(3.0))),
         ('<RatingControl Value="0"/>', gives(number(0.0))),
         ('<RatingControl Value="good"/>', gives(number(3.0), warning("RatingControl", "Value", "good", "3"))),
+        ('<RatingControl value="4"/>', gives(number(4.0))),
+        ('<RatingControl Value="2" value="1"/>', gives(number(1.0))),
         # A date is a day, with or without a time.
         # A number is never outside of its range. No attribute holds both ends of it, because that would be code of a language.
         ('<Slider value="12" min="0" max="10"/>', gives(number(10.0, 0.0, 10.0))),
@@ -10050,6 +10061,7 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ),
         # A date is written as the control shows it, in the time zone of the user. Only a time without a day can have seconds.
         ('<DatePicker selection="2026-12-24T18:30"/>', gives(date("2026-12-24T18:30"))),
+        ('<DatePicker value="2026-12-24T18:30"/>', gives(date("2026-12-24T18:30"))),
         ('<DatePicker selection=" 2026-12-24 18:30:59.5 "/>', gives(date("2026-12-24T18:30"))),
         ('<DatePicker selection="2026-12-24"/>', gives(date("2026-12-24T00:00"))),
         ('<DatePicker selection="2026-12-24" displayedComponents="date"/>', gives(date("2026-12-24"))),
@@ -10138,6 +10150,21 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<ColorPicker selection="reddish"/>', gives(color("#000000"), warning("ColorPicker", "selection", "reddish"))),
         ("<ColorWell/>", gives(color(""))),
         ('<ColorWell color="reddish"/>', gives(color(""), warning("ColorWell", "color", "reddish"))),
+        # A value of a type of its own is JSON. It is written without spaces, its members stay in their order, and its
+        # numbers stay as they are written. `null` and an empty text are no value.
+        ("<PriceRange/>", gives(own(""))),
+        ('<PriceRange value=""/>', gives(own(""))),
+        ('<PriceRange value="null"/>', gives(own(""))),
+        ('''<PriceRange value='{"low": 20, "high": 80}'/>''', gives(own('{"low":20,"high":80}'))),
+        ('''<PriceRange value=' { "high" : 80.0, "low": 2e1 } '/>''', gives(own('{"high":80.0,"low":2e1}'))),
+        ('''<PriceRange value='{"low": 1, "note": "Zoë, 2 \u20ac", "low": 2}'/>''', gives(own('{"low":2,"note":"Zoë, 2 €"}'))),
+        ('''<PriceRange value='[3, [true, null], {}]'/>''', gives(own("[3,[true,null],{}]"))),
+        ('<PriceRange value="20"/>', gives(own("20"))),
+        ('''<PriceRange value='{low: 20}'/>''', gives(own(""), warning("PriceRange", "value", "{low: 20}"))),
+        ('<PriceRange value="NaN"/>', gives(own(""), warning("PriceRange", "value", "NaN"))),
+        ("<Drawing/>", gives(own("[]"))),
+        ('<Drawing value="null"/>', gives(own("[]"))),
+        ('''<Drawing value='[1'/>''', gives(own("[]"), warning("Drawing", "value", "[1"))),
         # A secret is in no message.
         ('<PinField id="pin" value="12a4"/>', gives(number(0.0), warning("PinField", "pin", "value", "0", hides="12a4"))),
         ('<Toggle isOn="t0ken" hidden=""/>', gives(off, warning("Toggle", "isOn", "false", hides="t0ken"))),
@@ -10146,6 +10173,30 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         ('<Toggle isOn="true" disabled="yes" animate="yes"/>', gives(on)),
     ]
     cases = [{"vml": vml, "expected": expected} for vml, expected in values]
+
+    # Declarations of an element that the engine refuses, also when they are the only ones of a manifest
+    refused = [
+        {
+            "id": "a_control_that_names_its_value_attributes",
+            "description": "The value of a form control is in `value`. Its other word for it is its `value_alias`.",
+            "element": {"tag_name": "Toggle", "form_role": 2, "control_state_schema": 2, "value_attributes": ["isOn"]},
+        },
+        {
+            "id": "value_as_the_alias",
+            "description": "`value` is not a second word for itself.",
+            "element": control("Field", 1, "value"),
+        },
+        {
+            "id": "an_alias_of_what_is_no_control",
+            "description": "It names the attribute of its value with `value_attributes`.",
+            "element": {"tag_name": "Section", "control_state_schema": 2, "value_alias": "isExpanded"},
+        },
+        {
+            "id": "members_of_a_text",
+            "description": "Only a value of the type `json` has members that a form can send.",
+            "element": control("Field", 1, sends_each_member=True),
+        },
+    ]
 
     def loads(vml: str, expected: dict[str, Any]) -> dict[str, Any]:
         return {"loads": vml, "expected": expected}
@@ -10169,6 +10220,7 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         return {"comes_back_later": True, "expected": gives(state)}
 
     says_yes = warning("Toggle", "isOn", "yes", "false")
+    low, high = '{"low":20,"high":80}', '{"low":30,"high":40}'
     scenarios = [
         {
             "id": "the_page_takes_the_value_away",
@@ -10343,9 +10395,32 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
             "id": "the_next_attribute_holds_the_value",
             "description": "A wrong attribute only matters while it counts.",
             "steps": [
-                loads('<Toggle isOn="true" checked="yes"/>', gives(on)),
-                page_removes("isOn", gives(off, warning("Toggle", "checked", "yes", "false"))),
-                page_sets("isOn", "true", gives(on)),
+                loads('<Toggle value="true" isOn="yes"/>', gives(on)),
+                page_removes("value", gives(off, says_yes)),
+                page_sets("value", "true", gives(on)),
+            ],
+        },
+        {
+            "id": "value_counts_before_the_alias",
+            "description": "While `value` is there, a change of the alias changes nothing.",
+            "steps": [
+                loads('<Toggle isOn="true"/>', gives(on)),
+                page_sets("value", "false", gives(off)),
+                page_sets("isOn", "true", gives(off)),
+                page_removes("value", gives(on)),
+            ],
+        },
+        {
+            "id": "a_value_of_its_own",
+            "description": "Whoever sets it, the engine writes it in one way. The page can take its value away and set another one, and the user can take the value away.",
+            "steps": [
+                loads(f"<PriceRange value='{low}'/>", gives(own(low))),
+                {"user_changes": own(' { "low": 30, "high": 40 } '), "expected": {**gives(own(high)), "events": ["input"]}},
+                page_removes("value", gives(own(high))),
+                page_sets("value", low, gives(own(low))),
+                user_changes(own("")),
+                {"script_changes": own("null"), "expected": gives(own(""))},
+                {"script_changes": own(" [1, 2] "), "expected": gives(own("[1,2]"))},
             ],
         },
     ]
@@ -10359,6 +10434,8 @@ def generate_control_values(out_dir: Path) -> dict[str, Any]:
         "cases": cases,
         "scenarios_description": "Each step changes the control or its page. `expected` has the state after it, and the messages that come with it. `loads` opens a page with this element. `page_sets` and `page_removes` change an attribute, `script_changes` sets the value without one, and `user_changes` is an edit that the client sends. `client_keeps` is one without `is_from_user`: the client says what the control has shown on the page before. For these two, `events` lists the events `input` and `change` that the page hears. `asks_for_a_copy` asks for a full copy of the page, and `reloads` opens the page again. With `comes_back_later`, the user goes to another page and comes back when the engine does not have this one any more.",
         "scenarios": scenarios,
+        "refused_description": "Each `element` is one that the engine refuses in a manifest.",
+        "refused": refused,
     }
     write_json(out_dir / "vml" / "control_values.json", doc)
     return doc
@@ -10397,7 +10474,9 @@ def html_of(element: ElementTree.Element) -> str:
         children = tag("dialog", {"open": ""} if given.pop(sheet[1]) == "true" else {}, children)
     value = given.pop("value", None)
     selection = given.pop("selection", None)
-    if selection is not None and element.tag in ("DatePicker", "ColorPicker"):
+    if element.tag in ("Picker", "List", "Table") and value is not None:
+        selection, value = value, None
+    elif value is None and element.tag in ("DatePicker", "ColorPicker"):
         value = selection
     picked = [] if not selection else json.loads(selection) if selection.startswith("[") else [selection]
     if not picked and any(inside.get("tag") == "" for inside in element.iter()):
@@ -10440,8 +10519,10 @@ def html_of(element: ElementTree.Element) -> str:
         case "SecureField":
             return tag("input", {"type": "password"} | with_value())
         case "Toggle":
-            is_on = {"checked": ""} if given.pop("isOn", "false") == "true" else {}
-            return tag("input", {"type": "checkbox"} | with_value() | is_on)
+            # The `value` of a toggle switches it (VML 6.2). What it sends while it is on is `true`.
+            written = given.pop("isOn", "false")
+            is_on = {"checked": ""} if (written if value is None else value) in ("", "true", "1", "True") else {}
+            return tag("input", {"type": "checkbox", "value": "true"} | given | is_on)
         case "Slider":
             limits = {"min": given.get("min", "0"), "max": given.get("max", "1"), "step": given.get("step", "any")}
             return tag("input", {"type": "range"} | with_value(**limits))
@@ -10558,6 +10639,11 @@ COMES_BACK = {"user": "comes_back"}
 COMES_BACK_LATER = {"user": "comes_back_later"}
 
 
+def finds_wrong(control: str, message: str | None) -> dict[str, Any]:
+    """The view of a control says that what the user has entered is wrong, or with None that nothing is (InputEvent 7)."""
+    return {"view": "set_validity", "id": control, "message": message}
+
+
 # What a script does, by itself or when it hears an event
 
 
@@ -10635,7 +10721,7 @@ def form_data_cases() -> list[dict[str, Any]]:
             '<TextEditor name="bio" value="Hi"/><TextField name="q" value="cats"/><Toggle name="news" isOn="true"/>'
             f'<Picker name="size" selection="m">{sizes}</Picker><SecureField name="pin" value="1234"/>'
             '<Slider name="volume" value="0.5"/>',
-            "bio=Hi&q=cats&news=on&size=m&pin=1234&volume=0.5",
+            "bio=Hi&q=cats&news=true&size=m&pin=1234&volume=0.5",
         ),
         sends(
             "in_other_elements",
@@ -10690,34 +10776,71 @@ def form_data_cases() -> list[dict[str, Any]]:
             script("remove", "old"),
         ),
         # Switches
-        sends("a_switch_that_is_on", entry_list, "Without a value, it sends `on`.", '<Toggle name="news" isOn="true"/>', "news=on"),
+        sends("a_switch_that_is_on", entry_list, "It sends `true`.", '<Toggle name="news" value="true"/>', "news=true"),
         sends(
-            "a_switch_with_a_value",
+            "a_switch_that_is_on_by_its_other_word",
             entry_list,
-            "It sends its value.",
-            '<Toggle name="news" value="weekly" isOn="true"/>',
-            "news=weekly",
+            "It does not matter which word of the value says so.",
+            '<Toggle name="news" isOn="true"/>',
+            "news=true",
         ),
         sends(
             "a_switch_with_an_empty_value",
             entry_list,
-            "An empty value is a value, too.",
-            '<Toggle name="news" value="" isOn="true"/>',
-            "news=",
+            "Without a value, it is true.",
+            '<Toggle name="news" value=""/>',
+            "news=true",
         ),
         sends(
             "a_switch_that_is_off",
             entry_list,
             "It sends nothing, and not `false` or `off`.",
-            f'<Toggle name="news" value="weekly"/><Toggle name="ads" isOn="false"/>{cats}',
+            f'<Toggle name="news" value="false"/><Toggle name="ads" isOn="false"/>{cats}',
             "q=cats",
         ),
         sends(
             "several_switches_with_one_name",
             entry_list,
-            "Each one that is on sends its value.",
-            '<Toggle name="day" value="mon" isOn="true"/><Toggle name="day" value="tue"/><Toggle name="day" value="wed" isOn="true"/>',
-            "day=mon&day=wed",
+            "Each one that is on sends `true`.",
+            '<Toggle name="day" value="true"/><Toggle name="day"/><Toggle name="day" isOn="true"/>',
+            "day=true&day=true",
+        ),
+        # Controls with a value of their own
+        sends(
+            "a_value_of_its_own",
+            entry_list,
+            "It sends its JSON, without spaces.",
+            '<Drawing name="d" value="[[0, 1], [2, 3]]"/>',
+            "d=%5B%5B0%2C1%5D%2C%5B2%2C3%5D%5D",
+            html=None,
+            note="HTML has no such control. It is like an element of a form that calls `setFormValue()` with a text.",
+        ),
+        sends(
+            "no_value_of_its_own",
+            entry_list,
+            "Without a value, the name is sent, as for an empty text.",
+            '<Drawing name="d"/>',
+            "d=",
+            html=None,
+            note="HTML has no such control. It is like an element of a form that calls `setFormValue()` with an empty text.",
+        ),
+        sends(
+            "a_field_for_each_member",
+            entry_list,
+            "A control can send its members one by one. Their names come in brackets after its own.",
+            '''<PriceRange name="price" value='{"low": 20, "high": 80}'/>''',
+            "price%5Blow%5D=20&price%5Bhigh%5D=80",
+            html=None,
+            note="HTML has no such control. It is like an element of a form that calls `setFormValue()` with a `FormData`.",
+        ),
+        sends(
+            "members_of_members",
+            entry_list,
+            "A name that has brackets already keeps them, a list of simple values has `[]`, and `null` sends nothing.",
+            '''<PriceRange name="filter[price]" value='{"range": {"low": 1}, "days": [1, 2], "note": null}'/>''',
+            "filter%5Bprice%5D%5Brange%5D%5Blow%5D=1&filter%5Bprice%5D%5Bdays%5D%5B%5D=1&filter%5Bprice%5D%5Bdays%5D%5B%5D=2",
+            html=None,
+            note="HTML has no such control. It is like an element of a form that calls `setFormValue()` with a `FormData`.",
         ),
         # Controls that are disabled, read-only or hidden
         sends(
@@ -10783,7 +10906,7 @@ def form_data_cases() -> list[dict[str, Any]]:
             entry_list,
             "What is in it is sent.",
             '<Section hidden="true"><TextField name="a" value="1"/><Toggle name="b" isOn="true"/></Section>',
-            "a=1&b=on",
+            "a=1&b=true",
         ),
         sends(
             "a_control_that_aria_disables",
@@ -10904,7 +11027,7 @@ def form_data_cases() -> list[dict[str, Any]]:
             f'{GO}</WebForm><Toggle name="after" isOn="true" form="form"/>',
             [press("go")],
             SENT,
-            get("/send?before=1&in=2&after=on"),
+            get("/send?before=1&in=2&after=true"),
         ),
         form_case(
             "a_button_outside_of_its_form",
@@ -11095,7 +11218,7 @@ def form_data_cases() -> list[dict[str, Any]]:
             "A control without a name and a switch send no direction. With an empty `dirname`, the direction has no name.",
             '<TextField name="q" value="cats" dirname="" dir="ltr"/><TextField value="1" dirname="a.dir" dir="ltr"/>'
             '<Toggle name="news" isOn="true" dirname="news.dir" dir="ltr"/>',
-            "q=cats&=ltr&news=on",
+            "q=cats&=ltr&news=true",
             differs_in={"Firefox": "It sends nothing for the empty `dirname`, as the standard says."},
         ),
         sends(
@@ -11467,7 +11590,7 @@ def form_data_cases() -> list[dict[str, Any]]:
             entry_list,
             "The state on the screen counts.",
             '<Toggle id="a" name="a" isOn="true"/><Toggle id="b" name="b"/>',
-            "b=on",
+            "b=true",
             edit("a", "checked", False),
             edit("b", "checked", True),
         ),
@@ -11512,7 +11635,7 @@ def form_data_cases() -> list[dict[str, Any]]:
             f'<TextField id="b" name="b" value="old" autocomplete="off"/><Toggle id="c" name="c"/>{GO}</WebForm>',
             [typed("a", "new"), typed("b", "new"), edit("c", "checked", True), COMES_BACK, press("go")],
             SENT,
-            get("/send?a=new&b=new&c=on"),
+            get("/send?a=new&b=new&c=true"),
             note="By the standard, a control with `autocomplete=\"off\"` starts anew. Chrome and Firefox do not do that.",
             differs_in={"WebKit": "The form has the values of the page again."},
         ),
@@ -11563,7 +11686,7 @@ def remembered_values() -> list[dict[str, Any]]:
                 edit("d", "numeric", 7),
                 typed("e", "1234"),
             ],
-            "a=new&b=on&c=m&d=7&e=&f=old",
+            "a=new&b=true&c=m&d=7&e=&f=old",
         ),
         fields(
             "autocomplete_off_on_a_control",
@@ -12486,7 +12609,7 @@ def form_event_cases() -> list[dict[str, Any]]:
             page('<Toggle id="mail" name="mail"/>'),
             [edit("mail", "checked", True), press("go")],
             f"input mail, change mail, {SENT}",
-            get("/send?mail=on"),
+            get("/send?mail=true"),
             event_names=WITH_INPUT,
         ),
         form_case(
@@ -12514,17 +12637,17 @@ def form_event_cases() -> list[dict[str, Any]]:
             "a_script_clicks_a_toggle",
             toggles,
             "`click()` switches it, as the user does. The page hears `click` before that, and then `input` and `change`.",
-            page('<Toggle id="mail" name="mail" value="1"/>'),
+            page('<Toggle id="mail" name="mail"/>'),
             [script("click", "mail"), press("go")],
             f"{SWITCHED}, {SENT}",
-            get("/send?mail=1"),
+            get("/send?mail=true"),
             event_names=WITH_INPUT,
         ),
         form_case(
             "a_script_clicks_a_toggle_that_is_on",
             toggles,
             "It is off then.",
-            page('<Toggle id="mail" name="mail" value="1" isOn="true"/>'),
+            page('<Toggle id="mail" name="mail" isOn="true"/>'),
             [script("click", "mail"), press("go")],
             f"{SWITCHED}, {SENT}",
             get("/send?"),
@@ -12534,10 +12657,10 @@ def form_event_cases() -> list[dict[str, Any]]:
             "a_toggle_in_its_click",
             toggles,
             "It has its new value already. So a form that a listener sends has it, too.",
-            page('<Toggle id="mail" name="mail" value="1"/>'),
+            page('<Toggle id="mail" name="mail"/>'),
             [script("click", "mail")],
             "click mail, submit form, formdata form, input mail, change mail",
-            get("/send?mail=1"),
+            get("/send?mail=true"),
             listeners=[on("click", "mail", "requestSubmit", "form")],
             event_names=WITH_INPUT,
         ),
@@ -12545,7 +12668,7 @@ def form_event_cases() -> list[dict[str, Any]]:
             "a_stopped_click_on_a_toggle",
             toggles,
             "The toggle goes back, and nobody hears `input` or `change`.",
-            page('<Toggle id="mail" name="mail" value="1"/>'),
+            page('<Toggle id="mail" name="mail"/>'),
             [script("click", "mail"), press("go")],
             f"click mail, {SENT}",
             get("/send?"),
@@ -12556,7 +12679,7 @@ def form_event_cases() -> list[dict[str, Any]]:
             "a_script_clicks_a_disabled_toggle",
             toggles,
             "`click()` does nothing on a disabled element. The page does not even hear `click`.",
-            page('<Toggle id="mail" name="mail" value="1" disabled="true"/>'),
+            page('<Toggle id="mail" name="mail" disabled="true"/>'),
             [script("click", "mail")],
             event_names=WITH_INPUT,
         ),
@@ -12564,17 +12687,17 @@ def form_event_cases() -> list[dict[str, Any]]:
             "a_mouse_event_on_a_toggle",
             toggles,
             "A `click` that a script makes itself does the same as `click()`, if it is a `MouseEvent`.",
-            page('<Toggle id="mail" name="mail" value="1"/>'),
+            page('<Toggle id="mail" name="mail"/>'),
             [script("dispatchEvent", "mail", value="click", interface="MouseEvent"), press("go")],
             f"{SWITCHED}, {SENT}",
-            get("/send?mail=1"),
+            get("/send?mail=true"),
             event_names=WITH_INPUT,
         ),
         form_case(
             "a_plain_event_on_a_toggle",
             toggles,
             "An `Event` with the name `click` is only an event.",
-            page('<Toggle id="mail" name="mail" value="1"/>'),
+            page('<Toggle id="mail" name="mail"/>'),
             [script("dispatchEvent", "mail", value="click", interface="Event"), press("go")],
             f"click mail, {SENT}",
             get("/send?"),
@@ -13004,7 +13127,7 @@ def form_event_cases() -> list[dict[str, Any]]:
                 press("go"),
             ],
             f"click undo, reset form, {SENT}",
-            get("/send?q=cats&empty=&bio=Hi&a=on&size=s&n=0.5&day=2026-12-24"),
+            get("/send?q=cats&empty=&bio=Hi&a=true&size=s&n=0.5&day=2026-12-24"),
         ),
         form_case(
             "a_reset_by_a_script",
@@ -13321,6 +13444,56 @@ def form_check_cases() -> list[dict[str, Any]]:
             html=None,
             note="HTML has no such control. It is like a `<select multiple>` with one option for each day of the calendar.",
         ),
+        fails(
+            "a_value_of_its_own_that_is_missing",
+            required,
+            "An empty value is missing.",
+            '<Drawing id="q" name="q" required="true"/>',
+            "valueMissing",
+            html=None,
+            note="HTML has no such control. It is like an element of a form that reports `valueMissing` with `setValidity()`.",
+        ),
+        fails(
+            "a_control_that_finds_the_value_wrong",
+            validation,
+            "Its view can say so, as with `setValidity()`. The form does not send.",
+            '''<PriceRange id="q" name="q" value='{"low": 80, "high": 20}'/>''',
+            "customError",
+            finds_wrong("q", "The lower price is above the upper one."),
+            html=None,
+            note="HTML has no such control. It is like an element of a form that reports `customError` with `setValidity()`.",
+        ),
+        sends(
+            "a_control_that_finds_nothing_wrong_any_more",
+            validation,
+            "Its view takes the message away.",
+            '''<PriceRange name="price" id="q" value='{"low": 20, "high": 80}'/>''',
+            "price%5Blow%5D=20&price%5Bhigh%5D=80",
+            finds_wrong("q", "Too low."),
+            finds_wrong("q", None),
+            html=None,
+            note="HTML has no such control. It is like an element of a form that calls `setValidity()` twice.",
+        ),
+        sends(
+            "what_a_read_only_control_finds",
+            "4.10.5.3.3",
+            "It is not checked, so it sends.",
+            '''<PriceRange name="price" id="q" readonly="true" value='{"low": 80, "high": 20}'/>''',
+            "price%5Blow%5D=80&price%5Bhigh%5D=20",
+            finds_wrong("q", "The lower price is above the upper one."),
+            html=None,
+            note="HTML has no such control. An element of a form with `readonly` is not checked, whatever it reports.",
+        ),
+        sends(
+            "what_a_disabled_control_finds",
+            "4.10.19.5",
+            "It is not checked, and it sends nothing.",
+            '''<PriceRange name="price" id="q" disabled="true" value='{"low": 80, "high": 20}'/>''',
+            "",
+            finds_wrong("q", "The lower price is above the upper one."),
+            html=None,
+            note="HTML has no such control. A disabled element of a form is not checked, whatever it reports.",
+        ),
         sends(
             "nothing_is_missing",
             required,
@@ -13331,7 +13504,7 @@ def form_check_cases() -> list[dict[str, Any]]:
             '<List name="f" selection=\'["a"]\' required="true"><Text tag="a">Inbox</Text></List>'
             '<DatePicker name="g" selection="2026-12-24" displayedComponents="date" required="true"/>'
             '<Slider name="h" value="0" required="true"/><ColorPicker name="i" required="true"/>',
-            "a=1&b=2&c=3&d=on&e=s&f=a&g=2026-12-24&h=0&i=%23000000",
+            "a=1&b=2&c=3&d=true&e=s&f=a&g=2026-12-24&h=0&i=%23000000",
         ),
         sends(
             "a_space_is_not_missing",
@@ -15097,12 +15270,12 @@ def form_script_cases() -> list[dict[str, Any]]:
             "form_data",
             form_data,
             "`new FormData(form)` has what the form sends, without a button.",
-            page(f'{cats}<Toggle name="news"/><Toggle name="mail" value="1" isOn="true"/>'),
+            page(f'{cats}<Toggle name="news"/><Toggle name="mail" isOn="true"/>'),
             """
             const data = new FormData(document.getElementById("form"));
             return [...data];
             """,
-            [["q", "cats"], ["mail", "1"]],
+            [["q", "cats"], ["mail", "true"]],
         ),
         script_case(
             "form_data_with_a_button",
@@ -15425,8 +15598,8 @@ def form_elements() -> list[dict[str, Any]]:
     def state(name: str, attribute: str, value: str | None = None) -> dict[str, Any]:
         return {"state": states[name], "state_name": name, "name": attribute, "value": value}
 
-    def control(tag_name: str, schema: int, *attributes: str, **more: Any) -> dict[str, Any]:
-        return {"tag_name": tag_name, "form_role": 2, "control_state_schema": schema, "value_attributes": attributes, **more}
+    def control(tag_name: str, schema: int, alias: str = "", **more: Any) -> dict[str, Any]:
+        return {"tag_name": tag_name, "form_role": 2, "control_state_schema": schema, "value_alias": alias, **more}
 
     ends = {"min_attributes": ["min"], "max_attributes": ["max"]}
     shown = [
@@ -15437,32 +15610,33 @@ def form_elements() -> list[dict[str, Any]]:
         state("seconds", "displayedComponents", "hourMinuteAndSecond"),
     ]
     # Without one of these attributes, a list only arranges its rows.
-    selectable = {"form_role_attributes": ["selection"]}
+    selectable = {"form_role_attributes": ["value", "selection"]}
     others = ("DisclosureGroup", "Form", "HStack", "Section", "Tab", "TableColumn", "TableRow", "TabView", "Text", "ToolbarItem", "VStack")
     return [
         {"tag_name": "WebForm", "form_role": 1},
         {"tag_name": "Button", "form_role": 3},
-        control("TextField", 1, "value", "text", state_attributes=[state("multiline", "axis", "vertical")]),
-        control("SecureField", 1, "value", "text", value_is_secret=True),
-        control("TextEditor", 1, "value", "text", state_attributes=[state("multiline", "")]),
-        control("Toggle", 2, "isOn", "checked", presence_attributes=["checked"]),
-        control("Picker", 3, "selection", "value"),
+        control("TextField", 1, "text", state_attributes=[state("multiline", "axis", "vertical")]),
+        control("SecureField", 1, "text", value_is_secret=True),
+        control("TextEditor", 1, "text", state_attributes=[state("multiline", "")]),
+        control("Toggle", 2, "isOn"),
+        control("Picker", 3, "selection"),
         control("List", 3, "selection", **selectable),
         control("Table", 3, "selection", **selectable),
-        control("Slider", 4, "value", **ends, step_attributes=["step"], default_min="0", default_max="1"),
-        control("Stepper", 4, "value", **ends, step_attributes=["step"]),
-        control("DatePicker", 5, "selection", "value", "date", default_value="now", **ends, state_attributes=shown),
-        control("MultiDatePicker", 6, "selection", "values", "value", "dates", **ends),
+        control("Slider", 4, **ends, step_attributes=["step"], default_min="0", default_max="1"),
+        control("Stepper", 4, **ends, step_attributes=["step"]),
+        control("DatePicker", 5, "selection", default_value="now", **ends, state_attributes=shown),
+        control("MultiDatePicker", 6, "selection", **ends),
         control(
             "ColorPicker",
             7,
             "selection",
-            "value",
-            "color",
             default_value="#000000",
             state_attributes=[state("opaque", "supportsOpacity", "false")],
         ),
         control("PhotosPicker", 8),
+        # Controls of an app, with a value of their own. One sends its members one by one.
+        control("PriceRange", 9, sends_each_member=True),
+        control("Drawing", 9),
         *({"tag_name": name, "form_role": 0} for name in others),
     ]
 

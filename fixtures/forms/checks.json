@@ -16,10 +16,7 @@
       "tag_name": "TextField",
       "form_role": 2,
       "control_state_schema": 1,
-      "value_attributes": [
-        "value",
-        "text"
-      ],
+      "value_alias": "text",
       "state_attributes": [
         {
           "state": 2,
@@ -33,20 +30,14 @@
       "tag_name": "SecureField",
       "form_role": 2,
       "control_state_schema": 1,
-      "value_attributes": [
-        "value",
-        "text"
-      ],
+      "value_alias": "text",
       "value_is_secret": true
     },
     {
       "tag_name": "TextEditor",
       "form_role": 2,
       "control_state_schema": 1,
-      "value_attributes": [
-        "value",
-        "text"
-      ],
+      "value_alias": "text",
       "state_attributes": [
         {
           "state": 2,
@@ -60,31 +51,21 @@
       "tag_name": "Toggle",
       "form_role": 2,
       "control_state_schema": 2,
-      "value_attributes": [
-        "isOn",
-        "checked"
-      ],
-      "presence_attributes": [
-        "checked"
-      ]
+      "value_alias": "isOn"
     },
     {
       "tag_name": "Picker",
       "form_role": 2,
       "control_state_schema": 3,
-      "value_attributes": [
-        "selection",
-        "value"
-      ]
+      "value_alias": "selection"
     },
     {
       "tag_name": "List",
       "form_role": 2,
       "control_state_schema": 3,
-      "value_attributes": [
-        "selection"
-      ],
+      "value_alias": "selection",
       "form_role_attributes": [
+        "value",
         "selection"
       ]
     },
@@ -92,10 +73,9 @@
       "tag_name": "Table",
       "form_role": 2,
       "control_state_schema": 3,
-      "value_attributes": [
-        "selection"
-      ],
+      "value_alias": "selection",
       "form_role_attributes": [
+        "value",
         "selection"
       ]
     },
@@ -103,9 +83,7 @@
       "tag_name": "Slider",
       "form_role": 2,
       "control_state_schema": 4,
-      "value_attributes": [
-        "value"
-      ],
+      "value_alias": "",
       "min_attributes": [
         "min"
       ],
@@ -122,9 +100,7 @@
       "tag_name": "Stepper",
       "form_role": 2,
       "control_state_schema": 4,
-      "value_attributes": [
-        "value"
-      ],
+      "value_alias": "",
       "min_attributes": [
         "min"
       ],
@@ -139,11 +115,7 @@
       "tag_name": "DatePicker",
       "form_role": 2,
       "control_state_schema": 5,
-      "value_attributes": [
-        "selection",
-        "value",
-        "date"
-      ],
+      "value_alias": "selection",
       "default_value": "now",
       "min_attributes": [
         "min"
@@ -182,12 +154,7 @@
       "tag_name": "MultiDatePicker",
       "form_role": 2,
       "control_state_schema": 6,
-      "value_attributes": [
-        "selection",
-        "values",
-        "value",
-        "dates"
-      ],
+      "value_alias": "selection",
       "min_attributes": [
         "min"
       ],
@@ -199,11 +166,7 @@
       "tag_name": "ColorPicker",
       "form_role": 2,
       "control_state_schema": 7,
-      "value_attributes": [
-        "selection",
-        "value",
-        "color"
-      ],
+      "value_alias": "selection",
       "default_value": "#000000",
       "state_attributes": [
         {
@@ -218,7 +181,20 @@
       "tag_name": "PhotosPicker",
       "form_role": 2,
       "control_state_schema": 8,
-      "value_attributes": []
+      "value_alias": ""
+    },
+    {
+      "tag_name": "PriceRange",
+      "form_role": 2,
+      "control_state_schema": 9,
+      "value_alias": "",
+      "sends_each_member": true
+    },
+    {
+      "tag_name": "Drawing",
+      "form_role": 2,
+      "control_state_schema": 9,
+      "value_alias": ""
     },
     {
       "tag_name": "DisclosureGroup",
@@ -456,7 +432,7 @@
       "note": null,
       "url": "https://app.example/page",
       "vml": "<WebForm id=\"form\" action=\"/send\"><Toggle id=\"q\" name=\"q\" required=\"true\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
-      "html": "<form id=\"form\" action=\"/send\"><input type=\"checkbox\" id=\"q\" name=\"q\" required=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "html": "<form id=\"form\" action=\"/send\"><input type=\"checkbox\" value=\"true\" id=\"q\" name=\"q\" required=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
       "listeners": [],
       "steps": [
         {
@@ -749,13 +725,249 @@
       "differs_in": {}
     },
     {
+      "name": "a_value_of_its_own_that_is_missing",
+      "standard": "4.10.5.3.4",
+      "description": "An empty value is missing.",
+      "note": "HTML has no such control. It is like an element of a form that reports `valueMissing` with `setValidity()`.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><Drawing id=\"q\" name=\"q\" required=\"true\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "invalid",
+          "id": "q",
+          "submitter": null
+        }
+      ],
+      "request": null,
+      "invalid_controls": [
+        {
+          "id": "q",
+          "mistake": "valueMissing"
+        }
+      ],
+      "told": {
+        "id": "q",
+        "mistake": "valueMissing"
+      },
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_control_that_finds_the_value_wrong",
+      "standard": "4.10.21.2",
+      "description": "Its view can say so, as with `setValidity()`. The form does not send.",
+      "note": "HTML has no such control. It is like an element of a form that reports `customError` with `setValidity()`.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><PriceRange id=\"q\" name=\"q\" value='{\"low\": 80, \"high\": 20}'/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "view": "set_validity",
+          "id": "q",
+          "message": "The lower price is above the upper one."
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "invalid",
+          "id": "q",
+          "submitter": null
+        }
+      ],
+      "request": null,
+      "invalid_controls": [
+        {
+          "id": "q",
+          "mistake": "customError"
+        }
+      ],
+      "told": {
+        "id": "q",
+        "mistake": "customError"
+      },
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "a_control_that_finds_nothing_wrong_any_more",
+      "standard": "4.10.21.2",
+      "description": "Its view takes the message away.",
+      "note": "HTML has no such control. It is like an element of a form that calls `setValidity()` twice.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><PriceRange name=\"price\" id=\"q\" value='{\"low\": 20, \"high\": 80}'/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "view": "set_validity",
+          "id": "q",
+          "message": "Too low."
+        },
+        {
+          "view": "set_validity",
+          "id": "q",
+          "message": null
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?price%5Blow%5D=20&price%5Bhigh%5D=80",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "what_a_read_only_control_finds",
+      "standard": "4.10.5.3.3",
+      "description": "It is not checked, so it sends.",
+      "note": "HTML has no such control. An element of a form with `readonly` is not checked, whatever it reports.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><PriceRange name=\"price\" id=\"q\" readonly=\"true\" value='{\"low\": 80, \"high\": 20}'/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "view": "set_validity",
+          "id": "q",
+          "message": "The lower price is above the upper one."
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?price%5Blow%5D=80&price%5Bhigh%5D=20",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
+      "name": "what_a_disabled_control_finds",
+      "standard": "4.10.19.5",
+      "description": "It is not checked, and it sends nothing.",
+      "note": "HTML has no such control. A disabled element of a form is not checked, whatever it reports.",
+      "url": "https://app.example/page",
+      "vml": "<WebForm id=\"form\" action=\"/send\"><PriceRange name=\"price\" id=\"q\" disabled=\"true\" value='{\"low\": 80, \"high\": 20}'/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
+      "html": null,
+      "listeners": [],
+      "steps": [
+        {
+          "view": "set_validity",
+          "id": "q",
+          "message": "The lower price is above the upper one."
+        },
+        {
+          "user": "presses",
+          "id": "go"
+        }
+      ],
+      "events": [
+        {
+          "event": "click",
+          "id": "go",
+          "submitter": null
+        },
+        {
+          "event": "submit",
+          "id": "form",
+          "submitter": "go"
+        },
+        {
+          "event": "formdata",
+          "id": "form",
+          "submitter": null
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://app.example/send?",
+        "content_type": null,
+        "body": null
+      },
+      "invalid_controls": [],
+      "told": null,
+      "dismiss": null,
+      "differs_in": {}
+    },
+    {
       "name": "nothing_is_missing",
       "standard": "4.10.5.3.4",
       "description": "Every control has a value.",
       "note": null,
       "url": "https://app.example/page",
       "vml": "<WebForm id=\"form\" action=\"/send\"><TextField name=\"a\" value=\"1\" required=\"true\"/><SecureField name=\"b\" value=\"2\" required=\"true\"/><TextEditor name=\"c\" value=\"3\" required=\"true\"/><Toggle name=\"d\" isOn=\"true\" required=\"true\"/><Picker name=\"e\" selection=\"s\" required=\"true\"><Text tag=\"s\">Small</Text></Picker><List name=\"f\" selection='[\"a\"]' required=\"true\"><Text tag=\"a\">Inbox</Text></List><DatePicker name=\"g\" selection=\"2026-12-24\" displayedComponents=\"date\" required=\"true\"/><Slider name=\"h\" value=\"0\" required=\"true\"/><ColorPicker name=\"i\" required=\"true\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
-      "html": "<form id=\"form\" action=\"/send\"><input name=\"a\" required=\"\" value=\"1\"/><input type=\"password\" name=\"b\" required=\"\" value=\"2\"/><textarea name=\"c\" required=\"\">3</textarea><input type=\"checkbox\" name=\"d\" required=\"\" checked=\"\"/><select name=\"e\" required=\"\"><option value=\"s\" selected=\"\">Small</option></select><select name=\"f\" required=\"\" multiple=\"\"><option value=\"a\" selected=\"\">Inbox</option></select><input type=\"date\" name=\"g\" required=\"\" value=\"2026-12-24\"/><input type=\"range\" name=\"h\" required=\"\" value=\"0\" min=\"0\" max=\"1\" step=\"any\"/><input type=\"color\" name=\"i\" required=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "html": "<form id=\"form\" action=\"/send\"><input name=\"a\" required=\"\" value=\"1\"/><input type=\"password\" name=\"b\" required=\"\" value=\"2\"/><textarea name=\"c\" required=\"\">3</textarea><input type=\"checkbox\" value=\"true\" name=\"d\" required=\"\" checked=\"\"/><select name=\"e\" required=\"\"><option value=\"s\" selected=\"\">Small</option></select><select name=\"f\" required=\"\" multiple=\"\"><option value=\"a\" selected=\"\">Inbox</option></select><input type=\"date\" name=\"g\" required=\"\" value=\"2026-12-24\"/><input type=\"range\" name=\"h\" required=\"\" value=\"0\" min=\"0\" max=\"1\" step=\"any\"/><input type=\"color\" name=\"i\" required=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
       "listeners": [],
       "steps": [
         {
@@ -782,7 +994,7 @@
       ],
       "request": {
         "method": "GET",
-        "url": "https://app.example/send?a=1&b=2&c=3&d=on&e=s&f=a&g=2026-12-24&h=0&i=%23000000",
+        "url": "https://app.example/send?a=1&b=2&c=3&d=true&e=s&f=a&g=2026-12-24&h=0&i=%23000000",
         "content_type": null,
         "body": null
       },
@@ -1011,7 +1223,7 @@
       "note": null,
       "url": "https://app.example/page",
       "vml": "<WebForm id=\"form\" action=\"/send\"><Toggle name=\"a\" required=\"true\" readonly=\"true\"/><Slider id=\"b\" name=\"b\" value=\"0\" readonly=\"true\"/><Stepper id=\"c\" name=\"c\" value=\"1\" readonly=\"true\"/><ColorPicker id=\"d\" name=\"d\" readonly=\"true\"/><Button name=\"e\" required=\"true\" readonly=\"true\" choosing=\"false\" style=\"fileImporter(isPresented: attr(choosing), allowedContentTypes: [.plainText], onCompletion: chosen)\">Choose</Button><PhotosPicker name=\"f\" required=\"true\" readonly=\"true\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
-      "html": "<form id=\"form\" action=\"/send\"><input type=\"checkbox\" name=\"a\" required=\"\" readonly=\"\"/><input type=\"range\" id=\"b\" name=\"b\" readonly=\"\" value=\"0\" min=\"0\" max=\"1\" step=\"any\"/><input type=\"number\" id=\"c\" name=\"c\" readonly=\"\" value=\"1\" step=\"any\"/><input type=\"color\" id=\"d\" name=\"d\" readonly=\"\"/><input type=\"file\" name=\"e\" required=\"\" readonly=\"\" choosing=\"false\"/><input type=\"file\" name=\"f\" required=\"\" readonly=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "html": "<form id=\"form\" action=\"/send\"><input type=\"checkbox\" value=\"true\" name=\"a\" required=\"\" readonly=\"\"/><input type=\"range\" id=\"b\" name=\"b\" readonly=\"\" value=\"0\" min=\"0\" max=\"1\" step=\"any\"/><input type=\"number\" id=\"c\" name=\"c\" readonly=\"\" value=\"1\" step=\"any\"/><input type=\"color\" id=\"d\" name=\"d\" readonly=\"\"/><input type=\"file\" name=\"e\" required=\"\" readonly=\"\" choosing=\"false\"/><input type=\"file\" name=\"f\" required=\"\" readonly=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
       "listeners": [],
       "steps": [
         {
@@ -4539,7 +4751,7 @@
       "note": null,
       "url": "https://app.example/page",
       "vml": "<WebForm id=\"form\" action=\"/send\"><Toggle id=\"q\" name=\"q\" isOn=\"true\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
-      "html": "<form id=\"form\" action=\"/send\"><input type=\"checkbox\" id=\"q\" name=\"q\" checked=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "html": "<form id=\"form\" action=\"/send\"><input type=\"checkbox\" value=\"true\" id=\"q\" name=\"q\" checked=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
       "listeners": [],
       "steps": [
         {
@@ -4810,7 +5022,7 @@
       "note": null,
       "url": "https://app.example/page",
       "vml": "<WebForm id=\"form\" action=\"/send\"><TextField id=\"a\" name=\"a\" required=\"true\" disabled=\"true\"/><TextField id=\"b\" name=\"b\" required=\"true\" readonly=\"true\"/><TextEditor id=\"c\" name=\"c\" required=\"true\" disabled=\"true\"/><Toggle id=\"d\" name=\"d\" required=\"true\" disabled=\"true\"/><Toggle id=\"e\" name=\"e\" required=\"true\" readonly=\"true\"/><Picker id=\"f\" name=\"f\" required=\"true\" disabled=\"true\"><Text tag=\"s\">Small</Text></Picker><PhotosPicker id=\"g\" name=\"g\" required=\"true\" disabled=\"true\"/><Button id=\"go\" type=\"submit\">Go</Button></WebForm>",
-      "html": "<form id=\"form\" action=\"/send\"><input id=\"a\" name=\"a\" required=\"\" disabled=\"\"/><input id=\"b\" name=\"b\" required=\"\" readonly=\"\"/><textarea id=\"c\" name=\"c\" required=\"\" disabled=\"\"></textarea><input type=\"checkbox\" id=\"d\" name=\"d\" required=\"\" disabled=\"\"/><input type=\"checkbox\" id=\"e\" name=\"e\" required=\"\" readonly=\"\"/><select id=\"f\" name=\"f\" required=\"\" disabled=\"\" size=\"2\"><option value=\"s\">Small</option></select><input type=\"file\" id=\"g\" name=\"g\" required=\"\" disabled=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
+      "html": "<form id=\"form\" action=\"/send\"><input id=\"a\" name=\"a\" required=\"\" disabled=\"\"/><input id=\"b\" name=\"b\" required=\"\" readonly=\"\"/><textarea id=\"c\" name=\"c\" required=\"\" disabled=\"\"></textarea><input type=\"checkbox\" value=\"true\" id=\"d\" name=\"d\" required=\"\" disabled=\"\"/><input type=\"checkbox\" value=\"true\" id=\"e\" name=\"e\" required=\"\" readonly=\"\"/><select id=\"f\" name=\"f\" required=\"\" disabled=\"\" size=\"2\"><option value=\"s\">Small</option></select><input type=\"file\" id=\"g\" name=\"g\" required=\"\" disabled=\"\"/><button id=\"go\" type=\"submit\">Go</button></form>",
       "listeners": [],
       "steps": [
         {

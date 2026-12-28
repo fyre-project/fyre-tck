@@ -30,10 +30,7 @@
     {
       "tag_name": "TextField",
       "form_role": 2,
-      "control_state_schema": 1,
-      "value_attributes": [
-        "value"
-      ]
+      "control_state_schema": 1
     }
   ],
   "vml_description": "The page that the server sends for every address",

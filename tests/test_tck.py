@@ -176,6 +176,8 @@ class IndependentWireDecoder:
             return {"kind": "multi_date", "values": self.str_list()}
         if t == 7:
             return {"kind": "color", "value": self.utf8_str()}
+        if t == 8:
+            return {"kind": "json", "value": self.utf8_str()}
         raise IndependentWireError("InvalidTag", f"ControlState tag={t}")
 
     def subtree_node(self) -> dict[str, Any]:
@@ -389,6 +391,8 @@ class IndependentWireDecoder:
                 "detail_json": self.opt_str(),
                 "is_from_user": self.flag(),
             }
+        if tag == 7:
+            return {"tag": 7, "kind": "set_validity", "node_id": self.u64(), "message": self.opt_str()}
         raise IndependentWireError("InvalidTag", f"InputEvent tag={tag}")
 
     def navigation_event(self) -> dict[str, Any]:
@@ -653,7 +657,7 @@ class IndependentWireDecoder:
             form_role = self.choice("FormRole", 3)
             form_role_attributes = self.str_list()
             schema = self.u8()
-            if schema > 8:
+            if schema > 9:
                 raise IndependentWireError("InvalidTag", f"ControlStateSchema={schema}")
             elements.append({
                 "tag_name": tag_name,
@@ -661,10 +665,12 @@ class IndependentWireDecoder:
                 "form_role": form_role,
                 "form_role_attributes": form_role_attributes,
                 "control_state_schema": schema,
+                "value_alias": self.utf8_str(),
                 "value_attributes": self.str_list(),
                 "presence_attributes": self.str_list(),
                 "default_value": self.opt_str(),
                 "value_is_secret": self.flag(),
+                "sends_each_member": self.flag(),
                 "min_attributes": self.str_list(),
                 "max_attributes": self.str_list(),
                 "step_attributes": self.str_list(),
@@ -1072,14 +1078,18 @@ class StyleModel:
             parts[-1] += character
         return [part.strip() for part in parts if part.strip()]
 
+    def value_names(self, tag: str) -> list[str]:
+        """A form control has its value in `value` and its alias (VML 6.2). Others have the attributes of the manifest."""
+        return value_names(self.elements.get(tag, {}))
+
     def attribute(self, element: ElementTree.Element, name: str) -> str | None:
-        spec = {"value_attributes": [], "value_is_secret": False, **self.elements.get(element.tag, {})}
+        spec = {"value_is_secret": False, **self.elements.get(element.tag, {})}
         is_hidden, _ = read_boolean({"kind": "presence", "attribute": "hidden", "value": element.get("hidden")})
         has_secret_value = spec["value_is_secret"] or is_hidden
         is_secret = (
             name == "nonce"
             or (element.tag, name) == ("meta", "content")
-            or (has_secret_value and name in spec["value_attributes"])
+            or (has_secret_value and name in self.value_names(element.tag))
         )
         return None if is_secret else element.get(name)
 
@@ -1107,7 +1117,7 @@ class StyleModel:
         return model.read() == {"kind": "checked", "value": True}
 
     def text(self, element: ElementTree.Element) -> str:
-        names = self.elements.get(element.tag, {}).get("value_attributes", [])
+        names = self.value_names(element.tag)
         return next((element.get(name) for name in names if element.get(name)), "")
 
     def role(self, element: ElementTree.Element) -> str | None:
@@ -1507,10 +1517,56 @@ def read_text_list(text: str) -> list[str] | None:
     return items if isinstance(items, list) and all(isinstance(item, str) for item in items) else None
 
 
+def value_names(spec: dict[str, Any]) -> list[str]:
+    """The attributes that hold the value, the first of them counts."""
+    if spec.get("form_role") == 2:
+        return ["value", *filter(None, [spec.get("value_alias")])]
+    return spec.get("value_attributes", [])
+
+
+def is_refused_element(spec: dict[str, Any]) -> bool:
+    """Whether an engine refuses this element of a manifest (client-spec 3.4)."""
+    is_control = spec.get("form_role") == 2
+    if spec.get("sends_each_member") and not (is_control and spec.get("control_state_schema") == 9):
+        return True
+    if is_control:
+        return bool(spec.get("value_attributes")) or spec.get("value_alias") == "value"
+    return bool(spec.get("value_alias"))
+
+
+class JsonNumber(str):
+    """A number of JSON, as it is written."""
+
+
+def json_text(text: str) -> str | None:
+    """As the engine writes the JSON of a value: without spaces, with its members in their order and its numbers as they are
+    written. Empty for no value, which is an empty text or `null`. None if the text is no JSON."""
+
+    def written(value: Any) -> str:
+        if isinstance(value, JsonNumber):
+            return str(value)
+        if isinstance(value, list):
+            return f"[{','.join(map(written, value))}]"
+        if isinstance(value, dict):
+            return "{" + ",".join(f"{written(name)}:{written(member)}" for name, member in value.items()) + "}"
+        return json.dumps(value, ensure_ascii=False)
+
+    def refuse(constant: str) -> None:
+        raise ValueError(f"{constant} is no JSON")
+
+    if not text.strip():
+        return ""
+    try:
+        value = json.loads(text, parse_int=JsonNumber, parse_float=JsonNumber, parse_constant=refuse)
+    except ValueError:
+        return None
+    return "" if value is None else written(value)
+
+
 class ControlModel:
     """What the engine reads as the value of a control, and what it says about one that it cannot read (3.4)."""
 
-    KINDS = ["none", "text", "checked", "selection", "numeric", "date", "multi_date", "color"]
+    KINDS = ["none", "text", "checked", "selection", "numeric", "date", "multi_date", "color", "files", "json"]
     DAY, TIME = r"(\d{4})-(\d\d)-(\d\d)", r"([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d)(?:\.\d+)?)?"
     ZONE = r"z|[+-](?:[01]\d|2[0-3]):?[0-5]\d"
     COLOR_NAMES = {"red": "ff0000", "rebeccapurple": "663399"}
@@ -1530,7 +1586,8 @@ class ControlModel:
 
     def attribute(self, field: str) -> tuple[str, str] | None:
         """The first one that the element has."""
-        names = [name for name in self.spec.get(field, []) if name in self.attributes]
+        wanted = value_names(self.spec) if field == "value_attributes" else self.spec.get(field, [])
+        names = [name for name in wanted if name in self.attributes]
         return (names[0], self.attributes[names[0]]) if names else None
 
     def is_there(self, name: str) -> bool:
@@ -1638,13 +1695,17 @@ class ControlModel:
                 return sorted(day for day in map(self.date, self.items(text)) if day)
             case "color":
                 return self.color(text)
+            case "json":
+                return json_text(text)
 
     def read(self) -> dict[str, Any]:
         found, value = self.attribute("value_attributes"), self.changed
         if value is None and found is not None and found[1] != "now":
             value = self.parse(*found)
+            if self.kind == "json" and value == "" and "default_value" in self.spec:
+                value = None  # As for a date, an empty value of the page stands for the default.
         if value is None and "default_value" in self.spec:
-            value = self.parse(self.spec["value_attributes"][0], self.spec["default_value"])
+            value = self.parse(value_names(self.spec)[0], self.spec["default_value"])
         if self.kind == "multi_date":
             return {"kind": self.kind, "values": [day for day in value or [] if self.within(day) == day]}
         if self.kind == "selection":
@@ -1712,6 +1773,7 @@ class ControlModel:
         elif action in ("user_changes", "script_changes"):
             self.changed = change["values"] if "values" in change else change["value"]
             self.changed = self.color(self.changed) if self.kind == "color" else self.changed
+            self.changed = json_text(self.changed) if self.kind == "json" else self.changed
             self.typed = self.changed if action == "user_changes" else None
             self.is_set_by_page |= action == "script_changes"
         elif action == "page_sets":
@@ -4277,8 +4339,8 @@ class TestWireGoldenFixtures(unittest.TestCase):
 
     def test_bundles_hold_every_tag(self) -> None:
         for name, tags in (
-            ("input_events_all_7_tags", 7),
-            ("control_states_all_8_tags", 8),
+            ("input_events_all_8_tags", 8),
+            ("control_states_all_9_tags", 9),
             ("host_event_connection_state", 5),
             ("call_responses_all_3_tags", 3),
         ):
@@ -4338,11 +4400,22 @@ class TestWireGoldenFixtures(unittest.TestCase):
         raw, _ = self.load("dialect_manifest_basic")
         elements = {spec["tag_name"]: spec for spec in decode_record("DialectManifest", raw)["elements"]}
         for spec in elements.values():
-            has_value = spec["control_state_schema"] not in (0, 8)  # Files are in no attribute.
-            self.assertEqual(has_value, len(spec["value_attributes"]) > 0, spec["tag_name"])
+            is_control = spec["form_role"] == 2
+            names_its_value = not is_control and spec["control_state_schema"] != 0
+            self.assertEqual(names_its_value, len(spec["value_attributes"]) > 0, spec["tag_name"])
+            if not is_control:
+                self.assertEqual(spec["value_alias"], "", spec["tag_name"])
+                self.assertFalse(spec["sends_each_member"], spec["tag_name"])
         self.assertEqual([name for name, spec in elements.items() if spec["control_state_schema"] == 8], ["PhotosPicker"])
-        self.assertEqual(elements["TextField"]["value_attributes"], ["value", "text"])
-        self.assertEqual(elements["RatingControl"]["value_attributes"], ["Value"])
+        aliases = {name: spec["value_alias"] for name, spec in elements.items() if spec["value_alias"]}
+        self.assertEqual(
+            aliases,
+            {
+                "TextField": "text", "SecureField": "text", "TextEditor": "text", "Toggle": "isOn", "DatePicker": "selection",
+                "ColorPicker": "selection", "List": "selection",
+            },
+        )  # fmt: skip
+        self.assertEqual([name for name, spec in elements.items() if spec["sends_each_member"]], ["PriceRange"])
         ranges = {
             name: (spec["min_attributes"], spec["max_attributes"], spec["step_attributes"])
             for name, spec in elements.items()
@@ -4356,9 +4429,7 @@ class TestWireGoldenFixtures(unittest.TestCase):
             },
         )
         self.assertEqual([name for name, spec in elements.items() if spec["value_is_secret"]], ["SecureField"])
-        presence = {name: spec["presence_attributes"] for name, spec in elements.items() if spec["presence_attributes"]}
-        self.assertEqual(presence, {"Toggle": ["checked"]})
-        self.assertEqual(elements["Toggle"]["value_attributes"], ["isOn", "checked"])
+        self.assertEqual([name for name, spec in elements.items() if spec["presence_attributes"]], [])
         defaults = {name: spec["default_value"] for name, spec in elements.items() if spec["default_value"] is not None}
         self.assertEqual(defaults, {"Section": "true", "DatePicker": "now", "ColorPicker": "#000000"})
         ends = {name: (spec["default_min"], spec["default_max"]) for name, spec in elements.items() if spec["default_min"] is not None}
@@ -4399,10 +4470,10 @@ class TestWireGoldenFixtures(unittest.TestCase):
         for spec in manifest["elements"]:
             roles.setdefault(spec["form_role"], []).append(spec["tag_name"])
         self.assertEqual(roles[1], ["WebForm"])
-        controls = ["TextField", "SecureField", "Slider", "Toggle", "TextEditor", "DatePicker", "ColorPicker", "List", "PhotosPicker"]
+        controls = ["TextField", "SecureField", "Slider", "Toggle", "PriceRange", "TextEditor", "DatePicker", "ColorPicker", "List", "PhotosPicker"]
         self.assertEqual(roles[2], controls)
         needed = {spec["tag_name"]: spec["form_role_attributes"] for spec in manifest["elements"] if spec["form_role_attributes"]}
-        self.assertEqual(needed, {"List": ["selection"]})
+        self.assertEqual(needed, {"List": ["value", "selection"]})
         self.assertEqual(roles[3], ["Button"])
         self.assertEqual(manifest["file_modifiers"], ["fileImporter", "photosPicker"])
         self.assertEqual([text["key"] for text in manifest["validation_messages"]], ["valueMissing", "tooShort"])
@@ -4472,7 +4543,7 @@ class TestWireNegativeFixtures(unittest.TestCase):
     EXPECTED = {
         "invalid_magic": "InvalidMagic",
         "invalid_magic_v1": "InvalidMagic",
-        "invalid_input_tag_7_attribute_mutation": "InvalidTag",
+        "invalid_input_tag_8_attribute_mutation": "InvalidTag",
         "invalid_open_url_target": "InvalidTag",
         "invalid_request_cancelled_kind": "InvalidTag",
         "invalid_file_state": "InvalidTag",
@@ -4795,8 +4866,9 @@ class TestMarkup(unittest.TestCase):
                     self.assertEqual(model.run(step), step["expected"])
                     changes.add(next(iter(step)))
         # Each kind of value: missing, as it should be, and wrong. Every text and every selection can be read.
-        every = set(itertools.product(ControlModel.KINDS[1:], (False,), (False,)))
-        every |= set(itertools.product(ControlModel.KINDS[1:], (True,), (False, True)))
+        value_kinds = [kind for kind in ControlModel.KINDS[1:] if kind != "files"]  # Files are in no attribute.
+        every = set(itertools.product(value_kinds, (False,), (False,)))
+        every |= set(itertools.product(value_kinds, (True,), (False, True)))
         self.assertEqual(kinds, every - {("text", True, True), ("selection", True, True)})
         every_change = {
             "loads", "reloads", "comes_back_later", "page_sets", "page_removes", "user_changes", "client_keeps", "script_changes", "asks_for_a_copy",
@@ -4804,6 +4876,12 @@ class TestMarkup(unittest.TestCase):
         self.assertEqual(changes, every_change)
         warnings = [warning for case in doc["cases"] for warning in case["expected"]["warnings"]]
         self.assertEqual({bool(warning["hides"]) for warning in warnings}, {True, False})
+        # Each form control has `value`, and it names its other word for it or none. Nothing else names one.
+        for spec in doc["elements"]:
+            self.assertFalse(is_refused_element(spec), spec["tag_name"])
+        for case in doc["refused"]:
+            with self.subTest(case["id"]):
+                self.assertTrue(is_refused_element(case["element"]))
 
     def test_raw_text(self) -> None:
         for case in load_json("vml", "raw_text.json")["cases"]:
@@ -4922,7 +5000,9 @@ class TestForms(unittest.TestCase):
                 # A page can do something by itself when it hears `load`.
                 self.assertTrue(case["steps"] or [listener["event"] for listener in case["listeners"]] == ["load"])
                 for step in case["steps"]:
-                    if "user" in step:
+                    if "view" in step:
+                        self.assertEqual((step["view"], set(step)), ("set_validity", {"view", "id", "message"}))
+                    elif "user" in step:
                         self.assertEqual(set(step) - {"is_final", "success"}, {"user"} | self.USER[step["user"]])
                     else:
                         self.check_script(step)
@@ -6018,7 +6098,7 @@ class TestSuitesAndRunner(unittest.TestCase):
             "setOptimisticAttribute(node, k, v)",
             "sheet(isPresented: $showSheet)",
             "searchable(text: $query)",
-            "input_event_tag = 7",
+            "input_event_tag = 8",
         ):
             self.assertTrue(any(rx.search(sample) for rx in compiled), f"Banned sample not matched: {sample}")
 

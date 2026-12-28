@@ -68,9 +68,9 @@
       "reason": "Legacy $-prefixed two-way binding syntax ($query) is forbidden; use one-way attr(query) + input/change event."
     },
     {
-      "id": "no-input-event-tag-7",
-      "pattern": "input_event_tag\\s*=\\s*7\\b",
-      "reason": "InputEvent tags are strictly 0..6; tag 7 MUST be rejected as InvalidTag."
+      "id": "no-input-event-tag-8",
+      "pattern": "input_event_tag\\s*=\\s*8\\b",
+      "reason": "InputEvent tags are strictly 0..7, and none of them changes an attribute. Every other one MUST be rejected as InvalidTag."
     }
   ]
 }

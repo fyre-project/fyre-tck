@@ -3772,6 +3772,31 @@ test "fyre-tck which styles of a page its server allows" {
     try std.testing.expectEqual(0, failures);
 }
 
+test "fyre-tck which address a modifier means" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const Case = struct { id: []const u8, stylesheets: std.json.ArrayHashMap([]const u8), vml: []const u8, expected: struct { statement: []const u8 } };
+    const addresses = try std.json.parseFromSliceLeaky(struct { url: []const u8, cases: []const Case }, arena, @embedFile("addresses.json"), .{ .ignore_unknown_fields = true });
+    var failures: usize = 0;
+    for (addresses.cases) |case| {
+        var stylesheets: std.ArrayList([2][]const u8) = .empty;
+        for (case.stylesheets.map.keys(), case.stylesheets.map.values()) |url, rules| try stylesheets.append(arena, .{ url, rules });
+        const suite = Suite{ .url = addresses.url, .vml = case.vml, .cached = undefined, .scenarios = &.{} };
+        var app = App{ .arena = arena, .suite = &suite };
+        try app.start(addresses.url, stylesheets.items);
+        defer capi.crane_mock_host_destroy(app.host);
+        const statements = (try app.body()).children[0].resolved_style_statements orelse &.{};
+        // There is nothing else in the log than the messages in the console.
+        if (statements.len == 1 and std.mem.eql(u8, statements[0], case.expected.statement) and app.log.items.len == 0) continue;
+        std.debug.print("{s}: {d} messages, and the client gets", .{ case.id, app.log.items.len });
+        for (statements) |statement| std.debug.print(" {s}", .{statement});
+        std.debug.print(", not {s}\n", .{case.expected.statement});
+        failures += 1;
+    }
+    try std.testing.expectEqual(0, failures);
+}
+
 test "fyre-tck from where a page loads its images and its fonts" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
@@ -3987,7 +4012,7 @@ def run_zig_crane_mock_verify(repo_root: Path, crane_mock_dir: Path) -> dict[str
         shutil.copy2(repo_root / "fixtures" / "vml" / "documents.json", tmp_path)
         names = ("own_sites", "leaving", "stacks", "within_a_page", "links", "loading", "taps", "view_transitions", "restart", "files")
         others = (
-            "vss/vss_conformance.json", "vss/policies.json", "security/url_and_injection.json", "security/debug_server.json",
+            "vss/vss_conformance.json", "vss/policies.json", "vss/addresses.json", "security/url_and_injection.json", "security/debug_server.json",
             "resources/resources.json", "events/refresh.json",
         )  # fmt: skip
         for file in (*others, *(f"navigation/{name}.json" for name in names)):
@@ -4075,6 +4100,7 @@ def validate_json_suites(fixtures_dir: Path) -> tuple[bool, list[str]]:
         "vss/media_features.json",
         "vss/prepared_modifiers.json",
         "vss/policies.json",
+        "vss/addresses.json",
         "security/url_and_injection.json",
         "security/debug_server.json",
         "capabilities/schemas.json",

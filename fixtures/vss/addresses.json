@@ -1,0 +1,419 @@
+{
+  "schema_version": 1,
+  "spec_version": "1.2.0",
+  "description": "Which address a modifier means, and what the engine completes before the client gets the statement (VSS Section 6.2)",
+  "url": "https://app.example/shop/orders",
+  "cases_description": "`statement` is the one that the client gets for the `<Text>`, and `leads_to` is its address in the end, for one in the page after the client has read it relative to the page. It is null if there is none. `html` is the same page for a browser, and `css` its stylesheets at the same addresses. There, each modifier is a background. A `var()` cannot be inside of `url()` in a browser, so there it is in `image-set()`.",
+  "cases": [
+    {
+      "id": "another_server",
+      "description": "The stylesheet is on another server than the page, and so is what it means.",
+      "stylesheets": {
+        "https://cdn.example/css/app.vss": "Text { navigationDocument(URL(string: \"report.pdf\")); }"
+      },
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/css/app.vss\"/></head><body><Text id=\"text\">Hello</Text></body></vml>",
+      "expected": {
+        "statement": "navigationDocument(URL(string: \"https://cdn.example/css/report.pdf\"))",
+        "leads_to": "https://cdn.example/css/report.pdf"
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"https://cdn.example/css/app.vss\"/><p id=\"text\">Hello</p>",
+      "css": {
+        "https://cdn.example/css/app.vss": "p { background-image: url(\"report.pdf\"); }"
+      }
+    },
+    {
+      "id": "own_server",
+      "description": "On the server of the page, it is relative to the stylesheet, too.",
+      "stylesheets": {
+        "https://app.example/css/app.vss": "Text { navigationDocument(URL(string: \"report.pdf\")); }"
+      },
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://app.example/css/app.vss\"/></head><body><Text id=\"text\">Hello</Text></body></vml>",
+      "expected": {
+        "statement": "navigationDocument(URL(string: \"https://app.example/css/report.pdf\"))",
+        "leads_to": "https://app.example/css/report.pdf"
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"https://app.example/css/app.vss\"/><p id=\"text\">Hello</p>",
+      "css": {
+        "https://app.example/css/app.vss": "p { background-image: url(\"report.pdf\"); }"
+      }
+    },
+    {
+      "id": "from_the_root",
+      "description": "It starts at the root of the other server.",
+      "stylesheets": {
+        "https://cdn.example/css/app.vss": "Text { navigationDocument(URL(string: \"/report.pdf\")); }"
+      },
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/css/app.vss\"/></head><body><Text id=\"text\">Hello</Text></body></vml>",
+      "expected": {
+        "statement": "navigationDocument(URL(string: \"https://cdn.example/report.pdf\"))",
+        "leads_to": "https://cdn.example/report.pdf"
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"https://cdn.example/css/app.vss\"/><p id=\"text\">Hello</p>",
+      "css": {
+        "https://cdn.example/css/app.vss": "p { background-image: url(\"/report.pdf\"); }"
+      }
+    },
+    {
+      "id": "without_a_scheme",
+      "description": "It names a server, but not how to reach it.",
+      "stylesheets": {
+        "https://app.example/app.vss": "Text { navigationDocument(URL(string: \"//cdn.example/report.pdf\")); }"
+      },
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://app.example/app.vss\"/></head><body><Text id=\"text\">Hello</Text></body></vml>",
+      "expected": {
+        "statement": "navigationDocument(URL(string: \"https://cdn.example/report.pdf\"))",
+        "leads_to": "https://cdn.example/report.pdf"
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"https://app.example/app.vss\"/><p id=\"text\">Hello</p>",
+      "css": {
+        "https://app.example/app.vss": "p { background-image: url(\"//cdn.example/report.pdf\"); }"
+      }
+    },
+    {
+      "id": "only_a_query",
+      "description": "It means the stylesheet itself, with a query.",
+      "stylesheets": {
+        "https://cdn.example/css/app.vss": "Text { navigationDocument(URL(string: \"?page=2\")); }"
+      },
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/css/app.vss\"/></head><body><Text id=\"text\">Hello</Text></body></vml>",
+      "expected": {
+        "statement": "navigationDocument(URL(string: \"https://cdn.example/css/app.vss?page=2\"))",
+        "leads_to": "https://cdn.example/css/app.vss?page=2"
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"https://cdn.example/css/app.vss\"/><p id=\"text\">Hello</p>",
+      "css": {
+        "https://cdn.example/css/app.vss": "p { background-image: url(\"?page=2\"); }"
+      }
+    },
+    {
+      "id": "url_of_the_core",
+      "description": "Every dialect can write it like this.",
+      "stylesheets": {
+        "https://cdn.example/css/app.vss": "Text { background(url(\"logo.png\")); }"
+      },
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/css/app.vss\"/></head><body><Text id=\"text\">Hello</Text></body></vml>",
+      "expected": {
+        "statement": "background(url(\"https://cdn.example/css/logo.png\"))",
+        "leads_to": "https://cdn.example/css/logo.png"
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"https://cdn.example/css/app.vss\"/><p id=\"text\">Hello</p>",
+      "css": {
+        "https://cdn.example/css/app.vss": "p { background-image: url(\"logo.png\"); }"
+      }
+    },
+    {
+      "id": "import",
+      "description": "The stylesheet that is imported counts, and not the one that imports it.",
+      "stylesheets": {
+        "https://cdn.example/css/app.vss": "@import \"more/app.vss\";",
+        "https://cdn.example/css/more/app.vss": "Text { navigationDocument(URL(string: \"report.pdf\")); }"
+      },
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/css/app.vss\"/></head><body><Text id=\"text\">Hello</Text></body></vml>",
+      "expected": {
+        "statement": "navigationDocument(URL(string: \"https://cdn.example/css/more/report.pdf\"))",
+        "leads_to": "https://cdn.example/css/more/report.pdf"
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"https://cdn.example/css/app.vss\"/><p id=\"text\">Hello</p>",
+      "css": {
+        "https://cdn.example/css/app.vss": "@import \"more/app.vss\";",
+        "https://cdn.example/css/more/app.vss": "p { background-image: url(\"report.pdf\"); }"
+      }
+    },
+    {
+      "id": "import_in_a_style",
+      "description": "The same if a `<style>` imports it.",
+      "stylesheets": {
+        "https://cdn.example/css/app.vss": "Text { navigationDocument(URL(string: \"report.pdf\")); }"
+      },
+      "vml": "<vml><head><style type=\"text/swiftui+vss\">@import \"https://cdn.example/css/app.vss\";</style></head><body><Text id=\"text\">Hello</Text></body></vml>",
+      "expected": {
+        "statement": "navigationDocument(URL(string: \"https://cdn.example/css/report.pdf\"))",
+        "leads_to": "https://cdn.example/css/report.pdf"
+      },
+      "html": "<!doctype html><title>A page</title><style>@import \"https://cdn.example/css/app.vss\";</style><p id=\"text\">Hello</p>",
+      "css": {
+        "https://cdn.example/css/app.vss": "p { background-image: url(\"report.pdf\"); }"
+      }
+    },
+    {
+      "id": "style",
+      "description": "A `<style>` belongs to the page, so the client gets what is written there.",
+      "stylesheets": {},
+      "vml": "<vml><head><style type=\"text/swiftui+vss\">Text { navigationDocument(URL(string: \"report.pdf\")); }</style></head><body><Text id=\"text\">Hello</Text></body></vml>",
+      "expected": {
+        "statement": "navigationDocument(URL(string: \"report.pdf\"))",
+        "leads_to": "https://app.example/shop/report.pdf"
+      },
+      "html": "<!doctype html><title>A page</title><style>p { background-image: url(\"report.pdf\"); }</style><p id=\"text\">Hello</p>",
+      "css": {}
+    },
+    {
+      "id": "style_attribute",
+      "description": "And so does a `style` attribute.",
+      "stylesheets": {},
+      "vml": "<vml><head></head><body><Text id=\"text\" style=\"navigationDocument(URL(string: &quot;report.pdf&quot;));\">Hello</Text></body></vml>",
+      "expected": {
+        "statement": "navigationDocument(URL(string: \"report.pdf\"))",
+        "leads_to": "https://app.example/shop/report.pdf"
+      },
+      "html": "<!doctype html><title>A page</title><p id=\"text\" style=\"background-image: url(&quot;report.pdf&quot;);\">Hello</p>",
+      "css": {}
+    },
+    {
+      "id": "whole_in_a_property",
+      "description": "Another stylesheet sets a custom property to the whole address. The one with the modifier counts.",
+      "stylesheets": {
+        "https://app.example/tokens/app.vss": "Text { --doc: URL(string: \"report.pdf\"); }",
+        "https://cdn.example/css/app.vss": "Text { navigationDocument(var(--doc)); }"
+      },
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://app.example/tokens/app.vss\"/><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/css/app.vss\"/></head><body><Text id=\"text\">Hello</Text></body></vml>",
+      "expected": {
+        "statement": "navigationDocument(URL(string: \"https://cdn.example/css/report.pdf\"))",
+        "leads_to": "https://cdn.example/css/report.pdf"
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"https://app.example/tokens/app.vss\"/><link rel=\"stylesheet\" href=\"https://cdn.example/css/app.vss\"/><p id=\"text\">Hello</p>",
+      "css": {
+        "https://app.example/tokens/app.vss": "p { --doc: url(\"report.pdf\"); }",
+        "https://cdn.example/css/app.vss": "p { background-image: var(--doc); }"
+      }
+    },
+    {
+      "id": "part_in_a_property",
+      "description": "The same if the property only holds the text of the address.",
+      "stylesheets": {
+        "https://app.example/tokens/app.vss": "Text { --doc: \"report.pdf\"; }",
+        "https://cdn.example/css/app.vss": "Text { navigationDocument(URL(string: var(--doc))); }"
+      },
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://app.example/tokens/app.vss\"/><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/css/app.vss\"/></head><body><Text id=\"text\">Hello</Text></body></vml>",
+      "expected": {
+        "statement": "navigationDocument(URL(string: \"https://cdn.example/css/report.pdf\"))",
+        "leads_to": "https://cdn.example/css/report.pdf"
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"https://app.example/tokens/app.vss\"/><link rel=\"stylesheet\" href=\"https://cdn.example/css/app.vss\"/><p id=\"text\">Hello</p>",
+      "css": {
+        "https://app.example/tokens/app.vss": "p { --doc: \"report.pdf\"; }",
+        "https://cdn.example/css/app.vss": "p { background-image: image-set(var(--doc) 1x); }"
+      }
+    },
+    {
+      "id": "property_of_a_property",
+      "description": "The address comes by way of a third stylesheet, which counts no more than the first one.",
+      "stylesheets": {
+        "https://app.example/tokens/app.vss": "Text { --doc: URL(string: \"report.pdf\"); }",
+        "https://app.example/theme.vss": "Text { --again: var(--doc); }",
+        "https://cdn.example/css/app.vss": "Text { navigationDocument(var(--again)); }"
+      },
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://app.example/tokens/app.vss\"/><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://app.example/theme.vss\"/><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/css/app.vss\"/></head><body><Text id=\"text\">Hello</Text></body></vml>",
+      "expected": {
+        "statement": "navigationDocument(URL(string: \"https://cdn.example/css/report.pdf\"))",
+        "leads_to": "https://cdn.example/css/report.pdf"
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"https://app.example/tokens/app.vss\"/><link rel=\"stylesheet\" href=\"https://app.example/theme.vss\"/><link rel=\"stylesheet\" href=\"https://cdn.example/css/app.vss\"/><p id=\"text\">Hello</p>",
+      "css": {
+        "https://app.example/tokens/app.vss": "p { --doc: url(\"report.pdf\"); }",
+        "https://app.example/theme.vss": "p { --again: var(--doc); }",
+        "https://cdn.example/css/app.vss": "p { background-image: var(--again); }"
+      }
+    },
+    {
+      "id": "property_of_the_element",
+      "description": "The element sets the property itself. The stylesheet with the modifier counts here, too.",
+      "stylesheets": {
+        "https://cdn.example/css/app.vss": "Text { navigationDocument(var(--doc)); }"
+      },
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/css/app.vss\"/></head><body><Text id=\"text\" style=\"--doc: URL(string: &quot;report.pdf&quot;);\">Hello</Text></body></vml>",
+      "expected": {
+        "statement": "navigationDocument(URL(string: \"https://cdn.example/css/report.pdf\"))",
+        "leads_to": "https://cdn.example/css/report.pdf"
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"https://cdn.example/css/app.vss\"/><p id=\"text\" style=\"--doc: url(&quot;report.pdf&quot;);\">Hello</p>",
+      "css": {
+        "https://cdn.example/css/app.vss": "p { background-image: var(--doc); }"
+      }
+    },
+    {
+      "id": "part_in_a_property_of_the_element",
+      "description": "And with only the text",
+      "stylesheets": {
+        "https://cdn.example/css/app.vss": "Text { navigationDocument(URL(string: var(--doc))); }"
+      },
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/css/app.vss\"/></head><body><Text id=\"text\" style=\"--doc: &quot;report.pdf&quot;;\">Hello</Text></body></vml>",
+      "expected": {
+        "statement": "navigationDocument(URL(string: \"https://cdn.example/css/report.pdf\"))",
+        "leads_to": "https://cdn.example/css/report.pdf"
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"https://cdn.example/css/app.vss\"/><p id=\"text\" style=\"--doc: &quot;report.pdf&quot;;\">Hello</p>",
+      "css": {
+        "https://cdn.example/css/app.vss": "p { background-image: image-set(var(--doc) 1x); }"
+      }
+    },
+    {
+      "id": "property_in_a_style",
+      "description": "The stylesheet of another server only sets the property, and a `<style>` uses it. So it means the page.",
+      "stylesheets": {
+        "https://cdn.example/css/app.vss": "Text { --doc: URL(string: \"report.pdf\"); }"
+      },
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/css/app.vss\"/><style type=\"text/swiftui+vss\">Text { navigationDocument(var(--doc)); }</style></head><body><Text id=\"text\">Hello</Text></body></vml>",
+      "expected": {
+        "statement": "navigationDocument(URL(string: \"report.pdf\"))",
+        "leads_to": "https://app.example/shop/report.pdf"
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"https://cdn.example/css/app.vss\"/><style>p { background-image: var(--doc); }</style><p id=\"text\">Hello</p>",
+      "css": {
+        "https://cdn.example/css/app.vss": "p { --doc: url(\"report.pdf\"); }"
+      }
+    },
+    {
+      "id": "property_in_a_style_attribute",
+      "description": "The same in a `style` attribute",
+      "stylesheets": {
+        "https://cdn.example/css/app.vss": "Text { --doc: URL(string: \"report.pdf\"); }"
+      },
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/css/app.vss\"/></head><body><Text id=\"text\" style=\"navigationDocument(var(--doc));\">Hello</Text></body></vml>",
+      "expected": {
+        "statement": "navigationDocument(URL(string: \"report.pdf\"))",
+        "leads_to": "https://app.example/shop/report.pdf"
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"https://cdn.example/css/app.vss\"/><p id=\"text\" style=\"background-image: var(--doc);\">Hello</p>",
+      "css": {
+        "https://cdn.example/css/app.vss": "p { --doc: url(\"report.pdf\"); }"
+      }
+    },
+    {
+      "id": "fallback",
+      "description": "What stands in for a missing property belongs to the modifier.",
+      "stylesheets": {
+        "https://cdn.example/css/app.vss": "Text { navigationDocument(var(--missing, URL(string: \"report.pdf\"))); }"
+      },
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/css/app.vss\"/></head><body><Text id=\"text\">Hello</Text></body></vml>",
+      "expected": {
+        "statement": "navigationDocument(URL(string: \"https://cdn.example/css/report.pdf\"))",
+        "leads_to": "https://cdn.example/css/report.pdf"
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"https://cdn.example/css/app.vss\"/><p id=\"text\">Hello</p>",
+      "css": {
+        "https://cdn.example/css/app.vss": "p { background-image: var(--missing, url(\"report.pdf\")); }"
+      }
+    },
+    {
+      "id": "place",
+      "description": "A place is always one on the page.",
+      "stylesheets": {
+        "https://cdn.example/css/app.vss": "Text { navigationDocument(URL(string: \"#prices\")); }"
+      },
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/css/app.vss\"/></head><body><Text id=\"text\">Hello</Text></body></vml>",
+      "expected": {
+        "statement": "navigationDocument(URL(string: \"#prices\"))",
+        "leads_to": "#prices"
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"https://cdn.example/css/app.vss\"/><p id=\"text\">Hello</p>",
+      "css": {
+        "https://cdn.example/css/app.vss": "p { background-image: url(\"#prices\"); }"
+      }
+    },
+    {
+      "id": "empty",
+      "description": "An empty address stays empty.",
+      "stylesheets": {
+        "https://cdn.example/css/app.vss": "Text { navigationDocument(URL(string: \"\")); }"
+      },
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/css/app.vss\"/></head><body><Text id=\"text\">Hello</Text></body></vml>",
+      "expected": {
+        "statement": "navigationDocument(URL(string: \"\"))",
+        "leads_to": ""
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"https://cdn.example/css/app.vss\"/><p id=\"text\">Hello</p>",
+      "css": {
+        "https://cdn.example/css/app.vss": "p { background-image: url(\"\"); }"
+      }
+    },
+    {
+      "id": "whole_address",
+      "description": "It needs no stylesheet, so the client gets it as it is written.",
+      "stylesheets": {
+        "https://app.example/app.vss": "Text { navigationDocument(URL(string: \"https://cdn.example/a report.pdf\")); }"
+      },
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://app.example/app.vss\"/></head><body><Text id=\"text\">Hello</Text></body></vml>",
+      "expected": {
+        "statement": "navigationDocument(URL(string: \"https://cdn.example/a report.pdf\"))",
+        "leads_to": "https://cdn.example/a%20report.pdf"
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"https://app.example/app.vss\"/><p id=\"text\">Hello</p>",
+      "css": {
+        "https://app.example/app.vss": "p { background-image: url(\"https://cdn.example/a report.pdf\"); }"
+      }
+    },
+    {
+      "id": "data",
+      "description": "The file itself is in the address.",
+      "stylesheets": {
+        "https://cdn.example/css/app.vss": "Text { navigationDocument(URL(string: \"data:image/gif;base64,R0lGODlhAQABAAAAACw=\")); }"
+      },
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/css/app.vss\"/></head><body><Text id=\"text\">Hello</Text></body></vml>",
+      "expected": {
+        "statement": "navigationDocument(URL(string: \"data:image/gif;base64,R0lGODlhAQABAAAAACw=\"))",
+        "leads_to": "data:image/gif;base64,R0lGODlhAQABAAAAACw="
+      },
+      "html": "<!doctype html><title>A page</title><link rel=\"stylesheet\" href=\"https://cdn.example/css/app.vss\"/><p id=\"text\">Hello</p>",
+      "css": {
+        "https://cdn.example/css/app.vss": "p { background-image: url(\"data:image/gif;base64,R0lGODlhAQABAAAAACw=\"); }"
+      }
+    },
+    {
+      "id": "text_alone",
+      "description": "A text is no address, whatever it looks like.",
+      "stylesheets": {
+        "https://cdn.example/css/app.vss": "Text { navigationDocument(\"/report.pdf\"); }"
+      },
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/css/app.vss\"/></head><body><Text id=\"text\">Hello</Text></body></vml>",
+      "expected": {
+        "statement": "navigationDocument(\"/report.pdf\")",
+        "leads_to": null
+      },
+      "html": null,
+      "css": null
+    },
+    {
+      "id": "text_with_a_label",
+      "description": "Not even with this label",
+      "stylesheets": {
+        "https://cdn.example/css/app.vss": "Text { navigationDocument(url: \"/report.pdf\"); }"
+      },
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/css/app.vss\"/></head><body><Text id=\"text\">Hello</Text></body></vml>",
+      "expected": {
+        "statement": "navigationDocument(url: \"/report.pdf\")",
+        "leads_to": null
+      },
+      "html": null,
+      "css": null
+    },
+    {
+      "id": "address_in_a_text",
+      "description": "What is written in a text is only a text.",
+      "stylesheets": {
+        "https://cdn.example/css/app.vss": "Text { navigationDocument('URL(string: \"/report.pdf\")'); }"
+      },
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/css/app.vss\"/></head><body><Text id=\"text\">Hello</Text></body></vml>",
+      "expected": {
+        "statement": "navigationDocument('URL(string: \"/report.pdf\")')",
+        "leads_to": null
+      },
+      "html": null,
+      "css": null
+    },
+    {
+      "id": "two_arguments",
+      "description": "There is more in it than a text, so only the client knows what it means.",
+      "stylesheets": {
+        "https://cdn.example/css/app.vss": "Text { navigationDocument(URL(string: \"report.pdf\", relativeTo: base)); }"
+      },
+      "vml": "<vml><head><link rel=\"stylesheet\" type=\"text/swiftui+vss\" href=\"https://cdn.example/css/app.vss\"/></head><body><Text id=\"text\">Hello</Text></body></vml>",
+      "expected": {
+        "statement": "navigationDocument(URL(string: \"report.pdf\", relativeTo: base))",
+        "leads_to": null
+      },
+      "html": null,
+      "css": null
+    }
+  ]
+}

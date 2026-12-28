@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Runs cases in Chrome, Firefox and WebKit, and says where one of them does something else: the ones for forms, for leaving a
 page, for steps and jumps within a page, for pages that load, for view transitions, for files from a server, for images, fonts and
-videos of a page, for the styles that a server allows, and for the server that the DevTools of Chrome connect to.
+videos of a page, for the styles that a server allows, for the addresses in styles, and for the server that the DevTools of Chrome connect to.
 
 Usage:
   scripts/compare-with-browsers.py                         # all cases, in all three browsers
   scripts/compare-with-browsers.py --suite files           # only the cases for files. The others are forms, leaving, within_a_page,
-                                                           # loading, view_transitions, resources, policies and debug_server
+                                                           # loading, view_transitions, resources, policies, addresses and debug_server
   scripts/compare-with-browsers.py --browser firefox       # only one browser
   scripts/compare-with-browsers.py --case TEXT             # only the cases with this text in their name
 
@@ -44,7 +44,7 @@ from typing import Any, NamedTuple
 from urllib.parse import unquote, urljoin
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
-SUITES = ("forms", "leaving", "within_a_page", "loading", "view_transitions", "files", "resources", "policies", "debug_server")
+SUITES = ("forms", "leaving", "within_a_page", "loading", "view_transitions", "files", "resources", "policies", "addresses", "debug_server")
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 FIREFOX = "/Applications/Firefox.app/Contents/MacOS/firefox"
 APP = "https://app.example"  # The site of every page in the cases. Here, the server below takes its place.
@@ -1411,6 +1411,35 @@ def show_styles(browser: Browser, app: Site, case: dict[str, Any]) -> list[str]:
         cdn.close()
 
 
+def show_an_address(browser: Browser, app: Site, case: dict[str, Any], url: str) -> list[str]:
+    """Where the address of the background leads"""
+    cdn = Site()
+    try:
+        app.expect(None)
+        websites = {APP: app.origin, "https://cdn.example": cdn.origin}
+
+        def here(text: str) -> str:
+            for name, origin in websites.items():
+                text = text.replace(name, origin).replace(name.removeprefix("https:"), origin.removeprefix("http:"))
+            return text
+
+        for address, rules in case["css"].items():
+            name = APP if address.startswith(APP) else "https://cdn.example"
+            site = app if name == APP else cdn
+            site.pages[address.removeprefix(name)] = Response(here(rules).encode(), {"Content-Type": "text/css"})
+        app.pages[url.removeprefix(APP)] = Response(here(case["html"]).encode())
+        browser.new_page()
+        browser.open(here(url))
+        is_there = f"document.readyState == 'complete' && location.href == {json.dumps(here(url))}"
+        wait_for("the page", lambda: try_to_ask(browser, is_there))
+        background = browser.ask("getComputedStyle(document.getElementById('text')).backgroundImage")
+        address = re.search(r'url\("(.*?)"\)', background)
+        found, expected = address[1] if address else background, here(case["expected"]["leads_to"])
+        return [] if found == expected else [f"leads to {found}, and to {expected} in the case"]
+    finally:
+        cdn.close()
+
+
 class Case(NamedTuple):
     name: str
     standard: str
@@ -1519,16 +1548,22 @@ def policy_case(case: dict[str, Any]) -> Case:
     return Case(case["id"], "CSP", {}, lambda *place: show_styles(*place, case))
 
 
+def address_case(case: dict[str, Any], url: str) -> Case:
+    return Case(case["id"], "CSS Values 4", {}, lambda *place: show_an_address(*place, case, url))
+
+
 def load_cases(suite: str) -> list[Case]:
     if suite == "forms":
         documents = [json.loads(path.read_text(encoding="utf-8")) for path in sorted((FIXTURES / "forms").glob("*.json"))]
         return [form_case(case) for document in documents for case in document["cases"] if case["html"] is not None]
-    folder = {"resources": "resources", "policies": "vss", "debug_server": "security"}.get(suite, "navigation")
+    folder = {"resources": "resources", "policies": "vss", "addresses": "vss", "debug_server": "security"}.get(suite, "navigation")
     document = json.loads((FIXTURES / folder / f"{suite}.json").read_text(encoding="utf-8"))
     if suite == "resources":
         return [resource_case(scenario, document["fonts"]) for scenario in document["scenarios"] if scenario["in_a_browser"]]
     if suite == "policies":
         return [policy_case(case) for case in document["cases"]]
+    if suite == "addresses":
+        return [address_case(case, document["url"]) for case in document["cases"] if case["html"] is not None]
     if suite == "debug_server":
         return [debug_case(case) for case in document["request_cases"] if case["server"] == "devtools"]
     if suite == "leaving":

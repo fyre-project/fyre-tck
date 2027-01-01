@@ -9416,70 +9416,77 @@ def generate_fonts_suite(out_dir: Path) -> dict[str, Any]:
     def step(
         receives: list[dict[str, Any]],
         arrives: list[str],
+        loads: list[str],
         fonts: dict[str, str],
     ) -> dict[str, Any]:
         return {
             "receives": receives,
             "arrives": [{"url": url, "is_font": url != wrong} for url in arrives],
-            "expected": {"sends": [], "fonts": fonts},
+            "expected": {"sends": [], "loads": loads, "fonts": fonts},
         }
 
-    loaded = step([page(), font_event(0, "Brand", brand)], [brand], {"Brand": brand})
+    loaded = step([page(), font_event(0, "Brand", brand)], [brand], [brand], {"Brand": brand})
     scenarios = [
         {
             "id": "a_font_of_a_stylesheet",
             "description": "A font from @font-face belongs to no element, so nobody hears a custom event for it.",
-            "steps": [step([page(), font_event(0, "Brand", brand)], [], {}), step([], [brand], {"Brand": brand})],
+            "steps": [step([page(), font_event(0, "Brand", brand)], [], [brand], {}), step([], [brand], [], {"Brand": brand})],
         },
         {
             "id": "a_file_that_is_no_font",
             "description": "A file that is not a font is ignored without registering the family.",
-            "steps": [step([page(), font_event(0, "Brand", wrong)], [wrong], {})],
+            "steps": [step([page(), font_event(0, "Brand", wrong)], [wrong], [wrong], {})],
         },
         {
             "id": "no_address",
-            "description": "An event with no address and no inline font bytes is ignored without registering the family, and reports FYRE-FONT-001.",
-            "steps": [step([page(), font_event(0, "Brand", None)], [], {})],
+            "description": "An event with no address and no inline font bytes is ignored without loading anything, dropping an in-flight font, or clearing an already loaded font, and reports FYRE-FONT-001.",
+            "steps": [
+                step([page(), font_event(0, "Other", None)], [], [], {}),
+                step([font_event(0, "Brand", brand)], [], [brand], {}),
+                step([font_event(0, "Brand", None)], [], [], {}),
+                step([], [brand], [], {"Brand": brand}),
+                step([font_event(0, "Brand", None)], [], [], {"Brand": brand}),
+            ],
         },
         {
             "id": "no_name",
             "description": "Nobody could use a font without a family name, so the client ignores it without loading it.",
-            "steps": [step([page(), font_event(0, "", brand)], [], {})],
+            "steps": [step([page(), font_event(0, "", brand)], [], [], {})],
         },
         {
             "id": "a_new_rule_replaces_an_older_one",
             "description": "Of two rules with the same family, weight and style, the one that arrives last counts.",
-            "steps": [loaded, step([font_event(0, "Brand", light)], [light], {"Brand": light})],
+            "steps": [loaded, step([font_event(0, "Brand", light)], [light], [light], {"Brand": light})],
         },
         {
             "id": "a_rule_that_comes_back",
             "description": "When an earlier rule starts to apply again, its font takes over without reloading.",
             "steps": [
                 loaded,
-                step([font_event(0, "Brand", light)], [light], {"Brand": light}),
-                step([font_event(0, "Brand", brand)], [], {"Brand": brand}),
+                step([font_event(0, "Brand", light)], [light], [light], {"Brand": light}),
+                step([font_event(0, "Brand", brand)], [], [], {"Brand": brand}),
             ],
         },
         {
             "id": "a_file_that_comes_too_late",
             "description": "A newer rule arrives and finishes while an older rule's file is still in flight. The newer rule stays active.",
             "steps": [
-                step([page(), font_event(0, "Brand", brand)], [], {}),
-                step([font_event(0, "Brand", light)], [light], {"Brand": light}),
-                step([], [brand], {"Brand": light}),
+                step([page(), font_event(0, "Brand", brand)], [], [brand], {}),
+                step([font_event(0, "Brand", light)], [light], [light], {"Brand": light}),
+                step([], [brand], [], {"Brand": light}),
             ],
         },
         {
             "id": "a_full_copy",
             "description": "After a full copy of the same page, the client still has all fonts. The engine does not repeat them.",
-            "steps": [loaded, step([page()], [], {"Brand": brand})],
+            "steps": [loaded, step([page()], [], [], {"Brand": brand})],
         },
     ]
     doc = {
         "schema_version": 1,
         "spec_version": CLIENT_SPEC_VERSION,
         "description": "What a client does with CRANE_EVENT_FONT_FACE for @font-face rules (SPEC.md Sections 4.2 and 10.1).",
-        "scenarios_description": "Each one is about one page. `receives` lists the events of the engine, and `arrives` the files that the client has asked for and that are there now, from the server or from a cache. `is_font` is false for a file that is something else. `sends` is always empty because @font-face has no element. `fonts` says which file the client uses for the name of a font after it. A name that is missing there is no font of this page.",
+        "scenarios_description": "Each one is about one page. `receives` lists the events of the engine, and `arrives` the files that the client has asked for and that are there now, from the server or from a cache. `is_font` is false for a file that is something else. `sends` is always empty because @font-face has no element. `loads` lists the addresses that the client asks the engine to load in this step. `fonts` says which file the client uses for the name of a font after it. A name that is missing there is no font of this page.",
         "scenarios": scenarios,
     }
     write_json(out_dir / "events" / "fonts.json", doc)

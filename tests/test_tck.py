@@ -3877,19 +3877,20 @@ class PageFonts:
         self.fonts: dict[tuple[Any, ...], dict[str, Any]] = {}
         self.results: dict[tuple[Any, ...], str] = {}
 
-    def receive(self, event: dict[str, Any]) -> None:
+    def receive(self, event: dict[str, Any]) -> list[str]:
         assert event["node_id"] == 0
         font = {name: event[name] for name in ("family", "weight", "style", "display", "src_url")}
+        if not (font["family"] and font["src_url"]):
+            return []
         owner = (0, *font.values())
         if owner in self.fonts:
             # Rule came back: move to end so it counts last without reloading.
             self.fonts.pop(owner)
             self.fonts[owner] = font
-            return
+            return []
         self.fonts[owner] = font
         self.results.pop(owner, None)
-        if not (font["family"] and font["src_url"]):
-            self.results[owner] = "error"
+        return [font["src_url"]]
 
     def arrive(self, url: str, is_font: bool) -> None:
         for owner, font in self.fonts.items():
@@ -3897,13 +3898,11 @@ class PageFonts:
                 self.results[owner] = "load" if is_font else "error"
 
     def run(self, step: dict[str, Any]) -> dict[str, Any]:
-        for event in step["receives"]:
-            if event["event_kind"] == 7:
-                self.receive(event)
+        loads = [url for event in step["receives"] if event["event_kind"] == 7 for url in self.receive(event)]
         for answer in step["arrives"]:
             self.arrive(**answer)
         fonts = {font["family"]: font["src_url"] for owner, font in self.fonts.items() if self.results.get(owner) == "load"}
-        return {"sends": [], "fonts": fonts}
+        return {"sends": [], "loads": loads, "fonts": fonts}
 
 
 class History:
@@ -4808,10 +4807,67 @@ class TestFonts(unittest.TestCase):
         self.assertEqual({event["node_id"] for event in events}, {0})
         self.assertLessEqual({(True, True), (True, False), (False, True)}, {(bool(e["family"]), bool(e["src_url"])) for e in events})
         self.assertEqual([sent for step in steps for sent in step["expected"]["sends"]], [])
+        self.assertEqual({bool(step["expected"]["loads"]) for step in steps}, {True, False})
         arrivals = {item["is_font"] for step in steps for item in step["arrives"]}
         self.assertEqual(arrivals, {True, False})
         readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn(f"{len(scenarios)} for the `@font-face` fonts of a page", readme)
+
+    def test_malformed_font_events_are_ignored(self) -> None:
+        scenarios = {scenario["id"]: scenario for scenario in load_json("events", "fonts.json")["scenarios"]}
+
+        class LoadsNamelessFont(PageFonts):
+            def receive(self, event: dict[str, Any]) -> list[str]:
+                if not event["family"] and event["src_url"]:
+                    font = {name: event[name] for name in ("family", "weight", "style", "display", "src_url")}
+                    owner = (0, *font.values())
+                    self.fonts[owner] = font
+                    self.results.pop(owner, None)
+                    return [font["src_url"]]
+                return super().receive(event)
+
+        class ClearsFontsWithoutAddress(PageFonts):
+            def receive(self, event: dict[str, Any]) -> list[str]:
+                if event["src_url"] is None:
+                    self.fonts.clear()
+                    self.results.clear()
+                    return []
+                return super().receive(event)
+
+        class ClearsFamilyWithoutAddress(PageFonts):
+            def receive(self, event: dict[str, Any]) -> list[str]:
+                if event["src_url"] is None:
+                    self.fonts = {owner: font for owner, font in self.fonts.items() if font["family"] != event["family"]}
+                    return []
+                return super().receive(event)
+
+        class DropsPendingFontsWithoutAddress(PageFonts):
+            def receive(self, event: dict[str, Any]) -> list[str]:
+                if event["src_url"] is None:
+                    self.fonts = {owner: font for owner, font in self.fonts.items() if owner in self.results}
+                    return []
+                return super().receive(event)
+
+        class ClearsLoadedFontsWithoutAddress(PageFonts):
+            def receive(self, event: dict[str, Any]) -> list[str]:
+                if event["src_url"] is None:
+                    self.fonts = {owner: font for owner, font in self.fonts.items() if owner not in self.results}
+                    return []
+                return super().receive(event)
+
+        nameless = LoadsNamelessFont()
+        no_name_steps = scenarios["no_name"]["steps"]
+        self.assertTrue(all(step["expected"]["loads"] == [] for step in no_name_steps))
+        self.assertTrue(any(nameless.run(step)["loads"] != step["expected"]["loads"] for step in no_name_steps))
+
+        for broken in (
+            ClearsFontsWithoutAddress,
+            ClearsFamilyWithoutAddress,
+            DropsPendingFontsWithoutAddress,
+            ClearsLoadedFontsWithoutAddress,
+        ):
+            model = broken()
+            self.assertTrue(any(model.run(step)["fonts"] != step["expected"]["fonts"] for step in scenarios["no_address"]["steps"]))
 
 
 class TestRefreshes(unittest.TestCase):

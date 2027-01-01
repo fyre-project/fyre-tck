@@ -2,7 +2,7 @@
   "schema_version": 1,
   "spec_version": "2.0.0",
   "description": "What a client does with CRANE_EVENT_FONT_FACE for @font-face rules (SPEC.md Sections 4.2 and 10.1).",
-  "scenarios_description": "Each one is about one page. `receives` lists the events of the engine, and `arrives` the files that the client has asked for and that are there now, from the server or from a cache. `is_font` is false for a file that is something else. `sends` is always empty because @font-face has no element. `fonts` says which file the client uses for the name of a font after it. A name that is missing there is no font of this page.",
+  "scenarios_description": "Each one is about one page. `receives` lists the events of the engine, and `arrives` the files that the client has asked for and that are there now, from the server or from a cache. `is_font` is false for a file that is something else. `sends` is always empty because @font-face has no element. `loads` lists the addresses that the client asks the engine to load in this step. `fonts` says which file the client uses for the name of a font after it. A name that is missing there is no font of this page.",
   "scenarios": [
     {
       "id": "a_font_of_a_stylesheet",
@@ -66,6 +66,9 @@
           "arrives": [],
           "expected": {
             "sends": [],
+            "loads": [
+              "https://app.example/brand.ttf"
+            ],
             "fonts": {}
           }
         },
@@ -79,6 +82,7 @@
           ],
           "expected": {
             "sends": [],
+            "loads": [],
             "fonts": {
               "Brand": "https://app.example/brand.ttf"
             }
@@ -153,6 +157,9 @@
           ],
           "expected": {
             "sends": [],
+            "loads": [
+              "https://app.example/brand.png"
+            ],
             "fonts": {}
           }
         }
@@ -160,7 +167,7 @@
     },
     {
       "id": "no_address",
-      "description": "An event with no address and no inline font bytes is ignored without registering the family, and reports FYRE-FONT-001.",
+      "description": "An event with no address and no inline font bytes is ignored without loading anything, dropping an in-flight font, or clearing an already loaded font, and reports FYRE-FONT-001.",
       "steps": [
         {
           "receives": [
@@ -209,6 +216,48 @@
             {
               "event_kind": 7,
               "node_id": 0,
+              "family": "Other",
+              "weight": 400,
+              "style": 0,
+              "display": 2,
+              "src_url": null,
+              "font_bytes_hex": null
+            }
+          ],
+          "arrives": [],
+          "expected": {
+            "sends": [],
+            "loads": [],
+            "fonts": {}
+          }
+        },
+        {
+          "receives": [
+            {
+              "event_kind": 7,
+              "node_id": 0,
+              "family": "Brand",
+              "weight": 400,
+              "style": 0,
+              "display": 2,
+              "src_url": "https://app.example/brand.ttf",
+              "font_bytes_hex": null
+            }
+          ],
+          "arrives": [],
+          "expected": {
+            "sends": [],
+            "loads": [
+              "https://app.example/brand.ttf"
+            ],
+            "fonts": {}
+          }
+        },
+        {
+          "receives": [
+            {
+              "event_kind": 7,
+              "node_id": 0,
               "family": "Brand",
               "weight": 400,
               "style": 0,
@@ -220,7 +269,46 @@
           "arrives": [],
           "expected": {
             "sends": [],
+            "loads": [],
             "fonts": {}
+          }
+        },
+        {
+          "receives": [],
+          "arrives": [
+            {
+              "url": "https://app.example/brand.ttf",
+              "is_font": true
+            }
+          ],
+          "expected": {
+            "sends": [],
+            "loads": [],
+            "fonts": {
+              "Brand": "https://app.example/brand.ttf"
+            }
+          }
+        },
+        {
+          "receives": [
+            {
+              "event_kind": 7,
+              "node_id": 0,
+              "family": "Brand",
+              "weight": 400,
+              "style": 0,
+              "display": 2,
+              "src_url": null,
+              "font_bytes_hex": null
+            }
+          ],
+          "arrives": [],
+          "expected": {
+            "sends": [],
+            "loads": [],
+            "fonts": {
+              "Brand": "https://app.example/brand.ttf"
+            }
           }
         }
       ]
@@ -287,6 +375,7 @@
           "arrives": [],
           "expected": {
             "sends": [],
+            "loads": [],
             "fonts": {}
           }
         }
@@ -359,6 +448,9 @@
           ],
           "expected": {
             "sends": [],
+            "loads": [
+              "https://app.example/brand.ttf"
+            ],
             "fonts": {
               "Brand": "https://app.example/brand.ttf"
             }
@@ -385,6 +477,9 @@
           ],
           "expected": {
             "sends": [],
+            "loads": [
+              "https://app.example/light.ttf"
+            ],
             "fonts": {
               "Brand": "https://app.example/light.ttf"
             }
@@ -459,6 +554,9 @@
           ],
           "expected": {
             "sends": [],
+            "loads": [
+              "https://app.example/brand.ttf"
+            ],
             "fonts": {
               "Brand": "https://app.example/brand.ttf"
             }
@@ -485,6 +583,9 @@
           ],
           "expected": {
             "sends": [],
+            "loads": [
+              "https://app.example/light.ttf"
+            ],
             "fonts": {
               "Brand": "https://app.example/light.ttf"
             }
@@ -506,6 +607,7 @@
           "arrives": [],
           "expected": {
             "sends": [],
+            "loads": [],
             "fonts": {
               "Brand": "https://app.example/brand.ttf"
             }
@@ -575,6 +677,9 @@
           "arrives": [],
           "expected": {
             "sends": [],
+            "loads": [
+              "https://app.example/brand.ttf"
+            ],
             "fonts": {}
           }
         },
@@ -599,6 +704,9 @@
           ],
           "expected": {
             "sends": [],
+            "loads": [
+              "https://app.example/light.ttf"
+            ],
             "fonts": {
               "Brand": "https://app.example/light.ttf"
             }
@@ -614,6 +722,7 @@
           ],
           "expected": {
             "sends": [],
+            "loads": [],
             "fonts": {
               "Brand": "https://app.example/light.ttf"
             }
@@ -688,6 +797,9 @@
           ],
           "expected": {
             "sends": [],
+            "loads": [
+              "https://app.example/brand.ttf"
+            ],
             "fonts": {
               "Brand": "https://app.example/brand.ttf"
             }
@@ -741,6 +853,7 @@
           "arrives": [],
           "expected": {
             "sends": [],
+            "loads": [],
             "fonts": {
               "Brand": "https://app.example/brand.ttf"
             }

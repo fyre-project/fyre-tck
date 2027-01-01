@@ -3431,7 +3431,6 @@ const App = struct {
     cancels_after_part: ?u8 = null,
     version: ?[]const u8 = null,
     image_before: u64 = 0,
-    font_in_the_head: u64 = 0,
 
     fn start(self: *App, url: []const u8, stylesheets: []const [2][]const u8) !void {
         const options = capi.MockHostOptions{ .struct_size = @sizeOf(capi.MockHostOptions), .mode = 0, .dialect = .fromSlice("swiftui"), .on_event = onEvent, .event_ctx = self };
@@ -3570,7 +3569,6 @@ const App = struct {
 
     fn hear(self: *App, kind: u32, payload: []const u8) !void {
         var dec = wire.Decoder.init(payload);
-        if (kind == 7) self.font_in_the_head = (try dec.readFontFacePayload(self.arena)).node_id;
         if (kind == 4) {
             self.noteBytes();
             self.note(.{ .client_gets = .{ .event_kind = kind } });
@@ -3622,11 +3620,10 @@ const App = struct {
     }
 
     fn idOf(self: *App, element: []const u8) !u64 {
-        const Element = enum { image, @"image of the page before", @"font in the head", nobody };
+        const Element = enum { image, @"image of the page before", nobody };
         return switch (std.meta.stringToEnum(Element, element).?) {
             .image => self.image(),
             .@"image of the page before" => self.image_before,
-            .@"font in the head" => self.font_in_the_head,
             .nobody => 999_999,
         };
     }

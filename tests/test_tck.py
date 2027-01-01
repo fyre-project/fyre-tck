@@ -3871,39 +3871,39 @@ class SavedScreens:
 
 
 class PageFonts:
-    """The fonts of a page, and what the client tells the elements that they belong to (4.2 and 10.1)."""
+    """The @font-face fonts of a page (4.2 and 10.1)."""
 
     def __init__(self) -> None:
         self.fonts: dict[tuple[Any, ...], dict[str, Any]] = {}
         self.results: dict[tuple[Any, ...], str] = {}
 
-    def finish(self, owner: tuple[Any, ...], result: str) -> list[dict[str, Any]]:
-        self.results[owner] = result
-        return [{"node_id": owner[0], "event_name": result}] if owner[0] else []
-
-    def receive(self, event: dict[str, Any]) -> list[dict[str, Any]]:
+    def receive(self, event: dict[str, Any]) -> None:
+        assert event["node_id"] == 0
         font = {name: event[name] for name in ("family", "weight", "style", "display", "src_url")}
-        # An element has one font. A stylesheet can have many.
-        owner = (event["node_id"],) if event["node_id"] else (0, *font.values())
-        if self.fonts.get(owner) == font:
-            return []
+        owner = (0, *font.values())
+        if owner in self.fonts:
+            # Rule came back: move to end so it counts last without reloading.
+            self.fonts.pop(owner)
+            self.fonts[owner] = font
+            return
         self.fonts[owner] = font
         self.results.pop(owner, None)
-        return [] if font["family"] and font["src_url"] else self.finish(owner, "error")
+        if not (font["family"] and font["src_url"]):
+            self.results[owner] = "error"
 
-    def forget(self, node_ids: set[int]) -> None:
-        """The font of an element goes with it."""
-        self.fonts = {owner: font for owner, font in self.fonts.items() if owner[0] not in node_ids}
-
-    def arrive(self, url: str, is_font: bool) -> list[dict[str, Any]]:
-        owners = [owner for owner, font in self.fonts.items() if font["src_url"] == url and owner not in self.results]
-        return [event for owner in owners for event in self.finish(owner, "load" if is_font else "error")]
+    def arrive(self, url: str, is_font: bool) -> None:
+        for owner, font in self.fonts.items():
+            if font["src_url"] == url and owner not in self.results:
+                self.results[owner] = "load" if is_font else "error"
 
     def run(self, step: dict[str, Any]) -> dict[str, Any]:
-        sends = [sent for event in step["receives"] if event["event_kind"] == 7 for sent in self.receive(event)]
-        sends += [sent for answer in step["arrives"] for sent in self.arrive(**answer)]
+        for event in step["receives"]:
+            if event["event_kind"] == 7:
+                self.receive(event)
+        for answer in step["arrives"]:
+            self.arrive(**answer)
         fonts = {font["family"]: font["src_url"] for owner, font in self.fonts.items() if self.results.get(owner) == "load"}
-        return {"sends": sends, "fonts": fonts}
+        return {"sends": [], "fonts": fonts}
 
 
 class History:
@@ -3972,7 +3972,8 @@ class History:
         nothing = ({"children": []}, {}, PageFonts())
         self.root, self.entry_key = reset["root"], navigation["entry_key"]
         page = self.page_of.setdefault(self.entry_key, self.entry_key)
-        old_root, old_fields, self.fonts = self.covered.pop(page, nothing)
+        old_root, old_fields, old_fonts = self.covered.pop(page, nothing)
+        self.fonts = old_fonts if navigation["is_restored"] else PageFonts()
         old, new = self.places(old_root), self.places(self.root)
         if navigation["is_restored"]:
             assert not old or old == new
@@ -3997,7 +3998,7 @@ class History:
             "texts": {str(node_id): field.text for node_id, field in self.fields.items()},
             "must_keep_their_view": sorted(kept),
             "carries_out": [command for command in commands if self.scroll_view_of(command) not in kept],
-            "sends": self.fonts.run({"receives": fonts, "arrives": arrives})["sends"],
+            "fonts": self.fonts.run({"receives": fonts, "arrives": arrives})["fonts"],
         }
 
     def come_back(self, events: list[dict[str, Any]], commit: dict[str, Any]) -> dict[str, Any]:
@@ -4015,7 +4016,7 @@ class History:
         expected = {
             "texts": {str(node_id): field.text for node_id, field in self.fields.items()},
             "carries_out": [command for commit in commits for command in self.change(commit)["carries_out"]],
-            "sends": [],
+            "fonts": self.fonts.run({"receives": [], "arrives": []})["fonts"],
         }
         # A client can show a new entry with new views.
         kept = {} if navigation["kind"] == 1 else {"must_keep_their_view": [] if self.drops_covered_views else sorted(elements)}
@@ -4794,22 +4795,23 @@ class TestFonts(unittest.TestCase):
             with self.subTest(scenario["id"]):
                 client, fonts, sequence = ReferenceClient(), PageFonts(), 0
                 for step in scenario["steps"]:
-                    before = set(client.nodes)
                     for event in step["receives"]:
                         if event["event_kind"] == 1:
                             sequence += 1
                             self.assertEqual(client.receive({"sequence": sequence, "ops": event["ops"]}), "applied")
-                    fonts.forget(before - set(client.nodes))
                     self.assertEqual(fonts.run(step), step["expected"])
 
     def test_every_answer_is_covered(self) -> None:
-        steps = [step for scenario in load_json("events", "fonts.json")["scenarios"] for step in scenario["steps"]]
+        scenarios = load_json("events", "fonts.json")["scenarios"]
+        steps = [step for scenario in scenarios for step in scenario["steps"]]
         events = [event for step in steps for event in step["receives"] if event["event_kind"] == 7]
-        self.assertEqual({bool(event["node_id"]) for event in events}, {True, False})
+        self.assertEqual({event["node_id"] for event in events}, {0})
         self.assertLessEqual({(True, True), (True, False), (False, True)}, {(bool(e["family"]), bool(e["src_url"])) for e in events})
-        self.assertEqual({sent["event_name"] for step in steps for sent in step["expected"]["sends"]}, {"load", "error"})
-        ops = [[op["op"] for event in step["receives"] for op in event.get("ops", [])] for step in steps]
-        self.assertEqual([step["expected"]["fonts"] for step, names in zip(steps, ops) if names == ["remove_node"]], [{}])
+        self.assertEqual([sent for step in steps for sent in step["expected"]["sends"]], [])
+        arrivals = {item["is_font"] for step in steps for item in step["arrives"]}
+        self.assertEqual(arrivals, {True, False})
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f"{len(scenarios)} for the `@font-face` fonts of a page", readme)
 
 
 class TestRefreshes(unittest.TestCase):
@@ -5634,8 +5636,9 @@ class TestSavedScreens(unittest.TestCase):
 
 class TestBackAndForward(unittest.TestCase):
     def test_scenarios_follow_the_rules(self) -> None:
-        covered, commands, fonts = set(), set(), set()
-        for scenario in load_json("navigation", "back_and_forward.json")["scenarios"]:
+        scenarios = load_json("navigation", "back_and_forward.json")["scenarios"]
+        covered, commands, fonts, font_views = set(), set(), set(), set()
+        for scenario in scenarios:
             with self.subTest(scenario["id"]):
                 drops_views = scenario["client_drops_covered_views"]
                 history = History(drops_views)
@@ -5644,14 +5647,35 @@ class TestBackAndForward(unittest.TestCase):
                     *others, last = step.get("receives", [{}])
                     if last.get("event_kind") == 2:
                         covered.add((drops_views, last["is_restored"]))
-                        if any(event["event_kind"] == 7 for event in others):
-                            fonts.add((last["is_restored"], bool(step["expected"]["sends"])))
+                        font_events = [event for event in others if event["event_kind"] == 7]
+                        if font_events:
+                            self.assertEqual({event["node_id"] for event in font_events}, {0})
+                            self.assertTrue(step["expected"]["fonts"])
+                            fonts.add((drops_views, last["is_restored"]))
+                            font_views.add((last["is_restored"], bool(step["expected"]["must_keep_their_view"])))
                     scrolls = [op["op"] for event in step.get("receives", []) for op in event.get("ops", [])]
                     commands |= {(drops_views, op) for op in scrolls if op.startswith("scroll_")}
         every = set(itertools.product((True, False), repeat=2))
         self.assertEqual(covered, every)
         self.assertEqual(commands, set(itertools.product((True, False), ("scroll_to", "scroll_into_view"))))
-        self.assertEqual(fonts, {(True, True), (True, False), (False, True)})
+        self.assertEqual(fonts, every)
+        self.assertEqual(font_views, every)
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f'{len(scenarios)} scenarios for "back" and "forward"', readme)
+
+    def test_restored_fonts_cannot_be_ignored(self) -> None:
+        class IgnoresRestoredFonts(History):
+            def show(self, events: list[dict[str, Any]]) -> dict[str, Any]:
+                if events[-1]["is_restored"]:
+                    events = [event for event in events if event["event_kind"] != 7]
+                return super().show(events)
+
+        scenarios = load_json("navigation", "back_and_forward.json")["scenarios"]
+        scenario = next(item for item in scenarios if item["id"] == "fonts_of_a_page_that_has_waited_without_its_views")
+        history = IgnoresRestoredFonts(scenario["client_drops_covered_views"])
+        mismatches = [step["expected"] for step in scenario["steps"] if history.run(step) != step["expected"]]
+        self.assertEqual(len(mismatches), 1)
+        self.assertTrue(mismatches[0]["fonts"])
 
 
 class TestWithinAPage(unittest.TestCase):
@@ -5899,6 +5923,8 @@ class TestPageFiles(unittest.TestCase):
         # Each kind has its own directive.
         named = {(step["kind"], word) for scenario, step in wanted for _, value in scenario["headers"] for word in value.split() if word.endswith("-src")}
         self.assertLessEqual({("image", "img-src"), ("font", "font-src"), ("video", "media-src"), ("part", "media-src"), ("model", "connect-src")}, named)
+        self.assertNotIn("FontFace", self.doc["vml"])
+        self.assertNotIn("font in the head", {step.get("element") for _, step in wanted})
 
     def test_a_web_view_hears_nothing_but_the_rules_for_websites(self) -> None:
         shown = [(scenario, step["web_frame"]) for scenario in self.scenarios for step in scenario["steps"] if step.get("client") == "shows"]

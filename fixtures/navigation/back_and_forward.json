@@ -2,7 +2,7 @@
   "schema_version": 1,
   "spec_version": "2.0.0",
   "description": "What a client shows when the user goes back or forward in the history, or reloads a page (SPEC.md Sections 4.4, 9.1 and 10.4).",
-  "scenarios_description": "Each one is about one tab. `receives` lists the events of the engine that belong together: a commit, the fonts of the page and the navigation event. For another entry of the same page, and for a place on a page, the commands come after the navigation event, in a commit of their own. `texts` is what the text fields of the page show after them. `must_keep_their_view` lists the elements in the <body> that have a view already and keep it, by their node ID in the new page. It is not there for a new entry of the same page, because a client can show that with new views. `client_drops_covered_views` says that the client drops the views of a page as soon as another one covers or replaces it. A client that never does that skips these scenarios, and one that always does it skips the others. `sent_edit_revision` is the number of the `edit_control` that the client sends. `carries_out` lists the commands for scrolling that the client carries out, and none of them is animated. `user_scrolls` moves a view with a finger, a wheel or a key until it comes to rest, a list with the row `comes_to_rest_at_row` at the top. `reports` are the calls that the client then makes, `update_scroll` also for the steps before: `crane_geometry_update_scroll`, `crane_geometry_update_first_row` and `crane_mock_host_notify_layout_updated`. `sends` lists the `custom_event`s for fonts. The file of a font is there at once.",
+  "scenarios_description": "Each one is about one tab. `receives` lists the events of the engine that belong together: a commit, the fonts of the page and the navigation event. For another entry of the same page, and for a place on a page, the commands come after the navigation event, in a commit of their own. `texts` is what the text fields of the page show after them. `must_keep_their_view` lists the elements in the <body> that have a view already and keep it, by their node ID in the new page. It is not there for a new entry of the same page, because a client can show that with new views. `client_drops_covered_views` says that the client drops the views of a page as soon as another one covers or replaces it. A client that never does that skips these scenarios, and one that always does it skips the others. `sent_edit_revision` is the number of the `edit_control` that the client sends. `carries_out` lists the commands for scrolling that the client carries out, and none of them is animated. `user_scrolls` moves a view with a finger, a wheel or a key until it comes to rest, a list with the row `comes_to_rest_at_row` at the top. `reports` are the calls that the client then makes, `update_scroll` also for the steps before: `crane_geometry_update_scroll`, `crane_geometry_update_first_row` and `crane_mock_host_notify_layout_updated`. `fonts` says which file the client uses for the name of each font after the step. The file of a font is there at once.",
   "scenarios": [
     {
       "id": "back_to_a_page_that_has_waited",
@@ -102,7 +102,7 @@
             },
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -182,7 +182,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -293,7 +293,7 @@
               4
             ],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -405,7 +405,7 @@
             },
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -485,7 +485,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -592,7 +592,7 @@
             },
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -704,7 +704,7 @@
             },
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -784,7 +784,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -884,7 +884,7 @@
               24
             ],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -996,7 +996,7 @@
             },
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -1076,7 +1076,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -1172,7 +1172,7 @@
             },
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -1250,7 +1250,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -1346,7 +1346,7 @@
             },
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -1419,7 +1419,7 @@
               12
             ],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -1530,7 +1530,7 @@
               4
             ],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -1642,7 +1642,7 @@
             },
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -1756,7 +1756,7 @@
             },
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -1905,7 +1905,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -2011,7 +2011,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -2164,7 +2164,7 @@
               7
             ],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         }
       ]
@@ -2304,7 +2304,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -2410,7 +2410,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -2570,7 +2570,7 @@
                 "animated": false
               }
             ],
-            "sends": []
+            "fonts": {}
           }
         }
       ]
@@ -2710,7 +2710,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -2816,7 +2816,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -2969,7 +2969,7 @@
               27
             ],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         }
       ]
@@ -3109,7 +3109,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -3215,7 +3215,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -3375,7 +3375,7 @@
                 "animated": false
               }
             ],
-            "sends": []
+            "fonts": {}
           }
         }
       ]
@@ -3515,7 +3515,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -3712,7 +3712,7 @@
               27
             ],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         }
       ]
@@ -3852,7 +3852,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -4056,7 +4056,7 @@
                 "animated": false
               }
             ],
-            "sends": []
+            "fonts": {}
           }
         }
       ]
@@ -4196,7 +4196,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -4259,7 +4259,7 @@
           "expected": {
             "texts": {},
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -4362,7 +4362,7 @@
                 "animated": false
               }
             ],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -4421,7 +4421,7 @@
                 "animated": false
               }
             ],
-            "sends": []
+            "fonts": {}
           }
         }
       ]
@@ -4561,7 +4561,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -4624,7 +4624,7 @@
           "expected": {
             "texts": {},
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -4720,7 +4720,7 @@
                 "animated": false
               }
             ],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -4772,7 +4772,7 @@
                 "animated": false
               }
             ],
-            "sends": []
+            "fonts": {}
           }
         }
       ]
@@ -4912,7 +4912,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -4975,7 +4975,7 @@
           "expected": {
             "texts": {},
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -5081,7 +5081,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -5253,7 +5253,7 @@
                 "animated": false
               }
             ],
-            "sends": []
+            "fonts": {}
           }
         }
       ]
@@ -5393,7 +5393,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -5456,7 +5456,7 @@
           "expected": {
             "texts": {},
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -5562,7 +5562,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -5727,7 +5727,7 @@
                 "animated": false
               }
             ],
-            "sends": []
+            "fonts": {}
           }
         }
       ]
@@ -5867,7 +5867,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -5927,7 +5927,7 @@
                 "animated": false
               }
             ],
-            "sends": []
+            "fonts": {}
           }
         }
       ]
@@ -6067,7 +6067,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -6266,7 +6266,7 @@
                 "animated": false
               }
             ],
-            "sends": []
+            "fonts": {}
           }
         }
       ]
@@ -6406,7 +6406,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -6512,7 +6512,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -6632,7 +6632,7 @@
                 "animated": false
               }
             ],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -6816,7 +6816,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -6922,7 +6922,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -7039,7 +7039,7 @@
               25
             ],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -7223,7 +7223,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -7329,7 +7329,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -7489,7 +7489,7 @@
                 "animated": false
               }
             ],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -7523,7 +7523,7 @@
     },
     {
       "id": "fonts_of_a_page_that_has_waited",
-      "description": "The engine does not know what the client has kept, so it sends every font of the page again. The client still has the same font for the element, and says nothing.",
+      "description": "The engine does not know what the client has kept, so it sends every `@font-face` font of the page again. The client still has the font for the page and keeps using it.",
       "client_drops_covered_views": false,
       "steps": [
         {
@@ -7572,7 +7572,7 @@
             },
             {
               "event_kind": 7,
-              "node_id": 3,
+              "node_id": 0,
               "family": "Brand",
               "weight": 400,
               "style": 0,
@@ -7595,12 +7595,9 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": [
-              {
-                "node_id": 3,
-                "event_name": "load"
-              }
-            ]
+            "fonts": {
+              "Brand": "https://app.example/fonts/brand.ttf"
+            }
           }
         },
         {
@@ -7662,7 +7659,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -7711,7 +7708,7 @@
             },
             {
               "event_kind": 7,
-              "node_id": 3,
+              "node_id": 0,
               "family": "Brand",
               "weight": 400,
               "style": 0,
@@ -7736,14 +7733,16 @@
               2
             ],
             "carries_out": [],
-            "sends": []
+            "fonts": {
+              "Brand": "https://app.example/fonts/brand.ttf"
+            }
           }
         }
       ]
     },
     {
       "id": "fonts_of_a_page_that_has_waited_without_its_views",
-      "description": "The client has dropped the fonts together with the page, and loads them again. The element hears `load` once more.",
+      "description": "The client has dropped the fonts together with the page, and loads them again from the repeated `@font-face` events.",
       "client_drops_covered_views": true,
       "steps": [
         {
@@ -7792,7 +7791,7 @@
             },
             {
               "event_kind": 7,
-              "node_id": 3,
+              "node_id": 0,
               "family": "Brand",
               "weight": 400,
               "style": 0,
@@ -7815,12 +7814,9 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": [
-              {
-                "node_id": 3,
-                "event_name": "load"
-              }
-            ]
+            "fonts": {
+              "Brand": "https://app.example/fonts/brand.ttf"
+            }
           }
         },
         {
@@ -7882,7 +7878,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -7931,7 +7927,7 @@
             },
             {
               "event_kind": 7,
-              "node_id": 3,
+              "node_id": 0,
               "family": "Brand",
               "weight": 400,
               "style": 0,
@@ -7954,19 +7950,16 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": [
-              {
-                "node_id": 3,
-                "event_name": "load"
-              }
-            ]
+            "fonts": {
+              "Brand": "https://app.example/fonts/brand.ttf"
+            }
           }
         }
       ]
     },
     {
       "id": "fonts_of_a_page_that_was_built_again",
-      "description": "The views stay, but the element of the font is new. The scripts of the new page wait for `load`, even if the client has the file already.",
+      "description": "The views stay, but the engine has built the page again and sends its `@font-face` fonts again. The page uses them again, even if the client has the file already.",
       "client_drops_covered_views": false,
       "steps": [
         {
@@ -8015,7 +8008,7 @@
             },
             {
               "event_kind": 7,
-              "node_id": 3,
+              "node_id": 0,
               "family": "Brand",
               "weight": 400,
               "style": 0,
@@ -8038,12 +8031,9 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": [
-              {
-                "node_id": 3,
-                "event_name": "load"
-              }
-            ]
+            "fonts": {
+              "Brand": "https://app.example/fonts/brand.ttf"
+            }
           }
         },
         {
@@ -8105,7 +8095,7 @@
             "texts": {},
             "must_keep_their_view": [],
             "carries_out": [],
-            "sends": []
+            "fonts": {}
           }
         },
         {
@@ -8154,7 +8144,7 @@
             },
             {
               "event_kind": 7,
-              "node_id": 23,
+              "node_id": 0,
               "family": "Brand",
               "weight": 400,
               "style": 0,
@@ -8179,12 +8169,9 @@
               22
             ],
             "carries_out": [],
-            "sends": [
-              {
-                "node_id": 23,
-                "event_name": "load"
-              }
-            ]
+            "fonts": {
+              "Brand": "https://app.example/fonts/brand.ttf"
+            }
           }
         }
       ]

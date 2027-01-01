@@ -4,7 +4,7 @@
   "description": "What becomes of an image, a font, a 3D model or a video that a client loads for a page: `crane_mock_host_load_resource` and `CRANE_EVENT_RESOURCE`. And from where a page may load, if a player loads the parts of a stream itself: `crane_mock_host_check_resources`. And which websites a page may show: `crane_mock_host_web_frame` (SPEC.md Section 8.2).",
   "url": "https://app.example/news/today",
   "vml_description": "The page that every scenario begins with. Its server has sent it with `headers`.",
-  "vml": "<vml><head><FontFace family=\"In the head\" src=\"/first.ttf\"/></head><body><VStack><AsyncImage id=\"image\" url=\"/first.png\"/><NavigationLink id=\"link\" destination=\"/other\"/></VStack></body></vml>",
+  "vml": "<vml><head></head><body><VStack><AsyncImage id=\"image\" url=\"/first.png\"/><NavigationLink id=\"link\" destination=\"/other\"/></VStack></body></vml>",
   "cached_description": "What the cache of the page has. It answers if there is no network.",
   "cached": {
     "url": "https://app.example/cached.png",
@@ -33,7 +33,7 @@
     "endless_program": "T1RUTwAJAIAAAwAQQ0ZGIJwZvUAAAACcAAAAY09TLzJTQ020AAABAAAAAGBjbWFwAHcAOwAAAWAAAAA0aGVhZGL+Q6EAAAGUAAAANmhoZWEHCgOIAAABzAAAACRobXR4B9AAAAAAAfAAAAAObWF4cAAEUAAAAAIAAAAABm5hbWUC6xb7AAACCAAAAFxwb3N0/58AMgAAAmQAAAAgAQAEAgABAgABAAZTbWFsbAABAgABABIdAAAALBEdAAAAAB0AAABjEgAAAAAABAIAAQACABYAKgArDhwAABwAABUcAfQcAAAc/wYcArwFHAAAHAAAFRwB9BwAABz/BhwCvAUOAAAEAlgBkAAFAAACigJYAAAASwKKAlgAAAFeADIBLAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAABBQkNEAEAAIABCAyD/OAAAAyAAyAABAAAB9AK8AAAAIAAAAAAAAAAAAAEAAwABAAAADAAEACgAAAAGAAQAAQACACAAQv//AAAAIABB////4//AAAEAAAAAAAAAAQAAAAEAAB5ma/BfDzz1AAMD6AAAAAAAAAAAAAAAAAAAAAAAAAAAA+gCvAAAAAgAAgAAAAAAAAABAAADIP84AAAETAAAAAAD6AABAAAAAAAAAAAAAAAAAAAAAwEsAAACWAAABEwAAAAAAAAAAFAAAAQAAAAAAAUAQgADAAEECQABAAoAAAADAAEECQACAA4ACgADAAEECQAEAAoAAAADAAEECQAFAAIAGAADAAEECQAGAAoAAABTAG0AYQBsAGwAUgBlAGcAdQBsAGEAcgAxAAMAAAAAAAD/nAAyAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
     "page": "PCFkb2N0eXBlIGh0bWw+PHRpdGxlPk5vdCBmb3VuZDwvdGl0bGU+"
   },
-  "scenarios_description": "`wants` is a call of `load_resource`. `element` is the `id` of the element that shows the file, `font in the head` for the `<FontFace>` there, `nobody` for an ID that no element has, and null for a screen of the app. With `knows_it`, the client gives back the `version` of the file that it has. `asks` is a call of `check_resources` with `base` and `urls`, and `allowed` is its answer. `shows` is a call of `web_frame`, and its answer is `web_frame`, or null if the page may not show the website. With `cancels_after_part`, it cancels the file as soon as it gets this `part`, and before it returns from the event. `answers` are what the server sends, one after the other. If there are not enough, the server answers with a later step. `body_size` stands for so many letters `a`, and the ending `nothing` for a server that does not answer. `expected` lists what happens after each step, one after the other. The engine can divide the bytes as it likes. So `bytes` has all that come one after the other, and `count` says how many there are if they are more than 100. It writes each font anew, so `tables` only says which tables the client finds in it, and `size` is the size of the new file. With `font`, a server sends one of `fonts`, and with `from`, only what begins there. `has_version` says whether the client gets a `version`. With `in_a_browser`, Chrome, Firefox and WebKit do the same: they ask the same servers, and they show the file or the website or not. `differs_in` names the browsers that do something else: with `asks` in its text, one sends other requests, with `loads`, it shows a file that the client does not get, and with `plays`, it knows no streams.",
+  "scenarios_description": "`wants` is a call of `load_resource`. `element` is the `id` of the element that shows the file, `nobody` for an ID that no element has, and null for a screen of the app. With `knows_it`, the client gives back the `version` of the file that it has. `asks` is a call of `check_resources` with `base` and `urls`, and `allowed` is its answer. `shows` is a call of `web_frame`, and its answer is `web_frame`, or null if the page may not show the website. With `cancels_after_part`, it cancels the file as soon as it gets this `part`, and before it returns from the event. `answers` are what the server sends, one after the other. If there are not enough, the server answers with a later step. `body_size` stands for so many letters `a`, and the ending `nothing` for a server that does not answer. `expected` lists what happens after each step, one after the other. The engine can divide the bytes as it likes. So `bytes` has all that come one after the other, and `count` says how many there are if they are more than 100. It writes each font anew, so `tables` only says which tables the client finds in it, and `size` is the size of the new file. With `font`, a server sends one of `fonts`, and with `from`, only what begins there. `has_version` says whether the client gets a `version`. With `in_a_browser`, Chrome, Firefox and WebKit do the same: they ask the same servers, and they show the file or the website or not. `differs_in` names the browsers that do something else: with `asks` in its text, one sends other requests, with `loads`, it shows a file that the client does not get, and with `plays`, it knows no streams.",
   "scenarios": [
     {
       "id": "image__no_policy",
@@ -5615,42 +5615,6 @@
           "url": "/a.png",
           "answers": [],
           "expected": [
-            {
-              "client_gets": {
-                "event_kind": 21,
-                "id": 1,
-                "part": 3,
-                "reason": 1
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "page__font_in_the_head",
-      "description": "A `<FontFace>` in the `<head>` belongs to its page, too.",
-      "in_a_browser": false,
-      "headers": [
-        [
-          "Content-Security-Policy",
-          "font-src 'self'"
-        ]
-      ],
-      "steps": [
-        {
-          "client": "wants",
-          "id": 1,
-          "element": "font in the head",
-          "kind": "font",
-          "url": "https://cdn.example/a.png",
-          "answers": [],
-          "expected": [
-            {
-              "client_gets": {
-                "event_kind": 4
-              }
-            },
             {
               "client_gets": {
                 "event_kind": 21,
